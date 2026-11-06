@@ -1,4 +1,4 @@
-.PHONY: all check check-all build-core build-bridge build-wasm build-web clean test test-swift test-all run bundle build-cli package-dmg package-cli package harvest-hardware venv
+.PHONY: all check check-all build-core build-bridge build-wasm build-web clean clean-android clean-web test test-swift test-all run bundle build-cli package-dmg package-cli package harvest-hardware venv build-android-core build-android test-android
 
 ARCH := $(shell uname -m)
 VERSION ?= 0.8.1
@@ -112,6 +112,19 @@ build-wasm:
 build-web: build-wasm
 	cd web && npm run build
 
+build-android-core:
+	mkdir -p android/app/src/main/jniLibs
+	cargo ndk -t arm64-v8a -t x86_64 -o android/app/src/main/jniLibs build --release -p firstproof-core
+	@if [ -n "$$ANDROID_NDK_HOME" ] && [ -x "$$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" ]; then \
+		$$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-debug android/app/src/main/jniLibs/*/*.so; \
+	fi
+
+build-android: build-android-core
+	cd android && ./gradlew assembleDebug
+
+test-android:
+	cd android && ./gradlew testDebugUnitTest
+
 test-parity:
 	GIT_CONFIG_GLOBAL=/dev/null cargo test -p firstproof-core --test dual_engine_synthetic_parity -- --nocapture
 
@@ -129,7 +142,16 @@ venv:
 	.venv/bin/pip install -r requirements.txt
 	@echo "✅ First Proof Python virtual environment ready at .venv"
 
-clean:
+clean-android:
+	rm -rf android/app/build android/build android/.gradle android/app/src/main/jniLibs
+	@echo "✅ Android build artifacts and native JNI libraries cleaned."
+
+clean-web:
+	rm -rf firstproof-wasm/pkg firstproof-wasm/pkg-node web/dist
+	@echo "✅ Web and WASM artifacts cleaned."
+
+clean: clean-android clean-web
 	cargo clean
 	rm -rf FirstProofBridge/Sources/FirstProofBridge/firstproof_*.swift FirstProofBridge/Sources/FirstProofCoreFFI/include/firstproof_*FFI.h FirstProofBridge/Sources/FirstProofCoreFFI/include/module.modulemap FirstProofBridge/Sources/FirstProofCoreFFI/include/libfirstproof_core.a
 	rm -rf FirstProofApp/.build FirstProofBridge/.build dist/
+	@echo "✅ All platform artifacts, intermediate caches, and Rust target directories cleaned."

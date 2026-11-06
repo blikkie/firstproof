@@ -1,0 +1,188 @@
+package photo.firstproof.camera.ui.main
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import photo.firstproof.camera.core.capture.CameraService
+import photo.firstproof.camera.core.capture.DefaultEditSettings
+import photo.firstproof.camera.core.location.LocationService
+import photo.firstproof.camera.core.storage.ProofStorageService
+import uniffi.firstproof_engine.EditSettings
+import uniffi.firstproof_engine.EmulsionArchetype
+import uniffi.firstproof_engine.PrintMediaMode
+
+enum class AppMode {
+    CAMERA,
+    EDIT
+}
+
+enum class EditCategory(val label: String) {
+    FILM("Film"),
+    PRINT("Print"),
+    TONE("Tone"),
+    COLOR("Color"),
+    OPTICS("Optics"),
+    CROP("Crop")
+}
+
+data class AppUiState(
+    val appMode: AppMode = AppMode.CAMERA,
+    val editCategory: EditCategory = EditCategory.FILM,
+    val activeEdits: EditSettings = DefaultEditSettings.create(),
+    val activeEmulsion: EmulsionArchetype = EmulsionArchetype.ROCHESTER_PORTRAIT400,
+    val activePrintMedia: PrintMediaMode = PrintMediaMode.BARYTA_SILVER_GELATIN,
+    val pushPullEv: Float = 0.0f,
+    val captureFormat: ProofStorageService.CaptureFormat = ProofStorageService.CaptureFormat.RAW_AND_PROOF_JPEG,
+    val cameraState: CameraService.CameraUiState = CameraService.CameraUiState(),
+    val lastCapture: ProofStorageService.SaveResult? = null,
+    val statusMessage: String? = null,
+    val isFilmDrawerOpen: Boolean = false
+)
+
+class MainScreenViewModel(application: Application) : AndroidViewModel(application) {
+
+    val locationService = LocationService(application)
+    val storageService = ProofStorageService(application, viewModelScope)
+    val cameraService = CameraService(application, locationService, storageService)
+
+    private val _uiState = MutableStateFlow(AppUiState())
+    val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
+
+    init {
+        locationService.startListening()
+        viewModelScope.launch {
+            cameraService.uiState.collect { camState ->
+                _uiState.value = _uiState.value.copy(cameraState = camState)
+            }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        locationService.stopListening()
+        cameraService.closeCamera()
+        cameraService.stopBackgroundThread()
+    }
+
+    fun isCameraMode(): Boolean = _uiState.value.appMode == AppMode.CAMERA
+
+    fun triggerShutter() {
+        if (_uiState.value.cameraState.isCapturing) return
+        val currentEdits = _uiState.value.activeEdits
+        val currentFormat = _uiState.value.captureFormat
+
+        _uiState.value = _uiState.value.copy(statusMessage = "Capturing pure RAW...")
+        cameraService.takePhoto(
+            activeEdits = currentEdits,
+            format = currentFormat,
+            onComplete = { result ->
+                _uiState.value = _uiState.value.copy(
+                    lastCapture = result,
+                    statusMessage = "Saved ${result.stem}.dng" +
+                            if (result.companionJpegFile != null) " + proof JPG" else ""
+                )
+            }
+        )
+    }
+
+    fun setAppMode(mode: AppMode) {
+        _uiState.value = _uiState.value.copy(appMode = mode)
+    }
+
+    fun setEditCategory(category: EditCategory) {
+        _uiState.value = _uiState.value.copy(editCategory = category)
+    }
+
+    fun setFilmDrawerOpen(isOpen: Boolean) {
+        _uiState.value = _uiState.value.copy(isFilmDrawerOpen = isOpen)
+    }
+
+    fun setEmulsion(archetype: EmulsionArchetype) {
+        val newEdits = _uiState.value.activeEdits.copy(`emulsionArchetype` = archetype)
+        _uiState.value = _uiState.value.copy(
+            activeEmulsion = archetype,
+            activeEdits = newEdits,
+            isFilmDrawerOpen = false
+        )
+    }
+
+    fun setPrintMedia(printMedia: PrintMediaMode) {
+        val newEdits = _uiState.value.activeEdits.copy(`printMedia` = printMedia)
+        _uiState.value = _uiState.value.copy(
+            activePrintMedia = printMedia,
+            activeEdits = newEdits
+        )
+    }
+
+    fun setPushPullEv(ev: Float) {
+        val newEdits = _uiState.value.activeEdits.copy(`emulsionExposure` = ev)
+        _uiState.value = _uiState.value.copy(
+            pushPullEv = ev,
+            activeEdits = newEdits
+        )
+    }
+
+    fun updateExposure(exposure: Float) {
+        val newEdits = _uiState.value.activeEdits.copy(`exposure` = exposure)
+        _uiState.value = _uiState.value.copy(activeEdits = newEdits)
+    }
+
+    fun updateContrast(contrast: Float) {
+        val newEdits = _uiState.value.activeEdits.copy(`contrast` = contrast)
+        _uiState.value = _uiState.value.copy(activeEdits = newEdits)
+    }
+
+    fun updateHighlights(highlights: Float) {
+        val newEdits = _uiState.value.activeEdits.copy(`highlights` = highlights)
+        _uiState.value = _uiState.value.copy(activeEdits = newEdits)
+    }
+
+    fun updateShadows(shadows: Float) {
+        val newEdits = _uiState.value.activeEdits.copy(`shadows` = shadows)
+        _uiState.value = _uiState.value.copy(activeEdits = newEdits)
+    }
+
+    fun updateTemperature(kelvin: Float) {
+        val newEdits = _uiState.value.activeEdits.copy(`temperature` = kelvin)
+        _uiState.value = _uiState.value.copy(activeEdits = newEdits)
+    }
+
+    fun updateTint(tint: Float) {
+        val newEdits = _uiState.value.activeEdits.copy(`tint` = tint)
+        _uiState.value = _uiState.value.copy(activeEdits = newEdits)
+    }
+
+    fun setPrime(prime: CameraService.PrimeMode) {
+        cameraService.setPrimeMode(prime)
+    }
+
+    fun setExposureCompensation(ev: Float) {
+        cameraService.setExposureCompensation(ev)
+    }
+
+    fun toggleExposureMode() {
+        val current = _uiState.value.cameraState.exposureMode
+        val next = if (current == CameraService.ExposureMode.AUTO_PROGRAM) {
+            CameraService.ExposureMode.MANUAL
+        } else {
+            CameraService.ExposureMode.AUTO_PROGRAM
+        }
+        cameraService.setExposureMode(next)
+    }
+
+    fun toggleAeLock() {
+        cameraService.toggleAeLock()
+    }
+
+    fun toggleAfLock() {
+        cameraService.toggleAfLock()
+    }
+
+    fun setCaptureFormat(format: ProofStorageService.CaptureFormat) {
+        _uiState.value = _uiState.value.copy(captureFormat = format)
+    }
+}
