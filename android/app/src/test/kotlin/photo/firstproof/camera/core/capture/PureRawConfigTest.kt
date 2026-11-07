@@ -38,8 +38,9 @@ class PureRawConfigTest {
         assertEquals(PrintMediaMode.BARYTA_SILVER_GELATIN, edits.printMedia)
         assertEquals(0.5f, edits.emulsionExposure, 0.0001f)
 
-        // Verifies lens corrections and sharpening defaults are pure
+        // Verifies rectilinear lens projection (lens correction off preserves straight lines)
         assertFalse(edits.lensCorrectionEnabled)
+        assertTrue(edits.vignettingCorrectionEnabled)
         assertEquals(0.0f, edits.sharpeningAmount, 0.0001f)
         assertEquals(0.0f, edits.noiseReduction, 0.0001f)
 

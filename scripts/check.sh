@@ -63,6 +63,7 @@ if [[ "$MODE_ALL" -eq 1 ]]; then
     RUN_RUST=1
     RUN_WEB=1
     RUN_SWIFT=1
+    RUN_ANDROID=1
     RUN_BUILD=1
 else
     CHANGED_FILES=$( {
@@ -76,26 +77,32 @@ else
         RUN_RUST=1
         RUN_WEB=1
         RUN_SWIFT=1
+        RUN_ANDROID=1
         RUN_BUILD=1
     else
         RUN_RUST=0
         RUN_WEB=0
         RUN_SWIFT=0
+        RUN_ANDROID=0
         RUN_BUILD=0
 
         while IFS= read -r file; do
             [[ -z "$file" ]] && continue
             # Root scripts, configs, or CI trigger all tracks
             if [[ "$file" =~ ^scripts/ || "$file" =~ ^\.github/ || "$file" == "Makefile" || "$file" == ".pre-commit-config.yaml" ]]; then
-                RUN_RUST=1; RUN_WEB=1; RUN_SWIFT=1; RUN_BUILD=1
+                RUN_RUST=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_BUILD=1
             fi
             # Shared shaders trigger all rendering tracks
             if [[ "$file" =~ shaders/ || "$file" =~ \.metal$ ]]; then
-                RUN_RUST=1; RUN_WEB=1; RUN_SWIFT=1; RUN_BUILD=1
+                RUN_RUST=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_BUILD=1
             fi
-            # Rust core, engine, CLI, or workspace configs
+            # Rust core, engine, CLI, or workspace configs (UniFFI affects Android & Swift)
             if [[ "$file" =~ ^firstproof-core/ || "$file" =~ ^firstproof-engine/ || "$file" =~ ^firstproof-cli/ || "$file" =~ ^Cargo\.(toml|lock) || "$file" == "deny.toml" ]]; then
                 RUN_RUST=1
+                if [[ "$file" =~ ^firstproof-core/src/uniffi/ || "$file" =~ ^firstproof-engine/src/settings\.rs ]]; then
+                    RUN_SWIFT=1
+                    RUN_ANDROID=1
+                fi
             fi
             # WASM spans both Rust and Web domains
             if [[ "$file" =~ ^firstproof-wasm/ ]]; then
@@ -109,6 +116,10 @@ else
             if [[ "$file" =~ ^FirstProofApp/ || "$file" =~ ^FirstProofBridge/ || "$file" =~ ^firstproof-core/src/uniffi/ || "$file" == "Package.swift" ]]; then
                 RUN_SWIFT=1
             fi
+            # Android camera app, GLSL shaders, and Jetpack Compose UI
+            if [[ "$file" =~ ^android/ ]]; then
+                RUN_ANDROID=1
+            fi
             # MCP tools
             if [[ "$file" =~ ^tools/mcp/ ]]; then
                 RUN_RUST=1
@@ -116,18 +127,19 @@ else
         done <<< "$CHANGED_FILES"
 
         # Safety fallback: if changed files did not match specific rules, run everything
-        if [[ "$RUN_RUST" -eq 0 && "$RUN_WEB" -eq 0 && "$RUN_SWIFT" -eq 0 ]]; then
-            RUN_RUST=1; RUN_WEB=1; RUN_SWIFT=1; RUN_BUILD=1
+        if [[ "$RUN_RUST" -eq 0 && "$RUN_WEB" -eq 0 && "$RUN_SWIFT" -eq 0 && "$RUN_ANDROID" -eq 0 ]]; then
+            RUN_RUST=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_BUILD=1
         fi
 
         echo "ℹ️  Path-aware selective verification:"
-        [[ "$RUN_RUST" -eq 1 ]] && echo "    • Rust Track: Active" || echo "    • Rust Track: Skipped (no changes)"
-        [[ "$RUN_WEB" -eq 1 ]]  && echo "    • Web Track:  Active" || echo "    • Web Track:  Skipped (no changes)"
-        [[ "$RUN_SWIFT" -eq 1 ]] && echo "    • Swift Track: Active" || echo "    • Swift Track: Skipped (no changes)"
+        [[ "$RUN_RUST" -eq 1 ]]    && echo "    • Rust Track:    Active" || echo "    • Rust Track:    Skipped (no changes)"
+        [[ "$RUN_WEB" -eq 1 ]]     && echo "    • Web Track:     Active" || echo "    • Web Track:     Skipped (no changes)"
+        [[ "$RUN_SWIFT" -eq 1 ]]   && echo "    • Swift Track:   Active" || echo "    • Swift Track:   Skipped (no changes)"
+        [[ "$RUN_ANDROID" -eq 1 ]] && echo "    • Android Track: Active" || echo "    • Android Track: Skipped (no changes)"
     fi
 fi
 
-# Step 2: Concurrent Multi-Toolchain Execution (Rust, Web, Swift)
+# Step 2: Concurrent Multi-Toolchain Execution (Rust, Web, Swift, Android)
 echo "==> [2/4] Running Concurrent Verification Tracks..."
 
 TMP_DIR="$(mktemp -d /tmp/firstproof_check_XXXXXX)"
@@ -136,6 +148,7 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 PID_RUST=""
 PID_WEB=""
 PID_SWIFT=""
+PID_ANDROID=""
 
 # --- Track A: Rust Core & Engine ---
 if [[ "$RUN_RUST" -eq 1 ]]; then
@@ -189,6 +202,20 @@ if [[ "$RUN_SWIFT" -eq 1 && "$(uname)" == "Darwin" ]]; then
     PID_SWIFT=$!
 fi
 
+# --- Track D: Android Camera & Viewfinder ---
+if [[ "$RUN_ANDROID" -eq 1 ]]; then
+    if [[ -x "android/gradlew" ]]; then
+        (
+            echo "    [Android] Running Gradle unit tests..."
+            (cd android && ./gradlew testDebugUnitTest --quiet)
+            echo "    ✅ [Android Track] Passed cleanly"
+        ) > "$TMP_DIR/android.log" 2>&1 &
+        PID_ANDROID=$!
+    else
+        echo "⚠️  [Android Track] android/gradlew not found; skipping Android track."
+    fi
+fi
+
 # Wait and collect statuses
 FAILED=0
 
@@ -219,6 +246,16 @@ if [[ -n "$PID_SWIFT" ]]; then
         FAILED=1
     else
         cat "$TMP_DIR/swift.log"
+    fi
+fi
+
+if [[ -n "$PID_ANDROID" ]]; then
+    if ! wait "$PID_ANDROID"; then
+        echo "❌ [Android Track] Failed! Log output:"
+        cat "$TMP_DIR/android.log"
+        FAILED=1
+    else
+        cat "$TMP_DIR/android.log"
     fi
 fi
 

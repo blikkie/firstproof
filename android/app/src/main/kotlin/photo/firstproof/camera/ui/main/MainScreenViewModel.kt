@@ -14,6 +14,7 @@ import photo.firstproof.camera.core.storage.ProofStorageService
 import uniffi.firstproof_engine.EditSettings
 import uniffi.firstproof_engine.EmulsionArchetype
 import uniffi.firstproof_engine.PrintMediaMode
+import uniffi.firstproof_engine.RemjetBackingMode
 
 enum class AppMode {
     CAMERA,
@@ -33,20 +34,22 @@ data class AppUiState(
     val appMode: AppMode = AppMode.CAMERA,
     val editCategory: EditCategory = EditCategory.FILM,
     val activeEdits: EditSettings = DefaultEditSettings.create(),
-    val activeEmulsion: EmulsionArchetype = EmulsionArchetype.ROCHESTER_PORTRAIT400,
-    val activePrintMedia: PrintMediaMode = PrintMediaMode.BARYTA_SILVER_GELATIN,
+    val activeEmulsion: EmulsionArchetype = EmulsionArchetype.NONE,
+    val remjetBacking: RemjetBackingMode = RemjetBackingMode.INTACT,
+    val activePrintMedia: PrintMediaMode = PrintMediaMode.NONE,
     val pushPullEv: Float = 0.0f,
     val captureFormat: ProofStorageService.CaptureFormat = ProofStorageService.CaptureFormat.RAW_AND_PROOF_JPEG,
     val cameraState: CameraService.CameraUiState = CameraService.CameraUiState(),
     val lastCapture: ProofStorageService.SaveResult? = null,
     val statusMessage: String? = null,
-    val isFilmDrawerOpen: Boolean = false
+    val isFilmDrawerOpen: Boolean = false,
+    val isPrintDrawerOpen: Boolean = false
 )
 
 class MainScreenViewModel(application: Application) : AndroidViewModel(application) {
 
     val locationService = LocationService(application)
-    val storageService = ProofStorageService(application, viewModelScope)
+    val storageService = ProofStorageService(application)
     val cameraService = CameraService(application, locationService, storageService)
 
     private val _uiState = MutableStateFlow(AppUiState())
@@ -75,15 +78,14 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         val currentEdits = _uiState.value.activeEdits
         val currentFormat = _uiState.value.captureFormat
 
-        _uiState.value = _uiState.value.copy(statusMessage = "Capturing pure RAW...")
+        _uiState.value = _uiState.value.copy(statusMessage = null)
         cameraService.takePhoto(
             activeEdits = currentEdits,
             format = currentFormat,
             onComplete = { result ->
                 _uiState.value = _uiState.value.copy(
                     lastCapture = result,
-                    statusMessage = "Saved ${result.stem}.dng" +
-                            if (result.companionJpegFile != null) " + proof JPG" else ""
+                    statusMessage = null
                 )
             }
         )
@@ -101,12 +103,45 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.value = _uiState.value.copy(isFilmDrawerOpen = isOpen)
     }
 
-    fun setEmulsion(archetype: EmulsionArchetype) {
-        val newEdits = _uiState.value.activeEdits.copy(`emulsionArchetype` = archetype)
+    fun setPrintDrawerOpen(isOpen: Boolean) {
+        _uiState.value = _uiState.value.copy(isPrintDrawerOpen = isOpen)
+    }
+
+    fun onResume() {
+        cameraService.resumeCamera()
+    }
+
+    fun onPause() {
+        cameraService.closeCamera()
+    }
+
+    fun setEmulsion(archetype: EmulsionArchetype, remjet: RemjetBackingMode = RemjetBackingMode.INTACT) {
+        val newEdits = _uiState.value.activeEdits.copy(
+            `emulsionArchetype` = archetype,
+            `remjetBacking` = remjet
+        )
         _uiState.value = _uiState.value.copy(
             activeEmulsion = archetype,
+            remjetBacking = remjet,
             activeEdits = newEdits,
             isFilmDrawerOpen = false
+        )
+    }
+
+    fun toggleRemjetBacking() {
+        val next = if (_uiState.value.remjetBacking == RemjetBackingMode.INTACT) {
+            RemjetBackingMode.STRIPPED
+        } else {
+            RemjetBackingMode.INTACT
+        }
+        setRemjetBacking(next)
+    }
+
+    fun setRemjetBacking(mode: RemjetBackingMode) {
+        val newEdits = _uiState.value.activeEdits.copy(`remjetBacking` = mode)
+        _uiState.value = _uiState.value.copy(
+            remjetBacking = mode,
+            activeEdits = newEdits
         )
     }
 
@@ -114,7 +149,8 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         val newEdits = _uiState.value.activeEdits.copy(`printMedia` = printMedia)
         _uiState.value = _uiState.value.copy(
             activePrintMedia = printMedia,
-            activeEdits = newEdits
+            activeEdits = newEdits,
+            isPrintDrawerOpen = false
         )
     }
 
@@ -156,8 +192,12 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.value = _uiState.value.copy(activeEdits = newEdits)
     }
 
-    fun setPrime(prime: CameraService.PrimeMode) {
-        cameraService.setPrimeMode(prime)
+    fun setPrime(prime: photo.firstproof.camera.core.capture.PrimeLens) {
+        cameraService.setPrimeLens(prime)
+    }
+
+    fun toggleCameraFacing() {
+        cameraService.toggleCameraFacing()
     }
 
     fun setExposureCompensation(ev: Float) {
@@ -180,6 +220,12 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     fun toggleAfLock() {
         cameraService.toggleAfLock()
+    }
+
+    fun toggleLensCorrection() {
+        val current = _uiState.value.activeEdits.lensCorrectionEnabled
+        val newEdits = _uiState.value.activeEdits.copy(`lensCorrectionEnabled` = !current)
+        _uiState.value = _uiState.value.copy(activeEdits = newEdits)
     }
 
     fun setCaptureFormat(format: ProofStorageService.CaptureFormat) {

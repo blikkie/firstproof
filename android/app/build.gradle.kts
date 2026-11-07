@@ -33,6 +33,9 @@ android {
   }
 
   packaging {
+    jniLibs {
+      useLegacyPackaging = true
+    }
     resources {
       excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
@@ -86,6 +89,6 @@ dependencies {
   implementation(libs.androidx.navigation3.runtime)
   implementation(libs.androidx.lifecycle.viewmodel.navigation3)
 
-  // UniFFI native bridge runtime (JNA)
-  implementation(libs.jna)
+  // UniFFI native bridge runtime (JNA Android AAR)
+  implementation("net.java.dev.jna:jna:5.14.0@aar")
 }

@@ -30,8 +30,8 @@ object DefaultEditSettings {
     )
 
     fun create(
-        emulsionArchetype: EmulsionArchetype = EmulsionArchetype.ROCHESTER_PORTRAIT400,
-        printMedia: PrintMediaMode = PrintMediaMode.BARYTA_SILVER_GELATIN,
+        emulsionArchetype: EmulsionArchetype = EmulsionArchetype.NONE,
+        printMedia: PrintMediaMode = PrintMediaMode.NONE,
         emulsionExposure: Float = 0.0f,
         temperature: Float = 5500.0f,
         tint: Float = 0.0f
@@ -88,7 +88,7 @@ object DefaultEditSettings {
             defringeAmount = 0.0f,
             lensCorrectionEnabled = false,
             tcaCorrectionEnabled = false,
-            vignettingCorrectionEnabled = false
+            vignettingCorrectionEnabled = true
         )
     }
 }

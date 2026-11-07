@@ -13,8 +13,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import uniffi.firstproof_core.BatchExportItemRecord
 import uniffi.firstproof_core.XmpDataRecord
-import uniffi.firstproof_core.exportPhoto
+import uniffi.firstproof_core.computeAutoAdjustments
+import uniffi.firstproof_core.exportBatchPhotos
 import uniffi.firstproof_core.writeXmp
 import uniffi.firstproof_engine.DemosaicQuality
 import uniffi.firstproof_engine.EditSettings
@@ -86,9 +88,13 @@ class ProofStorageService(
         } else null
         val xmpFile = File(storageDir, "$stem.dng.xmp")
 
+        val exifOrientation = orientation
+        val rotationDegrees = photo.firstproof.camera.core.capture.DeviceSensorGeometry.exifOrientationToDegrees(exifOrientation)
+        val companionEdits = edits.copy(rotation = (edits.rotation + rotationDegrees) % 360)
+
         // 1. Synchronously write master DNG from sensor raw buffer
         DngCreator(characteristics, captureResult).use { creator ->
-            creator.setOrientation(orientation)
+            creator.setOrientation(exifOrientation)
             creator.setDescription("First Proof Pure RAW - Unmanipulated Sensor Data")
             if (location != null) {
                 creator.setLocation(location)
@@ -120,55 +126,152 @@ class ProofStorageService(
         scope.launch {
             try {
                 // Serialize XMP sidecar
-                val xmpRecord = XmpDataRecord(
-                    rating = 0,
-                    status = "NONE",
-                    title = null,
-                    description = "First Proof Archival Master",
-                    creator = null,
-                    copyright = null,
-                    keywords = listOf("FirstProof", edits.emulsionArchetype.name, edits.printMedia.name),
-                    latitude = location?.latitude,
-                    longitude = location?.longitude,
-                    edits = edits,
-                    asShotTemperature = edits.temperature,
-                    asShotTint = edits.tint
-                )
-                writeXmp(xmpFile.absolutePath, xmpRecord)
+                try {
+                    val xmpRecord = XmpDataRecord(
+                        rating = 0,
+                        status = "NONE",
+                        title = null,
+                        description = "First Proof Archival Master",
+                        creator = null,
+                        copyright = null,
+                        keywords = listOf("FirstProof", edits.emulsionArchetype.name, edits.printMedia.name),
+                        latitude = location?.latitude,
+                        longitude = location?.longitude,
+                        edits = companionEdits,
+                        asShotTemperature = edits.temperature,
+                        asShotTint = edits.tint
+                    )
+                    writeXmp(xmpFile.absolutePath, xmpRecord)
+                } catch (t: Throwable) {
+                    Log.w("ProofStorageService", "writeXmp fallback: ${t.message}")
+                    writeXmlSidecarFallback(xmpFile, companionEdits, location)
+                }
 
                 // Render Companion Proof JPEG if requested
                 if (jpegFile != null) {
-                    val renderSuccess = exportPhoto(
-                        inputPath = dngFile.absolutePath,
-                        outputPath = jpegFile.absolutePath,
-                        edits = edits,
-                        lensCoeffs = null,
-                        quality = 92u,
-                        maxDimension = null,
-                        colorSpace = ExportColorSpace.DISPLAY_P3,
-                        renderingIntent = ExportRenderingIntent.PERCEPTUAL,
-                        ultraHdr = false,
-                        demosaicQuality = DemosaicQuality.STANDARD,
-                        renderTier = RenderTier.ARCHIVAL_EXPORT
-                    )
-                    if (renderSuccess) {
-                        MediaScannerConnection.scanFile(
-                            context,
-                            arrayOf(jpegFile.absolutePath),
-                            arrayOf("image/jpeg"),
-                            null
+                    try {
+                        val postRawBoost = captureResult.get(CaptureResult.CONTROL_POST_RAW_SENSITIVITY_BOOST)
+                        val boostEv = if (postRawBoost != null && postRawBoost > 100) {
+                            (Math.log(postRawBoost.toDouble() / 100.0) / Math.log(2.0)).toFloat()
+                        } else 0.0f
+
+                        val autoExposure = try {
+                            computeAutoAdjustments(dngFile.absolutePath)?.exposure ?: 0.0f
+                        } catch (_: Throwable) {
+                            0.0f
+                        }
+
+                        val exposureGain = if (boostEv >= 0.25f) {
+                            boostEv
+                        } else {
+                            (autoExposure + 0.85f).coerceIn(0.5f, 2.0f)
+                        }
+
+                        // When temperature is at untouched default (5500K) or non-positive, pass 0.0f to preserve camera native as-shot AWB
+                        val companionTemp = if (edits.temperature == 5500.0f || edits.temperature <= 0.0f) 0.0f else edits.temperature
+                        val proofEdits = companionEdits.copy(
+                            temperature = companionTemp,
+                            exposure = edits.exposure + exposureGain
                         )
-                    } else {
-                        Log.w("ProofStorageService", "exportPhoto returned false for $stem")
+
+                        val item = BatchExportItemRecord(
+                            inputPath = dngFile.absolutePath,
+                            outputPath = jpegFile.absolutePath,
+                            edits = proofEdits,
+                            lensCoeffs = null,
+                            quality = 92u,
+                            maxDimension = null,
+                            colorSpace = ExportColorSpace.SRGB,
+                            renderingIntent = ExportRenderingIntent.PERCEPTUAL,
+                            ultraHdr = false,
+                            demosaicQuality = DemosaicQuality.STANDARD,
+                            renderTier = RenderTier.ARCHIVAL_EXPORT
+                        )
+                        val results = exportBatchPhotos(listOf(item))
+                        val success = results.firstOrNull()?.success == true
+                        if (success) {
+                            try {
+                                val dngExif = android.media.ExifInterface(dngFile.absolutePath)
+                                val jpegExif = android.media.ExifInterface(jpegFile.absolutePath)
+                                val tagsToCopy = listOf(
+                                    android.media.ExifInterface.TAG_DATETIME,
+                                    android.media.ExifInterface.TAG_DATETIME_ORIGINAL,
+                                    android.media.ExifInterface.TAG_DATETIME_DIGITIZED,
+                                    android.media.ExifInterface.TAG_MAKE,
+                                    android.media.ExifInterface.TAG_MODEL,
+                                    android.media.ExifInterface.TAG_FOCAL_LENGTH,
+                                    android.media.ExifInterface.TAG_F_NUMBER,
+                                    android.media.ExifInterface.TAG_EXPOSURE_TIME,
+                                    android.media.ExifInterface.TAG_ISO_SPEED_RATINGS,
+                                    android.media.ExifInterface.TAG_WHITE_BALANCE,
+                                    android.media.ExifInterface.TAG_GPS_LATITUDE,
+                                    android.media.ExifInterface.TAG_GPS_LATITUDE_REF,
+                                    android.media.ExifInterface.TAG_GPS_LONGITUDE,
+                                    android.media.ExifInterface.TAG_GPS_LONGITUDE_REF,
+                                    android.media.ExifInterface.TAG_GPS_ALTITUDE,
+                                    android.media.ExifInterface.TAG_GPS_ALTITUDE_REF,
+                                    android.media.ExifInterface.TAG_GPS_TIMESTAMP,
+                                    android.media.ExifInterface.TAG_GPS_DATESTAMP
+                                )
+                                for (tag in tagsToCopy) {
+                                    val v = dngExif.getAttribute(tag)
+                                    if (v != null) {
+                                        jpegExif.setAttribute(tag, v)
+                                    }
+                                }
+                                // In the companion JPEG, pixels are already physically rotated to upright orientation
+                                jpegExif.setAttribute(
+                                    android.media.ExifInterface.TAG_ORIENTATION,
+                                    android.media.ExifInterface.ORIENTATION_NORMAL.toString()
+                                )
+                                jpegExif.setAttribute(android.media.ExifInterface.TAG_SOFTWARE, "First Proof")
+                                jpegExif.saveAttributes()
+                            } catch (e: Exception) {
+                                Log.w("ProofStorageService", "Failed copying EXIF to JPEG: ${e.message}")
+                            }
+
+                            MediaScannerConnection.scanFile(
+                                context,
+                                arrayOf(jpegFile.absolutePath),
+                                arrayOf("image/jpeg"),
+                                null
+                            )
+                        } else {
+                            val err = results.firstOrNull()?.errorMessage ?: "unknown"
+                            Log.w("ProofStorageService", "exportBatchPhotos failed for $stem: $err")
+                        }
+                    } catch (t: Throwable) {
+                        Log.w("ProofStorageService", "export companion JPEG error: ${t.message}", t)
                     }
                 }
-
+            } catch (t: Throwable) {
+                Log.e("ProofStorageService", "Failed background companion render for $stem", t)
+            } finally {
                 onComplete?.invoke(initialResult)
-            } catch (e: Exception) {
-                Log.e("ProofStorageService", "Failed background companion render for $stem", e)
             }
         }
 
         return initialResult
+    }
+
+    private fun writeXmlSidecarFallback(file: File, edits: EditSettings, location: Location?) {
+        try {
+            val xml = """<?xml version="1.0" encoding="UTF-8"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="FirstProof Pure RAW">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about=""
+    xmlns:fp="http://firstproof.photo/schema/1.0/"
+    xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+    fp:emulsion="${edits.emulsionArchetype.name}"
+    fp:remjetBacking="${edits.remjetBacking.name}"
+    fp:printMedia="${edits.printMedia.name}"
+    crs:Temperature="${edits.temperature}"
+    crs:Tint="${edits.tint}"
+    crs:Exposure2012="${edits.exposure}">
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>"""
+            file.writeText(xml)
+        } catch (_: Exception) {}
     }
 }

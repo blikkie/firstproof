@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.ImageFormat
 import android.graphics.Rect
+import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
@@ -11,13 +12,18 @@ import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
+import android.hardware.camera2.params.OutputConfiguration
+import android.hardware.camera2.params.SessionConfiguration
+import android.media.ExifInterface
 import android.media.Image
 import android.media.ImageReader
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Log
 import android.util.Size
 import android.view.Surface
+import android.view.WindowManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,8 +33,9 @@ import uniffi.firstproof_engine.EditSettings
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * CameraService manages low-level Camera2 device lifecycle, streaming,
- * discrete prime switching, and pure 16-bit uncompressed Bayer RAW capture.
+ * CameraService manages low-level Camera2 device lifecycle, multi-camera physical routing,
+ * dynamic prime discovery across fragmented Android devices, and pure 16-bit uncompressed
+ * Bayer RAW capture with First Proof zero-plastic invariants.
  */
 class CameraService(
     private val context: Context,
@@ -47,11 +54,20 @@ class CameraService(
     private var captureSession: CameraCaptureSession? = null
     private var rawImageReader: ImageReader? = null
     private var previewSurface: Surface? = null
+    private var previewSurfaceTexture: SurfaceTexture? = null
+
+    // Facing & Hardware Prime Discovery
+    private var rearCameraId: String? = null
+    private var frontCameraId: String? = null
+    private var currentFacing: Int = CameraCharacteristics.LENS_FACING_BACK
+    private var activeCameraId: String? = null
+    private var lastPreferredPrime: PrimeLens = PrimeLens.DEFAULT_1X
 
     // Active sensor metadata
-    private var activeCameraId: String? = null
+    private var logicalCharacteristics: CameraCharacteristics? = null
     private var activeCharacteristics: CameraCharacteristics? = null
     private var sensorActiveArraySize: Rect? = null
+    private var activePhysicalCameraId: String? = null
 
     // Exposure modes
     enum class ExposureMode {
@@ -59,19 +75,14 @@ class CameraService(
         MANUAL        // Tactile precision manual dials
     }
 
-    // Focal length prime modes
-    enum class PrimeMode(val displayLabel: String, val zoomFactor: Float) {
-        ULTRA_WIDE_0_5X("0.5×", 0.5f),
-        MAIN_1X("1×", 1.0f),
-        IN_SENSOR_CROP_2X("2×", 2.0f),
-        TELEPHOTO_5X("5×", 5.0f)
-    }
-
     data class CameraUiState(
         val isReady: Boolean = false,
         val isCapturing: Boolean = false,
         val exposureMode: ExposureMode = ExposureMode.AUTO_PROGRAM,
-        val activePrime: PrimeMode = PrimeMode.MAIN_1X,
+        val availablePrimes: List<PrimeLens> = listOf(PrimeLens.DEFAULT_1X),
+        val activePrime: PrimeLens = PrimeLens.DEFAULT_1X,
+        val hasFrontRawCamera: Boolean = false,
+        val isFrontFacing: Boolean = false,
         val exposureCompensationEv: Float = 0.0f,
         val manualIso: Int = 100,
         val manualExposureTimeNanos: Long = 1_000_000_000L / 250L, // 1/250s
@@ -87,6 +98,7 @@ class CameraService(
 
     init {
         startBackgroundThread()
+        discoverAvailableCameraDevices()
     }
 
     private fun startBackgroundThread() {
@@ -106,53 +118,169 @@ class CameraService(
     }
 
     /**
-     * Finds the primary rear camera supporting RAW_SENSOR.
+     * Discovers rear and front cameras, strictly gating front selfie mode behind RAW_SENSOR capability.
      */
-    fun findPrimaryRawCameraId(): String? {
+    private fun discoverAvailableCameraDevices() {
+        Log.i("CameraService", "--- Discovering Camera Devices ---")
+        var primaryRear: String? = null
+        var primaryFront: String? = null
+
         for (id in cameraManager.cameraIdList) {
             val chars = cameraManager.getCameraCharacteristics(id)
             val facing = chars.get(CameraCharacteristics.LENS_FACING)
-            if (facing == CameraCharacteristics.LENS_FACING_BACK) {
-                val caps = chars.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: intArrayOf()
-                if (caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW)) {
-                    return id
-                }
+            val focals = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.joinToString()
+            val caps = chars.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: intArrayOf()
+            val hasRaw = caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW)
+            val isMulti = caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA)
+            val physicals = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) chars.physicalCameraIds else emptySet()
+            val zoom = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) chars.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) else null
+
+            Log.i("CameraService", "Camera '$id': facing=$facing, focals=$focals, hasRaw=$hasRaw, isMulti=$isMulti, physicals=$physicals, zoom=$zoom")
+
+            if (facing == CameraCharacteristics.LENS_FACING_BACK && hasRaw && primaryRear == null) {
+                primaryRear = id
+            }
+            if (facing == CameraCharacteristics.LENS_FACING_FRONT && hasRaw && primaryFront == null) {
+                primaryFront = id
             }
         }
-        return cameraManager.cameraIdList.firstOrNull()
+
+        rearCameraId = primaryRear ?: cameraManager.cameraIdList.firstOrNull { id ->
+            cameraManager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+        } ?: cameraManager.cameraIdList.firstOrNull()
+
+        frontCameraId = primaryFront
+        Log.i("CameraService", "Selected rearCameraId=$rearCameraId, frontCameraId=$frontCameraId (hasFrontRaw=${frontCameraId != null})")
+
+        // Setup initial rear primes
+        val activeId = rearCameraId
+        val initialPrimes = if (activeId != null) {
+            try {
+                val chars = cameraManager.getCameraCharacteristics(activeId)
+                val lenses = discoverOpticalLenses(activeId, chars)
+                PrimeLensCalculator.computePrimes(activeId, lenses, isFrontFacing = false)
+            } catch (e: Exception) {
+                Log.w("CameraService", "Failed to compute initial primes for rear camera $activeId", e)
+                listOf(PrimeLens.DEFAULT_1X)
+            }
+        } else {
+            listOf(PrimeLens.DEFAULT_1X)
+        }
+
+        val defaultPrime = initialPrimes.find { it.zoomFactor == 1.0f && it.inSensorCropFactor == 1.0f }
+            ?: initialPrimes.firstOrNull()
+            ?: PrimeLens.DEFAULT_1X
+
+        lastPreferredPrime = defaultPrime
+        activeCameraId = activeId
+        currentFacing = CameraCharacteristics.LENS_FACING_BACK
+
+        _uiState.value = CameraUiState(
+            availablePrimes = initialPrimes,
+            activePrime = defaultPrime,
+            hasFrontRawCamera = frontCameraId != null,
+            isFrontFacing = false
+        )
+    }
+
+    /**
+     * Discovers physical optical lenses for a given logical camera.
+     */
+    fun discoverOpticalLenses(
+        logicalCameraId: String,
+        logicalChars: CameraCharacteristics
+    ): List<PrimeLensCalculator.OpticalLens> {
+        val physicalIds = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            logicalChars.physicalCameraIds.toList()
+        } else emptyList()
+
+        if (physicalIds.isNotEmpty()) {
+            val list = physicalIds.mapNotNull { id ->
+                try {
+                    val pChars = cameraManager.getCameraCharacteristics(id)
+                    val focals = pChars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS) ?: floatArrayOf(0f)
+                    val focal = focals.minOrNull() ?: 0f
+                    val sensorSize = pChars.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+                    val focal35 = DeviceSensorGeometry.resolve35MmEquivalent(
+                        focal,
+                        sensorSize?.width ?: 0f,
+                        sensorSize?.height ?: 0f
+                    )
+                    PrimeLensCalculator.OpticalLens(id, focal, focal35)
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            if (list.isNotEmpty()) {
+                Log.i("CameraService", "Discovered physical lenses for logical '$logicalCameraId': $list")
+                return list
+            }
+        }
+
+        // Fallback: logical camera has its own optical characteristics
+        val focals = logicalChars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS) ?: floatArrayOf(4.5f)
+        val focal = focals.minOrNull() ?: 4.5f
+        val sensorSize = logicalChars.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+        val focal35 = DeviceSensorGeometry.resolve35MmEquivalent(
+            focal,
+            sensorSize?.width ?: 0f,
+            sensorSize?.height ?: 0f
+        )
+        return listOf(PrimeLensCalculator.OpticalLens(null, focal, focal35))
     }
 
     /**
      * Opens the camera and sets up the raw reader and preview stream.
      */
     @SuppressLint("MissingPermission")
-    fun startCamera(previewSurface: Surface, preferredPrime: PrimeMode = PrimeMode.MAIN_1X) {
+    fun startCamera(
+        previewSurface: Surface,
+        surfaceTexture: SurfaceTexture? = null,
+        preferredPrime: PrimeLens = lastPreferredPrime
+    ) {
+        if (cameraDevice != null) {
+            closeCamera()
+        }
+
         this.previewSurface = previewSurface
-        val cameraId = findPrimaryRawCameraId() ?: return
+        if (surfaceTexture != null) {
+            this.previewSurfaceTexture = surfaceTexture
+        }
+        this.lastPreferredPrime = preferredPrime
+
+        val cameraId = activeCameraId ?: (if (currentFacing == CameraCharacteristics.LENS_FACING_FRONT) frontCameraId else rearCameraId) ?: return
         activeCameraId = cameraId
 
         val chars = cameraManager.getCameraCharacteristics(cameraId)
+        logicalCharacteristics = chars
         activeCharacteristics = chars
         sensorActiveArraySize = chars.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
 
-        // Find largest RAW_SENSOR resolution supported
-        val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-        val rawSizes = map?.getOutputSizes(ImageFormat.RAW_SENSOR)
-        val largestRawSize = rawSizes?.maxByOrNull { it.width * it.height } ?: Size(4032, 3024)
+        // Compute available primes for this active camera
+        val isFront = (currentFacing == CameraCharacteristics.LENS_FACING_FRONT)
+        val lenses = discoverOpticalLenses(cameraId, chars)
+        val primes = PrimeLensCalculator.computePrimes(cameraId, lenses, isFrontFacing = isFront)
 
-        // ImageReader for uncompressed 16-bit Bayer RAW
-        val reader = ImageReader.newInstance(
-            largestRawSize.width,
-            largestRawSize.height,
-            ImageFormat.RAW_SENSOR,
-            3 // Max images for zero-lag pipeline
+        // Match preferred prime or pick 1x default
+        val selectedPrime = primes.find { it.id == preferredPrime.id }
+            ?: primes.find { it.zoomFactor == 1.0f && it.inSensorCropFactor == 1.0f }
+            ?: primes.firstOrNull()
+            ?: PrimeLens.DEFAULT_1X
+
+        lastPreferredPrime = selectedPrime
+        _uiState.value = _uiState.value.copy(
+            availablePrimes = primes,
+            activePrime = selectedPrime,
+            hasFrontRawCamera = frontCameraId != null,
+            isFrontFacing = isFront
         )
-        rawImageReader = reader
+
+        Log.i("CameraService", "Opening camera '$cameraId' (facing=$currentFacing) with activePrime=${selectedPrime.displayLabel} (id=${selectedPrime.id})")
 
         cameraManager.openCamera(cameraId, object : CameraDevice.StateCallback() {
             override fun onOpened(camera: CameraDevice) {
                 cameraDevice = camera
-                createCaptureSession(preferredPrime)
+                createCaptureSession(selectedPrime)
             }
 
             override fun onDisconnected(camera: CameraDevice) {
@@ -168,26 +296,120 @@ class CameraService(
         }, backgroundHandler)
     }
 
-    private fun createCaptureSession(primeMode: PrimeMode) {
+    /**
+     * Resumes camera preview on activity resume after sleep or backgrounding.
+     */
+    fun resumeCamera() {
+        val surface = previewSurface ?: return
+        startCamera(surface, previewSurfaceTexture, lastPreferredPrime)
+    }
+
+    private fun createCaptureSession(prime: PrimeLens) {
         val device = cameraDevice ?: return
-        val reader = rawImageReader ?: return
         val surface = previewSurface ?: return
 
-        device.createCaptureSession(
-            listOf(surface, reader.surface),
-            object : CameraCaptureSession.StateCallback() {
-                override fun onConfigured(session: CameraCaptureSession) {
-                    captureSession = session
-                    _uiState.value = _uiState.value.copy(isReady = true, activePrime = primeMode)
-                    startRepeatingPreview()
-                }
+        val targetPhysicalId = prime.physicalCameraId
+        activePhysicalCameraId = targetPhysicalId
 
-                override fun onConfigureFailed(session: CameraCaptureSession) {
-                    Log.e("CameraService", "Capture session configure failed")
-                }
-            },
-            backgroundHandler
+        val targetChars = if (targetPhysicalId != null) {
+            try {
+                cameraManager.getCameraCharacteristics(targetPhysicalId)
+            } catch (e: Exception) {
+                Log.w("CameraService", "Failed to get characteristics for physical $targetPhysicalId", e)
+                logicalCharacteristics ?: cameraManager.getCameraCharacteristics(activeCameraId ?: "0")
+            }
+        } else {
+            logicalCharacteristics ?: cameraManager.getCameraCharacteristics(activeCameraId ?: "0")
+        }
+        activeCharacteristics = targetChars
+        sensorActiveArraySize = targetChars.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
+
+        // Find native RAW_SENSOR resolution supported for this physical sensor
+        val map = targetChars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+        val rawSizes = map?.getOutputSizes(ImageFormat.RAW_SENSOR)
+        val targetRawSize = rawSizes?.filter { it.width <= 4500 && it.height <= 3500 }?.maxByOrNull { it.width * it.height }
+            ?: rawSizes?.maxByOrNull { it.width * it.height }
+            ?: Size(4032, 3024)
+
+        Log.i("CameraService", "createCaptureSession: prime=${prime.displayLabel}, physicalId=$targetPhysicalId, rawSize=${targetRawSize.width}x${targetRawSize.height}")
+
+        // Configure optimal preview buffer size on SurfaceTexture
+        val st = previewSurfaceTexture
+        if (st != null && map != null) {
+            val previewSizes = map.getOutputSizes(SurfaceTexture::class.java)
+            if (previewSizes != null && previewSizes.isNotEmpty()) {
+                val sensorRatio = targetRawSize.width.toFloat() / targetRawSize.height.toFloat()
+                val optimalSize = previewSizes
+                    .filter { it.width <= 1920 && it.height <= 1440 }
+                    .filter { kotlin.math.abs((it.width.toFloat() / it.height.toFloat()) - sensorRatio) < 0.08f }
+                    .maxByOrNull { it.width * it.height }
+                    ?: previewSizes.filter { it.width <= 1920 }.maxByOrNull { it.width * it.height }
+                    ?: Size(1920, 1440)
+                st.setDefaultBufferSize(optimalSize.width, optimalSize.height)
+                Log.i("CameraService", "SurfaceTexture defaultBufferSize set to ${optimalSize.width}x${optimalSize.height}")
+            }
+        }
+
+        // Recreate rawImageReader for this sensor's dimensions
+        val oldReader = rawImageReader
+        val reader = ImageReader.newInstance(
+            targetRawSize.width,
+            targetRawSize.height,
+            ImageFormat.RAW_SENSOR,
+            3 // Max images for zero-lag pipeline
         )
+        rawImageReader = reader
+        try {
+            oldReader?.close()
+        } catch (e: Exception) {
+            Log.w("CameraService", "Error closing old rawImageReader", e)
+        }
+
+        val stateCallback = object : CameraCaptureSession.StateCallback() {
+            override fun onConfigured(session: CameraCaptureSession) {
+                captureSession = session
+                _uiState.value = _uiState.value.copy(isReady = true, activePrime = prime)
+                startRepeatingPreview()
+            }
+
+            override fun onConfigureFailed(session: CameraCaptureSession) {
+                Log.e("CameraService", "Capture session configure failed for prime ${prime.displayLabel} (physical $targetPhysicalId)")
+                _uiState.value = _uiState.value.copy(isReady = false)
+            }
+        }
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val outputConfigs = mutableListOf<OutputConfiguration>()
+                val previewConfig = OutputConfiguration(surface).apply {
+                    if (targetPhysicalId != null) {
+                        setPhysicalCameraId(targetPhysicalId)
+                    }
+                }
+                outputConfigs.add(previewConfig)
+
+                val rawConfig = OutputConfiguration(reader.surface).apply {
+                    if (targetPhysicalId != null) {
+                        setPhysicalCameraId(targetPhysicalId)
+                    }
+                }
+                outputConfigs.add(rawConfig)
+
+                val executor = java.util.concurrent.Executor { command -> backgroundHandler?.post(command) }
+                val sessionConfig = SessionConfiguration(
+                    SessionConfiguration.SESSION_REGULAR,
+                    outputConfigs,
+                    executor,
+                    stateCallback
+                )
+                device.createCaptureSession(sessionConfig)
+            } else {
+                @Suppress("DEPRECATION")
+                device.createCaptureSession(listOf(surface, reader.surface), stateCallback, backgroundHandler)
+            }
+        } catch (e: Exception) {
+            Log.e("CameraService", "Exception creating capture session", e)
+        }
     }
 
     /**
@@ -204,6 +426,7 @@ class CameraService(
 
             // Apply strict First Proof zero-plastic invariants
             PureRawConfig.applyZeroPlasticInvariants(previewBuilder)
+            PureRawConfig.applyLensCorrection(previewBuilder, activeCharacteristics)
 
             // Apply exposure mode
             applyExposureSettings(previewBuilder)
@@ -211,7 +434,28 @@ class CameraService(
             // Apply prime / crop
             applyCropRegion(previewBuilder, _uiState.value.activePrime)
 
-            session.setRepeatingRequest(previewBuilder.build(), null, backgroundHandler)
+            val previewCallback = object : CameraCaptureSession.CaptureCallback() {
+                private var logCount = 0
+                override fun onCaptureCompleted(
+                    session: CameraCaptureSession,
+                    request: CaptureRequest,
+                    result: TotalCaptureResult
+                ) {
+                    lastTotalCaptureResult = result
+                    if (logCount++ % 30 == 0) {
+                        val activePhysicalId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)
+                        } else null
+                        val zoom = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            result.get(CaptureResult.CONTROL_ZOOM_RATIO)
+                        } else null
+                        val focal = result.get(CaptureResult.LENS_FOCAL_LENGTH)
+                        val crop = result.get(CaptureResult.SCALER_CROP_REGION)
+                        Log.i("CameraService", "Preview Frame: activePhysical=$activePhysicalId, zoom=$zoom, focal=$focal, crop=$crop")
+                    }
+                }
+            }
+            session.setRepeatingRequest(previewBuilder.build(), previewCallback, backgroundHandler)
         } catch (e: Exception) {
             Log.e("CameraService", "Failed to start repeating preview", e)
         }
@@ -251,27 +495,110 @@ class CameraService(
         }
     }
 
-    private fun applyCropRegion(builder: CaptureRequest.Builder, prime: PrimeMode) {
-        val activeArray = sensorActiveArraySize ?: return
-        if (prime == PrimeMode.IN_SENSOR_CROP_2X) {
-            // Unbinned center crop (2x optical in-sensor center crop)
-            val cropW = activeArray.width() / 2
-            val cropH = activeArray.height() / 2
-            val cropX = activeArray.left + (activeArray.width() - cropW) / 2
-            val cropY = activeArray.top + (activeArray.height() - cropH) / 2
-            builder.set(CaptureRequest.SCALER_CROP_REGION, Rect(cropX, cropY, cropX + cropW, cropY + cropH))
+    private fun applyCropRegion(builder: CaptureRequest.Builder, prime: PrimeLens) {
+        val chars = activeCharacteristics
+        val zoomRange = chars?.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
+        val targetZoom = prime.inSensorCropFactor
+        Log.i("CameraService", "applyCropRegion: prime=${prime.displayLabel}, targetZoom=$targetZoom, zoomRange=$zoomRange, physicalId=$activePhysicalCameraId")
+
+        if (zoomRange != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val clampedZoom = targetZoom.coerceIn(zoomRange.lower, zoomRange.upper)
+            builder.set(CaptureRequest.CONTROL_ZOOM_RATIO, clampedZoom)
         } else {
-            // Full sensor active array
-            builder.set(CaptureRequest.SCALER_CROP_REGION, activeArray)
+            val activeArray = sensorActiveArraySize ?: return
+            if (prime.inSensorCropFactor > 1.0f) {
+                val factor = prime.inSensorCropFactor
+                val cropW = (activeArray.width() / factor).toInt()
+                val cropH = (activeArray.height() / factor).toInt()
+                val cropX = activeArray.left + (activeArray.width() - cropW) / 2
+                val cropY = activeArray.top + (activeArray.height() - cropH) / 2
+                builder.set(CaptureRequest.SCALER_CROP_REGION, Rect(cropX, cropY, cropX + cropW, cropY + cropH))
+            } else {
+                builder.set(CaptureRequest.SCALER_CROP_REGION, activeArray)
+            }
         }
     }
 
     /**
      * Switches discrete prime focal length.
+     *
+     * If the target prime uses the same physical camera sensor (e.g. 1x uncropped -> 2x unbinned crop),
+     * the zoom crop is updated instantaneously on the repeating preview request without dropping frames.
+     * If switching optical glass (e.g. 1x -> 5x), the CameraCaptureSession is gracefully reconfigured.
      */
-    fun setPrimeMode(prime: PrimeMode) {
+    fun setPrimeLens(prime: PrimeLens) {
+        lastPreferredPrime = prime
         _uiState.value = _uiState.value.copy(activePrime = prime)
-        startRepeatingPreview()
+        backgroundHandler?.post {
+            val targetPhysicalId = prime.physicalCameraId
+            val currentPhysicalId = activePhysicalCameraId
+
+            if (targetPhysicalId != currentPhysicalId) {
+                Log.i("CameraService", "Switching physical camera from $currentPhysicalId to $targetPhysicalId for prime ${prime.displayLabel}")
+                try {
+                    captureSession?.stopRepeating()
+                    captureSession?.close()
+                } catch (e: Exception) {
+                    Log.w("CameraService", "Error stopping session on prime switch", e)
+                }
+                captureSession = null
+                createCaptureSession(prime)
+            } else {
+                Log.i("CameraService", "Same physical camera ($currentPhysicalId), updating repeating preview for prime ${prime.displayLabel} (crop=${prime.inSensorCropFactor})")
+                startRepeatingPreview()
+            }
+        }
+    }
+
+    /**
+     * Toggles between rear-facing and front-facing camera.
+     *
+     * Invariant: Front selfie mode is strictly available only if the device HAL supports
+     * REQUEST_AVAILABLE_CAPABILITIES_RAW on the front camera.
+     */
+    fun toggleCameraFacing() {
+        val frontId = frontCameraId ?: return
+        val rearId = rearCameraId ?: return
+
+        val nextFacing = if (currentFacing == CameraCharacteristics.LENS_FACING_BACK) {
+            CameraCharacteristics.LENS_FACING_FRONT
+        } else {
+            CameraCharacteristics.LENS_FACING_BACK
+        }
+
+        setCameraFacing(nextFacing)
+    }
+
+    fun setCameraFacing(facing: Int) {
+        if (facing == currentFacing && cameraDevice != null) return
+
+        val targetId = if (facing == CameraCharacteristics.LENS_FACING_FRONT) {
+            frontCameraId ?: return
+        } else {
+            rearCameraId ?: return
+        }
+
+        currentFacing = facing
+        activeCameraId = targetId
+
+        val chars = cameraManager.getCameraCharacteristics(targetId)
+        val isFront = (facing == CameraCharacteristics.LENS_FACING_FRONT)
+        val lenses = discoverOpticalLenses(targetId, chars)
+        val primes = PrimeLensCalculator.computePrimes(targetId, lenses, isFrontFacing = isFront)
+
+        val defaultPrime = primes.find { it.zoomFactor == 1.0f && it.inSensorCropFactor == 1.0f }
+            ?: primes.firstOrNull()
+            ?: PrimeLens.DEFAULT_1X
+
+        lastPreferredPrime = defaultPrime
+        _uiState.value = _uiState.value.copy(
+            availablePrimes = primes,
+            activePrime = defaultPrime,
+            isFrontFacing = isFront
+        )
+
+        val surface = previewSurface ?: return
+        startCamera(surface, previewSurfaceTexture, defaultPrime)
     }
 
     /**
@@ -335,7 +662,16 @@ class CameraService(
         val device = cameraDevice ?: return
         val session = captureSession ?: return
         val reader = rawImageReader ?: return
-        val chars = activeCharacteristics ?: return
+        val activePhysicalId = activePhysicalCameraId
+        val chars = if (activePhysicalId != null) {
+            try {
+                cameraManager.getCameraCharacteristics(activePhysicalId)
+            } catch (e: Exception) {
+                activeCharacteristics ?: return
+            }
+        } else {
+            activeCharacteristics ?: return
+        }
 
         if (!isCapturing.compareAndSet(false, true)) {
             Log.w("CameraService", "Capture already in progress")
@@ -348,48 +684,105 @@ class CameraService(
             val captureBuilder = device.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE)
             captureBuilder.addTarget(reader.surface)
 
-            // 1. Mandatory zero-plastic invariants
-            PureRawConfig.applyZeroPlasticInvariants(captureBuilder)
+            // 1. Mandatory zero-plastic invariants (linear tonemap curve for raw capture)
+            PureRawConfig.applyZeroPlasticInvariants(captureBuilder, isRawCapture = true)
+            PureRawConfig.applyLensCorrection(captureBuilder, chars)
 
             // 2. Exposure settings
             applyExposureSettings(captureBuilder)
 
             // 3. Focal crop
-            applyCropRegion(captureBuilder, _uiState.value.activePrime)
+            val prime = _uiState.value.activePrime
+            applyCropRegion(captureBuilder, prime)
 
-            // Setup single-frame reader listener
-            reader.setOnImageAvailableListener({ imgReader ->
-                val image = imgReader.acquireNextImage()
-                if (image != null) {
+            val companionEdits = if (prime.inSensorCropFactor > 1.0f) {
+                val inset = DeviceSensorGeometry.computeCropInset(prime.inSensorCropFactor)
+                activeEdits.copy(
+                    cropLeft = inset,
+                    cropTop = inset,
+                    cropRight = 1.0f - inset,
+                    cropBottom = 1.0f - inset
+                )
+            } else {
+                activeEdits
+            }
+
+            var pendingImage: Image? = null
+            var pendingResult: TotalCaptureResult? = null
+
+            fun tryProcess() {
+                val img = pendingImage
+                val res = pendingResult ?: lastTotalCaptureResult
+                Log.i("CameraService", "tryProcess: img=$img, res=$res, pendingResult=$pendingResult")
+                if (img != null && res != null) {
+                    pendingImage = null
+                    pendingResult = null
                     val location = locationService.getInstantLocation()
-                    // Dispatched to storage service
+
+                    val activeRes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && activePhysicalId != null) {
+                        res.physicalCameraResults[activePhysicalId] ?: res
+                    } else {
+                        res
+                    }
+
+                    // Compute canonical Exif orientation via centralized DeviceSensorGeometry
+                    val sensorOrientation = chars.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+                    val isFront = (chars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT)
+                    val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+                    @Suppress("DEPRECATION")
+                    val displayRot = windowManager?.defaultDisplay?.rotation ?: Surface.ROTATION_0
+                    val deviceDegrees = DeviceSensorGeometry.displayRotationToDegrees(displayRot)
+                    val exifOrientation = DeviceSensorGeometry.computeExifOrientation(
+                        sensorOrientation = sensorOrientation,
+                        isFrontFacing = isFront,
+                        deviceDegrees = deviceDegrees
+                    )
+
                     storageService.processCapture(
-                        rawImage = image,
+                        rawImage = img,
                         characteristics = chars,
-                        captureResult = lastTotalCaptureResult ?: return@setOnImageAvailableListener,
+                        captureResult = activeRes,
                         location = location,
-                        edits = activeEdits,
+                        edits = companionEdits,
                         format = format,
-                        onComplete = { result ->
+                        orientation = exifOrientation,
+                        onDngSaved = { result ->
                             _uiState.value = _uiState.value.copy(
                                 isCapturing = false,
                                 lastCapturedStem = result.stem
                             )
                             isCapturing.set(false)
                             onComplete?.invoke(result)
+                        },
+                        onComplete = { result ->
+                            _uiState.value = _uiState.value.copy(
+                                lastCapturedStem = result.stem
+                            )
                         }
                     )
                 }
+            }
+
+            // Setup single-frame reader listener
+            reader.setOnImageAvailableListener({ imgReader ->
+                val image = imgReader.acquireNextImage() ?: return@setOnImageAvailableListener
+                Log.i("CameraService", "Image available from reader: ${image.width}x${image.height}")
+                pendingImage = image
+                tryProcess()
             }, backgroundHandler)
 
             // Submit single-frame capture request
+            Log.i("CameraService", "Submitting still capture request for prime ${prime.displayLabel}, physicalId $activePhysicalId")
             session.capture(captureBuilder.build(), object : CameraCaptureSession.CaptureCallback() {
                 override fun onCaptureCompleted(
                     session: CameraCaptureSession,
                     request: CaptureRequest,
                     result: TotalCaptureResult
                 ) {
+                    Log.i("CameraService", "onCaptureCompleted: frameNumber=${result.frameNumber}")
                     lastTotalCaptureResult = result
+                    pendingResult = result
+                    tryProcess()
                 }
 
                 override fun onCaptureFailed(
@@ -397,12 +790,21 @@ class CameraService(
                     request: CaptureRequest,
                     failure: android.hardware.camera2.CaptureFailure
                 ) {
-                    Log.e("CameraService", "Still capture failed: ${failure.reason}")
+                    Log.e("CameraService", "Still capture failed: reason=${failure.reason}, frameNumber=${failure.frameNumber}")
+                    pendingImage?.close()
+                    pendingImage = null
                     _uiState.value = _uiState.value.copy(isCapturing = false)
                     isCapturing.set(false)
                 }
             }, backgroundHandler)
 
+            // 4-second safety watchdog: if anything hung in camera HAL, release capturing lock
+            backgroundHandler?.postDelayed({
+                if (isCapturing.compareAndSet(true, false)) {
+                    Log.w("CameraService", "Still capture watchdog timed out, restoring neutral UI state")
+                    _uiState.value = _uiState.value.copy(isCapturing = false)
+                }
+            }, 4000L)
         } catch (e: Exception) {
             Log.e("CameraService", "Failed to execute still capture", e)
             _uiState.value = _uiState.value.copy(isCapturing = false)

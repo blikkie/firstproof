@@ -39,14 +39,15 @@ Verify that all concurrent tracks succeed:
 - **Anti-Slop Sensor**: `./scripts/anti_slop_sensor.py` passes with zero violations.
 - **License Compliance**: `cargo-deny` / license checks pass cleanly.
 - **Rust Core & Engine Tests**: Workspace tests (`cargo test --workspace`) pass without failures.
-- **Canonical Shader Parity**: WGSL cross-compilation via Naga (`firstproof-cli shaders --check`) confirms bit-level sync between `Shaders.metal`, `GeneratedGLSL.ts`, and `CanonicalWGSL.ts`.
+- **Canonical Shader Parity**: WGSL cross-compilation via Naga (`firstproof-cli shaders --check`) confirms bit-level sync between `Shaders.metal`, `GeneratedGLSL.ts`, `CanonicalWGSL.ts`, and `ViewfinderShader.kt`.
 - **MCP Sensor**: Model Context Protocol integration test passes.
 - **Linters**:
   - `cargo clippy --workspace --all-targets` exits 0.
   - `npm --prefix web run lint` (Biome) exits 0.
   - `npm --prefix web run typecheck` (`tsc --noEmit`) exits 0.
   - `npm --prefix web test` (Vitest) passes all behavioral tests.
-- **Swift Testing**: `swift test --package-path FirstProofApp` passes cleanly in-process.
+- **Swift Testing**: `swift test --package-path FirstProofApp` passes cleanly in-process (macOS).
+- **Android Unit Testing**: `(cd android && ./gradlew testDebugUnitTest)` passes cleanly.
 
 ---
 
@@ -93,15 +94,17 @@ Perform a deep, adversarial inspection of the diff looking for common failure mo
 **The Parity Invariant**: Every feature, slider, toggle, metadata field, or workflow touched **MUST be implemented on all supported platforms** unless explicitly documented and justified as platform-exclusive (e.g. macOS AppKit window management, external volume portable catalog dotfiles).
 
 The subagent must verify cross-platform completeness:
-| Layer | macOS Native (`FirstProofApp`) | Web Darkroom (`web/`) | Rust Engine / CLI (`firstproof-core`) |
-| :--- | :--- | :--- | :--- |
-| **Domain Models & Settings** | UniFFI `EditSettings` / `FirstProofBridge` | `EditSettingsPayload` in `firstproof-wasm` | `EditSettings` in `firstproof-engine` |
-| **GPU Viewport Shaders** | `Shaders.metal` & `MetalCanvasView` | `GeneratedGLSL.ts` & `WebGLRenderer` | `darkroom.wgsl` & Naga cross-compilation |
-| **Inspector Controls** | SwiftUI Inspector Workspace View | `index.html` & `InspectorSyncController` | Serialization & XMP sidecar persistence |
-| **Optical / Calibration** | `FirstProofLensfun` bundle resolution | `WasmBridge.resolveLensCoefficients` | `LensfunDatabase` in `firstproof-engine` |
-| **Export Parity** | `export.rs` / `encoders.rs` | `WasmBridge.exportRawFromScratchpad` | CLI headless export / ICC injection |
+| Layer | macOS Native (`FirstProofApp`) | Web Darkroom (`web/`) | Android Native (`android/`) | Rust Engine / CLI (`firstproof-core`) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Domain Models & Settings** | UniFFI `EditSettings` / `FirstProofBridge` | `EditSettingsPayload` in `firstproof-wasm` | UniFFI `EditSettings` & `DefaultEditSettings.kt` | `EditSettings` in `firstproof-engine` |
+| **GPU Viewport Shaders** | `Shaders.metal` & `MetalCanvasView` | `GeneratedGLSL.ts` & `WebGLRenderer` | `ViewfinderShader.kt` & `AgxViewfinderRenderer` | `darkroom.wgsl`, `viewfinder.wgsl` & Naga |
+| **Inspector & Camera Controls** | SwiftUI Inspector Workspace View | `index.html` & `InspectorSyncController` | Jetpack Compose `MainScreen` & Tactile Decks | Serialization & XMP sidecar persistence |
+| **Optical / Calibration** | `FirstProofLensfun` bundle resolution | `WasmBridge.resolveLensCoefficients` | `DeviceSensorGeometry` & `PrimeLens` | `LensfunDatabase` in `firstproof-engine` |
+| **Export Parity** | `export.rs` / `encoders.rs` | `WasmBridge.exportRawFromScratchpad` | `ProofStorageService` & Pure Raw DNG | CLI headless export / ICC injection |
 
-**Rule**: If a feature is implemented on macOS but left as a stub or hardcoded constant in Web (or vice versa), the review **FAILS**.
+**Rule**: If a feature is implemented on one platform but left as a stub or hardcoded constant in another without documented justification, the review **FAILS**.
+
+**The Harness Extension Invariant**: Whenever a new platform, subsystem, sensor, or architectural boundary is added to the repository, the engineer or agent **MUST update `scripts/check.sh` and `scripts/anti_slop_sensor.py` in the same change**. Leaving new platforms out of the verification harness is strictly prohibited.
 
 ---
 

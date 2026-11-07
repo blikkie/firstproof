@@ -1,8 +1,12 @@
 package photo.firstproof.camera.ui.main
 
-import android.view.SurfaceHolder
-import android.view.SurfaceView
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -11,20 +15,25 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
@@ -41,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -48,12 +58,35 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import photo.firstproof.camera.core.capture.CameraService
 import uniffi.firstproof_engine.EmulsionArchetype
 import uniffi.firstproof_engine.PrintMediaMode
+import uniffi.firstproof_engine.RemjetBackingMode
 
 private val DarkBackground = Color(0xFF121212)
 private val SurfaceDark = Color(0xFF1E1E1E)
 private val AccentAmber = Color(0xFFFFB300)
 private val TextPrimary = Color(0xFFEDEDED)
 private val TextSecondary = Color(0xFFA0A0A0)
+
+data class FilmStockChoice(
+    val archetype: EmulsionArchetype,
+    val remjet: RemjetBackingMode,
+    val displayName: String
+)
+
+private val FilmStockChoices = listOf(
+    FilmStockChoice(EmulsionArchetype.NONE, RemjetBackingMode.INTACT, "AgX Clean Sensor"),
+    FilmStockChoice(EmulsionArchetype.ROCHESTER_PORTRAIT400, RemjetBackingMode.INTACT, "Rochester Portrait 400"),
+    FilmStockChoice(EmulsionArchetype.ASHIGARA_CHROME50, RemjetBackingMode.INTACT, "Ashigara Chrome 50"),
+    FilmStockChoice(EmulsionArchetype.ROCHESTER_K14_CHROME64, RemjetBackingMode.INTACT, "Rochester K14 Chrome 64"),
+    FilmStockChoice(EmulsionArchetype.ROCHESTER_CINEMA500, RemjetBackingMode.INTACT, "Rochester Cinema 500"),
+    FilmStockChoice(EmulsionArchetype.ROCHESTER_CINEMA500, RemjetBackingMode.STRIPPED, "Rochester Cinema 500 (with halation)"),
+    FilmStockChoice(EmulsionArchetype.ROCHESTER_DAYLIGHT200, RemjetBackingMode.INTACT, "Rochester Daylight 200"),
+    FilmStockChoice(EmulsionArchetype.MOBBERLEY_SILVER400, RemjetBackingMode.INTACT, "Mobberley Silver 400"),
+    FilmStockChoice(EmulsionArchetype.CAMBRIDGE_DIFFUSION100, RemjetBackingMode.INTACT, "Cambridge Diffusion 100"),
+    FilmStockChoice(EmulsionArchetype.LEVERKUSEN_PORTRAIT160, RemjetBackingMode.INTACT, "Leverkusen Portrait 160"),
+    FilmStockChoice(EmulsionArchetype.ASHIGARA_PORTRAIT400, RemjetBackingMode.INTACT, "Ashigara Portrait 400"),
+    FilmStockChoice(EmulsionArchetype.LIGURIA_CINEMA80, RemjetBackingMode.INTACT, "Liguria Cinema 80"),
+    FilmStockChoice(EmulsionArchetype.BAODING_SILVER100, RemjetBackingMode.INTACT, "Baoding Silver 100")
+)
 
 @Composable
 fun MainScreen(
@@ -74,8 +107,17 @@ fun MainScreen(
         if (state.isFilmDrawerOpen) {
             FilmStockBottomSheet(
                 currentStock = state.activeEmulsion,
-                onSelectStock = { viewModel.setEmulsion(it) },
+                currentRemjet = state.remjetBacking,
+                onSelectStock = { stock, remjet -> viewModel.setEmulsion(stock, remjet) },
                 onDismiss = { viewModel.setFilmDrawerOpen(false) }
+            )
+        }
+
+        if (state.isPrintDrawerOpen) {
+            PrintMediaBottomSheet(
+                currentMedia = state.activePrintMedia,
+                onSelectMedia = { viewModel.setPrintMedia(it) },
+                onDismiss = { viewModel.setPrintDrawerOpen(false) }
             )
         }
     }
@@ -86,69 +128,148 @@ private fun CameraView(
     viewModel: MainScreenViewModel,
     state: AppUiState
 ) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
+        val isLandscape = maxWidth > maxHeight
+        if (isLandscape) {
+            LandscapeCameraLayout(viewModel, state, maxWidth, maxHeight)
+        } else {
+            PortraitCameraLayout(viewModel, state, maxWidth, maxHeight)
+        }
+    }
+}
+
+@Composable
+private fun PortraitCameraLayout(
+    viewModel: MainScreenViewModel,
+    state: AppUiState,
+    maxW: Dp,
+    maxH: Dp
+) {
     Box(modifier = Modifier.fillMaxSize()) {
-        // 1. Live Camera SurfaceView
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                SurfaceView(ctx).apply {
-                    holder.addCallback(object : SurfaceHolder.Callback {
-                        override fun surfaceCreated(holder: SurfaceHolder) {
-                            viewModel.cameraService.startCamera(holder.surface)
-                        }
-                        override fun surfaceChanged(holder: SurfaceHolder, format: Int, w: Int, h: Int) {}
-                        override fun surfaceDestroyed(holder: SurfaceHolder) {
-                            viewModel.cameraService.closeCamera()
-                        }
-                    })
+        // Enforce authentic 3:4 sensor framing in portrait
+        val isHeightConstrained = maxW * (4f / 3f) > maxH
+        val viewfinderModifier = if (isHeightConstrained) {
+            Modifier
+                .fillMaxHeight()
+                .aspectRatio(3f / 4f)
+                .align(Alignment.Center)
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(3f / 4f)
+                .align(Alignment.Center)
+        }
+
+        // 1. Live Camera AgX Filmic Viewfinder (OpenGL ES 3.0 at 60 fps)
+        Box(modifier = viewfinderModifier) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    photo.firstproof.camera.core.viewfinder.AgxViewfinderSurfaceView(ctx) { surface, st ->
+                        viewModel.cameraService.startCamera(surface, st)
+                    }
+                },
+                update = { viewfinder ->
+                    viewfinder.updatePipeline(
+                        exposureEv = state.cameraState.exposureCompensationEv,
+                        contrastGain = 1.0f,
+                        agxMode = 2, // AgX Vivid (Troy Sobotka reference ASC-CDL punchy)
+                        emulsion = state.activeEmulsion,
+                        pushPullEv = 0.0f,
+                        printMedia = state.activePrintMedia,
+                        enlargerFilter = uniffi.firstproof_engine.EnlargerFilterMode.NEUTRAL_PANCHROMATIC,
+                        paperGrade = 0.0f,
+                        processDepth = 100.0f,
+                        lensCorrection = if (state.activeEdits.lensCorrectionEnabled) 0.35f else 0.0f
+                    )
                 }
-            }
-        )
+            )
 
-        // 2. Framing Reticle Overlay
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp)
-                .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(4.dp))
-        )
+            // 2. Framing Reticle Overlay (snapped directly to the 3:4 sensor frame)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(8.dp)
+                    .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(2.dp))
+            )
+        }
 
-        // 3. Top Status & Film Memo Bar
+        // 3. Top Status & Film/Print Memo Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 40.dp)
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
                 .align(Alignment.TopCenter),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Tactile Film Box Top Memo Badge
+            // Emulsion & Print Substrate Badges
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xFF2B2B2B).copy(alpha = 0.85f))
-                    .clickable { viewModel.setFilmDrawerOpen(true) }
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "🎞️ ${getEmulsionDisplayName(state.activeEmulsion)}",
-                    color = AccentAmber,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
-                )
-                Text(
-                    text = "  |  ${getPrintMediaDisplayName(state.activePrintMedia)}",
-                    color = TextSecondary,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace
-                )
+                // Film Stock Badge (includes halation variant)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF2B2B2B).copy(alpha = 0.85f))
+                        .clickable { viewModel.setFilmDrawerOpen(true) }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "🎞️ ${getEmulsionDisplayName(state.activeEmulsion, state.remjetBacking)}",
+                        color = AccentAmber,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+
+                // Print Media Substrate Badge
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF2B2B2B).copy(alpha = 0.85f))
+                        .clickable { viewModel.setPrintDrawerOpen(true) }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "📄 ${getPrintMediaDisplayName(state.activePrintMedia)}",
+                        color = if (state.activePrintMedia == PrintMediaMode.NONE) TextSecondary else AccentAmber,
+                        fontSize = 11.sp,
+                        fontWeight = if (state.activePrintMedia == PrintMediaMode.NONE) FontWeight.Normal else FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
             }
 
-            // Status badges: Mode, AE-L, GPS
+            // Status badges: Facing, Mode, AE-L
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                // Exposure Mode (Auto / M)
+                if (state.cameraState.hasFrontRawCamera) {
+                    Text(
+                        text = if (state.cameraState.isFrontFacing) "🤳 FRONT" else "📷 REAR",
+                        color = AccentAmber,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color.Black.copy(alpha = 0.6f))
+                            .clickable { viewModel.toggleCameraFacing() }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                }
+
                 Text(
                     text = if (state.cameraState.exposureMode == CameraService.ExposureMode.AUTO_PROGRAM) "AUTO" else "M",
                     color = if (state.cameraState.exposureMode == CameraService.ExposureMode.AUTO_PROGRAM) AccentAmber else Color.White,
@@ -162,7 +283,6 @@ private fun CameraView(
                         .padding(horizontal = 6.dp, vertical = 4.dp)
                 )
 
-                // AE Lock badge
                 if (state.cameraState.isAeLocked) {
                     Text(
                         text = "AE-L",
@@ -180,36 +300,14 @@ private fun CameraView(
             }
         }
 
-        // Status banner if present
-        AnimatedVisibility(
-            visible = state.statusMessage != null,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 85.dp)
-        ) {
-            state.statusMessage?.let { msg ->
-                Text(
-                    text = msg,
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.75f))
-                        .padding(horizontal = 12.dp, vertical = 4.dp)
-                )
-            }
-        }
-
         // 4. Bottom Tactile Control Deck
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
-                .background(Color.Black.copy(alpha = 0.7f))
-                .padding(horizontal = 16.dp, vertical = 20.dp),
+                .background(Color.Black.copy(alpha = 0.75f))
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Discrete Prime Selector
@@ -219,8 +317,8 @@ private fun CameraView(
                     .padding(bottom = 12.dp),
                 horizontalArrangement = Arrangement.Center
             ) {
-                CameraService.PrimeMode.entries.forEach { prime ->
-                    val isSelected = state.cameraState.activePrime == prime
+                state.cameraState.availablePrimes.forEach { prime ->
+                    val isSelected = state.cameraState.activePrime.id == prime.id
                     Text(
                         text = prime.displayLabel,
                         color = if (isSelected) AccentAmber else TextSecondary,
@@ -228,11 +326,11 @@ private fun CameraView(
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                         fontFamily = FontFamily.Monospace,
                         modifier = Modifier
-                            .padding(horizontal = 8.dp)
+                            .padding(horizontal = 6.dp)
                             .clip(RoundedCornerShape(6.dp))
                             .background(if (isSelected) Color(0xFF2A2A2A) else Color.Transparent)
                             .clickable { viewModel.setPrime(prime) }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
             }
@@ -271,7 +369,6 @@ private fun CameraView(
                 horizontalArrangement = Arrangement.SpaceAround,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Review badge / Edit mode entry
                 Box(
                     modifier = Modifier
                         .size(52.dp)
@@ -290,18 +387,12 @@ private fun CameraView(
                     )
                 }
 
-                // Mechanical Shutter Release Button
-                Box(
-                    modifier = Modifier
-                        .size(80.dp)
-                        .border(3.dp, Color.White, CircleShape)
-                        .padding(5.dp)
-                        .clip(CircleShape)
-                        .background(if (state.cameraState.isCapturing) Color.Red else AccentAmber)
-                        .clickable { viewModel.triggerShutter() }
+                TactileShutterButton(
+                    isCapturing = state.cameraState.isCapturing,
+                    onClick = { viewModel.triggerShutter() },
+                    size = 80.dp
                 )
 
-                // Lock toggle
                 Box(
                     modifier = Modifier
                         .size(52.dp)
@@ -325,7 +416,331 @@ private fun CameraView(
 }
 
 @Composable
+private fun LandscapeCameraLayout(
+    viewModel: MainScreenViewModel,
+    state: AppUiState,
+    maxW: Dp,
+    maxH: Dp
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
+        // Left & Center Viewfinder Area
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            contentAlignment = Alignment.Center
+        ) {
+            // Authentic 4:3 landscape camera sensor framing
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .aspectRatio(4f / 3f)
+            ) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        photo.firstproof.camera.core.viewfinder.AgxViewfinderSurfaceView(ctx) { surface, st ->
+                            viewModel.cameraService.startCamera(surface, st)
+                        }
+                    },
+                    update = { viewfinder ->
+                        viewfinder.updatePipeline(
+                            exposureEv = state.cameraState.exposureCompensationEv,
+                            contrastGain = 1.0f,
+                            agxMode = 2, // AgX Vivid (Troy Sobotka reference ASC-CDL punchy)
+                            emulsion = state.activeEmulsion,
+                            pushPullEv = 0.0f,
+                            printMedia = state.activePrintMedia,
+                            enlargerFilter = uniffi.firstproof_engine.EnlargerFilterMode.NEUTRAL_PANCHROMATIC,
+                            paperGrade = 0.0f,
+                            processDepth = 100.0f,
+                            lensCorrection = if (state.activeEdits.lensCorrectionEnabled) 0.35f else 0.0f
+                        )
+                    }
+                )
+
+                // 4:3 Reticle Overlay
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(8.dp)
+                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(2.dp))
+                )
+            }
+
+            // Top Status Bar Overlay across the viewfinder
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .align(Alignment.TopStart),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Film Stock Badge
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF2B2B2B).copy(alpha = 0.85f))
+                            .clickable { viewModel.setFilmDrawerOpen(true) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "🎞️ ${getEmulsionDisplayName(state.activeEmulsion, state.remjetBacking)}",
+                            color = AccentAmber,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+
+                    // Print Media Badge
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF2B2B2B).copy(alpha = 0.85f))
+                            .clickable { viewModel.setPrintDrawerOpen(true) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "📄 ${getPrintMediaDisplayName(state.activePrintMedia)}",
+                            color = if (state.activePrintMedia == PrintMediaMode.NONE) TextSecondary else AccentAmber,
+                            fontSize = 11.sp,
+                            fontWeight = if (state.activePrintMedia == PrintMediaMode.NONE) FontWeight.Normal else FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (state.cameraState.hasFrontRawCamera) {
+                        Text(
+                            text = if (state.cameraState.isFrontFacing) "🤳 FRONT" else "📷 REAR",
+                            color = AccentAmber,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color.Black.copy(alpha = 0.6f))
+                                .clickable { viewModel.toggleCameraFacing() }
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                        )
+                    }
+
+                    Text(
+                        text = if (state.cameraState.exposureMode == CameraService.ExposureMode.AUTO_PROGRAM) "AUTO" else "M",
+                        color = if (state.cameraState.exposureMode == CameraService.ExposureMode.AUTO_PROGRAM) AccentAmber else Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color.Black.copy(alpha = 0.6f))
+                            .clickable { viewModel.toggleExposureMode() }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+
+                    if (state.cameraState.isAeLocked) {
+                        Text(
+                            text = "AE-L",
+                            color = Color.Yellow,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color.Black.copy(alpha = 0.6f))
+                                .clickable { viewModel.toggleAeLock() }
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Right Tactile Rangefinder Grip Deck (Thumb controls)
+        Column(
+            modifier = Modifier
+                .width(180.dp)
+                .fillMaxHeight()
+                .background(Color.Black.copy(alpha = 0.85f))
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Dynamic Prime Selector
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                state.cameraState.availablePrimes.forEach { prime ->
+                    val isSelected = state.cameraState.activePrime.id == prime.id
+                    Text(
+                        text = prime.displayLabel,
+                        color = if (isSelected) AccentAmber else TextSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(if (isSelected) Color(0xFF2A2A2A) else Color.Transparent)
+                            .clickable { viewModel.setPrime(prime) }
+                            .padding(horizontal = 4.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
+            // EV Slider Section
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "EV ${if (state.cameraState.exposureCompensationEv >= 0) "+" else ""}${String.format("%.1f", state.cameraState.exposureCompensationEv)}",
+                    color = AccentAmber,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+                Slider(
+                    value = state.cameraState.exposureCompensationEv,
+                    onValueChange = { viewModel.setExposureCompensation(it) },
+                    valueRange = -3.0f..3.0f,
+                    steps = 11,
+                    colors = SliderDefaults.colors(
+                        thumbColor = AccentAmber,
+                        activeTrackColor = AccentAmber,
+                        inactiveTrackColor = Color.DarkGray
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            // Shutter Trigger & Review Section
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceAround,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(SurfaceDark)
+                        .border(1.dp, Color(0xFF333333), RoundedCornerShape(8.dp))
+                        .clickable { viewModel.setAppMode(AppMode.EDIT) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "EDIT",
+                        color = TextSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+
+                TactileShutterButton(
+                    isCapturing = state.cameraState.isCapturing,
+                    onClick = { viewModel.triggerShutter() },
+                    size = 72.dp
+                )
+
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(SurfaceDark)
+                        .border(1.dp, Color(0xFF333333), RoundedCornerShape(8.dp))
+                        .clickable { viewModel.toggleAeLock() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (state.cameraState.isAeLocked) "LOCKED" else "LOCK",
+                        color = if (state.cameraState.isAeLocked) AccentAmber else TextSecondary,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Mechanical rangefinder shutter button with an integrated processing ring.
+ *
+ * In neutral state:
+ *   - Pristine white mechanical boundary ring with classic amber release button.
+ *
+ * In capturing / processing state:
+ *   - Subtle spinning progress ring indicator in [AccentAmber] around the inner release core,
+ *     giving responsive tactile feedback that exposure capture or sensor DNG pipeline
+ *     is processing, without obscuring or cluttering the camera composition.
+ */
+@Composable
+private fun TactileShutterButton(
+    isCapturing: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 80.dp
+) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .border(3.dp, Color.White, CircleShape)
+            .padding(4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (isCapturing) {
+            CircularProgressIndicator(
+                modifier = Modifier.fillMaxSize(),
+                color = AccentAmber,
+                strokeWidth = 3.dp,
+                trackColor = Color.White.copy(alpha = 0.15f)
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize(if (isCapturing) 0.72f else 0.88f)
+                .clip(CircleShape)
+                .background(if (isCapturing) AccentAmber.copy(alpha = 0.5f) else AccentAmber)
+                .clickable(enabled = !isCapturing) { onClick() }
+        )
+    }
+}
+
+@Composable
 private fun EditView(
+    viewModel: MainScreenViewModel,
+    state: AppUiState
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isLandscape = maxWidth > maxHeight
+        if (isLandscape) {
+            LandscapeEditLayout(viewModel, state)
+        } else {
+            PortraitEditLayout(viewModel, state)
+        }
+    }
+}
+
+@Composable
+private fun PortraitEditLayout(
     viewModel: MainScreenViewModel,
     state: AppUiState
 ) {
@@ -335,7 +750,8 @@ private fun EditView(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(SurfaceDark)
-                .padding(horizontal = 16.dp, vertical = 36.dp),
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -351,7 +767,7 @@ private fun EditView(
             }
         }
 
-        // Top 55% Photo Canvas
+        // Top 52% Photo Canvas
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -369,7 +785,7 @@ private fun EditView(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Active Emulsion: ${getEmulsionDisplayName(state.activeEmulsion)}",
+                    text = "Active Emulsion: ${getEmulsionDisplayName(state.activeEmulsion, state.remjetBacking)}",
                     color = AccentAmber,
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace
@@ -383,7 +799,7 @@ private fun EditView(
             }
         }
 
-        // Bottom Categorized Tool Ribbon: [ Film | Print | Tone | Color | Optics | Crop ]
+        // Categorized Tool Ribbon
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -430,15 +846,132 @@ private fun EditView(
 }
 
 @Composable
+private fun LandscapeEditLayout(
+    viewModel: MainScreenViewModel,
+    state: AppUiState
+) {
+    Row(modifier = Modifier.fillMaxSize()) {
+        // Left 50% Photo Canvas
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .background(Color.Black)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SurfaceDark)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "DARKROOM INSPECTOR",
+                    color = AccentAmber,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+                TextButton(onClick = { viewModel.setAppMode(AppMode.CAMERA) }) {
+                    Text("CAMERA", color = Color.White, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = state.lastCapture?.let { "${it.stem}.dng" } ?: "NO CAPTURE LOADED",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Emulsion: ${getEmulsionDisplayName(state.activeEmulsion, state.remjetBacking)}",
+                        color = AccentAmber,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Text(
+                        text = "Print: ${getPrintMediaDisplayName(state.activePrintMedia)}",
+                        color = TextSecondary,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
+        }
+
+        // Right 50% Controls
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .background(DarkBackground)
+                .navigationBarsPadding()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SurfaceDark)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            ) {
+                EditCategory.entries.forEach { cat ->
+                    val isSelected = state.editCategory == cat
+                    Text(
+                        text = cat.label,
+                        color = if (isSelected) AccentAmber else TextSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (isSelected) Color(0xFF2C2C2C) else Color.Transparent)
+                            .clickable { viewModel.setEditCategory(cat) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(14.dp)
+            ) {
+                when (state.editCategory) {
+                    EditCategory.FILM -> FilmCategoryDeck(viewModel = viewModel, state = state)
+                    EditCategory.PRINT -> PrintCategoryDeck(viewModel = viewModel, state = state)
+                    EditCategory.TONE -> ToneCategoryDeck(viewModel = viewModel, state = state)
+                    EditCategory.COLOR -> ColorCategoryDeck(viewModel = viewModel, state = state)
+                    EditCategory.OPTICS -> OpticsCategoryDeck(viewModel = viewModel, state = state)
+                    EditCategory.CROP -> CropCategoryDeck(viewModel = viewModel, state = state)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun FilmCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
         Text("EMULSION ARCHETYPE", color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
         Spacer(modifier = Modifier.height(8.dp))
         Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-            EmulsionArchetype.entries.take(8).forEach { stock ->
-                val isSelected = state.activeEmulsion == stock
+            FilmStockChoices.take(8).forEach { choice ->
+                val isSelected = state.activeEmulsion == choice.archetype && state.remjetBacking == choice.remjet
                 Text(
-                    text = getEmulsionDisplayName(stock),
+                    text = choice.displayName,
                     color = if (isSelected) AccentAmber else TextSecondary,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
@@ -446,7 +979,7 @@ private fun FilmCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) 
                         .padding(end = 6.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .background(if (isSelected) Color(0xFF333333) else SurfaceDark)
-                        .clickable { viewModel.setEmulsion(stock) }
+                        .clickable { viewModel.setEmulsion(choice.archetype, choice.remjet) }
                         .padding(horizontal = 10.dp, vertical = 8.dp)
                 )
             }
@@ -514,10 +1047,50 @@ private fun ColorCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState)
 
 @Composable
 private fun OpticsCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
-    Column {
-        Text("OPTICS & CORRECTIONS", color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-        Spacer(modifier = Modifier.height(8.dp))
-        Text("Zero-plastic invariant: Lens corrections remain non-destructive in XMP.", color = Color.Gray, fontSize = 11.sp)
+    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        Text("OPTICS & GEOMETRY", color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+        Spacer(modifier = Modifier.height(12.dp))
+
+        val isEnabled = state.activeEdits.lensCorrectionEnabled
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(SurfaceDark)
+                .clickable { viewModel.toggleLensCorrection() }
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Anamorphic Edge De-Squeeze",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = if (isEnabled) "Active: Compresses perimeter wide-angle elongation so subjects at the edge maintain natural proportions."
+                           else "Bypass: Pure rectilinear raw optical projection.",
+                    color = TextSecondary,
+                    fontSize = 11.sp
+                )
+            }
+            Text(
+                text = if (isEnabled) "ON" else "OFF",
+                color = if (isEnabled) AccentAmber else Color.Gray,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier
+                    .padding(start = 12.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (isEnabled) Color(0xFF333333) else Color(0xFF222222))
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            )
+        }
     }
 }
 
@@ -571,7 +1144,8 @@ private fun SliderRow(
 @Composable
 private fun FilmStockBottomSheet(
     currentStock: EmulsionArchetype,
-    onSelectStock: (EmulsionArchetype) -> Unit,
+    currentRemjet: RemjetBackingMode,
+    onSelectStock: (EmulsionArchetype, RemjetBackingMode) -> Unit,
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(
@@ -582,7 +1156,8 @@ private fun FilmStockBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp)
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .verticalScroll(rememberScrollState())
         ) {
             Text(
                 text = "LOADED FILM STOCK",
@@ -593,20 +1168,21 @@ private fun FilmStockBottomSheet(
             )
             Spacer(modifier = Modifier.height(16.dp))
 
-            EmulsionArchetype.entries.forEach { stock ->
-                val isSelected = stock == currentStock
+            FilmStockChoices.forEach { choice ->
+                val isSelected = choice.archetype == currentStock && choice.remjet == currentRemjet
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(vertical = 2.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (isSelected) Color(0xFF2C2C2C) else Color.Transparent)
-                        .clickable { onSelectStock(stock) }
+                        .clickable { onSelectStock(choice.archetype, choice.remjet) }
                         .padding(horizontal = 12.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = getEmulsionDisplayName(stock),
+                        text = choice.displayName,
                         color = if (isSelected) AccentAmber else Color.White,
                         fontSize = 13.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
@@ -621,26 +1197,88 @@ private fun FilmStockBottomSheet(
     }
 }
 
-private fun getEmulsionDisplayName(stock: EmulsionArchetype): String = when (stock) {
-    EmulsionArchetype.ROCHESTER_PORTRAIT400 -> "Portra 400"
-    EmulsionArchetype.ASHIGARA_CHROME50 -> "Velvia 50"
-    EmulsionArchetype.MOBBERLEY_SILVER400 -> "HP5 Plus 400"
-    EmulsionArchetype.ROCHESTER_K14_CHROME64 -> "Kodachrome 64"
-    EmulsionArchetype.ROCHESTER_CINEMA500 -> "Vision3 500T"
-    EmulsionArchetype.CAMBRIDGE_DIFFUSION100 -> "Polaroid SX-70"
-    EmulsionArchetype.LEVERKUSEN_PORTRAIT160 -> "Agfacolor 160"
-    EmulsionArchetype.LIGURIA_CINEMA80 -> "Ferrania P30"
-    EmulsionArchetype.BAODING_SILVER100 -> "Lucky SHD 100"
-    EmulsionArchetype.NONE -> "Linear Sensor Neutral"
-    else -> stock.name
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PrintMediaBottomSheet(
+    currentMedia: PrintMediaMode,
+    onSelectMedia: (PrintMediaMode) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(),
+        containerColor = SurfaceDark
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
+            Text(
+                text = "FINE-ART PRINT SUBSTRATE",
+                color = AccentAmber,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+
+            PrintMediaMode.entries.forEach { media ->
+                val isSelected = media == currentMedia
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isSelected) Color(0xFF2C2C2C) else Color.Transparent)
+                        .clickable { onSelectMedia(media) }
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = getPrintMediaDisplayName(media),
+                        color = if (isSelected) AccentAmber else Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    if (isSelected) {
+                        Text("ACTIVE", color = AccentAmber, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun getEmulsionDisplayName(stock: EmulsionArchetype, remjet: RemjetBackingMode = RemjetBackingMode.INTACT): String {
+    if (stock == EmulsionArchetype.ROCHESTER_CINEMA500 && remjet == RemjetBackingMode.STRIPPED) {
+        return "Rochester Cinema 500 (with halation)"
+    }
+    return when (stock) {
+        EmulsionArchetype.NONE -> "AgX Clean Sensor"
+        EmulsionArchetype.ROCHESTER_PORTRAIT400 -> "Rochester Portrait 400"
+        EmulsionArchetype.ASHIGARA_CHROME50 -> "Ashigara Chrome 50"
+        EmulsionArchetype.ROCHESTER_K14_CHROME64 -> "Rochester K14 Chrome 64"
+        EmulsionArchetype.ROCHESTER_CINEMA500 -> "Rochester Cinema 500"
+        EmulsionArchetype.ROCHESTER_DAYLIGHT200 -> "Rochester Daylight 200"
+        EmulsionArchetype.MOBBERLEY_SILVER400 -> "Mobberley Silver 400"
+        EmulsionArchetype.CAMBRIDGE_DIFFUSION100 -> "Cambridge Diffusion 100"
+        EmulsionArchetype.LEVERKUSEN_PORTRAIT160 -> "Leverkusen Portrait 160"
+        EmulsionArchetype.ASHIGARA_PORTRAIT400 -> "Ashigara Portrait 400"
+        EmulsionArchetype.LIGURIA_CINEMA80 -> "Liguria Cinema 80"
+        EmulsionArchetype.BAODING_SILVER100 -> "Baoding Silver 100"
+    }
 }
 
 private fun getPrintMediaDisplayName(media: PrintMediaMode): String = when (media) {
-    PrintMediaMode.BARYTA_SILVER_GELATIN -> "Baryta Gelatin"
-    PrintMediaMode.WARMTONE_CHLOROBROMIDE -> "Chlorobromide"
-    PrintMediaMode.PLATINUM_PALLADIUM -> "Platinum/Palladium"
-    PrintMediaMode.CYANOTYPE -> "Cyanotype"
-    PrintMediaMode.BAMAKO_SILVER_CONTACT -> "Bamako Contact"
-    PrintMediaMode.NONE -> "Direct Print"
-    else -> media.name
+    PrintMediaMode.NONE -> "None (Pure AgX)"
+    PrintMediaMode.CHROMOGENIC_TYPE_C -> "Chromogenic Type-C (RA-4)"
+    PrintMediaMode.SILVER_DYE_BLEACH -> "Silver Dye Bleach"
+    PrintMediaMode.BARYTA_SILVER_GELATIN -> "Baryta Silver Gelatin"
+    PrintMediaMode.WARMTONE_CHLOROBROMIDE -> "Warmtone Chlorobromide"
+    PrintMediaMode.PLATINUM_PALLADIUM -> "Platinum / Palladium"
+    PrintMediaMode.CYANOTYPE -> "Historic Cyanotype"
+    PrintMediaMode.BAMAKO_SILVER_CONTACT -> "Bamako Silver Contact"
 }

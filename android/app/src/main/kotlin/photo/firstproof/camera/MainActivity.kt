@@ -33,6 +33,9 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
+    setShowWhenLocked(true)
+    setTurnScreenOn(true)
+    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
     checkAndRequestPermissions()
 
@@ -46,6 +49,16 @@ class MainActivity : ComponentActivity() {
         }
       }
     }
+  }
+
+  override fun onResume() {
+    super.onResume()
+    viewModel.onResume()
+  }
+
+  override fun onPause() {
+    super.onPause()
+    viewModel.onPause()
   }
 
   private fun checkAndRequestPermissions() {

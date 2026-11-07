@@ -798,7 +798,7 @@ fn cmd_bundle_lensfun(args: &[String]) -> Result<(), String> {
 fn print_shaders_help() {
     println!(
         r#"firstproof-cli shaders
-Transpile canonical WGSL darkroom shaders to Metal and WebGL 2 GLSL.
+Transpile canonical WGSL darkroom shaders to Metal, WebGL 2 GLSL, WebGPU WGSL, and Android GLES 3.0.
 
 USAGE:
     firstproof-cli shaders [OPTIONS]
@@ -811,6 +811,8 @@ OPTIONS:
                      (default: web/src/shaders/GeneratedGLSL.ts)
     --wgsl <PATH>    Target path for WebGPU TypeScript WGSL output
                      (default: web/src/shaders/CanonicalWGSL.ts)
+    --android <PATH> Target path for Android Kotlin GLSL output
+                     (default: android/app/src/main/kotlin/photo/firstproof/camera/core/viewfinder/ViewfinderShader.kt)
     -h, --help       Print this help message
 "#
     );
@@ -821,6 +823,7 @@ fn cmd_shaders(args: &[String]) -> Result<(), String> {
     let mut msl_path = PathBuf::from("FirstProofApp/Sources/Shaders/Shaders.metal");
     let mut glsl_path = PathBuf::from("web/src/shaders/GeneratedGLSL.ts");
     let mut wgsl_path = PathBuf::from("web/src/shaders/CanonicalWGSL.ts");
+    let mut android_path = PathBuf::from("android/app/src/main/kotlin/photo/firstproof/camera/core/viewfinder/ViewfinderShader.kt");
 
     let mut i = 0;
     while i < args.len() {
@@ -836,6 +839,10 @@ fn cmd_shaders(args: &[String]) -> Result<(), String> {
             }
             "--wgsl" if i + 1 < args.len() => {
                 wgsl_path = PathBuf::from(&args[i + 1]);
+                i += 1;
+            }
+            "--android" if i + 1 < args.len() => {
+                android_path = PathBuf::from(&args[i + 1]);
                 i += 1;
             }
             "-h" | "--help" => {
@@ -885,10 +892,14 @@ export const CANONICAL_DARKROOM_WGSL = `{}`;
         raw_wgsl
     );
 
+    let android_content = firstproof_engine::shader::compile_to_android_viewfinder_kotlin()
+        .map_err(|e| e.to_string())?;
+
     let targets = [
         ("MSL (.metal)", &msl_path, &msl_content),
         ("WebGL 2 (GLSL TS)", &glsl_path, &glsl_content),
         ("WebGPU (WGSL TS)", &wgsl_path, &wgsl_content),
+        ("Android (GLES 3.0 KT)", &android_path, &android_content),
     ];
 
     if check_only {

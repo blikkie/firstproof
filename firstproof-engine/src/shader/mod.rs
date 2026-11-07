@@ -47,6 +47,19 @@ pub fn canonical_wgsl() -> &'static str {
     )
 }
 
+/// Returns the concatenated, single-source-of-truth canonical WGSL viewfinder shader.
+pub fn canonical_viewfinder_wgsl() -> &'static str {
+    concat!(
+        include_str!("../../../firstproof-engine/shaders/types.wgsl"),
+        "\n",
+        include_str!("../../../firstproof-engine/shaders/constants.wgsl"),
+        "\n",
+        include_str!("../../../firstproof-engine/shaders/color_science.wgsl"),
+        "\n",
+        include_str!("../../../firstproof-engine/shaders/viewfinder.wgsl"),
+    )
+}
+
 /// Compiles canonical WGSL to Metal Shading Language (.metal) for macOS AppKit viewport rendering.
 pub fn compile_to_msl() -> Result<String, ShaderError> {
     let source = canonical_wgsl();
@@ -259,3 +272,173 @@ pub fn compile_to_glsl() -> Result<String, ShaderError> {
     glsl_writer.write().map_err(|e| ShaderError::Glsl(e.to_string()))?;
     Ok(glsl_out)
 }
+
+/// Compiles canonical viewfinder WGSL to GLSL ES 300 fragment shader.
+pub fn compile_viewfinder_glsl() -> Result<String, ShaderError> {
+    let source = canonical_viewfinder_wgsl();
+    let module = wgsl::parse_str(source).map_err(|e| ShaderError::Parse(e.emit_to_string(source)))?;
+
+    let mut validator = Validator::new(ValidationFlags::all(), Capabilities::all());
+    let info = validator.validate(&module).map_err(|e| ShaderError::Validation(e.emit_to_string(source)))?;
+
+    let mut glsl_binding_map = BTreeMap::new();
+    glsl_binding_map.insert(naga::ResourceBinding { group: 0, binding: 0 }, 0); // UBO
+    glsl_binding_map.insert(naga::ResourceBinding { group: 0, binding: 1 }, 0); // texture 0
+
+    let glsl_options = glsl::Options {
+        version: glsl::Version::Embedded { version: 300, is_webgl: false },
+        binding_map: glsl_binding_map,
+        ..Default::default()
+    };
+
+    let pipeline_options = glsl::PipelineOptions {
+        shader_stage: naga::ShaderStage::Fragment,
+        entry_point: "viewfinderFragment".to_string(),
+        multiview: None,
+    };
+
+    let mut glsl_out = String::new();
+    let mut glsl_writer = glsl::Writer::new(
+        &mut glsl_out,
+        &module,
+        &info,
+        &glsl_options,
+        &pipeline_options,
+        naga::proc::BoundsCheckPolicies::default(),
+    ).map_err(|e| ShaderError::Glsl(e.to_string()))?;
+
+    glsl_writer.write().map_err(|e| ShaderError::Glsl(e.to_string()))?;
+    Ok(glsl_out)
+}
+
+/// Compiles and formats the complete Android AgxFilmicShader.kt source file,
+/// adapting the Naga-transpiled canonical GLSL for Camera2 OES external preview stream.
+pub fn compile_to_android_viewfinder_kotlin() -> Result<String, ShaderError> {
+    let raw_glsl = compile_viewfinder_glsl()?;
+
+    // Adapt Naga GLSL for Android Camera2 SurfaceTexture external OES texture:
+    // 1. Enable OES external extensions
+    // 2. Map standard 2D sampler to samplerExternalOES
+    let mut adapted_glsl = String::new();
+    let lines: Vec<&str> = raw_glsl.lines().collect();
+    let mut inserted_extensions = false;
+
+    for line in lines {
+        if line.starts_with("#version 300 es") {
+            adapted_glsl.push_str(line);
+            adapted_glsl.push('\n');
+            if !inserted_extensions {
+                adapted_glsl.push_str("#extension GL_OES_EGL_image_external_essl3 : enable\n");
+                adapted_glsl.push_str("#extension GL_OES_EGL_image_external : enable\n");
+                inserted_extensions = true;
+            }
+        } else if line.contains("sampler2D _group_0_binding_1_fs;") || line.contains("sampler2D u_viewfinder_texture;") {
+            adapted_glsl.push_str("uniform samplerExternalOES uTexture;\n");
+        } else if line.contains("_group_0_binding_1_fs") {
+            adapted_glsl.push_str(&line.replace("_group_0_binding_1_fs", "uTexture"));
+            adapted_glsl.push('\n');
+        } else {
+            adapted_glsl.push_str(line);
+            adapted_glsl.push('\n');
+        }
+    }
+
+    let kt_content = format!(
+        r##"package photo.firstproof.camera.core.viewfinder
+
+// AUTO-GENERATED from canonical WGSL by firstproof-cli shaders (Story 4.8 / Epic 5.6)
+// DO NOT EDIT DIRECTLY. Edit firstproof-engine/shaders/*.wgsl instead.
+
+import android.opengl.GLES30
+import android.util.Log
+
+/**
+ * OpenGL ES 3.0 shader program evaluating AgX Filmic Tone Mapping,
+ * 11 Photochemical Emulsion Archetypes, and 7 Curated Fine-Art Print Media
+ * in real-time Linear Rec.2020 at 60 fps.
+ *
+ * Mechanically transpiled via Naga from canonical WGSL shaders.
+ */
+object ViewfinderShader {{
+
+    private const val TAG = "ViewfinderShader"
+
+    const val SHADER_UNIFORM_BLOCK_NAME = "ViewfinderUniforms_block_0Fragment"
+    const val SHADER_UNIFORM_SIZE_BYTES = 48
+
+    const val VERTEX_SHADER_SOURCE = """#version 300 es
+layout(location = 0) in vec4 aPosition;
+layout(location = 1) in vec4 aTexCoord;
+
+uniform mat4 uTexMatrix;
+smooth out vec2 _vs2fs_location0;
+
+void main() {{
+    gl_Position = aPosition;
+    _vs2fs_location0 = (uTexMatrix * aTexCoord).xy;
+}}
+"""
+
+    const val FRAGMENT_SHADER_SOURCE = """{}"""
+
+    fun compileShader(type: Int, source: String): Int {{
+        val shader = GLES30.glCreateShader(type)
+        if (shader == 0) {{
+            Log.e(TAG, "Could not create shader type: " + type)
+            return 0
+        }}
+        GLES30.glShaderSource(shader, source)
+        GLES30.glCompileShader(shader)
+        val compiled = IntArray(1)
+        GLES30.glGetShaderiv(shader, GLES30.GL_COMPILE_STATUS, compiled, 0)
+        if (compiled[0] == 0) {{
+            val info = GLES30.glGetShaderInfoLog(shader)
+            Log.e(TAG, "Could not compile shader " + type + ": " + info)
+            GLES30.glDeleteShader(shader)
+            return 0
+        }}
+        return shader
+    }}
+
+    fun createProgram(vertexSrc: String, fragmentSrc: String): Int {{
+        val vertexShader = compileShader(GLES30.GL_VERTEX_SHADER, vertexSrc)
+        if (vertexShader == 0) return 0
+        val fragmentShader = compileShader(GLES30.GL_FRAGMENT_SHADER, fragmentSrc)
+        if (fragmentShader == 0) {{
+            GLES30.glDeleteShader(vertexShader)
+            return 0
+        }}
+
+        val program = GLES30.glCreateProgram()
+        if (program == 0) {{
+            Log.e(TAG, "Could not create GLES30 program")
+            GLES30.glDeleteShader(vertexShader)
+            GLES30.glDeleteShader(fragmentShader)
+            return 0
+        }}
+
+        GLES30.glAttachShader(program, vertexShader)
+        GLES30.glAttachShader(program, fragmentShader)
+        GLES30.glLinkProgram(program)
+
+        val linked = IntArray(1)
+        GLES30.glGetProgramiv(program, GLES30.GL_LINK_STATUS, linked, 0)
+        if (linked[0] == 0) {{
+            val info = GLES30.glGetProgramInfoLog(program)
+            Log.e(TAG, "Could not link program: " + info)
+            GLES30.glDeleteProgram(program)
+            GLES30.glDeleteShader(vertexShader)
+            GLES30.glDeleteShader(fragmentShader)
+            return 0
+        }}
+
+        return program
+    }}
+}}
+"##,
+        adapted_glsl.trim_end()
+    );
+
+    Ok(kt_content)
+}
+

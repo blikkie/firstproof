@@ -52,6 +52,7 @@ def check_boundary_anchoring():
         ROOT_DIR / "web" / "src" / "shaders",
         ROOT_DIR / "firstproof-engine" / "src",
         ROOT_DIR / "firstproof-engine" / "shaders",
+        ROOT_DIR / "android" / "app" / "src",
     ]
     pattern = re.compile(r"\+\s*0\.016|\+\s*0\.035|\bbase_?refl\b", re.IGNORECASE)
     
@@ -59,7 +60,7 @@ def check_boundary_anchoring():
         if not target.exists():
             continue
         for path in target.rglob("*"):
-            if path.suffix in [".metal", ".ts", ".rs", ".wgsl"]:
+            if path.suffix in [".metal", ".ts", ".rs", ".wgsl", ".kt", ".glsl"]:
 
                 try:
                     content = path.read_text(encoding="utf-8")
@@ -282,6 +283,34 @@ def check_edit_settings_parity():
                         violations.append(f"EditSettings.{r_field} is missing from getDefaultEdits in web/src/utils/edits.ts")
             else:
                 violations.append("Could not find getDefaultEdits in web/src/utils/edits.ts")
+
+        # 4. DefaultEditSettings in android/app/src/main/kotlin/photo/firstproof/camera/core/capture/DefaultEditSettings.kt
+        android_defaults_kt = (
+            ROOT_DIR
+            / "android"
+            / "app"
+            / "src"
+            / "main"
+            / "kotlin"
+            / "photo"
+            / "firstproof"
+            / "camera"
+            / "core"
+            / "capture"
+            / "DefaultEditSettings.kt"
+        )
+        if android_defaults_kt.exists():
+            content_android = android_defaults_kt.read_text(encoding="utf-8")
+            for r_field in rust_fields:
+                c_field = to_camel(r_field)
+                if (
+                    f"{c_field} =" not in content_android
+                    and f"{c_field}=" not in content_android
+                    and f"`{c_field}`" not in content_android
+                ):
+                    violations.append(
+                        f"EditSettings.{r_field} ({c_field}) is missing from DefaultEditSettings.kt in android"
+                    )
 
     except Exception as e:
         violations.append(f"Failed to check EditSettings parity: {e}")

@@ -7,6 +7,7 @@ import org.junit.Test
 import photo.firstproof.camera.core.storage.ProofStorageService
 import uniffi.firstproof_engine.EmulsionArchetype
 import uniffi.firstproof_engine.PrintMediaMode
+import uniffi.firstproof_engine.RemjetBackingMode
 
 class MainScreenViewModelTest {
 
@@ -16,10 +17,12 @@ class MainScreenViewModelTest {
 
         assertEquals(AppMode.CAMERA, state.appMode)
         assertEquals(EditCategory.FILM, state.editCategory)
-        assertEquals(EmulsionArchetype.ROCHESTER_PORTRAIT400, state.activeEmulsion)
-        assertEquals(PrintMediaMode.BARYTA_SILVER_GELATIN, state.activePrintMedia)
+        assertEquals(EmulsionArchetype.NONE, state.activeEmulsion)
+        assertEquals(RemjetBackingMode.INTACT, state.remjetBacking)
+        assertEquals(PrintMediaMode.NONE, state.activePrintMedia)
         assertEquals(ProofStorageService.CaptureFormat.RAW_AND_PROOF_JPEG, state.captureFormat)
         assertFalse(state.isFilmDrawerOpen)
+        assertFalse(state.isPrintDrawerOpen)
     }
 
     @Test

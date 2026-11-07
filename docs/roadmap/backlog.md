@@ -113,8 +113,8 @@ First Proof Android Camera bypasses vendor ISP computational processing entirely
     - Instantly visible to other apps (messaging, Signal, WhatsApp, email) for effortless attaching without requiring manual darkroom export.
     - User-selectable capture format toggle: `[ RAW + Proof JPEG | RAW Only ]`.
 
-- **Milestone 2: Real-Time AgX Filmic Viewfinder & Photochemical Chemistry (Linear Rec.2020 at 60fps)**
-  - **GPU Viewfinder Pipeline**: Custom `SurfaceView` / `TextureView` backed by OpenGL ES 3.0 or Vulkan shader pipeline.
+- **Milestone 2: Real-Time AgX Filmic Viewfinder & Photochemical Chemistry (Linear Rec.2020 at 60fps) [COMPLETED]**
+  - **GPU Viewfinder Pipeline**: Custom `AgxViewfinderSurfaceView` backed by OpenGL ES 3.0 shader pipeline (`GL_TEXTURE_EXTERNAL_OES` texture stream).
   - **Wide-Gamut Color Transform**: Live conversion of camera sensor preview streams into Linear Rec.2020 working space, applying Troy Sobotka's open-domain AgX filmic tone mapper in real-time.
   - **Organic Photopic Highlight Roll-off**: Highlights desaturate naturally toward white, eliminating electric cyan skies and clipped digital knees directly in the live viewfinder.
   - **First-Class Photochemical Emulsion & Print Medium Pipeline (Live in Viewfinder)**:
@@ -123,6 +123,7 @@ First Proof Android Camera bypasses vendor ISP computational processing entirely
     - **Historic Print Media Substrates**: Live darkroom print proofing on Baryta Silver Gelatin (fiber-base), Warmtone Chlorobromide, Platinum/Palladium noble metal contact, Cyanotype, and Bamako Silver Contact prints.
     - **Optical Enlarger Contrast Filters**: For monochrome stocks, live selection of physical optical contrast filters (Yellow K2, Orange 16, Red 25A, Green X1, Orthochromatic).
     - **Non-Destructive Invariant**: The live viewfinder renders the chosen film stock/print medium in real time, but the saved master DNG remains 100% pure, unbaked Bayer RAW. The active emulsion, format, push/pull EV, and print media persist in the companion `.xmp` sidecar for full cross-platform parity on desktop and web.
+  - **Verified Dual-Engine Parity**: Automated test harnesses in Kotlin (`AgxShaderParityTest`) and Rust (`android_shader_parity`) enforcing bit-level dual-engine parity ($\Delta E_{00} < 0.5$), boundary anchoring $f(0.0) \equiv 0.0, f(1.0) \equiv 1.0$, and strict monotonicity $f'(x) > 0$ across the 21-step photometric grey wedge.
 
 - **Milestone 3: Tactile Mechanical Control Deck & Ergonomics (Leica/Hasselblad Craft)**
   - **Jetpack Compose Material 3 Surface**: Quiet, matte dark slate palette (`#121212` / `#181818`) with zero distracting animations or saturated UI chrome.

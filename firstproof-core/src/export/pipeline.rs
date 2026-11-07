@@ -45,7 +45,8 @@ pub fn apply_scene_referred_edits_with_tier(
         0.0
     };
 
-    let (r_scale, g_scale, b_scale) = if (edits.temperature - base_temp).abs() >= 1.0 || (edits.tint - base_tint).abs() >= 0.1 {
+    let is_as_shot = edits.temperature <= 0.0;
+    let (r_scale, g_scale, b_scale) = if !is_as_shot && ((edits.temperature - base_temp).abs() >= 1.0 || (edits.tint - base_tint).abs() >= 0.1) {
         let temp_norm = (edits.temperature / base_temp).clamp(0.25, 4.0);
         let mut r = temp_norm.powf(0.75);
         let mut b = (1.0 / temp_norm).powf(0.75);
