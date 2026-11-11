@@ -245,8 +245,7 @@ private fun PortraitCameraLayout(
                         color = AccentAmber,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.rotate(uiRotationAngle)
+                        fontFamily = FontFamily.Monospace
                     )
                 }
 
@@ -264,8 +263,7 @@ private fun PortraitCameraLayout(
                         color = if (state.activePrintMedia == PrintMediaMode.NONE) TextSecondary else AccentAmber,
                         fontSize = 11.sp,
                         fontWeight = if (state.activePrintMedia == PrintMediaMode.NONE) FontWeight.Normal else FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.rotate(uiRotationAngle)
+                        fontFamily = FontFamily.Monospace
                     )
                 }
             }
@@ -284,7 +282,6 @@ private fun PortraitCameraLayout(
                             .background(Color.Black.copy(alpha = 0.6f))
                             .clickable { viewModel.toggleCameraFacing() }
                             .padding(horizontal = 6.dp, vertical = 4.dp)
-                            .rotate(uiRotationAngle)
                     )
                 }
 
@@ -299,7 +296,6 @@ private fun PortraitCameraLayout(
                         .background(Color.Black.copy(alpha = 0.6f))
                         .clickable { viewModel.toggleExposureMode() }
                         .padding(horizontal = 6.dp, vertical = 4.dp)
-                        .rotate(uiRotationAngle)
                 )
 
                 if (state.cameraState.isAeLocked) {
@@ -314,7 +310,6 @@ private fun PortraitCameraLayout(
                             .background(Color.Black.copy(alpha = 0.6f))
                             .clickable { viewModel.toggleAeLock() }
                             .padding(horizontal = 6.dp, vertical = 4.dp)
-                            .rotate(uiRotationAngle)
                     )
                 }
             }
