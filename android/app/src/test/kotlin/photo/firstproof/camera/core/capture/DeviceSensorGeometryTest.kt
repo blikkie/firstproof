@@ -45,4 +45,28 @@ class DeviceSensorGeometryTest {
         // 2x in-sensor center crop: (1 - 0.5) / 2 = 0.25
         assertEquals(0.25f, DeviceSensorGeometry.computeCropInset(2.0f), 1e-4f)
     }
+
+    @Test
+    fun testOrientationSensorToDegrees() {
+        // Unknown / flat orientation preserves fallback
+        assertEquals(90, DeviceSensorGeometry.orientationSensorToDegrees(-1, fallbackDegrees = 90))
+        assertEquals(0, DeviceSensorGeometry.orientationSensorToDegrees(-1, fallbackDegrees = 0))
+
+        // Cardinal orientations
+        assertEquals(0, DeviceSensorGeometry.orientationSensorToDegrees(0))
+        assertEquals(0, DeviceSensorGeometry.orientationSensorToDegrees(355))
+        assertEquals(0, DeviceSensorGeometry.orientationSensorToDegrees(15))
+
+        assertEquals(270, DeviceSensorGeometry.orientationSensorToDegrees(90))
+        assertEquals(270, DeviceSensorGeometry.orientationSensorToDegrees(80))
+        assertEquals(270, DeviceSensorGeometry.orientationSensorToDegrees(100))
+
+        assertEquals(180, DeviceSensorGeometry.orientationSensorToDegrees(180))
+        assertEquals(180, DeviceSensorGeometry.orientationSensorToDegrees(170))
+        assertEquals(180, DeviceSensorGeometry.orientationSensorToDegrees(190))
+
+        assertEquals(90, DeviceSensorGeometry.orientationSensorToDegrees(270))
+        assertEquals(90, DeviceSensorGeometry.orientationSensorToDegrees(260))
+        assertEquals(90, DeviceSensorGeometry.orientationSensorToDegrees(280))
+    }
 }

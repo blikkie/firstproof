@@ -3,9 +3,12 @@ package photo.firstproof.camera.ui.main
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -47,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -149,6 +153,17 @@ private fun PortraitCameraLayout(
     maxW: Dp,
     maxH: Dp
 ) {
+    val uiRotationAngle by animateFloatAsState(
+        targetValue = when (state.cameraState.deviceOrientationDegrees) {
+            90 -> 90f
+            180 -> 180f
+            270 -> -90f
+            else -> 0f
+        },
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "cameraControlsRotation"
+    )
+
     Box(modifier = Modifier.fillMaxSize()) {
         // Enforce authentic 3:4 sensor framing in portrait
         val isHeightConstrained = maxW * (4f / 3f) > maxH
@@ -230,7 +245,8 @@ private fun PortraitCameraLayout(
                         color = AccentAmber,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.rotate(uiRotationAngle)
                     )
                 }
 
@@ -248,7 +264,8 @@ private fun PortraitCameraLayout(
                         color = if (state.activePrintMedia == PrintMediaMode.NONE) TextSecondary else AccentAmber,
                         fontSize = 11.sp,
                         fontWeight = if (state.activePrintMedia == PrintMediaMode.NONE) FontWeight.Normal else FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.rotate(uiRotationAngle)
                     )
                 }
             }
@@ -267,6 +284,7 @@ private fun PortraitCameraLayout(
                             .background(Color.Black.copy(alpha = 0.6f))
                             .clickable { viewModel.toggleCameraFacing() }
                             .padding(horizontal = 6.dp, vertical = 4.dp)
+                            .rotate(uiRotationAngle)
                     )
                 }
 
@@ -281,6 +299,7 @@ private fun PortraitCameraLayout(
                         .background(Color.Black.copy(alpha = 0.6f))
                         .clickable { viewModel.toggleExposureMode() }
                         .padding(horizontal = 6.dp, vertical = 4.dp)
+                        .rotate(uiRotationAngle)
                 )
 
                 if (state.cameraState.isAeLocked) {
@@ -295,6 +314,7 @@ private fun PortraitCameraLayout(
                             .background(Color.Black.copy(alpha = 0.6f))
                             .clickable { viewModel.toggleAeLock() }
                             .padding(horizontal = 6.dp, vertical = 4.dp)
+                            .rotate(uiRotationAngle)
                     )
                 }
             }
@@ -331,6 +351,7 @@ private fun PortraitCameraLayout(
                             .background(if (isSelected) Color(0xFF2A2A2A) else Color.Transparent)
                             .clickable { viewModel.setPrime(prime) }
                             .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .rotate(uiRotationAngle)
                     )
                 }
             }
@@ -347,7 +368,7 @@ private fun PortraitCameraLayout(
                     color = AccentAmber,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.width(60.dp)
+                    modifier = Modifier.width(60.dp).rotate(uiRotationAngle)
                 )
                 Slider(
                     value = state.cameraState.exposureCompensationEv,
@@ -383,7 +404,8 @@ private fun PortraitCameraLayout(
                         color = TextSecondary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.rotate(uiRotationAngle)
                     )
                 }
 
@@ -407,7 +429,8 @@ private fun PortraitCameraLayout(
                         color = if (state.cameraState.isAeLocked) AccentAmber else TextSecondary,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.rotate(uiRotationAngle)
                     )
                 }
             }

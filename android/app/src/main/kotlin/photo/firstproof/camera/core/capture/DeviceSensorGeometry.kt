@@ -35,6 +35,26 @@ object DeviceSensorGeometry {
     }
 
     /**
+     * Quantizes physical orientation angle from OrientationEventListener (0..359 degrees)
+     * into cardinal device degrees (0, 90, 180, 270) independently of system display rotation lock.
+     *
+     * Maps to canonical Surface rotation equivalents:
+     * - [45, 135)  -> 270 (Surface.ROTATION_270, landscape right / clockwise)
+     * - [135, 225) -> 180 (Surface.ROTATION_180, reverse portrait / upside down)
+     * - [225, 315) -> 90 (Surface.ROTATION_90, landscape left / counter-clockwise)
+     * - else       -> 0 (Surface.ROTATION_0, portrait)
+     */
+    fun orientationSensorToDegrees(orientation: Int, fallbackDegrees: Int = 0): Int {
+        if (orientation < 0) return fallbackDegrees
+        return when (orientation) {
+            in 45 until 135 -> 270
+            in 135 until 225 -> 180
+            in 225 until 315 -> 90
+            else -> 0
+        }
+    }
+
+    /**
      * Computes the canonical Exif orientation tag considering sensor orientation,
      * device rotation, and camera facing (front vs rear).
      *

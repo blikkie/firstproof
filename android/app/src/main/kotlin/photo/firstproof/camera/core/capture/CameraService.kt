@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.graphics.SurfaceTexture
+import android.hardware.SensorManager
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
@@ -22,6 +23,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.util.Log
 import android.util.Size
+import android.view.OrientationEventListener
 import android.view.Surface
 import android.view.WindowManager
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -88,7 +90,8 @@ class CameraService(
         val manualExposureTimeNanos: Long = 1_000_000_000L / 250L, // 1/250s
         val isAeLocked: Boolean = false,
         val isAfLocked: Boolean = false,
-        val lastCapturedStem: String? = null
+        val lastCapturedStem: String? = null,
+        val deviceOrientationDegrees: Int = 0
     )
 
     private val _uiState = MutableStateFlow(CameraUiState())
@@ -96,9 +99,45 @@ class CameraService(
 
     private val isCapturing = AtomicBoolean(false)
 
+    // Physical orientation tracking (independent of system auto-rotate lock)
+    private var physicalOrientationDegrees = run {
+        val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+        @Suppress("DEPRECATION")
+        val rot = wm?.defaultDisplay?.rotation ?: Surface.ROTATION_0
+        DeviceSensorGeometry.displayRotationToDegrees(rot)
+    }
+
+    private var orientationEventListener: OrientationEventListener? = null
+
+    private fun startOrientationListener() {
+        if (orientationEventListener == null) {
+            orientationEventListener = object : OrientationEventListener(context, SensorManager.SENSOR_DELAY_UI) {
+                override fun onOrientationChanged(orientation: Int) {
+                    if (orientation == ORIENTATION_UNKNOWN) return
+                    val degrees = DeviceSensorGeometry.orientationSensorToDegrees(
+                        orientation = orientation,
+                        fallbackDegrees = physicalOrientationDegrees
+                    )
+                    if (degrees != physicalOrientationDegrees) {
+                        physicalOrientationDegrees = degrees
+                        _uiState.value = _uiState.value.copy(deviceOrientationDegrees = degrees)
+                    }
+                }
+            }
+        }
+        if (orientationEventListener?.canDetectOrientation() == true) {
+            orientationEventListener?.enable()
+        }
+    }
+
+    private fun stopOrientationListener() {
+        orientationEventListener?.disable()
+    }
+
     init {
         startBackgroundThread()
         discoverAvailableCameraDevices()
+        startOrientationListener()
     }
 
     private fun startBackgroundThread() {
@@ -109,6 +148,7 @@ class CameraService(
     }
 
     fun stopBackgroundThread() {
+        stopOrientationListener()
         backgroundThread?.quitSafely()
         try {
             backgroundThread?.join()
@@ -300,6 +340,7 @@ class CameraService(
      * Resumes camera preview on activity resume after sleep or backgrounding.
      */
     fun resumeCamera() {
+        startOrientationListener()
         val surface = previewSurface ?: return
         startCamera(surface, previewSurfaceTexture, lastPreferredPrime)
     }
@@ -725,13 +766,19 @@ class CameraService(
                         res
                     }
 
-                    // Compute canonical Exif orientation via centralized DeviceSensorGeometry
+                    // Compute canonical Exif orientation via centralized DeviceSensorGeometry.
+                    // Prioritizes hardware accelerometer orientation listener so capture orientation
+                    // respects physical device orientation even when system display rotation lock is active.
                     val sensorOrientation = chars.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
                     val isFront = (chars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT)
-                    val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
-                    @Suppress("DEPRECATION")
-                    val displayRot = windowManager?.defaultDisplay?.rotation ?: Surface.ROTATION_0
-                    val deviceDegrees = DeviceSensorGeometry.displayRotationToDegrees(displayRot)
+                    val deviceDegrees = if (orientationEventListener?.canDetectOrientation() == true) {
+                        physicalOrientationDegrees
+                    } else {
+                        val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+                        @Suppress("DEPRECATION")
+                        val displayRot = windowManager?.defaultDisplay?.rotation ?: Surface.ROTATION_0
+                        DeviceSensorGeometry.displayRotationToDegrees(displayRot)
+                    }
                     val exifOrientation = DeviceSensorGeometry.computeExifOrientation(
                         sensorOrientation = sensorOrientation,
                         isFrontFacing = isFront,
@@ -816,6 +863,7 @@ class CameraService(
     private var lastTotalCaptureResult: TotalCaptureResult? = null
 
     fun closeCamera() {
+        stopOrientationListener()
         try {
             captureSession?.close()
             captureSession = null
