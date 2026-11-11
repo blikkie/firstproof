@@ -2660,6 +2660,10 @@ data class AutoAdjustments (
     var `exposure`: kotlin.Float
     , 
     var `contrast`: kotlin.Float
+    , 
+    var `highlights`: kotlin.Float
+    , 
+    var `shadows`: kotlin.Float
     
 ){
     
@@ -2678,17 +2682,23 @@ public object FfiConverterTypeAutoAdjustments: FfiConverterRustBuffer<AutoAdjust
         return AutoAdjustments(
             FfiConverterFloat.read(buf),
             FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
         )
     }
 
     override fun allocationSize(value: AutoAdjustments) = (
             FfiConverterFloat.allocationSize(value.`exposure`) +
-            FfiConverterFloat.allocationSize(value.`contrast`)
+            FfiConverterFloat.allocationSize(value.`contrast`) +
+            FfiConverterFloat.allocationSize(value.`highlights`) +
+            FfiConverterFloat.allocationSize(value.`shadows`)
     )
 
     override fun write(value: AutoAdjustments, buf: ByteBuffer) {
             FfiConverterFloat.write(value.`exposure`, buf)
             FfiConverterFloat.write(value.`contrast`, buf)
+            FfiConverterFloat.write(value.`highlights`, buf)
+            FfiConverterFloat.write(value.`shadows`, buf)
     }
 }
 

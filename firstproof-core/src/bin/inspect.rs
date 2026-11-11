@@ -1206,7 +1206,8 @@ fn cmd_inspect_photo(path_str: &str) {
     }
 
     if let Some(adj) = firstproof_core::auto::compute_auto_adjustments_from_path(path) {
-        println!("\n✨ Auto Tone Recommendation: Exposure: {:+.2} EV, Contrast: {:+.0}", adj.exposure, adj.contrast);
+        println!("\n✨ Auto Tone Recommendation: Exposure: {:+.2} EV, Contrast: {:+.0}, Highlights: {:+.0}, Shadows: {:+.0}",
+            adj.exposure, adj.contrast, adj.highlights, adj.shadows);
     }
 }
 

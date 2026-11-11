@@ -20,6 +20,7 @@ import { getDefaultEdits, hasModifications } from './utils/edits';
 import { decodeExifOrientation } from './utils/exifReader';
 import { updateMetadataHeaderElements } from './utils/metadataHeader';
 import {
+  type AutoAdjustmentsResult,
   type EditSettingsPayload,
   type ImageMetadata,
   type LensCorrectionCoefficients,
@@ -1409,7 +1410,7 @@ class DarkroomApp {
   public applyAutoTone() {
     if (this.filmstripController.getActiveIndex() < 0) return;
 
-    let adj: { exposure: number; contrast: number } | null = null;
+    let adj: AutoAdjustmentsResult | null = null;
     if (
       this.activeLinearData &&
       this.activeLinearW > 0 &&
@@ -1432,6 +1433,8 @@ class DarkroomApp {
     if (adj) {
       this.edits.exposure = adj.exposure;
       this.edits.contrast = adj.contrast;
+      this.edits.highlights = adj.highlights;
+      this.edits.shadows = adj.shadows;
       this.inspectorController.syncSliderUI();
       this.renderCanvas();
       this.autoSaveSidecar();

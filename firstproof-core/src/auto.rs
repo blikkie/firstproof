@@ -9,8 +9,10 @@ use std::path::Path;
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[derive(uniffi::Record)]
 pub struct AutoAdjustments {
-    pub exposure: f32, // -1.0 .. +1.75 EV
-    pub contrast: f32, // -15.0 .. +20.0
+    pub exposure: f32,   // -1.0 .. +1.75 EV
+    pub contrast: f32,   // -15.0 .. +20.0
+    pub highlights: f32, // -50.0 .. 0.0
+    pub shadows: f32,    // 0.0 .. +75.0
 }
 
 impl From<firstproof_engine::auto::AutoAdjustments> for AutoAdjustments {
@@ -18,6 +20,8 @@ impl From<firstproof_engine::auto::AutoAdjustments> for AutoAdjustments {
         Self {
             exposure: a.exposure,
             contrast: a.contrast,
+            highlights: a.highlights,
+            shadows: a.shadows,
         }
     }
 }
@@ -168,6 +172,23 @@ mod tests {
         let lums = vec![0.15; 1000];
         let adj = compute_auto_adjustments_from_luminances(lums);
         assert!(adj.contrast >= 0.0, "Low contrast image should receive positive contrast, got {}", adj.contrast);
+        assert_eq!(adj.shadows, 0.0, "Flat scene should not receive shadow lift");
+        assert_eq!(adj.highlights, 0.0, "Flat scene should not receive highlight recovery");
+    }
+
+    #[test]
+    fn test_auto_backlit_scene() {
+        // Simulated backlit morning scene: dark interior room (median ~0.006) with bright morning sun in curtain (p95 ~0.60)
+        let mut lums = vec![0.005; 700]; // 70% deep shadows
+        lums.extend(vec![0.04; 150]);   // 15% midtones
+        lums.extend(vec![0.35; 50]);    // 5% bright curtain
+        lums.extend(vec![0.60; 50]);    // 5% direct sun / specular
+        lums.extend(vec![0.85; 50]);
+
+        let adj = compute_auto_adjustments_from_luminances(lums);
+        assert!(adj.shadows >= 40.0, "Backlit scene must receive substantial shadow lift, got {}", adj.shadows);
+        assert!(adj.highlights <= -10.0, "Backlit scene must receive highlight recovery, got {}", adj.highlights);
+        assert!(adj.exposure <= 0.50, "Exposure must be conservatively damped to protect highlights, got {}", adj.exposure);
     }
 
     #[test]

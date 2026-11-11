@@ -155,11 +155,15 @@ class ProofStorageService(
                             (Math.log(postRawBoost.toDouble() / 100.0) / Math.log(2.0)).toFloat()
                         } else 0.0f
 
-                        val autoExposure = try {
-                            computeAutoAdjustments(dngFile.absolutePath)?.exposure ?: 0.0f
+                        val autoAdj = try {
+                            computeAutoAdjustments(dngFile.absolutePath)
                         } catch (_: Throwable) {
-                            0.0f
+                            null
                         }
+                        val autoExposure = autoAdj?.exposure ?: 0.0f
+                        val autoShadows = autoAdj?.shadows ?: 0.0f
+                        val autoHighlights = autoAdj?.highlights ?: 0.0f
+                        val autoContrast = autoAdj?.contrast ?: 0.0f
 
                         val exposureGain = if (boostEv >= 0.25f) {
                             boostEv
@@ -171,7 +175,10 @@ class ProofStorageService(
                         val companionTemp = if (edits.temperature == 5500.0f || edits.temperature <= 0.0f) 0.0f else edits.temperature
                         val proofEdits = companionEdits.copy(
                             temperature = companionTemp,
-                            exposure = edits.exposure + exposureGain
+                            exposure = edits.exposure + exposureGain,
+                            shadows = if (companionEdits.shadows == 0.0f) autoShadows else companionEdits.shadows,
+                            highlights = if (companionEdits.highlights == 0.0f) autoHighlights else companionEdits.highlights,
+                            contrast = if (companionEdits.contrast == 0.0f) autoContrast else companionEdits.contrast,
                         )
 
                         val item = BatchExportItemRecord(

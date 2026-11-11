@@ -1091,12 +1091,16 @@ public func FfiConverterTypeFirstProofLensfun_lower(_ value: FirstProofLensfun) 
 public struct AutoAdjustments: Equatable, Hashable {
     public var exposure: Float
     public var contrast: Float
+    public var highlights: Float
+    public var shadows: Float
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(exposure: Float, contrast: Float) {
+    public init(exposure: Float, contrast: Float, highlights: Float, shadows: Float) {
         self.exposure = exposure
         self.contrast = contrast
+        self.highlights = highlights
+        self.shadows = shadows
     }
 
     
@@ -1116,13 +1120,17 @@ public struct FfiConverterTypeAutoAdjustments: FfiConverterRustBuffer {
         return
             try AutoAdjustments(
                 exposure: FfiConverterFloat.read(from: &buf), 
-                contrast: FfiConverterFloat.read(from: &buf)
+                contrast: FfiConverterFloat.read(from: &buf),
+                highlights: FfiConverterFloat.read(from: &buf),
+                shadows: FfiConverterFloat.read(from: &buf)
         )
     }
 
     public static func write(_ value: AutoAdjustments, into buf: inout [UInt8]) {
         FfiConverterFloat.write(value.exposure, into: &buf)
         FfiConverterFloat.write(value.contrast, into: &buf)
+        FfiConverterFloat.write(value.highlights, into: &buf)
+        FfiConverterFloat.write(value.shadows, into: &buf)
     }
 }
 

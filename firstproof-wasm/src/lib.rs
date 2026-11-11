@@ -1100,6 +1100,8 @@ export interface XmpData {
 export interface AutoAdjustments {
     exposure: number;
     contrast: number;
+    highlights: number;
+    shadows: number;
 }
 
 export interface AutoWhiteBalanceResult {

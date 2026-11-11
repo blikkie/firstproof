@@ -5,10 +5,38 @@
 //!
 //! Shared across native macOS desktop (firstproof-core) and web darkroom (firstproof-wasm).
 
+/// Middle grey reflectance anchor (Zone V): 16.0% (ISO 12232 / standard photographic exposure).
+pub const ZONE_V_MIDDLE_GREY: f32 = 0.16;
+
+/// Diffuse textured white highlight ceiling (Zone VIII): 55.0% scene reflectance.
+/// Textured white surfaces (snow, wedding dresses, white paper) must remain below this to avoid clipping.
+pub const ZONE_VIII_DIFFUSE_WHITE: f32 = 0.55;
+
+/// Specular highlight shoulder threshold (Zone IX/X): 85.0% scene reflectance.
+/// Direct light sources or glints (chrome, sun glare) transition into the filmic shoulder above this.
+pub const ZONE_IX_SPECULAR_SHOULDER: f32 = 0.85;
+
+/// Bilateral tone recovery dynamic range limit: ±2.25 EV maximum boost/cut at ±100 slider deflection.
+/// Formulated in `applyBilateralToneRecovery`: `delta_ev = (slider / 100.0) * 2.25 * w_zone`.
+pub const BILATERAL_MAX_EV: f32 = 2.25;
+
+/// Standard photographic scene dynamic range between P10 and P90 (in stops / EV).
+pub const STANDARD_SCENE_DR_STOPS: f32 = 5.0;
+
+/// Conservative photographic damping factor applied to automated tone adjustments (40%).
+/// Prevents automated solvers from over-reacting or fighting filmic tone mappers.
+pub const AUTO_TONE_DAMPING: f32 = 0.40;
+
+/// Conversion factor from target EV delta to bilateral slider deflection percentage.
+/// Derived analytically: slider = (target_ev * AUTO_TONE_DAMPING / BILATERAL_MAX_EV) * 100.0
+pub const EV_TO_BILATERAL_SLIDER: f32 = (AUTO_TONE_DAMPING / BILATERAL_MAX_EV) * 100.0;
+
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct AutoAdjustments {
-    pub exposure: f32, // -1.0 .. +1.75 EV
-    pub contrast: f32, // -15.0 .. +20.0
+    pub exposure: f32,   // -1.0 .. +1.75 EV
+    pub contrast: f32,   // -15.0 .. +20.0
+    pub highlights: f32, // -50.0 .. 0.0
+    pub shadows: f32,    // 0.0 .. +75.0
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -25,6 +53,8 @@ pub fn compute_auto_adjustments_from_luminances(mut lums: Vec<f32>) -> AutoAdjus
         return AutoAdjustments {
             exposure: 0.0,
             contrast: 0.0,
+            highlights: 0.0,
+            shadows: 0.0,
         };
     }
 
@@ -37,18 +67,20 @@ pub fn compute_auto_adjustments_from_luminances(mut lums: Vec<f32>) -> AutoAdjus
         lums[idx.min(n - 1)]
     };
 
-    let p10 = p(10.0);
-    let p50 = p(50.0); // Median scene midtone
-    let p70 = p(70.0); // Upper midtones / key illuminated subject
-    let p90 = p(90.0);
+    let p10 = p(10.0); // Shadow floor (Zone II threshold)
+    let p50 = p(50.0); // Median scene midtone (Zone V candidate)
+    let p70 = p(70.0); // Upper midtones / key illuminated subject (Zone VI)
+    let p90 = p(90.0); // Highlight boundary
     let p95 = p(95.0); // Diffuse highlight anchor (Zone VII/VIII)
-    let p98 = p(98.0); // Specular highlight shoulder
+    let p98 = p(98.0); // Specular highlight shoulder (Zone IX/X)
 
-    // Dynamic range spread between 10th and 90th percentile
+    // Dynamic range spread between 10th and 90th percentile (core subject distribution)
     let spread = (p90.max(0.01) / p10.max(0.001)).log2();
+    // Full scene dynamic range between 10th percentile shadow floor and 98th percentile specular shoulder
+    let scene_dr = (p98.max(0.01) / p10.max(0.001)).log2();
 
     // 1. Exposure Calculation (Zone System Evaluative Key Anchoring):
-    // Compute log-geometric mean luminance L_g across all samples
+    // Compute log-geometric mean luminance L_g across all samples (Reinhard et al. 2002)
     let log_sum: f32 = lums.iter().map(|&l| l.max(1e-5).ln()).sum();
     let log_mean_lum = (log_sum / (n as f32)).exp();
 
@@ -61,42 +93,79 @@ pub fn compute_auto_adjustments_from_luminances(mut lums: Vec<f32>) -> AutoAdjus
         0.50 * log_mean_lum + 0.50 * p50
     };
 
-    let target_mid = 0.16f32;
-    let midtone_ev = (target_mid / key_midtone.max(0.01)).log2();
+    let midtone_ev = (ZONE_V_MIDDLE_GREY / key_midtone.max(0.01)).log2();
 
     // Highlight ceiling safety check (Zone VII/VIII diffuse highlight anchor):
     // Diffuse white highlights (P95) should never be pushed past ~0.55 linear scene radiance,
     // and near-specular highlights (P98) should remain capped at 0.85.
-    let diffuse_headroom_ev = (0.55 / p95.max(0.05)).log2();
-    let specular_headroom_ev = (0.85 / p98.max(0.05)).log2();
+    let diffuse_headroom_ev = (ZONE_VIII_DIFFUSE_WHITE / p95.max(0.05)).log2();
+    let specular_headroom_ev = (ZONE_IX_SPECULAR_SHOULDER / p98.max(0.05)).log2();
     let max_headroom_ev = diffuse_headroom_ev.min(specular_headroom_ev);
 
     let target_ev = midtone_ev.min(max_headroom_ev);
 
     // Apply conservative photographic damping (40% factor) and clamp to [-0.85, +1.00]
     // Ensures Auto Tone acts as a subtle refinement without blowing out open-domain filmic tone mappers.
-    let damped_ev = target_ev * 0.40;
+    let damped_ev = target_ev * AUTO_TONE_DAMPING;
     let clamped_ev = damped_ev.clamp(-0.85, 1.00);
     // Round to 0.05 EV steps (e.g. 0.15 EV)
     let final_exposure = (clamped_ev * 20.0).round() / 20.0;
 
     // 2. Contrast Calculation:
     // Standard photographic scene has around 5.0 stops between P10 and P90.
-    // Flat scenes (< 4.5 stops) benefit from gentle contrast (+5 .. +15).
-    // Harsh scenes (> 6.5 stops) benefit from slight contrast easing (-5 .. -10).
-    let raw_contrast = if spread < 4.5 {
-        (4.5 - spread) * 5.0
+    // Normalized slope variation: contrast slider ±20 units corresponds to ±1.0 gamma slope variation.
+    // Flat scenes (< 4.5 stops and scene_dr < 5.5) benefit from gentle contrast.
+    // Extreme dynamic range / backlit scenes (> 7.0 stops) benefit from contrast easing to avoid shadow crushing.
+    let contrast_scale = 20.0 / STANDARD_SCENE_DR_STOPS; // 4.0 units per stop deviation
+    let raw_contrast = if scene_dr > 7.0 {
+        ((7.0 - scene_dr) * contrast_scale * 0.60).clamp(-12.0, 0.0)
+    } else if spread < 4.5 && scene_dr < 5.5 {
+        ((STANDARD_SCENE_DR_STOPS - spread) * contrast_scale).clamp(0.0, 15.0)
     } else if spread > 6.5 {
-        (6.5 - spread) * 4.0
+        ((STANDARD_SCENE_DR_STOPS - spread) * contrast_scale).clamp(-10.0, 0.0)
     } else {
         0.0
     };
 
     let clamped_contrast = raw_contrast.clamp(-15.0, 20.0).round();
 
+    // 3. Dual-Anchor Dynamic Range Recovery (Highlights & Shadows):
+    // In backlit or high dynamic range scenes (scene_dr > 5.0 EV or spread > 4.5 EV), global exposure cannot
+    // simultaneously expose shadow subjects and protect highlights from clipping.
+
+    // Shadows: When key midtones are starved because global exposure was constrained by highlights,
+    // compute the exact EV deficit: Delta_EV_deficit = midtone_ev - final_exposure.
+    // The required bilateral slider deflection is obtained by analytical inversion of applyBilateralToneRecovery:
+    // slider = (Delta_EV_deficit * AUTO_TONE_DAMPING / BILATERAL_MAX_EV) * 100.0
+    let shadow_deficit = (midtone_ev - final_exposure).max(0.0);
+    let raw_shadows = if shadow_deficit > 0.5 && (scene_dr > STANDARD_SCENE_DR_STOPS || spread > 4.5) {
+        (shadow_deficit * EV_TO_BILATERAL_SLIDER).clamp(0.0, 75.0)
+    } else if (scene_dr > 6.5 || spread > 6.0) && p10 < 0.015 {
+        let shadow_depth_deficit = (0.015 / p10.max(0.001)).log2();
+        (shadow_depth_deficit * EV_TO_BILATERAL_SLIDER).clamp(0.0, 50.0)
+    } else {
+        0.0
+    };
+    let clamped_shadows = (raw_shadows / 5.0).round() * 5.0;
+
+    // Highlights: If specular/diffuse highlights after exposure exceed Zone VIII (0.55),
+    // calculate the exact exposure reduction required to bring them back within range:
+    // Delta_EV_excess = log2(ZONE_VIII_DIFFUSE_WHITE / P_eff).
+    // Inverting the bilateral response yields the exact highlight slider deflection.
+    let effective_p98 = p98 * 2.0f32.powf(final_exposure);
+    let raw_highlights = if effective_p98 > ZONE_VIII_DIFFUSE_WHITE {
+        let highlight_excess_ev = (ZONE_VIII_DIFFUSE_WHITE / effective_p98).log2(); // negative value
+        (highlight_excess_ev * EV_TO_BILATERAL_SLIDER).clamp(-50.0, 0.0)
+    } else {
+        0.0
+    };
+    let clamped_highlights = (raw_highlights / 5.0).round() * 5.0;
+
     AutoAdjustments {
         exposure: final_exposure,
         contrast: clamped_contrast,
+        highlights: clamped_highlights,
+        shadows: clamped_shadows,
     }
 }
 
@@ -111,6 +180,8 @@ pub fn compute_auto_adjustments_from_f16_buffer(
         return AutoAdjustments {
             exposure: 0.0,
             contrast: 0.0,
+            highlights: 0.0,
+            shadows: 0.0,
         };
     }
 
@@ -149,6 +220,8 @@ pub fn compute_auto_adjustments_from_u16_slice(
         return AutoAdjustments {
             exposure: 0.0,
             contrast: 0.0,
+            highlights: 0.0,
+            shadows: 0.0,
         };
     }
 

@@ -168,6 +168,22 @@ pub static LEICA_FAMILY_FALLBACK: CameraCalibration = CameraCalibration {
     forward_matrix_daylight: None,
 };
 
+pub static GOOGLE_FAMILY_FALLBACK: CameraCalibration = CameraCalibration {
+    make: "Google",
+    model: "Pixel Family",
+    clean_name: "Google Pixel HDR Sensor",
+    baseline_exposure: 0.85,
+    baseline_sharpness: 1.00,
+    linear_response_limit: 0.98,
+    cfa_pattern: CfaPattern::Rggb,
+    black_levels: [256.0, 256.0, 256.0, 256.0],
+    white_levels: [4095.0, 4095.0, 4095.0, 4095.0],
+    color_matrix_tungsten: None,
+    color_matrix_daylight: None,
+    forward_matrix_tungsten: None,
+    forward_matrix_daylight: None,
+};
+
 pub static GENERIC_FALLBACK: CameraCalibration = CameraCalibration {
     make: "Generic",
     model: "Standard",
@@ -330,6 +346,22 @@ pub static CAMERA_CALIBRATIONS: &[CameraCalibration] = &[
         forward_matrix_tungsten: None,
         forward_matrix_daylight: None,
     },
+    // Google Pixel 11 Pro
+    CameraCalibration {
+        make: "Google",
+        model: "Pixel 11 Pro",
+        clean_name: "Google Pixel 11 Pro",
+        baseline_exposure: 0.85,
+        baseline_sharpness: 1.00,
+        linear_response_limit: 0.98,
+        cfa_pattern: CfaPattern::Rggb,
+        black_levels: [256.0, 256.0, 256.0, 256.0],
+        white_levels: [4095.0, 4095.0, 4095.0, 4095.0],
+        color_matrix_tungsten: None,
+        color_matrix_daylight: None,
+        forward_matrix_tungsten: None,
+        forward_matrix_daylight: None,
+    },
 ];
 
 /// The central Camera Calibration Registry interface.
@@ -381,6 +413,8 @@ impl CameraCalibrationRegistry {
             &PANASONIC_FAMILY_FALLBACK
         } else if make_lower.contains("leica") || model_lower.contains("leica") {
             &LEICA_FAMILY_FALLBACK
+        } else if make_lower.contains("google") || model_lower.contains("pixel") {
+            &GOOGLE_FAMILY_FALLBACK
         } else {
             &GENERIC_FALLBACK
         }
@@ -405,6 +439,8 @@ fn normalize_camera_identifiers(make: &str, model: &str) -> (String, String) {
         m_make = "panasonic".to_string();
     } else if m_make.contains("leica") {
         m_make = "leica".to_string();
+    } else if m_make.contains("google") {
+        m_make = "google".to_string();
     }
 
     // Strip make prefix from model if present (e.g. "Canon EOS 60D" -> "eos 60d")

@@ -679,6 +679,8 @@ extension AppViewModel {
                 withAnimation(.easeInOut(duration: 0.15)) {
                     self.exposure = adj.exposure
                     self.contrast = adj.contrast
+                    self.highlights = Double(adj.highlights)
+                    self.shadows = Double(adj.shadows)
                 }
                 registerDiscreteEdit(title: "Auto Tone", before: before)
                 return
@@ -695,6 +697,8 @@ extension AppViewModel {
             withAnimation(.easeInOut(duration: 0.15)) {
                 self.exposure = adj.exposure
                 self.contrast = adj.contrast
+                self.highlights = Double(adj.highlights)
+                self.shadows = Double(adj.shadows)
             }
             self.registerDiscreteEdit(title: "Auto Tone", before: before)
         }

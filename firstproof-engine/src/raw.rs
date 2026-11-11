@@ -188,7 +188,9 @@ pub fn read_dng_baseline_exposure(bytes: &[u8]) -> Option<f32> {
 /// falls back to the authoritative CameraCalibrationRegistry.
 pub fn resolve_baseline_exposure(bytes: &[u8], camera_model: &str) -> f32 {
     if let Some(exp) = read_dng_baseline_exposure(bytes) {
-        return exp;
+        if exp != 0.0 {
+            return exp;
+        }
     }
     let cal = crate::calibration::CameraCalibrationRegistry::lookup_or_fallback("", camera_model);
     cal.baseline_exposure

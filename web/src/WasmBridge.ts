@@ -103,6 +103,8 @@ export interface ExportResult {
 export interface AutoAdjustmentsResult {
   exposure: number;
   contrast: number;
+  highlights: number;
+  shadows: number;
 }
 
 export interface AutoWhiteBalanceResultRecord {
@@ -282,7 +284,7 @@ export class WasmBridge {
     linearData: Uint16Array,
     width: number,
     height: number,
-  ): { exposure: number; contrast: number } | null {
+  ): AutoAdjustmentsResult | null {
     const res = wasm.compute_auto_adjustments_from_u16(
       linearData,
       width,
@@ -293,7 +295,7 @@ export class WasmBridge {
 
   public computeAutoAdjustmentsFromLuminances(
     lums: Float32Array,
-  ): { exposure: number; contrast: number } | null {
+  ): AutoAdjustmentsResult | null {
     const res = wasm.compute_auto_adjustments_from_luminances(
       lums,
     ) as AutoAdjustmentsResult | null;
