@@ -8,6 +8,7 @@ import android.location.Location
 import android.media.Image
 import android.media.MediaScannerConnection
 import android.os.Environment
+import android.os.PowerManager
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +51,16 @@ class ProofStorageService(
         val companionJpegFile: File?,
         val xmpFile: File
     )
+
+    private val powerManager: PowerManager? by lazy {
+        context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+    }
+
+    private val wakeLock: PowerManager.WakeLock? by lazy {
+        powerManager?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "FirstProof:ProofExport")?.apply {
+            setReferenceCounted(true)
+        }
+    }
 
     private val storageDir: File by lazy {
         val dcim = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM)
@@ -114,16 +125,27 @@ class ProofStorageService(
         )
         onDngSaved?.invoke(initialResult)
 
-        // 2. Scan DNG into Android MediaStore immediately
-        MediaScannerConnection.scanFile(
-            context,
-            arrayOf(dngFile.absolutePath),
-            arrayOf("image/x-adobe-dng"),
-            null
-        )
+        // 2. Scan DNG immediately ONLY if RAW_ONLY.
+        // For RAW_AND_PROOF_JPEG, we scan both together once the companion JPEG finishes
+        // so Google Photos stacks them as a RAW+JPEG pair with the companion JPEG as hero.
+        if (format == CaptureFormat.RAW_ONLY) {
+            MediaScannerConnection.scanFile(
+                context,
+                arrayOf(dngFile.absolutePath),
+                arrayOf("image/x-adobe-dng"),
+                null
+            )
+        } else {
+            try {
+                wakeLock?.acquire(15_000L)
+            } catch (e: Exception) {
+                Log.w("ProofStorageService", "Failed to acquire wake lock: ${e.message}")
+            }
+        }
 
         // 3. Asynchronously render companion Proof JPEG & serialize companion XMP sidecar
         scope.launch {
+            var mediaScanned = false
             try {
                 // Serialize XMP sidecar
                 try {
@@ -237,12 +259,14 @@ class ProofStorageService(
                                 Log.w("ProofStorageService", "Failed copying EXIF to JPEG: ${e.message}")
                             }
 
+                            // Scan companion JPEG and master DNG together into MediaStore
                             MediaScannerConnection.scanFile(
                                 context,
-                                arrayOf(jpegFile.absolutePath),
-                                arrayOf("image/jpeg"),
+                                arrayOf(jpegFile.absolutePath, dngFile.absolutePath),
+                                arrayOf("image/jpeg", "image/x-adobe-dng"),
                                 null
                             )
+                            mediaScanned = true
                         } else {
                             val err = results.firstOrNull()?.errorMessage ?: "unknown"
                             Log.w("ProofStorageService", "exportBatchPhotos failed for $stem: $err")
@@ -254,6 +278,27 @@ class ProofStorageService(
             } catch (t: Throwable) {
                 Log.e("ProofStorageService", "Failed background companion render for $stem", t)
             } finally {
+                if (!mediaScanned && format == CaptureFormat.RAW_AND_PROOF_JPEG) {
+                    try {
+                        MediaScannerConnection.scanFile(
+                            context,
+                            arrayOf(dngFile.absolutePath),
+                            arrayOf("image/x-adobe-dng"),
+                            null
+                        )
+                    } catch (e: Exception) {
+                        Log.w("ProofStorageService", "Fallback DNG scan error: ${e.message}")
+                    }
+                }
+                if (format == CaptureFormat.RAW_AND_PROOF_JPEG) {
+                    try {
+                        if (wakeLock?.isHeld == true) {
+                            wakeLock?.release()
+                        }
+                    } catch (e: RuntimeException) {
+                        Log.w("ProofStorageService", "Wake lock release error: ${e.message}")
+                    }
+                }
                 onComplete?.invoke(initialResult)
             }
         }
