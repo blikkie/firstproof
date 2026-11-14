@@ -1,5 +1,6 @@
 package photo.firstproof.camera.core.storage
 
+import android.content.ContentValues
 import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CaptureResult
@@ -9,6 +10,7 @@ import android.media.Image
 import android.media.MediaScannerConnection
 import android.os.Environment
 import android.os.PowerManager
+import android.provider.MediaStore
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -64,11 +66,11 @@ class ProofStorageService(
 
     private val storageDir: File by lazy {
         val dcim = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM)
-        val firstProofDir = File(dcim, "FirstProof")
-        if (!firstProofDir.exists()) {
-            firstProofDir.mkdirs()
+        val cameraDir = File(dcim, "Camera")
+        if (!cameraDir.exists()) {
+            cameraDir.mkdirs()
         }
-        firstProofDir
+        cameraDir
     }
 
     /**
@@ -89,15 +91,22 @@ class ProofStorageService(
         onDngSaved: ((SaveResult) -> Unit)? = null,
         onComplete: ((SaveResult) -> Unit)? = null
     ): SaveResult {
-        val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val now = Date()
+        val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(now)
+        val exifDateStr = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).format(now)
+        val epochMillis = now.time
         val shortId = UUID.randomUUID().toString().take(6)
         val stem = "FP_${timestamp}_$shortId"
 
-        val dngFile = File(storageDir, "$stem.dng")
+        val dngFile = if (format == CaptureFormat.RAW_AND_PROOF_JPEG) {
+            File(storageDir, "$stem.RAW-02.ORIGINAL.dng")
+        } else {
+            File(storageDir, "$stem.dng")
+        }
         val jpegFile = if (format == CaptureFormat.RAW_AND_PROOF_JPEG) {
-            File(storageDir, "$stem.jpg")
+            File(storageDir, "$stem.RAW-01.COVER.jpg")
         } else null
-        val xmpFile = File(storageDir, "$stem.dng.xmp")
+        val xmpFile = File(storageDir, "${dngFile.name}.xmp")
 
         val exifOrientation = orientation
         val rotationDegrees = photo.firstproof.camera.core.capture.DeviceSensorGeometry.exifOrientationToDegrees(exifOrientation)
@@ -129,12 +138,7 @@ class ProofStorageService(
         // For RAW_AND_PROOF_JPEG, we scan both together once the companion JPEG finishes
         // so Google Photos stacks them as a RAW+JPEG pair with the companion JPEG as hero.
         if (format == CaptureFormat.RAW_ONLY) {
-            MediaScannerConnection.scanFile(
-                context,
-                arrayOf(dngFile.absolutePath),
-                arrayOf("image/x-adobe-dng"),
-                null
-            )
+            scanAndTag(arrayOf(dngFile.absolutePath), arrayOf("image/x-adobe-dng"), epochMillis)
         } else {
             try {
                 wakeLock?.acquire(15_000L)
@@ -248,6 +252,10 @@ class ProofStorageService(
                                         jpegExif.setAttribute(tag, v)
                                     }
                                 }
+                                // Ensure matching capture timestamps in companion JPEG
+                                jpegExif.setAttribute(android.media.ExifInterface.TAG_DATETIME, exifDateStr)
+                                jpegExif.setAttribute(android.media.ExifInterface.TAG_DATETIME_ORIGINAL, exifDateStr)
+                                jpegExif.setAttribute(android.media.ExifInterface.TAG_DATETIME_DIGITIZED, exifDateStr)
                                 // In the companion JPEG, pixels are already physically rotated to upright orientation
                                 jpegExif.setAttribute(
                                     android.media.ExifInterface.TAG_ORIENTATION,
@@ -259,12 +267,11 @@ class ProofStorageService(
                                 Log.w("ProofStorageService", "Failed copying EXIF to JPEG: ${e.message}")
                             }
 
-                            // Scan companion JPEG and master DNG together into MediaStore
-                            MediaScannerConnection.scanFile(
-                                context,
+                            // Scan companion JPEG and master DNG together into MediaStore with identical DATE_TAKEN
+                            scanAndTag(
                                 arrayOf(jpegFile.absolutePath, dngFile.absolutePath),
                                 arrayOf("image/jpeg", "image/x-adobe-dng"),
-                                null
+                                epochMillis
                             )
                             mediaScanned = true
                         } else {
@@ -280,11 +287,10 @@ class ProofStorageService(
             } finally {
                 if (!mediaScanned && format == CaptureFormat.RAW_AND_PROOF_JPEG) {
                     try {
-                        MediaScannerConnection.scanFile(
-                            context,
+                        scanAndTag(
                             arrayOf(dngFile.absolutePath),
                             arrayOf("image/x-adobe-dng"),
-                            null
+                            epochMillis
                         )
                     } catch (e: Exception) {
                         Log.w("ProofStorageService", "Fallback DNG scan error: ${e.message}")
@@ -325,5 +331,20 @@ class ProofStorageService(
 </x:xmpmeta>"""
             file.writeText(xml)
         } catch (_: Exception) {}
+    }
+
+    private fun scanAndTag(paths: Array<String>, mimeTypes: Array<String>, dateTakenMillis: Long) {
+        MediaScannerConnection.scanFile(context, paths, mimeTypes) { path, uri ->
+            if (uri != null) {
+                try {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Images.Media.DATE_TAKEN, dateTakenMillis)
+                    }
+                    context.contentResolver.update(uri, values, null, null)
+                } catch (e: Exception) {
+                    Log.w("ProofStorageService", "Failed setting DATE_TAKEN for $path: ${e.message}")
+                }
+            }
+        }
     }
 }

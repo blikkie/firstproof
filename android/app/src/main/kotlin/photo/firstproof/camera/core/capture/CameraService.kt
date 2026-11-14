@@ -6,10 +6,12 @@ import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.graphics.SurfaceTexture
 import android.hardware.SensorManager
+import android.hardware.display.DisplayManager
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
@@ -18,14 +20,15 @@ import android.hardware.camera2.params.SessionConfiguration
 import android.media.ExifInterface
 import android.media.Image
 import android.media.ImageReader
-import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Log
 import android.util.Size
 import android.view.OrientationEventListener
+import java.util.Locale
+import kotlin.math.roundToInt
+import android.view.Display
 import android.view.Surface
-import android.view.WindowManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -77,6 +80,66 @@ class CameraService(
         MANUAL        // Tactile precision manual dials
     }
 
+    enum class RawResolutionPreference {
+        OPTIMIZED_BINNED, // Authentic hardware-binned pure Bayer negative (lowest noise, authentic Bayer color)
+        FULL_SENSOR       // Full unbinned sensor resolution (maximum spatial detail)
+    }
+
+    data class SensorResolutionInfo(
+        val binnedWidth: Int,
+        val binnedHeight: Int,
+        val fullWidth: Int? = null,
+        val fullHeight: Int? = null,
+        val activePreference: RawResolutionPreference = RawResolutionPreference.OPTIMIZED_BINNED
+    ) {
+        val binnedSize: Size
+            get() = Size(binnedWidth, binnedHeight)
+
+        val fullSensorSize: Size?
+            get() = if (fullWidth != null && fullHeight != null) Size(fullWidth, fullHeight) else null
+
+        val isFullSensorAvailable: Boolean
+            get() = fullWidth != null && fullHeight != null && (fullWidth.toLong() * fullHeight.toLong() > binnedWidth.toLong() * binnedHeight.toLong() * 1.5)
+
+        val activeWidth: Int
+            get() = if (activePreference == RawResolutionPreference.FULL_SENSOR && fullWidth != null) fullWidth else binnedWidth
+
+        val activeHeight: Int
+            get() = if (activePreference == RawResolutionPreference.FULL_SENSOR && fullHeight != null) fullHeight else binnedHeight
+
+        val activeSize: Size
+            get() = Size(activeWidth, activeHeight)
+
+        val activeMegapixels: Float
+            get() = (activeWidth.toDouble() * activeHeight.toDouble() / 1_000_000.0).toFloat()
+
+        val binnedMegapixels: Float
+            get() = (binnedWidth.toDouble() * binnedHeight.toDouble() / 1_000_000.0).toFloat()
+
+        val fullMegapixels: Float?
+            get() = if (fullWidth != null && fullHeight != null) {
+                (fullWidth.toDouble() * fullHeight.toDouble() / 1_000_000.0).toFloat()
+            } else null
+
+        fun formatMegapixels(mp: Float): String {
+            val rounded10th = (mp * 10f).roundToInt() / 10f
+            return if (rounded10th % 1.0f == 0.0f) {
+                "${rounded10th.toInt()} MP"
+            } else {
+                String.format(Locale.US, "%.1f MP", rounded10th)
+            }
+        }
+
+        val activeLabel: String
+            get() = formatMegapixels(activeMegapixels)
+
+        val binnedLabel: String
+            get() = formatMegapixels(binnedMegapixels)
+
+        val fullLabel: String?
+            get() = fullMegapixels?.let { formatMegapixels(it) }
+    }
+
     data class CameraUiState(
         val isReady: Boolean = false,
         val isCapturing: Boolean = false,
@@ -91,19 +154,23 @@ class CameraService(
         val isAeLocked: Boolean = false,
         val isAfLocked: Boolean = false,
         val lastCapturedStem: String? = null,
-        val deviceOrientationDegrees: Int = 0
+        val deviceOrientationDegrees: Int = 0,
+        val sensorResolutionInfo: SensorResolutionInfo? = null,
+        val rawResolutionPreference: RawResolutionPreference = RawResolutionPreference.OPTIMIZED_BINNED
     )
 
     private val _uiState = MutableStateFlow(CameraUiState())
     val uiState: StateFlow<CameraUiState> = _uiState.asStateFlow()
 
+    private var currentRawResolutionPreference = RawResolutionPreference.OPTIMIZED_BINNED
+    private var currentSensorResolutionInfo: SensorResolutionInfo? = null
+
     private val isCapturing = AtomicBoolean(false)
 
     // Physical orientation tracking (independent of system auto-rotate lock)
     private var physicalOrientationDegrees = run {
-        val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
-        @Suppress("DEPRECATION")
-        val rot = wm?.defaultDisplay?.rotation ?: Surface.ROTATION_0
+        val dm = context.getSystemService(DisplayManager::class.java)
+        val rot = dm?.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
         DeviceSensorGeometry.displayRotationToDegrees(rot)
     }
 
@@ -172,10 +239,27 @@ class CameraService(
             val caps = chars.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: intArrayOf()
             val hasRaw = caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW)
             val isMulti = caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA)
-            val physicals = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) chars.physicalCameraIds else emptySet()
-            val zoom = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) chars.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) else null
+            val physicals = chars.physicalCameraIds
+            val zoom = chars.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
 
-            Log.i("CameraService", "Camera '$id': facing=$facing, focals=$focals, hasRaw=$hasRaw, isMulti=$isMulti, physicals=$physicals, zoom=$zoom")
+            val rawMap = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+            val defaultRawSizes = rawMap?.getOutputSizes(ImageFormat.RAW_SENSOR)?.map { "${it.width}x${it.height}" }
+            val maxMap = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION)
+            val maxRawSizes = maxMap?.getOutputSizes(ImageFormat.RAW_SENSOR)?.map { "${it.width}x${it.height}" }
+
+            Log.i("CameraService", "Camera '$id': facing=$facing, focals=$focals, hasRaw=$hasRaw, isMulti=$isMulti, physicals=$physicals, zoom=$zoom, rawSizes=$defaultRawSizes, maxRawSizes=$maxRawSizes, caps=${caps.toList()}")
+
+            for (pId in physicals) {
+                try {
+                    val pChars = cameraManager.getCameraCharacteristics(pId)
+                    val pCaps = pChars.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: intArrayOf()
+                    val pMap = pChars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+                    val pRaw = pMap?.getOutputSizes(ImageFormat.RAW_SENSOR)?.map { "${it.width}x${it.height}" }
+                    val pMaxMap = pChars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION)
+                    val pMaxRaw = pMaxMap?.getOutputSizes(ImageFormat.RAW_SENSOR)?.map { "${it.width}x${it.height}" }
+                    Log.i("CameraService", "Physical '$pId': rawSizes=$pRaw, maxRawSizes=$pMaxRaw, caps=${pCaps.toList()}")
+                } catch (_: Exception) {}
+            }
 
             if (facing == CameraCharacteristics.LENS_FACING_BACK && hasRaw && primaryRear == null) {
                 primaryRear = id
@@ -230,9 +314,7 @@ class CameraService(
         logicalCameraId: String,
         logicalChars: CameraCharacteristics
     ): List<PrimeLensCalculator.OpticalLens> {
-        val physicalIds = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            logicalChars.physicalCameraIds.toList()
-        } else emptyList()
+        val physicalIds = logicalChars.physicalCameraIds.toList()
 
         if (physicalIds.isNotEmpty()) {
             val list = physicalIds.mapNotNull { id ->
@@ -365,14 +447,46 @@ class CameraService(
         activeCharacteristics = targetChars
         sensorActiveArraySize = targetChars.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
 
-        // Find native RAW_SENSOR resolution supported for this physical sensor
+        // 1. Detect binned vs full sensor RAW resolutions dynamically from hardware
+        val capabilities = targetChars.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: intArrayOf()
+        val supportsUltraHighRes = capabilities.contains(
+            CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_ULTRA_HIGH_RESOLUTION_SENSOR
+        )
+
         val map = targetChars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-        val rawSizes = map?.getOutputSizes(ImageFormat.RAW_SENSOR)
-        val targetRawSize = rawSizes?.filter { it.width <= 4500 && it.height <= 3500 }?.maxByOrNull { it.width * it.height }
-            ?: rawSizes?.maxByOrNull { it.width * it.height }
+        val defaultRawSizes = map?.getOutputSizes(ImageFormat.RAW_SENSOR)
+        val binnedRawSize = defaultRawSizes?.filter { it.width <= 4500 && it.height <= 3500 }?.maxByOrNull { it.width * it.height }
+            ?: defaultRawSizes?.maxByOrNull { it.width * it.height }
             ?: Size(4032, 3024)
 
-        Log.i("CameraService", "createCaptureSession: prime=${prime.displayLabel}, physicalId=$targetPhysicalId, rawSize=${targetRawSize.width}x${targetRawSize.height}")
+        val maxResMap = if (supportsUltraHighRes) {
+            targetChars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION)
+        } else null
+        val maxResRawSizes = maxResMap?.getOutputSizes(ImageFormat.RAW_SENSOR)
+        val largestAnyRawSize = (maxResRawSizes?.toList().orEmpty() + defaultRawSizes?.toList().orEmpty()).maxByOrNull { it.width * it.height }
+
+        val fullSensorRawSize = if (largestAnyRawSize != null && (largestAnyRawSize.width * largestAnyRawSize.height > binnedRawSize.width * binnedRawSize.height * 1.5)) {
+            largestAnyRawSize
+        } else null
+
+        Log.d(
+            "CameraService",
+            "SensorResolution: physicalId=$targetPhysicalId, binned=${binnedRawSize.width}x${binnedRawSize.height}, fullSensor=${fullSensorRawSize?.let { "${it.width}x${it.height}" } ?: "none"}"
+        )
+
+        val resInfo = SensorResolutionInfo(
+            binnedWidth = binnedRawSize.width,
+            binnedHeight = binnedRawSize.height,
+            fullWidth = fullSensorRawSize?.width,
+            fullHeight = fullSensorRawSize?.height,
+            activePreference = currentRawResolutionPreference
+        )
+        currentSensorResolutionInfo = resInfo
+
+        val isUsingFullSensor = resInfo.isFullSensorAvailable && currentRawResolutionPreference == RawResolutionPreference.FULL_SENSOR
+        val targetRawSize = if (isUsingFullSensor) fullSensorRawSize!! else binnedRawSize
+
+        Log.i("CameraService", "createCaptureSession: prime=${prime.displayLabel}, physicalId=$targetPhysicalId, rawSize=${targetRawSize.width}x${targetRawSize.height}, fullSensorAvailable=${resInfo.isFullSensorAvailable}, usingFullSensor=$isUsingFullSensor")
 
         // Configure optimal preview buffer size on SurfaceTexture
         val st = previewSurfaceTexture
@@ -409,7 +523,12 @@ class CameraService(
         val stateCallback = object : CameraCaptureSession.StateCallback() {
             override fun onConfigured(session: CameraCaptureSession) {
                 captureSession = session
-                _uiState.value = _uiState.value.copy(isReady = true, activePrime = prime)
+                _uiState.value = _uiState.value.copy(
+                    isReady = true,
+                    activePrime = prime,
+                    sensorResolutionInfo = resInfo,
+                    rawResolutionPreference = currentRawResolutionPreference
+                )
                 startRepeatingPreview()
             }
 
@@ -420,34 +539,32 @@ class CameraService(
         }
 
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                val outputConfigs = mutableListOf<OutputConfiguration>()
-                val previewConfig = OutputConfiguration(surface).apply {
-                    if (targetPhysicalId != null) {
-                        setPhysicalCameraId(targetPhysicalId)
-                    }
+            val outputConfigs = mutableListOf<OutputConfiguration>()
+            val previewConfig = OutputConfiguration(surface).apply {
+                if (targetPhysicalId != null) {
+                    setPhysicalCameraId(targetPhysicalId)
                 }
-                outputConfigs.add(previewConfig)
-
-                val rawConfig = OutputConfiguration(reader.surface).apply {
-                    if (targetPhysicalId != null) {
-                        setPhysicalCameraId(targetPhysicalId)
-                    }
-                }
-                outputConfigs.add(rawConfig)
-
-                val executor = java.util.concurrent.Executor { command -> backgroundHandler?.post(command) }
-                val sessionConfig = SessionConfiguration(
-                    SessionConfiguration.SESSION_REGULAR,
-                    outputConfigs,
-                    executor,
-                    stateCallback
-                )
-                device.createCaptureSession(sessionConfig)
-            } else {
-                @Suppress("DEPRECATION")
-                device.createCaptureSession(listOf(surface, reader.surface), stateCallback, backgroundHandler)
             }
+            outputConfigs.add(previewConfig)
+
+            val rawConfig = OutputConfiguration(reader.surface).apply {
+                if (targetPhysicalId != null) {
+                    setPhysicalCameraId(targetPhysicalId)
+                }
+                if (isUsingFullSensor) {
+                    addSensorPixelModeUsed(CameraMetadata.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION)
+                }
+            }
+            outputConfigs.add(rawConfig)
+
+            val executor = java.util.concurrent.Executor { command -> backgroundHandler?.post(command) }
+            val sessionConfig = SessionConfiguration(
+                SessionConfiguration.SESSION_REGULAR,
+                outputConfigs,
+                executor,
+                stateCallback
+            )
+            device.createCaptureSession(sessionConfig)
         } catch (e: Exception) {
             Log.e("CameraService", "Exception creating capture session", e)
         }
@@ -484,12 +601,8 @@ class CameraService(
                 ) {
                     lastTotalCaptureResult = result
                     if (logCount++ % 30 == 0) {
-                        val activePhysicalId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)
-                        } else null
-                        val zoom = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                            result.get(CaptureResult.CONTROL_ZOOM_RATIO)
-                        } else null
+                        val activePhysicalId = result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)
+                        val zoom = result.get(CaptureResult.CONTROL_ZOOM_RATIO)
                         val focal = result.get(CaptureResult.LENS_FOCAL_LENGTH)
                         val crop = result.get(CaptureResult.SCALER_CROP_REGION)
                         Log.i("CameraService", "Preview Frame: activePhysical=$activePhysicalId, zoom=$zoom, focal=$focal, crop=$crop")
@@ -542,7 +655,7 @@ class CameraService(
         val targetZoom = prime.inSensorCropFactor
         Log.i("CameraService", "applyCropRegion: prime=${prime.displayLabel}, targetZoom=$targetZoom, zoomRange=$zoomRange, physicalId=$activePhysicalCameraId")
 
-        if (zoomRange != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        if (zoomRange != null) {
             val clampedZoom = targetZoom.coerceIn(zoomRange.lower, zoomRange.upper)
             builder.set(CaptureRequest.CONTROL_ZOOM_RATIO, clampedZoom)
         } else {
@@ -729,6 +842,15 @@ class CameraService(
             PureRawConfig.applyZeroPlasticInvariants(captureBuilder, isRawCapture = true)
             PureRawConfig.applyLensCorrection(captureBuilder, chars)
 
+            val isUsingFullSensor = currentSensorResolutionInfo?.isFullSensorAvailable == true &&
+                currentRawResolutionPreference == RawResolutionPreference.FULL_SENSOR
+            if (isUsingFullSensor) {
+                captureBuilder.set(
+                    CaptureRequest.SENSOR_PIXEL_MODE,
+                    CameraMetadata.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION
+                )
+            }
+
             // 2. Exposure settings
             applyExposureSettings(captureBuilder)
 
@@ -753,15 +875,15 @@ class CameraService(
 
             fun tryProcess() {
                 val img = pendingImage
-                val res = pendingResult ?: lastTotalCaptureResult
-                Log.i("CameraService", "tryProcess: img=$img, res=$res, pendingResult=$pendingResult")
+                val res = pendingResult
+                Log.i("CameraService", "tryProcess: img=$img, res=$res")
                 if (img != null && res != null) {
                     pendingImage = null
                     pendingResult = null
                     val location = locationService.getInstantLocation()
 
-                    val activeRes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && activePhysicalId != null) {
-                        res.physicalCameraResults[activePhysicalId] ?: res
+                    val activeRes = if (activePhysicalId != null) {
+                        res.physicalCameraTotalResults[activePhysicalId] ?: res
                     } else {
                         res
                     }
@@ -774,9 +896,8 @@ class CameraService(
                     val deviceDegrees = if (orientationEventListener?.canDetectOrientation() == true) {
                         physicalOrientationDegrees
                     } else {
-                        val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
-                        @Suppress("DEPRECATION")
-                        val displayRot = windowManager?.defaultDisplay?.rotation ?: Surface.ROTATION_0
+                        val dm = context.getSystemService(DisplayManager::class.java)
+                        val displayRot = dm?.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
                         DeviceSensorGeometry.displayRotationToDegrees(displayRot)
                     }
                     val exifOrientation = DeviceSensorGeometry.computeExifOrientation(
@@ -840,6 +961,7 @@ class CameraService(
                     Log.e("CameraService", "Still capture failed: reason=${failure.reason}, frameNumber=${failure.frameNumber}")
                     pendingImage?.close()
                     pendingImage = null
+                    pendingResult = null
                     _uiState.value = _uiState.value.copy(isCapturing = false)
                     isCapturing.set(false)
                 }
@@ -849,6 +971,9 @@ class CameraService(
             backgroundHandler?.postDelayed({
                 if (isCapturing.compareAndSet(true, false)) {
                     Log.w("CameraService", "Still capture watchdog timed out, restoring neutral UI state")
+                    pendingImage?.close()
+                    pendingImage = null
+                    pendingResult = null
                     _uiState.value = _uiState.value.copy(isCapturing = false)
                 }
             }, 4000L)
@@ -861,6 +986,33 @@ class CameraService(
 
     @Volatile
     private var lastTotalCaptureResult: TotalCaptureResult? = null
+
+    fun setRawResolutionPreference(preference: RawResolutionPreference) {
+        if (currentRawResolutionPreference == preference) return
+        currentRawResolutionPreference = preference
+        val resInfo = currentSensorResolutionInfo
+        if (resInfo != null && resInfo.isFullSensorAvailable) {
+            backgroundHandler?.post {
+                createCaptureSession(_uiState.value.activePrime)
+            }
+        } else {
+            _uiState.value = _uiState.value.copy(
+                rawResolutionPreference = preference,
+                sensorResolutionInfo = resInfo?.copy(activePreference = preference)
+            )
+        }
+    }
+
+    fun toggleRawResolution() {
+        val resInfo = currentSensorResolutionInfo ?: return
+        if (!resInfo.isFullSensorAvailable) return
+        val nextPref = if (currentRawResolutionPreference == RawResolutionPreference.OPTIMIZED_BINNED) {
+            RawResolutionPreference.FULL_SENSOR
+        } else {
+            RawResolutionPreference.OPTIMIZED_BINNED
+        }
+        setRawResolutionPreference(nextPref)
+    }
 
     fun closeCamera() {
         stopOrientationListener()

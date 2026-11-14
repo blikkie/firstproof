@@ -147,6 +147,149 @@ private fun CameraView(
 }
 
 @Composable
+private fun CameraHeaderBar(
+    viewModel: MainScreenViewModel,
+    state: AppUiState,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(top = 8.dp)
+    ) {
+        // Tier 1: Technical Camera Status & Quick Toggles
+        // Pushes resolution badge to left, camera controls to right, leaving center open (no punch-hole conflict)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Resolution Badge (interactive toggle when full-sensor available, static telemetry otherwise)
+            val resInfo = state.cameraState.sensorResolutionInfo
+            if (resInfo != null) {
+                val isFullSensorActive = resInfo.activePreference == CameraService.RawResolutionPreference.FULL_SENSOR && resInfo.isFullSensorAvailable
+                Text(
+                    text = if (resInfo.isFullSensorAvailable) "${resInfo.activeLabel} ⇄" else resInfo.activeLabel,
+                    color = if (isFullSensorActive) AccentAmber else if (resInfo.isFullSensorAvailable) Color.White else TextSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(if (isFullSensorActive) AccentAmber.copy(alpha = 0.25f) else Color.Black.copy(alpha = 0.6f))
+                        .then(
+                            if (resInfo.isFullSensorAvailable) {
+                                Modifier.clickable { viewModel.toggleRawResolution() }
+                            } else Modifier
+                        )
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            } else {
+                Spacer(modifier = Modifier.width(1.dp))
+            }
+
+            // Quick Camera Controls
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (state.cameraState.hasFrontRawCamera) {
+                    Text(
+                        text = if (state.cameraState.isFrontFacing) "🤳 FRONT" else "📷 REAR",
+                        color = AccentAmber,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color.Black.copy(alpha = 0.6f))
+                            .clickable { viewModel.toggleCameraFacing() }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+
+                Text(
+                    text = if (state.cameraState.exposureMode == CameraService.ExposureMode.AUTO_PROGRAM) "AUTO" else "M",
+                    color = if (state.cameraState.exposureMode == CameraService.ExposureMode.AUTO_PROGRAM) AccentAmber else Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color.Black.copy(alpha = 0.6f))
+                        .clickable { viewModel.toggleExposureMode() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+
+                if (state.cameraState.isAeLocked) {
+                    Text(
+                        text = "AE-L",
+                        color = Color.Yellow,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color.Black.copy(alpha = 0.6f))
+                            .clickable { viewModel.toggleAeLock() }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        }
+
+        // Tier 2: Dedicated Film & Print Memo Row (full-width scrollable)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Film Stock Badge (includes halation variant)
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFF2B2B2B).copy(alpha = 0.85f))
+                    .clickable { viewModel.setFilmDrawerOpen(true) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "🎞️ ${getEmulsionDisplayName(state.activeEmulsion, state.remjetBacking)}",
+                    color = AccentAmber,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+
+            // Print Media Substrate Badge
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFF2B2B2B).copy(alpha = 0.85f))
+                    .clickable { viewModel.setPrintDrawerOpen(true) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "📄 ${getPrintMediaDisplayName(state.activePrintMedia)}",
+                    color = if (state.activePrintMedia == PrintMediaMode.NONE) TextSecondary else AccentAmber,
+                    fontSize = 11.sp,
+                    fontWeight = if (state.activePrintMedia == PrintMediaMode.NONE) FontWeight.Normal else FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun PortraitCameraLayout(
     viewModel: MainScreenViewModel,
     state: AppUiState,
@@ -214,106 +357,11 @@ private fun PortraitCameraLayout(
         }
 
         // 3. Top Status & Film/Print Memo Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .align(Alignment.TopCenter),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Emulsion & Print Substrate Badges
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Film Stock Badge (includes halation variant)
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF2B2B2B).copy(alpha = 0.85f))
-                        .clickable { viewModel.setFilmDrawerOpen(true) }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "🎞️ ${getEmulsionDisplayName(state.activeEmulsion, state.remjetBacking)}",
-                        color = AccentAmber,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
-
-                // Print Media Substrate Badge
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF2B2B2B).copy(alpha = 0.85f))
-                        .clickable { viewModel.setPrintDrawerOpen(true) }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "📄 ${getPrintMediaDisplayName(state.activePrintMedia)}",
-                        color = if (state.activePrintMedia == PrintMediaMode.NONE) TextSecondary else AccentAmber,
-                        fontSize = 11.sp,
-                        fontWeight = if (state.activePrintMedia == PrintMediaMode.NONE) FontWeight.Normal else FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
-            }
-
-            // Status badges: Facing, Mode, AE-L
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (state.cameraState.hasFrontRawCamera) {
-                    Text(
-                        text = if (state.cameraState.isFrontFacing) "🤳 FRONT" else "📷 REAR",
-                        color = AccentAmber,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color.Black.copy(alpha = 0.6f))
-                            .clickable { viewModel.toggleCameraFacing() }
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                    )
-                }
-
-                Text(
-                    text = if (state.cameraState.exposureMode == CameraService.ExposureMode.AUTO_PROGRAM) "AUTO" else "M",
-                    color = if (state.cameraState.exposureMode == CameraService.ExposureMode.AUTO_PROGRAM) AccentAmber else Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Color.Black.copy(alpha = 0.6f))
-                        .clickable { viewModel.toggleExposureMode() }
-                        .padding(horizontal = 6.dp, vertical = 4.dp)
-                )
-
-                if (state.cameraState.isAeLocked) {
-                    Text(
-                        text = "AE-L",
-                        color = Color.Yellow,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color.Black.copy(alpha = 0.6f))
-                            .clickable { viewModel.toggleAeLock() }
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                    )
-                }
-            }
-        }
+        CameraHeaderBar(
+            viewModel = viewModel,
+            state = state,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
 
         // 4. Bottom Tactile Control Deck
         Column(
@@ -491,101 +539,11 @@ private fun LandscapeCameraLayout(
             }
 
             // Top Status Bar Overlay across the viewfinder
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .align(Alignment.TopStart),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Film Stock Badge
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF2B2B2B).copy(alpha = 0.85f))
-                            .clickable { viewModel.setFilmDrawerOpen(true) }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "🎞️ ${getEmulsionDisplayName(state.activeEmulsion, state.remjetBacking)}",
-                            color = AccentAmber,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
-
-                    // Print Media Badge
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF2B2B2B).copy(alpha = 0.85f))
-                            .clickable { viewModel.setPrintDrawerOpen(true) }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "📄 ${getPrintMediaDisplayName(state.activePrintMedia)}",
-                            color = if (state.activePrintMedia == PrintMediaMode.NONE) TextSecondary else AccentAmber,
-                            fontSize = 11.sp,
-                            fontWeight = if (state.activePrintMedia == PrintMediaMode.NONE) FontWeight.Normal else FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (state.cameraState.hasFrontRawCamera) {
-                        Text(
-                            text = if (state.cameraState.isFrontFacing) "🤳 FRONT" else "📷 REAR",
-                            color = AccentAmber,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color.Black.copy(alpha = 0.6f))
-                                .clickable { viewModel.toggleCameraFacing() }
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                        )
-                    }
-
-                    Text(
-                        text = if (state.cameraState.exposureMode == CameraService.ExposureMode.AUTO_PROGRAM) "AUTO" else "M",
-                        color = if (state.cameraState.exposureMode == CameraService.ExposureMode.AUTO_PROGRAM) AccentAmber else Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color.Black.copy(alpha = 0.6f))
-                            .clickable { viewModel.toggleExposureMode() }
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                    )
-
-                    if (state.cameraState.isAeLocked) {
-                        Text(
-                            text = "AE-L",
-                            color = Color.Yellow,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color.Black.copy(alpha = 0.6f))
-                                .clickable { viewModel.toggleAeLock() }
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-            }
+            CameraHeaderBar(
+                viewModel = viewModel,
+                state = state,
+                modifier = Modifier.align(Alignment.TopStart)
+            )
         }
 
         // Right Tactile Rangefinder Grip Deck (Thumb controls)
@@ -795,7 +753,7 @@ private fun PortraitEditLayout(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = state.lastCapture?.let { "${it.stem}.dng" } ?: "NO CAPTURE LOADED",
+                    text = state.lastCapture?.let { it.dngFile.name } ?: "NO CAPTURE LOADED",
                     color = Color.White,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
@@ -905,7 +863,7 @@ private fun LandscapeEditLayout(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = state.lastCapture?.let { "${it.stem}.dng" } ?: "NO CAPTURE LOADED",
+                        text = state.lastCapture?.let { it.dngFile.name } ?: "NO CAPTURE LOADED",
                         color = Color.White,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,

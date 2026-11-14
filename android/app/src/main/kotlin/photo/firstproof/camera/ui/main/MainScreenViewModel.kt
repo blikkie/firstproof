@@ -231,4 +231,12 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     fun setCaptureFormat(format: ProofStorageService.CaptureFormat) {
         _uiState.value = _uiState.value.copy(captureFormat = format)
     }
+
+    fun toggleRawResolution() {
+        cameraService.toggleRawResolution()
+    }
+
+    fun setRawResolutionPreference(preference: CameraService.RawResolutionPreference) {
+        cameraService.setRawResolutionPreference(preference)
+    }
 }

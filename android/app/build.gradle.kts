@@ -9,8 +9,8 @@ android {
   compileSdk = 37
   defaultConfig {
     applicationId = "photo.firstproof.camera"
-    minSdk = 24
-    targetSdk = 37
+    minSdk = 34
+    targetSdk = 36
     versionCode = 1
     versionName = "1.0"
   }
@@ -33,9 +33,6 @@ android {
   }
 
   packaging {
-    jniLibs {
-      useLegacyPackaging = true
-    }
     resources {
       excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
@@ -90,5 +87,6 @@ dependencies {
   implementation(libs.androidx.lifecycle.viewmodel.navigation3)
 
   // UniFFI native bridge runtime (JNA Android AAR)
-  implementation("net.java.dev.jna:jna:5.14.0@aar")
+  // Native bridge: UniFFI uses JNA on Android (AAR contains Android arm64-v8a libjnidispatch.so)
+  implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
 }
