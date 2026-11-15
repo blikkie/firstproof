@@ -4,7 +4,9 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.ImageFormat
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.SurfaceTexture
+import android.hardware.camera2.params.MeteringRectangle
 import android.hardware.SensorManager
 import android.hardware.display.DisplayManager
 import android.hardware.camera2.CameraCaptureSession
@@ -36,6 +38,11 @@ import photo.firstproof.camera.core.location.LocationService
 import photo.firstproof.camera.core.storage.ProofStorageService
 import uniffi.firstproof_engine.EditSettings
 import java.util.concurrent.atomic.AtomicBoolean
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.face.Face
+import com.google.mlkit.vision.face.FaceDetection
+import com.google.mlkit.vision.face.FaceDetector
+import com.google.mlkit.vision.face.FaceDetectorOptions
 
 /**
  * CameraService manages low-level Camera2 device lifecycle, multi-camera physical routing,
@@ -140,6 +147,27 @@ class CameraService(
             get() = fullMegapixels?.let { formatMegapixels(it) }
     }
 
+    enum class FocusState {
+        IDLE,
+        SCANNING,
+        FOCUSED,
+        UNFOCUSED
+    }
+
+    data class FocusPoint(
+        val normalizedX: Float,
+        val normalizedY: Float,
+        val state: FocusState = FocusState.SCANNING,
+        val isManualTap: Boolean = true,
+        val timestamp: Long = System.currentTimeMillis()
+    )
+
+    data class DetectedFace(
+        val bounds: RectF,
+        val id: Int = -1,
+        val score: Int = 0
+    )
+
     data class CameraUiState(
         val isReady: Boolean = false,
         val isCapturing: Boolean = false,
@@ -156,7 +184,11 @@ class CameraService(
         val lastCapturedStem: String? = null,
         val deviceOrientationDegrees: Int = 0,
         val sensorResolutionInfo: SensorResolutionInfo? = null,
-        val rawResolutionPreference: RawResolutionPreference = RawResolutionPreference.OPTIMIZED_BINNED
+        val rawResolutionPreference: RawResolutionPreference = RawResolutionPreference.OPTIMIZED_BINNED,
+        val focusPoint: FocusPoint? = null,
+        val detectedFaces: List<DetectedFace> = emptyList(),
+        val isFaceDetectionSupported: Boolean = true,
+        val isFacePriorityEnabled: Boolean = true
     )
 
     private val _uiState = MutableStateFlow(CameraUiState())
@@ -164,6 +196,73 @@ class CameraService(
 
     private var currentRawResolutionPreference = RawResolutionPreference.OPTIMIZED_BINNED
     private var currentSensorResolutionInfo: SensorResolutionInfo? = null
+
+    private var activeAfRegions: Array<MeteringRectangle>? = null
+    private var activeAeRegions: Array<MeteringRectangle>? = null
+    private var activeFaceDetectMode: Int = CaptureRequest.STATISTICS_FACE_DETECT_MODE_OFF
+    private var tapResetRunnable: Runnable? = null
+
+    // ML Kit Face Detection & Analysis Pipeline
+    private var analysisImageReader: ImageReader? = null
+    private val isAnalyzing = AtomicBoolean(false)
+    private var analysisHandlerThread: HandlerThread? = null
+    private var analysisHandler: Handler? = null
+
+    private var faceAfRegions: Array<MeteringRectangle>? = null
+    private var faceAeRegions: Array<MeteringRectangle>? = null
+    private var lastSteeredFaceCenter: Pair<Float, Float>? = null
+    private var lastSteeredTime = 0L
+
+    private val faceDetector: FaceDetector by lazy {
+        val options = FaceDetectorOptions.Builder()
+            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+            .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_NONE)
+            .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_NONE)
+            .setMinFaceSize(0.12f)
+            .enableTracking()
+            .build()
+        FaceDetection.getClient(options)
+    }
+
+    private val smoothedFaces = mutableMapOf<Int, DetectedFace>()
+    private var lastFaceTimestamp = 0L
+
+    private val previewCaptureCallback = object : CameraCaptureSession.CaptureCallback() {
+        private var logCount = 0
+        override fun onCaptureCompleted(
+            session: CameraCaptureSession,
+            request: CaptureRequest,
+            result: TotalCaptureResult
+        ) {
+            lastTotalCaptureResult = result
+
+            // AF state tracking for active manual focus point
+            val afState = result.get(CaptureResult.CONTROL_AF_STATE)
+            val currentPoint = _uiState.value.focusPoint
+            if (currentPoint != null && currentPoint.isManualTap && afState != null) {
+                val newFocusState = when (afState) {
+                    CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED -> FocusState.FOCUSED
+                    CaptureResult.CONTROL_AF_STATE_NOT_FOCUSED_LOCKED -> FocusState.UNFOCUSED
+                    CaptureResult.CONTROL_AF_STATE_ACTIVE_SCAN,
+                    CaptureResult.CONTROL_AF_STATE_PASSIVE_SCAN -> FocusState.SCANNING
+                    else -> currentPoint.state
+                }
+                if (newFocusState != currentPoint.state) {
+                    _uiState.value = _uiState.value.copy(
+                        focusPoint = currentPoint.copy(state = newFocusState)
+                    )
+                }
+            }
+
+            if (logCount++ % 30 == 0) {
+                val activePhysicalId = result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)
+                val zoom = result.get(CaptureResult.CONTROL_ZOOM_RATIO)
+                val focal = result.get(CaptureResult.LENS_FOCAL_LENGTH)
+                val crop = result.get(CaptureResult.SCALER_CROP_REGION)
+                Log.i("CameraService", "Preview Frame: activePhysical=$activePhysicalId, zoom=$zoom, focal=$focal, crop=$crop, afState=$afState, faces=${_uiState.value.detectedFaces.size}")
+            }
+        }
+    }
 
     private val isCapturing = AtomicBoolean(false)
 
@@ -212,6 +311,11 @@ class CameraService(
         thread.start()
         backgroundThread = thread
         backgroundHandler = Handler(thread.looper)
+
+        val analysisThread = HandlerThread("CameraAnalysisThread")
+        analysisThread.start()
+        analysisHandlerThread = analysisThread
+        analysisHandler = Handler(analysisThread.looper)
     }
 
     fun stopBackgroundThread() {
@@ -221,6 +325,13 @@ class CameraService(
             backgroundThread?.join()
             backgroundThread = null
             backgroundHandler = null
+        } catch (_: InterruptedException) {}
+
+        analysisHandlerThread?.quitSafely()
+        try {
+            analysisHandlerThread?.join()
+            analysisHandlerThread = null
+            analysisHandler = null
         } catch (_: InterruptedException) {}
     }
 
@@ -520,6 +631,39 @@ class CameraService(
             Log.w("CameraService", "Error closing old rawImageReader", e)
         }
 
+        // Configure YUV analysis reader for ML Kit real-time face tracking
+        val oldAnalysisReader = analysisImageReader
+        val yuvSizes = map?.getOutputSizes(ImageFormat.YUV_420_888)
+        val analysisSize = yuvSizes
+            ?.filter { it.width <= 960 && it.height <= 720 && it.width >= 480 }
+            ?.minByOrNull { kotlin.math.abs((it.width.toFloat() / it.height.toFloat()) - (4f / 3f)) }
+            ?: Size(640, 480)
+
+        val newAnalysisReader = ImageReader.newInstance(
+            analysisSize.width,
+            analysisSize.height,
+            ImageFormat.YUV_420_888,
+            4
+        )
+        newAnalysisReader.setOnImageAvailableListener({ r ->
+            onAnalysisImageAvailable(r)
+        }, analysisHandler)
+        analysisImageReader = newAnalysisReader
+        try {
+            oldAnalysisReader?.close()
+        } catch (e: Exception) {
+            Log.w("CameraService", "Error closing old analysisImageReader", e)
+        }
+
+        val faceModes = targetChars.get(CameraCharacteristics.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES)
+        activeFaceDetectMode = when {
+            faceModes?.contains(CaptureRequest.STATISTICS_FACE_DETECT_MODE_FULL) == true ->
+                CaptureRequest.STATISTICS_FACE_DETECT_MODE_FULL
+            faceModes?.contains(CaptureRequest.STATISTICS_FACE_DETECT_MODE_SIMPLE) == true ->
+                CaptureRequest.STATISTICS_FACE_DETECT_MODE_SIMPLE
+            else -> CaptureRequest.STATISTICS_FACE_DETECT_MODE_OFF
+        }
+
         val stateCallback = object : CameraCaptureSession.StateCallback() {
             override fun onConfigured(session: CameraCaptureSession) {
                 captureSession = session
@@ -527,7 +671,8 @@ class CameraService(
                     isReady = true,
                     activePrime = prime,
                     sensorResolutionInfo = resInfo,
-                    rawResolutionPreference = currentRawResolutionPreference
+                    rawResolutionPreference = currentRawResolutionPreference,
+                    isFaceDetectionSupported = true
                 )
                 startRepeatingPreview()
             }
@@ -557,6 +702,13 @@ class CameraService(
             }
             outputConfigs.add(rawConfig)
 
+            val analysisConfig = OutputConfiguration(newAnalysisReader.surface).apply {
+                if (targetPhysicalId != null) {
+                    setPhysicalCameraId(targetPhysicalId)
+                }
+            }
+            outputConfigs.add(analysisConfig)
+
             val executor = java.util.concurrent.Executor { command -> backgroundHandler?.post(command) }
             val sessionConfig = SessionConfiguration(
                 SessionConfiguration.SESSION_REGULAR,
@@ -581,6 +733,9 @@ class CameraService(
         try {
             val previewBuilder = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
             previewBuilder.addTarget(surface)
+            analysisImageReader?.surface?.let {
+                previewBuilder.addTarget(it)
+            }
 
             // Apply strict First Proof zero-plastic invariants
             PureRawConfig.applyZeroPlasticInvariants(previewBuilder)
@@ -592,24 +747,7 @@ class CameraService(
             // Apply prime / crop
             applyCropRegion(previewBuilder, _uiState.value.activePrime)
 
-            val previewCallback = object : CameraCaptureSession.CaptureCallback() {
-                private var logCount = 0
-                override fun onCaptureCompleted(
-                    session: CameraCaptureSession,
-                    request: CaptureRequest,
-                    result: TotalCaptureResult
-                ) {
-                    lastTotalCaptureResult = result
-                    if (logCount++ % 30 == 0) {
-                        val activePhysicalId = result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)
-                        val zoom = result.get(CaptureResult.CONTROL_ZOOM_RATIO)
-                        val focal = result.get(CaptureResult.LENS_FOCAL_LENGTH)
-                        val crop = result.get(CaptureResult.SCALER_CROP_REGION)
-                        Log.i("CameraService", "Preview Frame: activePhysical=$activePhysicalId, zoom=$zoom, focal=$focal, crop=$crop")
-                    }
-                }
-            }
-            session.setRepeatingRequest(previewBuilder.build(), previewCallback, backgroundHandler)
+            session.setRepeatingRequest(previewBuilder.build(), previewCaptureCallback, backgroundHandler)
         } catch (e: Exception) {
             Log.e("CameraService", "Failed to start repeating preview", e)
         }
@@ -641,12 +779,410 @@ class CameraService(
             }
         }
 
-        if (state.isAfLocked) {
+        // 3A AF & AE Metering Regions
+        val maxAf = activeCharacteristics?.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0
+        val maxAe = activeCharacteristics?.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0
+
+        val regionsAf = activeAfRegions ?: (if (state.isFacePriorityEnabled) faceAfRegions else null)
+        val regionsAe = activeAeRegions ?: (if (state.isFacePriorityEnabled) faceAeRegions else null)
+
+        if (activeAfRegions != null && maxAf > 0) {
+            builder.set(CaptureRequest.CONTROL_AF_REGIONS, activeAfRegions)
+            builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO)
+        } else if (state.isAfLocked) {
             builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO)
             builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE)
+        } else if (regionsAf != null && maxAf > 0) {
+            builder.set(CaptureRequest.CONTROL_AF_REGIONS, regionsAf)
+            builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
         } else {
             builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
         }
+
+        if (regionsAe != null && maxAe > 0) {
+            builder.set(CaptureRequest.CONTROL_AE_REGIONS, regionsAe)
+        }
+
+        // Hardware face hints:
+        // When STATISTICS_FACE_DETECT_MODE is active, Android Camera2 HALs may override or ignore
+        // CONTROL_AE_REGIONS and CONTROL_AF_REGIONS in favor of the driver's internal face detector.
+        // Because we use ML Kit for stable on-device tracking, keeping this OFF ensures the ISP
+        // strictly honors faceAeRegions and faceAfRegions.
+        builder.set(CaptureRequest.STATISTICS_FACE_DETECT_MODE, CaptureRequest.STATISTICS_FACE_DETECT_MODE_OFF)
+    }
+
+    private fun onAnalysisImageAvailable(reader: ImageReader) {
+        val image = try {
+            reader.acquireLatestImage()
+        } catch (e: Exception) {
+            null
+        } ?: return
+
+        if (!_uiState.value.isFacePriorityEnabled) {
+            image.close()
+            if (_uiState.value.detectedFaces.isNotEmpty()) {
+                smoothedFaces.clear()
+                _uiState.value = _uiState.value.copy(detectedFaces = emptyList())
+                clearFaceAfAeRegions()
+            }
+            return
+        }
+
+        if (!isAnalyzing.compareAndSet(false, true)) {
+            image.close()
+            return
+        }
+
+        try {
+            val sensorRot = activeCharacteristics?.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+            val inputImage = InputImage.fromMediaImage(image, sensorRot)
+            // ML Kit boundingBox coordinates are in the ROTATED image space.
+            // When sensorRot is 90 or 270, the rotated coordinate space swaps width and height.
+            val isRotated = (sensorRot == 90 || sensorRot == 270)
+            val rotatedW = if (isRotated) image.height else image.width
+            val rotatedH = if (isRotated) image.width else image.height
+            val isFront = _uiState.value.isFrontFacing
+
+            faceDetector.process(inputImage)
+                .addOnSuccessListener { mlFaces ->
+                    handleMlKitFaces(mlFaces, rotatedW, rotatedH, isFront)
+                }
+                .addOnFailureListener { e ->
+                    Log.w("CameraService", "ML Kit face detection error", e)
+                }
+                .addOnCompleteListener {
+                    try {
+                        image.close()
+                    } catch (_: Exception) {}
+                    isAnalyzing.set(false)
+                }
+        } catch (e: Exception) {
+            Log.e("CameraService", "Error dispatching image to ML Kit", e)
+            try {
+                image.close()
+            } catch (_: Exception) {}
+            isAnalyzing.set(false)
+        }
+    }
+
+    private fun handleMlKitFaces(
+        mlFaces: List<Face>,
+        imageW: Int,
+        imageH: Int,
+        isFront: Boolean
+    ) {
+        if (!_uiState.value.isFacePriorityEnabled) {
+            if (_uiState.value.detectedFaces.isNotEmpty()) {
+                smoothedFaces.clear()
+                _uiState.value = _uiState.value.copy(detectedFaces = emptyList())
+                clearFaceAfAeRegions()
+            }
+            return
+        }
+
+        val now = System.currentTimeMillis()
+        if (mlFaces.isNotEmpty() && imageW > 0 && imageH > 0) {
+            lastFaceTimestamp = now
+
+            val mappedFaces = mlFaces.take(4).map { face ->
+                val bb = face.boundingBox
+                val rawLeft = bb.left.toFloat() / imageW.toFloat()
+                val rawRight = bb.right.toFloat() / imageW.toFloat()
+                val rawTop = bb.top.toFloat() / imageH.toFloat()
+                val rawBottom = bb.bottom.toFloat() / imageH.toFloat()
+
+                // Mirror for front camera
+                val normLeft = (if (isFront) 1.0f - rawRight else rawLeft).coerceIn(0f, 1f)
+                val normRight = (if (isFront) 1.0f - rawLeft else rawRight).coerceIn(0f, 1f)
+                val normTop = rawTop.coerceIn(0f, 1f)
+                val normBottom = rawBottom.coerceIn(0f, 1f)
+
+                // BlazeFace returns the tight facial feature mask (eyebrows to chin).
+                // Apply natural photographic portrait margins so brackets frame the full head:
+                // - Forehead / hairline: expand top by 22% of face height
+                // - Jaw / chin: expand bottom by 8% of face height
+                // - Ears / temples: expand horizontal by 14% of face width
+                val fw = normRight - normLeft
+                val fh = normBottom - normTop
+                val paddedLeft = (normLeft - fw * 0.14f).coerceIn(0f, 1f)
+                val paddedRight = (normRight + fw * 0.14f).coerceIn(0f, 1f)
+                val paddedTop = (normTop - fh * 0.22f).coerceIn(0f, 1f)
+                val paddedBottom = (normBottom + fh * 0.08f).coerceIn(0f, 1f)
+
+                val id = face.trackingId ?: -1
+                val prev = smoothedFaces[id]
+                val bounds = if (prev != null) {
+                    val alpha = 0.65f
+                    RectF(
+                        prev.bounds.left * (1f - alpha) + paddedLeft * alpha,
+                        prev.bounds.top * (1f - alpha) + paddedTop * alpha,
+                        prev.bounds.right * (1f - alpha) + paddedRight * alpha,
+                        prev.bounds.bottom * (1f - alpha) + paddedBottom * alpha
+                    )
+                } else {
+                    RectF(paddedLeft, paddedTop, paddedRight, paddedBottom)
+                }
+                DetectedFace(bounds = bounds, id = id, score = 100)
+            }
+
+            smoothedFaces.clear()
+            mappedFaces.forEach { smoothedFaces[it.id] = it }
+
+            Log.i("CameraService", "ML Kit detected ${mlFaces.size} faces (tracking id=${mappedFaces.first().id}, bounds=${mappedFaces.first().bounds})")
+            _uiState.value = _uiState.value.copy(detectedFaces = mappedFaces)
+            steerAfAeToPrimaryFace(mappedFaces.maxByOrNull { it.bounds.width() * it.bounds.height() } ?: mappedFaces.first())
+        } else {
+            // 300ms hold persistence to prevent 1-frame dropouts
+            if (now - lastFaceTimestamp > 300L && _uiState.value.detectedFaces.isNotEmpty()) {
+                smoothedFaces.clear()
+                _uiState.value = _uiState.value.copy(detectedFaces = emptyList())
+                clearFaceAfAeRegions()
+            }
+        }
+    }
+
+    private fun steerAfAeToPrimaryFace(face: DetectedFace) {
+        if (activeAfRegions != null || _uiState.value.focusPoint != null) {
+            // Manual tap overrides face steering
+            return
+        }
+
+        val isFirstLock = (lastSteeredFaceCenter == null)
+
+        val fw = (face.bounds.right - face.bounds.left).coerceIn(0.10f, 0.90f)
+        val fh = (face.bounds.bottom - face.bounds.top).coerceIn(0.10f, 0.90f)
+        val cx = (face.bounds.left + face.bounds.right) / 2f
+
+        // Eye-line anchor situated ~42% down from the top of the padded head bounds
+        val eyeY = (face.bounds.top + fh * 0.42f).coerceIn(0f, 1f)
+        val faceCenterY = (face.bounds.top + face.bounds.bottom) / 2f
+
+        val now = System.currentTimeMillis()
+        val last = lastSteeredFaceCenter
+        if (last != null && now - lastSteeredTime < 400L) {
+            val dx = cx - last.first
+            val dy = eyeY - last.second
+            if (dx * dx + dy * dy < 0.002f) { // ~4.5% distance threshold to avoid redundant updates
+                return
+            }
+        }
+
+        lastSteeredFaceCenter = Pair(cx, eyeY)
+        lastSteeredTime = now
+
+        val crop = getCurrentCropRegion()
+        val sensorRot = activeCharacteristics?.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+        val isFront = _uiState.value.isFrontFacing
+
+        // 1. Eye-priority AF: Sized to cover the eye span across the face plane
+        val afBoxSize = (fw * 0.60f).coerceIn(0.14f, 0.40f)
+        val faceAfRect = FocusMeteringCalculator.calculateMeteringRectangle(
+            normalizedX = cx,
+            normalizedY = eyeY,
+            cropRegion = crop,
+            sensorOrientation = sensorRot,
+            isFrontFacing = isFront,
+            boxSizePercent = afBoxSize,
+            weight = 1000
+        )
+
+        // 2. Full-face AE: Sized to integrate luminance across the entire face so exposure lifts skin tones
+        val aeBoxSize = (maxOf(fw, fh) * 0.85f).coerceIn(0.25f, 0.65f)
+        val faceAeRect = FocusMeteringCalculator.calculateMeteringRectangle(
+            normalizedX = cx,
+            normalizedY = faceCenterY,
+            cropRegion = crop,
+            sensorOrientation = sensorRot,
+            isFrontFacing = isFront,
+            boxSizePercent = aeBoxSize,
+            weight = 1000
+        )
+
+        faceAfRegions = arrayOf(faceAfRect)
+        faceAeRegions = arrayOf(faceAeRect)
+
+        backgroundHandler?.post {
+            applyRepeatingFaceAfAe(triggerPrecapture = isFirstLock)
+        }
+    }
+
+    private fun clearFaceAfAeRegions() {
+        if (faceAfRegions == null && faceAeRegions == null) return
+        faceAfRegions = null
+        faceAeRegions = null
+        lastSteeredFaceCenter = null
+        backgroundHandler?.post {
+            applyRepeatingFaceAfAe()
+        }
+    }
+
+    private fun applyRepeatingFaceAfAe(triggerPrecapture: Boolean = false) {
+        val device = cameraDevice ?: return
+        val session = captureSession ?: return
+        val surface = previewSurface ?: return
+
+        try {
+            val builder = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
+            builder.addTarget(surface)
+            analysisImageReader?.surface?.let { builder.addTarget(it) }
+
+            PureRawConfig.applyZeroPlasticInvariants(builder)
+            PureRawConfig.applyLensCorrection(builder, activeCharacteristics)
+            applyExposureSettings(builder)
+            applyCropRegion(builder, _uiState.value.activePrime)
+
+            session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
+
+            // Trigger AE precapture cycle so the Camera2 ISP actively converges exposure on backlit faces
+            if (triggerPrecapture) {
+                val precaptureBuilder = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
+                precaptureBuilder.addTarget(surface)
+                PureRawConfig.applyZeroPlasticInvariants(precaptureBuilder)
+                PureRawConfig.applyLensCorrection(precaptureBuilder, activeCharacteristics)
+                applyExposureSettings(precaptureBuilder)
+                applyCropRegion(precaptureBuilder, _uiState.value.activePrime)
+                precaptureBuilder.set(
+                    CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER,
+                    CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER_START
+                )
+                session.capture(precaptureBuilder.build(), null, backgroundHandler)
+            }
+        } catch (e: Exception) {
+            Log.w("CameraService", "Error applying face AF/AE repeating request", e)
+        }
+    }
+
+    fun getCurrentCropRegion(): Rect {
+        val activeArray = sensorActiveArraySize ?: Rect(0, 0, 4000, 3000)
+        val chars = activeCharacteristics
+        val zoomRange = chars?.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
+        val targetZoom = _uiState.value.activePrime.inSensorCropFactor
+        val factor = if (zoomRange != null) {
+            targetZoom.coerceIn(zoomRange.lower, zoomRange.upper)
+        } else {
+            targetZoom
+        }
+        if (factor <= 1.0f) return activeArray
+        val cropW = (activeArray.width() / factor).toInt()
+        val cropH = (activeArray.height() / factor).toInt()
+        val cropX = activeArray.left + (activeArray.width() - cropW) / 2
+        val cropY = activeArray.top + (activeArray.height() - cropH) / 2
+        return Rect(cropX, cropY, cropX + cropW, cropY + cropH)
+    }
+
+    fun tapToFocus(normalizedX: Float, normalizedY: Float) {
+        val device = cameraDevice ?: return
+        val session = captureSession ?: return
+        val surface = previewSurface ?: return
+
+        tapResetRunnable?.let { backgroundHandler?.removeCallbacks(it) }
+        faceAfRegions = null
+        faceAeRegions = null
+        lastSteeredFaceCenter = null
+
+        val crop = getCurrentCropRegion()
+        val sensorRot = activeCharacteristics?.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+        val isFront = _uiState.value.isFrontFacing
+
+        val maxAf = activeCharacteristics?.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0
+        if (maxAf > 0) {
+            activeAfRegions = arrayOf(
+                FocusMeteringCalculator.calculateMeteringRectangle(
+                    normalizedX = normalizedX,
+                    normalizedY = normalizedY,
+                    cropRegion = crop,
+                    sensorOrientation = sensorRot,
+                    isFrontFacing = isFront,
+                    boxSizePercent = 0.12f,
+                    weight = 1000
+                )
+            )
+        }
+
+        val maxAe = activeCharacteristics?.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0
+        if (maxAe > 0) {
+            activeAeRegions = arrayOf(
+                FocusMeteringCalculator.calculateMeteringRectangle(
+                    normalizedX = normalizedX,
+                    normalizedY = normalizedY,
+                    cropRegion = crop,
+                    sensorOrientation = sensorRot,
+                    isFrontFacing = isFront,
+                    boxSizePercent = 0.20f,
+                    weight = 800
+                )
+            )
+        }
+
+        _uiState.value = _uiState.value.copy(
+            focusPoint = FocusPoint(
+                normalizedX = normalizedX,
+                normalizedY = normalizedY,
+                state = FocusState.SCANNING,
+                isManualTap = true
+            )
+        )
+
+        // 1. Update repeating preview with active AF/AE regions
+        startRepeatingPreview()
+
+        // 2. Trigger active AF scan sweep
+        try {
+            val triggerBuilder = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
+            triggerBuilder.addTarget(surface)
+            PureRawConfig.applyZeroPlasticInvariants(triggerBuilder)
+            applyExposureSettings(triggerBuilder)
+            applyCropRegion(triggerBuilder, _uiState.value.activePrime)
+            triggerBuilder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START)
+            session.capture(triggerBuilder.build(), null, backgroundHandler)
+        } catch (e: Exception) {
+            Log.w("CameraService", "Failed to trigger AF sweep", e)
+        }
+
+        // 3. Auto-reset back to continuous AF after 4 seconds of idle
+        val reset = Runnable {
+            resetFocusAndMetering()
+        }
+        tapResetRunnable = reset
+        backgroundHandler?.postDelayed(reset, 4000L)
+    }
+
+    fun resetFocusAndMetering() {
+        tapResetRunnable?.let { backgroundHandler?.removeCallbacks(it) }
+        tapResetRunnable = null
+
+        activeAfRegions = null
+        activeAeRegions = null
+        _uiState.value = _uiState.value.copy(focusPoint = null)
+
+        val device = cameraDevice ?: return
+        val session = captureSession ?: return
+        val surface = previewSurface ?: return
+
+        try {
+            val cancelBuilder = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
+            cancelBuilder.addTarget(surface)
+            PureRawConfig.applyZeroPlasticInvariants(cancelBuilder)
+            applyExposureSettings(cancelBuilder)
+            applyCropRegion(cancelBuilder, _uiState.value.activePrime)
+            cancelBuilder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_CANCEL)
+            session.capture(cancelBuilder.build(), null, backgroundHandler)
+        } catch (e: Exception) {
+            Log.w("CameraService", "Failed to cancel AF trigger", e)
+        }
+
+        startRepeatingPreview()
+    }
+
+    fun setFacePriorityEnabled(enabled: Boolean) {
+        if (_uiState.value.isFacePriorityEnabled == enabled) return
+        _uiState.value = _uiState.value.copy(isFacePriorityEnabled = enabled)
+        if (!enabled) {
+            smoothedFaces.clear()
+            _uiState.value = _uiState.value.copy(detectedFaces = emptyList())
+            clearFaceAfAeRegions()
+        }
+        startRepeatingPreview()
     }
 
     private fun applyCropRegion(builder: CaptureRequest.Builder, prime: PrimeLens) {
@@ -1023,6 +1559,8 @@ class CameraService(
             cameraDevice = null
             rawImageReader?.close()
             rawImageReader = null
+            analysisImageReader?.close()
+            analysisImageReader = null
             _uiState.value = _uiState.value.copy(isReady = false)
         } catch (e: Exception) {
             Log.e("CameraService", "Error closing camera", e)

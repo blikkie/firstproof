@@ -86,6 +86,9 @@ dependencies {
   implementation(libs.androidx.navigation3.runtime)
   implementation(libs.androidx.lifecycle.viewmodel.navigation3)
 
+  // Google ML Kit on-device Vision (physical focus/metering assistance)
+  implementation(libs.mlkit.face.detection)
+
   // UniFFI native bridge runtime (JNA Android AAR)
   // Native bridge: UniFFI uses JNA on Android (AAR contains Android arm64-v8a libjnidispatch.so)
   implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")

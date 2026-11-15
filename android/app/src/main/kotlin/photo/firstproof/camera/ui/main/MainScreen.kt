@@ -12,10 +12,18 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -196,6 +204,22 @@ private fun CameraHeaderBar(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (state.cameraState.isFaceDetectionSupported) {
+                    val isFaceOn = state.cameraState.isFacePriorityEnabled
+                    Text(
+                        text = if (isFaceOn) "👤 FACE" else "👤 OFF",
+                        color = if (isFaceOn) AccentAmber else TextSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(if (isFaceOn) AccentAmber.copy(alpha = 0.2f) else Color.Black.copy(alpha = 0.6f))
+                            .clickable { viewModel.toggleFacePriority() }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+
                 if (state.cameraState.hasFrontRawCamera) {
                     Text(
                         text = if (state.cameraState.isFrontFacing) "🤳 FRONT" else "📷 REAR",
@@ -290,12 +314,119 @@ private fun CameraHeaderBar(
 }
 
 @Composable
+private fun FocusAndFaceOverlay(
+    focusPoint: CameraService.FocusPoint?,
+    faces: List<CameraService.DetectedFace>,
+    modifier: Modifier = Modifier
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "focusPulseTransition")
+    val pulseAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 0.95f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 450, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulseAlpha"
+    )
+
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+
+        // 1. Draw subtle corner brackets around detected faces
+        faces.forEach { face ->
+            val left = face.bounds.left * w
+            val top = face.bounds.top * h
+            val right = face.bounds.right * w
+            val bottom = face.bounds.bottom * h
+
+            val faceW = right - left
+            val faceH = bottom - top
+            if (faceW > 10f && faceH > 10f) {
+                val armLength = (minOf(faceW, faceH) * 0.22f).coerceIn(8f, 24f)
+                val strokeWidth = 1.5.dp.toPx()
+                val faceColor = Color.White.copy(alpha = 0.45f)
+
+                // Top-Left corner
+                drawLine(faceColor, Offset(left, top), Offset(left + armLength, top), strokeWidth)
+                drawLine(faceColor, Offset(left, top), Offset(left, top + armLength), strokeWidth)
+
+                // Top-Right corner
+                drawLine(faceColor, Offset(right, top), Offset(right - armLength, top), strokeWidth)
+                drawLine(faceColor, Offset(right, top), Offset(right, top + armLength), strokeWidth)
+
+                // Bottom-Left corner
+                drawLine(faceColor, Offset(left, bottom), Offset(left + armLength, bottom), strokeWidth)
+                drawLine(faceColor, Offset(left, bottom), Offset(left, bottom - armLength), strokeWidth)
+
+                // Bottom-Right corner
+                drawLine(faceColor, Offset(right, bottom), Offset(right - armLength, bottom), strokeWidth)
+                drawLine(faceColor, Offset(right, bottom), Offset(right, bottom - armLength), strokeWidth)
+            }
+        }
+
+        // 2. Draw manual Tap-to-Focus reticle
+        if (focusPoint != null) {
+            val cx = focusPoint.normalizedX * w
+            val cy = focusPoint.normalizedY * h
+
+            val boxSize = 56.dp.toPx()
+            val halfBox = boxSize / 2f
+            val arm = 12.dp.toPx()
+            val strokeWidth = 2.dp.toPx()
+
+            val left = (cx - halfBox).coerceIn(4f, (w - boxSize - 4f).coerceAtLeast(4f))
+            val right = left + boxSize
+            val top = (cy - halfBox).coerceIn(4f, (h - boxSize - 4f).coerceAtLeast(4f))
+            val bottom = top + boxSize
+
+            val (reticleColor, reticleAlpha) = when (focusPoint.state) {
+                CameraService.FocusState.SCANNING -> Pair(Color.White, pulseAlpha)
+                CameraService.FocusState.FOCUSED -> Pair(AccentAmber, 1.0f)
+                CameraService.FocusState.UNFOCUSED -> Pair(Color(0xFFE57373), 0.9f)
+                CameraService.FocusState.IDLE -> Pair(Color.White, 0.6f)
+            }
+            val finalColor = reticleColor.copy(alpha = reticleAlpha)
+
+            // Top-Left corner
+            drawLine(finalColor, Offset(left, top), Offset(left + arm, top), strokeWidth)
+            drawLine(finalColor, Offset(left, top), Offset(left, top + arm), strokeWidth)
+
+            // Top-Right corner
+            drawLine(finalColor, Offset(right, top), Offset(right - arm, top), strokeWidth)
+            drawLine(finalColor, Offset(right, top), Offset(right, top + arm), strokeWidth)
+
+            // Bottom-Left corner
+            drawLine(finalColor, Offset(left, bottom), Offset(left + arm, bottom), strokeWidth)
+            drawLine(finalColor, Offset(left, bottom), Offset(left, bottom - arm), strokeWidth)
+
+            // Bottom-Right corner
+            drawLine(finalColor, Offset(right, bottom), Offset(right - arm, bottom), strokeWidth)
+            drawLine(finalColor, Offset(right, bottom), Offset(right, bottom - arm), strokeWidth)
+
+            // Center crosshair tick marks (minimal rangefinder style)
+            val tick = 4.dp.toPx()
+            val centerGap = 3.dp.toPx()
+            val centerX = (left + right) / 2f
+            val centerY = (top + bottom) / 2f
+            drawLine(finalColor, Offset(centerX - centerGap - tick, centerY), Offset(centerX - centerGap, centerY), strokeWidth)
+            drawLine(finalColor, Offset(centerX + centerGap, centerY), Offset(centerX + centerGap + tick, centerY), strokeWidth)
+            drawLine(finalColor, Offset(centerX, centerY - centerGap - tick), Offset(centerX, centerY - centerGap), strokeWidth)
+            drawLine(finalColor, Offset(centerX, centerY + centerGap), Offset(centerX, centerY + centerGap + tick), strokeWidth)
+        }
+    }
+}
+
+@Composable
 private fun PortraitCameraLayout(
     viewModel: MainScreenViewModel,
     state: AppUiState,
     maxW: Dp,
     maxH: Dp
 ) {
+    val haptic = LocalHapticFeedback.current
     val uiRotationAngle by animateFloatAsState(
         targetValue = when (state.cameraState.deviceOrientationDegrees) {
             90 -> 90f
@@ -323,7 +454,17 @@ private fun PortraitCameraLayout(
         }
 
         // 1. Live Camera AgX Filmic Viewfinder (OpenGL ES 3.0 at 60 fps)
-        Box(modifier = viewfinderModifier) {
+        Box(
+            modifier = viewfinderModifier
+                .pointerInput(Unit) {
+                    detectTapGestures { offset ->
+                        val normX = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                        val normY = (offset.y / size.height.toFloat()).coerceIn(0f, 1f)
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        viewModel.tapToFocus(normX, normY)
+                    }
+                }
+        ) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
@@ -345,6 +486,13 @@ private fun PortraitCameraLayout(
                         lensCorrection = if (state.activeEdits.lensCorrectionEnabled) 0.35f else 0.0f
                     )
                 }
+            )
+
+            // Focus & Face Tracking Reticle Overlay
+            FocusAndFaceOverlay(
+                focusPoint = state.cameraState.focusPoint,
+                faces = state.cameraState.detectedFaces,
+                modifier = Modifier.fillMaxSize()
             )
 
             // 2. Framing Reticle Overlay (snapped directly to the 3:4 sensor frame)
@@ -488,6 +636,7 @@ private fun LandscapeCameraLayout(
     maxW: Dp,
     maxH: Dp
 ) {
+    val haptic = LocalHapticFeedback.current
     Row(
         modifier = Modifier
             .fillMaxSize()
@@ -505,6 +654,14 @@ private fun LandscapeCameraLayout(
                 modifier = Modifier
                     .fillMaxHeight()
                     .aspectRatio(4f / 3f)
+                    .pointerInput(Unit) {
+                        detectTapGestures { offset ->
+                            val normX = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                            val normY = (offset.y / size.height.toFloat()).coerceIn(0f, 1f)
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.tapToFocus(normX, normY)
+                        }
+                    }
             ) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
@@ -527,6 +684,13 @@ private fun LandscapeCameraLayout(
                             lensCorrection = if (state.activeEdits.lensCorrectionEnabled) 0.35f else 0.0f
                         )
                     }
+                )
+
+                // Focus & Face Tracking Reticle Overlay
+                FocusAndFaceOverlay(
+                    focusPoint = state.cameraState.focusPoint,
+                    faces = state.cameraState.detectedFaces,
+                    modifier = Modifier.fillMaxSize()
                 )
 
                 // 4:3 Reticle Overlay

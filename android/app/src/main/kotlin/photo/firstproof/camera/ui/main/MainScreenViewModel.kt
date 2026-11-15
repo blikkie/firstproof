@@ -239,4 +239,21 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     fun setRawResolutionPreference(preference: CameraService.RawResolutionPreference) {
         cameraService.setRawResolutionPreference(preference)
     }
+
+    fun tapToFocus(normalizedX: Float, normalizedY: Float) {
+        cameraService.tapToFocus(normalizedX, normalizedY)
+    }
+
+    fun resetFocusAndMetering() {
+        cameraService.resetFocusAndMetering()
+    }
+
+    fun setFacePriorityEnabled(enabled: Boolean) {
+        cameraService.setFacePriorityEnabled(enabled)
+    }
+
+    fun toggleFacePriority() {
+        val current = _uiState.value.cameraState.isFacePriorityEnabled
+        cameraService.setFacePriorityEnabled(!current)
+    }
 }
