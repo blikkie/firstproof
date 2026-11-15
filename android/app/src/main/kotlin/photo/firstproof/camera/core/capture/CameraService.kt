@@ -1120,20 +1120,29 @@ class CameraService(
                 normalizedY = normalizedY,
                 state = FocusState.SCANNING,
                 isManualTap = true
-            )
+            ),
+            isAeLocked = false,
+            isAfLocked = false
         )
 
-        // 1. Update repeating preview with active AF/AE regions
+        // 1. Update repeating preview with active AF/AE regions and unlocked AE/AF
         startRepeatingPreview()
 
-        // 2. Trigger active AF scan sweep
+        // 2. Trigger active AF scan sweep and AE precapture convergence
         try {
             val triggerBuilder = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
             triggerBuilder.addTarget(surface)
             PureRawConfig.applyZeroPlasticInvariants(triggerBuilder)
+            PureRawConfig.applyLensCorrection(triggerBuilder, activeCharacteristics)
             applyExposureSettings(triggerBuilder)
             applyCropRegion(triggerBuilder, _uiState.value.activePrime)
             triggerBuilder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START)
+            if (maxAe > 0) {
+                triggerBuilder.set(
+                    CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER,
+                    CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER_START
+                )
+            }
             session.capture(triggerBuilder.build(), null, backgroundHandler)
         } catch (e: Exception) {
             Log.w("CameraService", "Failed to trigger AF sweep", e)
@@ -1163,6 +1172,7 @@ class CameraService(
             val cancelBuilder = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
             cancelBuilder.addTarget(surface)
             PureRawConfig.applyZeroPlasticInvariants(cancelBuilder)
+            PureRawConfig.applyLensCorrection(cancelBuilder, activeCharacteristics)
             applyExposureSettings(cancelBuilder)
             applyCropRegion(cancelBuilder, _uiState.value.activePrime)
             cancelBuilder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_CANCEL)
@@ -1336,6 +1346,19 @@ class CameraService(
     fun toggleAfLock() {
         val newLocked = !_uiState.value.isAfLocked
         _uiState.value = _uiState.value.copy(isAfLocked = newLocked)
+        startRepeatingPreview()
+    }
+
+    /**
+     * Toggles both continuous AE and AF Lock together (typical camera half-press / AE-L/AF-L lock).
+     */
+    fun toggleAeAfLock() {
+        val currentlyLocked = _uiState.value.isAeLocked || _uiState.value.isAfLocked
+        val newLocked = !currentlyLocked
+        _uiState.value = _uiState.value.copy(
+            isAeLocked = newLocked,
+            isAfLocked = newLocked
+        )
         startRepeatingPreview()
     }
 

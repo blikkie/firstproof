@@ -222,6 +222,10 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         cameraService.toggleAfLock()
     }
 
+    fun toggleAeAfLock() {
+        cameraService.toggleAeAfLock()
+    }
+
     fun toggleLensCorrection() {
         val current = _uiState.value.activeEdits.lensCorrectionEnabled
         val newEdits = _uiState.value.activeEdits.copy(`lensCorrectionEnabled` = !current)

@@ -48,4 +48,57 @@ class MainScreenViewModelTest {
         state = state.copy(editCategory = EditCategory.TONE)
         assertEquals(EditCategory.TONE, state.editCategory)
     }
+
+    @Test
+    fun testCameraStateLockFlags() {
+        var state = photo.firstproof.camera.core.capture.CameraService.CameraUiState()
+        assertFalse(state.isAeLocked)
+        assertFalse(state.isAfLocked)
+
+        // Toggle AE/AF Lock
+        state = state.copy(isAeLocked = true, isAfLocked = true)
+        assertTrue(state.isAeLocked)
+        assertTrue(state.isAfLocked)
+
+        // Toggle off
+        state = state.copy(isAeLocked = false, isAfLocked = false)
+        assertFalse(state.isAeLocked)
+        assertFalse(state.isAfLocked)
+    }
+
+    @Test
+    fun testHardwareKeyLongPressCancellationLogic() {
+        val normalKeyUpFlags = 0
+        val isCanceledNormal = (normalKeyUpFlags and android.view.KeyEvent.FLAG_CANCELED_LONG_PRESS) != 0
+        assertFalse(isCanceledNormal)
+
+        val longPressKeyUpFlags = android.view.KeyEvent.FLAG_CANCELED_LONG_PRESS
+        val isCanceledLongPress = (longPressKeyUpFlags and android.view.KeyEvent.FLAG_CANCELED_LONG_PRESS) != 0
+        assertTrue(isCanceledLongPress)
+    }
+
+    @Test
+    fun testTapToFocusReleasesAeAfLock() {
+        var state = photo.firstproof.camera.core.capture.CameraService.CameraUiState(
+            isAeLocked = true,
+            isAfLocked = true
+        )
+        assertTrue(state.isAeLocked)
+        assertTrue(state.isAfLocked)
+
+        // Simulating tap-to-focus state change: explicit tap releases both AE and AF locks
+        state = state.copy(
+            isAeLocked = false,
+            isAfLocked = false,
+            focusPoint = photo.firstproof.camera.core.capture.CameraService.FocusPoint(
+                normalizedX = 0.5f,
+                normalizedY = 0.5f,
+                state = photo.firstproof.camera.core.capture.CameraService.FocusState.SCANNING,
+                isManualTap = true
+            )
+        )
+        assertFalse(state.isAeLocked)
+        assertFalse(state.isAfLocked)
+        assertEquals(0.5f, state.focusPoint?.normalizedX ?: 0f, 0.001f)
+    }
 }

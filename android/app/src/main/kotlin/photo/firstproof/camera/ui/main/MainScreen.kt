@@ -85,7 +85,7 @@ data class FilmStockChoice(
 )
 
 private val FilmStockChoices = listOf(
-    FilmStockChoice(EmulsionArchetype.NONE, RemjetBackingMode.INTACT, "AgX Clean Sensor"),
+    FilmStockChoice(EmulsionArchetype.NONE, RemjetBackingMode.INTACT, "None"),
     FilmStockChoice(EmulsionArchetype.ROCHESTER_PORTRAIT400, RemjetBackingMode.INTACT, "Rochester Portrait 400"),
     FilmStockChoice(EmulsionArchetype.ASHIGARA_CHROME50, RemjetBackingMode.INTACT, "Ashigara Chrome 50"),
     FilmStockChoice(EmulsionArchetype.ROCHESTER_K14_CHROME64, RemjetBackingMode.INTACT, "Rochester K14 Chrome 64"),
@@ -248,9 +248,14 @@ private fun CameraHeaderBar(
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 )
 
-                if (state.cameraState.isAeLocked) {
+                if (state.cameraState.isAeLocked || state.cameraState.isAfLocked) {
+                    val label = when {
+                        state.cameraState.isAeLocked && state.cameraState.isAfLocked -> "AE/AF-L"
+                        state.cameraState.isAeLocked -> "AE-L"
+                        else -> "AF-L"
+                    }
                     Text(
-                        text = "AE-L",
+                        text = label,
                         color = Color.Yellow,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -258,7 +263,7 @@ private fun CameraHeaderBar(
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
                             .background(Color.Black.copy(alpha = 0.6f))
-                            .clickable { viewModel.toggleAeLock() }
+                            .clickable { viewModel.toggleAeAfLock() }
                             .padding(horizontal = 6.dp, vertical = 4.dp)
                     )
                 }
@@ -283,8 +288,13 @@ private fun CameraHeaderBar(
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val emulsionText = if (state.activeEmulsion == EmulsionArchetype.NONE) {
+                    "emulsion: none"
+                } else {
+                    getEmulsionDisplayName(state.activeEmulsion, state.remjetBacking)
+                }
                 Text(
-                    text = "🎞️ ${getEmulsionDisplayName(state.activeEmulsion, state.remjetBacking)}",
+                    text = "🎞️ $emulsionText",
                     color = AccentAmber,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -301,8 +311,13 @@ private fun CameraHeaderBar(
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val printText = if (state.activePrintMedia == PrintMediaMode.NONE) {
+                    "print media: none"
+                } else {
+                    getPrintMediaDisplayName(state.activePrintMedia)
+                }
                 Text(
-                    text = "📄 ${getPrintMediaDisplayName(state.activePrintMedia)}",
+                    text = "📄 $printText",
                     color = if (state.activePrintMedia == PrintMediaMode.NONE) TextSecondary else AccentAmber,
                     fontSize = 11.sp,
                     fontWeight = if (state.activePrintMedia == PrintMediaMode.NONE) FontWeight.Normal else FontWeight.Bold,
@@ -612,12 +627,13 @@ private fun PortraitCameraLayout(
                         .clip(RoundedCornerShape(8.dp))
                         .background(SurfaceDark)
                         .border(1.dp, Color(0xFF333333), RoundedCornerShape(8.dp))
-                        .clickable { viewModel.toggleAeLock() },
+                        .clickable { viewModel.toggleAeAfLock() },
                     contentAlignment = Alignment.Center
                 ) {
+                    val isLocked = state.cameraState.isAeLocked || state.cameraState.isAfLocked
                     Text(
-                        text = if (state.cameraState.isAeLocked) "LOCKED" else "LOCK",
-                        color = if (state.cameraState.isAeLocked) AccentAmber else TextSecondary,
+                        text = if (isLocked) "LOCKED" else "LOCK",
+                        color = if (isLocked) AccentAmber else TextSecondary,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
@@ -804,12 +820,13 @@ private fun LandscapeCameraLayout(
                         .clip(RoundedCornerShape(8.dp))
                         .background(SurfaceDark)
                         .border(1.dp, Color(0xFF333333), RoundedCornerShape(8.dp))
-                        .clickable { viewModel.toggleAeLock() },
+                        .clickable { viewModel.toggleAeAfLock() },
                     contentAlignment = Alignment.Center
                 ) {
+                    val isLocked = state.cameraState.isAeLocked || state.cameraState.isAfLocked
                     Text(
-                        text = if (state.cameraState.isAeLocked) "LOCKED" else "LOCK",
-                        color = if (state.cameraState.isAeLocked) AccentAmber else TextSecondary,
+                        text = if (isLocked) "LOCKED" else "LOCK",
+                        color = if (isLocked) AccentAmber else TextSecondary,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
@@ -1397,7 +1414,7 @@ private fun getEmulsionDisplayName(stock: EmulsionArchetype, remjet: RemjetBacki
         return "Rochester Cinema 500 (with halation)"
     }
     return when (stock) {
-        EmulsionArchetype.NONE -> "AgX Clean Sensor"
+        EmulsionArchetype.NONE -> "None"
         EmulsionArchetype.ROCHESTER_PORTRAIT400 -> "Rochester Portrait 400"
         EmulsionArchetype.ASHIGARA_CHROME50 -> "Ashigara Chrome 50"
         EmulsionArchetype.ROCHESTER_K14_CHROME64 -> "Rochester K14 Chrome 64"
@@ -1413,7 +1430,7 @@ private fun getEmulsionDisplayName(stock: EmulsionArchetype, remjet: RemjetBacki
 }
 
 private fun getPrintMediaDisplayName(media: PrintMediaMode): String = when (media) {
-    PrintMediaMode.NONE -> "None (Pure AgX)"
+    PrintMediaMode.NONE -> "None"
     PrintMediaMode.CHROMOGENIC_TYPE_C -> "Chromogenic Type-C (RA-4)"
     PrintMediaMode.SILVER_DYE_BLEACH -> "Silver Dye Bleach"
     PrintMediaMode.BARYTA_SILVER_GELATIN -> "Baryta Silver Gelatin"
