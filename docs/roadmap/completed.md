@@ -673,3 +673,47 @@ This archive tracks completed stories and features moved from the active backlog
     - Enforced optical integrity: Rochester Cinema 500 with intact carbon remjet produces zero halation; stripped remjet produces natural continuous red-shifted bloom ($R > G > B$); Baoding Silver 100 produces continuous neutral panchromatic glow.
   - *Physical Lab Verification Run*: Successfully executed archival RCD demosaicing and Rec.2020 wide-gamut rendering across 5 diverse real-world challenge scenes (Portrait, Night Scene, Textured Documentary, Saturated Primaries, HDR Sunset), generating exactly 105 upload-ready 300 DPI JPEGs ($1800 \times 1200$) in `~/Desktop/Printique Proof Run (4x6 Luster)/` for physical printing on Printique's continuous-tone silver halide Luster paper ($0.32/print, $33.60 total order).
 
+---
+
+## 8. Android Camera App — Pure Optical Capture & Tactile Viewfinder
+- **Milestone 1: Low-Level Sensor Interop & Pure RAW Capture Pipeline**:
+  - *Single-Frame Sensor Stream (`Camera2` / `RAW_SENSOR`)*: Bypasses vendor computational photography entirely. Direct integration with Android Camera2 API targeting `ImageFormat.RAW_SENSOR` (16-bit uncompressed raw Bayer CFA mosaic).
+  - *Explicit Zero-Plastic Configuration*:
+    - `NOISE_REDUCTION_MODE = OFF`: Preserves native photon noise floor, acutance, and sensor micro-texture.
+    - `EDGE_MODE = OFF`: Eliminates harsh digital haloing and edge oversharpening.
+    - `TONEMAP_MODE = CONTRAST_CURVE` / linear identity: Completely bypasses vendor ISP tone curves.
+    - `HOT_PIXEL_MODE = FAST` / `OFF`: Prevents destructive pixel averaging.
+    - Strictly excludes computational multi-frame stacking (HDR+, Night Sight, temporal averaging).
+  - *Shared Rust Archival DNG Writer*: Compiled `firstproof-core` for `aarch64-linux-android` and `x86_64-linux-android` via `cargo-ndk` and UniFFI Kotlin bindings. Implemented 4-stage atomic DNG 1.4+ writer serializing SubIFD0 raw Bayer pixels, camera calibration matrices (`ColorMatrix1`/`2`, `AsShotNeutral`, `BaselineExposure`), and embedded Linear Rec.2020 $\to$ AgX preview in SubIFD1.
+  - *Zero-Latency Location & EXIF Ingestion*: Privacy-conscious location capture via `FusedLocationProviderClient` attaching cached coordinates asynchronously without shutter lag. Serializes standard EXIF GPS tags into DNG and `.xmp` sidecars via `firstproof-engine/src/xmp.rs`.
+  - *Finished Companion JPEG (`RAW + Proof JPEG`)*: Renders finished companion JPEG (`photo.jpg`) alongside master DNG (`photo.dng`) in `DCIM/FirstProof/` asynchronously in background worker via shared Rust engine in ~200–400ms. Baked with active Emulsion Archetype + AgX Tone Curve + Print Media in wide-gamut sRGB/Display P3 with embedded ICC profile.
+  - *Wake Lock & Atomic MediaStore Integration*: Acquired wake lock during JPEG export and registered media files atomically with Android `MediaStore`.
+
+- **Milestone 2: Real-Time AgX Filmic Viewfinder & Photochemical Chemistry (Linear Rec.2020 at 60fps)**:
+  - *GPU Viewfinder Pipeline*: Custom `AgxViewfinderSurfaceView` backed by OpenGL ES 3.0 shader pipeline (`GL_TEXTURE_EXTERNAL_OES` texture stream).
+  - *Wide-Gamut Color Transform*: Real-time conversion of camera sensor preview streams into Linear Rec.2020 working space, applying Troy Sobotka's open-domain AgX filmic tone mapper at 60fps.
+  - *Organic Photopic Highlight Roll-off*: Highlights desaturate smoothly toward white without electric cyan skies or clipped digital knees directly in the live viewfinder.
+  - *First-Class Photochemical Emulsion & Print Medium Pipeline*:
+    - Evaluates authentic sensitometric D-log H curves, active DIR chemical crosstalk couplers, and manufacturer data sheets at 60fps.
+    - 11 Recording Emulsions: Rochester Portrait 400 (Portra 400), Ashigara Chrome 50 (Velvia 50), Rochester K-14 Chrome 64 (Kodachrome), Rochester Cinema 500T (ECN-2 5219), Mobberley Silver 400 (HP5 Plus), Cambridge Diffusion 100 (Instant SX-70), Leverkusen Portrait 160 (Agfacolor), Liguria Cinema 80 (Ferrania P30), Baoding Silver 100, Ashigara Portrait 400 (Pro 400H), and Rochester Daylight 200.
+    - 7 Historic Print Media Substrates: Baryta Silver Gelatin, Warmtone Chlorobromide, Platinum/Palladium contact, Cyanotype, Bamako Silver Contact, Silver Dye-Bleach, and Archival Cotton Rag.
+    - Optical Monochrome Enlarger Filters: Yellow K2, Orange 16, Red 25A, Green X1, and Orthochromatic.
+    - Non-Destructive Invariant: Live viewfinder previews film stock and print media, while saved master DNG remains pure unbaked Bayer RAW. Settings persist in companion `.xmp` sidecar.
+  - *Verified Dual-Engine Parity*: Automated test harness in Kotlin (`AgxShaderParityTest`) and Rust (`android_shader_parity`) enforcing bit-level parity ($\Delta E_{00} < 0.5$), boundary anchoring $f(0.0) \equiv 0.0, f(1.0) \equiv 1.0$, and strict monotonicity $f'(x) > 0$.
+
+- **Milestone 3: Tactile Rangefinder UI & Pro Controls**:
+  - *Jetpack Compose Material 3 Surface*: Quiet, matte dark slate palette (`#121212` / `#1E1E1E`) with zero distracting animations or saturated UI chrome.
+  - *Loaded Film Box Tab & Cassette Selector*: Modeled after the analog camera back door memo tab displaying active emulsion; tap opens an authentic film cassette carousel with mechanical haptic detents to swap stocks on the fly.
+  - *Optical Auto Mode & Decoupled Sensor ISO*: Dedicated Auto/Program (`AUTO`) mode maintaining optical capture invariants (zero computational slop). Hardware analog sensor ISO is strictly decoupled from the loaded film stock's historical box speed, floating freely across the sensor's gain range.
+  - *Intelligent Handheld Shutter Floor*: In Auto mode, shutter speed is anchored to a minimum handheld floor ($1/125\text{s}$) to prevent camera shake before analog sensor gain floats.
+  - *Thumb Exposure Compensation Dial*: Tactile $\pm 3.0\text{ EV}$ dial with $1/3\text{ EV}$ detents remaining prominently active across both Auto and manual modes.
+  - *Discrete Optical Prime Focal Lengths*: Strictly rejects continuous pinch-to-zoom digital interpolation. Tactile discrete optical focal lengths: $0.5\times$ Ultra-Wide ($14\text{mm}$), $1\times$ Main Wide ($24\text{mm}$), $2\times$ In-Sensor Center Crop ($48\text{mm}$ reading unbinned center 12MP of 50MP sensor), $5\times$ Telephoto ($120\text{mm}$), and $10\times$ Sensor Telephoto.
+  - *Priority Exposure Modes (AUTO, S, Sv, M)*: Decoupled Shutter Priority (`S`), ISO Priority (`Sv`), and Manual (`M`) modes powered by dynamic semi-auto exposure loop in `ImageAnalysis` adjusting floating ISO or shutter based on real-time center-weighted YUV luminance feedback ($18\%$ middle gray scaled by EV compensation).
+  - *Auto-Centering Pro Dials*: Shutter ($1/32,000\text{s} \to 30\text{s}$) and ISO ($50 \to 12800$) dials implemented as Compose `LazyRow`s that auto-center to the active metered exposure value when opened, enabling fast, gentle adjustments around the current scene lighting.
+  - *Calibrated Manual Kelvin White Balance Wheel*: $2,000\text{K} \to 10,000\text{K}$ Kelvin slider pairing `COLOR_CORRECTION_GAINS` with calibrated `COLOR_CORRECTION_TRANSFORM` (sampled from active AWB stream) to prevent manual white balance darkening.
+  - *Continuous Diopter Manual Focus Slider*: Smooth manual focus slider calibrated from $\infty$ ($0.0\text{ diopters}$) to $10\text{cm}$ ($10.0\text{ diopters}$).
+  - *Fast Tap-to-Focus/Meter & Face Priority*: Tap-to-focus and metering with ML Kit face detection prioritizing human sitters and quiet tactile haptic confirmation.
+  - *Physical Hardware Shutter Release & AE/AF Lock*: Maps `KEYCODE_VOLUME_UP`, `KEYCODE_VOLUME_DOWN`, and `KEYCODE_CAMERA` to trigger capture by default in Camera Mode. Long-press engages continuous AE/AF lock with tactile mechanical haptics.
+  - *Zero-Config Native Storage*: Writes master `.dng` and `.xmp` pairs directly to `DCIM/FirstProof/` via standard Android `MediaStore` with 100% desktop USB-C and system gallery interoperability.
+
+

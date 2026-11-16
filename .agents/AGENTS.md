@@ -31,7 +31,7 @@
     - Swift: incremental `swift build` or `swift test`
   - *Outer Loop (Pre-Commit Full Gate Only)*: Run `./scripts/check.sh` strictly **once**, immediately before presenting the educational commit tour.
 - **Anti-Hedge & Zero-Shim Invariant**: Never add defensive shims (`typeof x === 'function'`, `fn?: ...`) or semantic fallbacks for first-party internal crates (`firstproof-wasm`, `firstproof-core`, UniFFI bridge). Statically import and invoke directly. Never swallow Rust UniFFI errors with `try? FirstProof...`—propagate or handle via `do-catch`.
-- **Pre-Commit Code Review Subagent**: Before presenting an educational commit tour, execute the `firstproof-code-review` skill to evaluate the clean working tree against the 6 core review pillars.
+- **Pre-Commit Code Review Subagent & Roadmap Gate**: Before presenting an educational commit tour, archive all completed stories from `docs/roadmap/backlog.md` into `docs/roadmap/completed.md`, update `docs/roadmap/execution_checklist.md`, and execute the `firstproof-code-review` skill to evaluate the clean working tree against the 7 core review pillars.
 
 ---
 

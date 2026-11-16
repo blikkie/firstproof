@@ -95,3 +95,11 @@
     - `[ ]` 20.4 Apple Developer ID Application codesigning (`codesign --deep --strict`)
     - `[ ]` 20.5 Apple `notarytool` submission and ticket stapling (`xcrun stapler staple`)
     - `[ ]` 20.6 Compressed `.dmg` disk image and `.zip` distribution archive generation
+- `[ ]` 21. Epic 14: First Proof Android Camera App — Pure Optical Capture & Tactile Viewfinder (P1)
+    - `[x]` 21.1 Milestone 1: Low-Level Sensor Interop & Pure RAW Capture Pipeline (`RAW_SENSOR`, DNG 1.4+ writer, GPS/EXIF, background companion proof JPEG)
+    - `[x]` 21.2 Milestone 2: Real-Time AgX Filmic Viewfinder & Photochemical Chemistry (Linear Rec.2020 at 60fps, 11 emulsions, 7 print media, optical contrast filters, dual-engine parity)
+    - `[x]` 21.3 Milestone 3: Tactile Rangefinder UI & Pro Controls (Compose M3, Loaded Film box tab, Optical Auto, decoupled ISO, discrete primes 0.5x–10x, Priority modes AUTO/S/Sv/M, auto-centering dials, calibrated manual WB, hardware volume shutter & AE/AF lock)
+    - `[ ]` 21.4 Milestone 3 Polish: Focus Peaking & 100% Loupe Zoom Assist
+    - `[ ]` 21.5 Milestone 4: Sensitometric Metering & Ansel Adams Zone System Assistant (Highlight-Weighted ETTR, Bayer histogram anchor, live Zone System bar)
+    - `[ ]` 21.6 Milestone 5: Integrated Filmstrip Culling, Instant Archival Share & P2P Sync
+

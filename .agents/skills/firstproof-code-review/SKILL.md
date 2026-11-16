@@ -132,6 +132,17 @@ Inspect any newly added or modified copy, UI labels, tooltips, onboarding, error
 
 ---
 
+### Pillar 7: Roadmap & Backlog Hygiene Audit
+Inspect `docs/roadmap/backlog.md`, `docs/roadmap/completed.md`, and `docs/roadmap/execution_checklist.md`:
+1. **Archive Completed Stories Prior to Commit**:
+   - Any feature, story, or milestone completed in the working tree / commit cycle **MUST be moved from `docs/roadmap/backlog.md` into `docs/roadmap/completed.md`**.
+   - Completed checklist items in `docs/roadmap/execution_checklist.md` must be checked off (`[x]`).
+2. **Backlog Purity**:
+   - `docs/roadmap/backlog.md` strictly tracks pending, uncompleted, and deferred items. It must never contain completed stories or milestones marked `[COMPLETED]` in-place.
+   - If a completed milestone or story is still present in `docs/roadmap/backlog.md`, the review verdict must return **`ACTION REQUIRED`** with instructions to archive it into `docs/roadmap/completed.md`.
+
+---
+
 ## 3. Subagent Review Verdict Contract
 
 The review subagent must end its report with a clear, structured summary:
@@ -149,7 +160,8 @@ The review subagent must end its report with a clear, structured summary:
 | **Mechanical Sensor Gate** | `./scripts/check.sh` | PASS / FAIL | XX.Xs |
 | **Anti-Slop Sensor** | `./scripts/anti_slop_sensor.py` | PASS / FAIL | X.Xs |
 | **Adversarial Diff Audit** | Concurrency, Memory, Logic, ADRs | PASS / FAIL | - |
-| **Cross-Platform Parity** | macOS / Web / Engine Sync | PASS / FAIL | - |
+| **Cross-Platform Parity** | macOS / Web / Android / Engine Sync | PASS / FAIL | - |
+| **Roadmap & Backlog Hygiene** | `backlog.md` -> `completed.md` sync | PASS / FAIL | - |
 | **Feedback Loop Health** | Check suite duration (<45s) | PASS / REGRESSION | XX.Xs |
 | **Tone & Copy Restraint** | Factual, quiet, zero hype | PASS / FAIL | - |
 
@@ -160,6 +172,7 @@ The review subagent must end its report with a clear, structured summary:
 - **Feature Scope**: *(What features/subsystems were touched)*
 - **Native macOS Implementation**: *(Status & files)*
 - **Web Darkroom Implementation**: *(Status & files)*
+- **Android Native Implementation**: *(Status & files)*
 - **Shared Rust Engine / WASM**: *(Status & files)*
 - **Parity Status**: `100% Verified Parity` or `Divergence Identified`
 
@@ -179,8 +192,9 @@ The review subagent must end its report with a clear, structured summary:
 ## 4. Primary Agent Workflow Integration
 
 Whenever an agent finishes implementing or modifying code:
-1. **Do NOT run a commit tour immediately.**
-2. Launch the `firstproof-code-review` subagent.
-3. If the subagent returns `ACTION REQUIRED`, fix all issues, re-run targeted inner-loop tests, and re-verify.
-4. Once the subagent returns `PASSED`, include the subagent's audit summary and manual verification instructions in the educational commit tour presented to the user.
-5. Only execute `git commit` after user review and explicit confirmation.
+1. **Roadmap & Backlog Archival**: Verify whether completed stories or milestones are still listed in `docs/roadmap/backlog.md`. Move them to `docs/roadmap/completed.md` and check off completed items in `docs/roadmap/execution_checklist.md`.
+2. **Do NOT run a commit tour immediately.**
+3. Launch the `firstproof-code-review` subagent.
+4. If the subagent returns `ACTION REQUIRED`, fix all issues, re-run targeted inner-loop tests, and re-verify.
+5. Once the subagent returns `PASSED`, include the subagent's audit summary, roadmap status, and manual verification instructions in the educational commit tour presented to the user.
+6. Only execute `git commit` after user review and explicit confirmation.
