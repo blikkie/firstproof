@@ -7,8 +7,24 @@ This document strictly tracks pending and deferred features calibrated against o
 ---
 
 ## 🚀 Immediate Next Up
-1. **Physical Evaluation of Delivered Printique 4×6" Luster Proof Matrix** (Dmax, silver grain clumpiness, and print media substrates under D50/D65 gallery illumination).
-2. **Story 5.1: First Proof Local Peer-to-Peer Sync Bridge & Cloud Liberation** (Post-v1)
+1. **Android Camera App: Subsystem Modularization & Architectural Refactoring**:
+   - Decompose monolithic god classes ([`MainScreen.kt`](file:///home/remco/src/firstproof/android/app/src/main/kotlin/photo/firstproof/camera/ui/main/MainScreen.kt) 1,934 lines and [`CameraService.kt`](file:///home/remco/src/firstproof/android/app/src/main/kotlin/photo/firstproof/camera/core/capture/CameraService.kt) 2,056 lines) into cohesive, single-responsibility subsystems.
+   - Core extraction:
+     - `core/exposure/`: `ColorTemperature.kt` (Mired conversions & Planckian gains), `ExposureModeSolver.kt` (AUTO/S/Sv/M priority resolution), `ExposureLadders.kt` (Shutter & ISO sequences).
+     - `core/focus/`: `FocusCalculator.kt` (Diopter inverse distance formatting & optics).
+     - `core/sensor/`: `PrimeLensCalculator.kt` (Prime crop geometry) & `SensorResolutionInfo.kt`.
+     - `core/capture/`: Lean `CameraService.kt` (Camera2 session lifecycle) and `CapturePipeline.kt` (DNG & preview extraction).
+   - UI extraction:
+     - `ui/common/`: `ThemeColors.kt`, `SliderRow.kt`, `TemperatureSliderRow.kt`.
+     - `ui/camera/`: `CameraScreen.kt`, `CameraHeaderBar.kt`, `FocusAndFaceOverlay.kt`, `TactileShutterButton.kt`.
+     - `ui/camera/pro/`: `ProControlDeck.kt`, `ProDialComponents.kt`, `EvControlDeck.kt`, `ShutterControlDeck.kt`, `IsoControlDeck.kt`, `FocusControlDeck.kt`, `WbControlDeck.kt`.
+     - `ui/edit/`: `EditScreen.kt`, category decks (`ToneCategoryDeck.kt`, `ColorCategoryDeck.kt`, `OpticsCategoryDeck.kt`, `CropCategoryDeck.kt`), and bottom sheets (`FilmStockBottomSheet.kt`, `PrintMediaBottomSheet.kt`).
+2. **Milestone 4: Sensitometric Metering & Ansel Adams Zone System Assistant**:
+   - Highlight-Weighted ETTR (Expose To The Right) metering curve preventing sensor clipping.
+   - Real-time 256-bin Bayer raw luminance histogram with 18% middle grey anchor.
+   - Live 11-step Ansel Adams Zone System HUD bar (Zones 0 through X) mapping scene luminance to dynamic range stops.
+3. **Physical Evaluation of Delivered Printique 4×6" Luster Proof Matrix** (Dmax, silver grain clumpiness, and print media substrates under D50/D65 gallery illumination).
+4. **Story 5.1: First Proof Local Peer-to-Peer Sync Bridge & Cloud Liberation** (Post-v1)
 
 ---
 
