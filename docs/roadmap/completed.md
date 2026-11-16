@@ -719,6 +719,15 @@ This archive tracks completed stories and features moved from the active backlog
     - 100% Split-Prism Loupe Zoom Assist: Center crop loupe magnification ($2\times$) in `viewfinder.wgsl` and `AgxViewfinderRenderer`. Automatically engages while dragging the manual focus diopter slider to confirm critical optical acutance on subjects, snapping back smoothly on release.
     - Dedicated `100%` chip and double-tap gesture on the viewfinder to toggle persistent 100% loupe zoom with `100% LOUPE` amber badge overlay.
     - Slider Scale & Perceptual Mired Parity: Integrated canonical non-linear Mired scale ($2000\text{ K} \dots 20000\text{ K}$) with $50\text{ K}$ and $200\text{ K}$ step quantization across Camera HUD and Develop drawers; refined EV compensation to continuous $0.1\text{ EV}$ quantization; aligned Develop Sheet slider scales to canonical $[-100, +100]$ integer ranges.
+  - *Architectural Refactoring & Subsystem Modularization*:
+    - Decomposed monolithic classes (`MainScreen.kt` 1,934 lines down to 48 lines; decoupled `CameraService.kt` exposure and focus domain logic) into dedicated architectural packages:
+      - `core/exposure/`: `ExposureLadders.kt` (shutter speed and ISO ladders, formatting), `ColorTemperature.kt` (Planckian gains, Mired non-linear mappings), `ExposureModeSolver.kt` (priority solver).
+      - `core/focus/`: `FocusCalculator.kt` (calibrated diopter-to-metric formatting).
+      - `ui/common/`: `ThemeColors.kt` (darkroom obsidian palette), `MediaPresets.kt` (film stock and print media definitions), `SliderRow.kt` (quantized and temperature sliders).
+      - `ui/camera/`: `CameraView.kt` (portrait and landscape layouts), `CameraHeaderBar.kt` (telemetry and memo rows), `TactileShutterButton.kt` (tactile shutter button with progress ring), `FocusAndFaceOverlay.kt` (rangefinder crosshairs and face brackets).
+      - `ui/camera/pro/`: `ProControlDeck.kt` (modular pro dial deck with auto-centering rows), `ProDialComponents.kt` (`ProTabPill`, `ProDialChip`).
+      - `ui/edit/`: `EditView.kt` (darkroom inspector layouts), `ui/edit/decks/EditDecks.kt` (film, print, tone, color, optics, and crop decks), `ui/edit/sheets/EditModalSheets.kt` (film stock and print media bottom sheets).
+    - Preserved 100% backward compatibility via delegation in `CameraService.Companion`.
   - *Zero-Config Native Storage*: Writes master `.dng` and `.xmp` pairs directly to `DCIM/FirstProof/` via standard Android `MediaStore` with 100% desktop USB-C and system gallery interoperability.
 
 

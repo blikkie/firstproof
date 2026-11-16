@@ -1,0 +1,195 @@
+package photo.firstproof.camera.ui.edit.decks
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.FilmStockChoices
+import photo.firstproof.camera.ui.common.SliderRow
+import photo.firstproof.camera.ui.common.SurfaceDark
+import photo.firstproof.camera.ui.common.TemperatureSliderRow
+import photo.firstproof.camera.ui.common.TextSecondary
+import photo.firstproof.camera.ui.common.getPrintMediaDisplayName
+import photo.firstproof.camera.ui.main.AppUiState
+import photo.firstproof.camera.ui.main.MainScreenViewModel
+import uniffi.firstproof_engine.PrintMediaMode
+
+@Composable
+fun FilmCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
+    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        Text("EMULSION ARCHETYPE", color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            FilmStockChoices.take(8).forEach { choice ->
+                val isSelected = state.activeEmulsion == choice.archetype && state.remjetBacking == choice.remjet
+                Text(
+                    text = choice.displayName,
+                    color = if (isSelected) AccentAmber else TextSecondary,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier
+                        .padding(end = 6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (isSelected) Color(0xFF333333) else SurfaceDark)
+                        .clickable { viewModel.setEmulsion(choice.archetype, choice.remjet) }
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = "PUSH / PULL EXPOSURE: ${if (state.pushPullEv >= 0) "+" else ""}${String.format("%.1f", state.pushPullEv)} EV",
+            color = TextSecondary,
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace
+        )
+        Slider(
+            value = state.pushPullEv,
+            onValueChange = { viewModel.setPushPullEv(it) },
+            valueRange = -2.0f..2.0f,
+            steps = 7,
+            colors = SliderDefaults.colors(thumbColor = AccentAmber, activeTrackColor = AccentAmber)
+        )
+    }
+}
+
+@Composable
+fun PrintCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
+    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        Text("PRINT MEDIA SUBSTRATE", color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            PrintMediaMode.entries.forEach { media ->
+                val isSelected = state.activePrintMedia == media
+                Text(
+                    text = getPrintMediaDisplayName(media),
+                    color = if (isSelected) AccentAmber else TextSecondary,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier
+                        .padding(end = 6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (isSelected) Color(0xFF333333) else SurfaceDark)
+                        .clickable { viewModel.setPrintMedia(media) }
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ToneCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
+    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        SliderRow("EXPOSURE", state.activeEdits.exposure, -3.0f..3.0f, unit = " EV", precision = 2) { viewModel.updateExposure(it) }
+        SliderRow("CONTRAST", state.activeEdits.contrast, -100.0f..100.0f, unit = "", precision = 0) { viewModel.updateContrast(it) }
+        SliderRow("HIGHLIGHTS", state.activeEdits.highlights, -100.0f..100.0f, unit = "", precision = 0) { viewModel.updateHighlights(it) }
+        SliderRow("SHADOWS", state.activeEdits.shadows, -100.0f..100.0f, unit = "", precision = 0) { viewModel.updateShadows(it) }
+        SliderRow("WHITES", state.activeEdits.whites, -100.0f..100.0f, unit = "", precision = 0) { viewModel.updateWhites(it) }
+        SliderRow("BLACKS", state.activeEdits.blacks, -100.0f..100.0f, unit = "", precision = 0) { viewModel.updateBlacks(it) }
+    }
+}
+
+@Composable
+fun ColorCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
+    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        TemperatureSliderRow("TEMPERATURE", state.activeEdits.temperature) { viewModel.updateTemperature(it) }
+        SliderRow("TINT", state.activeEdits.tint, -200.0f..200.0f, unit = "", precision = 0) { viewModel.updateTint(it) }
+        SliderRow("VIBRANCE", state.activeEdits.vibrance, -100.0f..100.0f, unit = "", precision = 0) { viewModel.updateVibrance(it) }
+        SliderRow("SATURATION", state.activeEdits.saturation, -100.0f..100.0f, unit = "", precision = 0) { viewModel.updateSaturation(it) }
+    }
+}
+
+@Composable
+fun OpticsCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
+    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        Text("OPTICS & GEOMETRY", color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+        Spacer(modifier = Modifier.height(12.dp))
+
+        val isEnabled = state.activeEdits.lensCorrectionEnabled
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(SurfaceDark)
+                .clickable { viewModel.toggleLensCorrection() }
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Anamorphic Edge De-Squeeze",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = if (isEnabled) "Active: Compresses perimeter wide-angle elongation so subjects at the edge maintain natural proportions."
+                           else "Bypass: Pure rectilinear raw optical projection.",
+                    color = TextSecondary,
+                    fontSize = 11.sp
+                )
+            }
+            Text(
+                text = if (isEnabled) "ON" else "OFF",
+                color = if (isEnabled) AccentAmber else Color.Gray,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier
+                    .padding(start = 12.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (isEnabled) Color(0xFF333333) else Color(0xFF222222))
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun CropCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
+    Column {
+        Text("ASPECT RATIO PRESETS", color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("3:2 (Original)", "1:1 Square", "4:5 Portrait", "16:9 Cinema").forEach { ratio ->
+                Text(
+                    text = ratio,
+                    color = AccentAmber,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(SurfaceDark)
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+        }
+    }
+}
