@@ -101,4 +101,112 @@ class MainScreenViewModelTest {
         assertFalse(state.isAfLocked)
         assertEquals(0.5f, state.focusPoint?.normalizedX ?: 0f, 0.001f)
     }
+
+    @Test
+    fun testProControlTabTransitions() {
+        var state = AppUiState()
+        assertEquals(ProControlTab.EV, state.activeProTab)
+
+        state = state.copy(activeProTab = ProControlTab.SHUTTER)
+        assertEquals(ProControlTab.SHUTTER, state.activeProTab)
+
+        state = state.copy(activeProTab = ProControlTab.ISO)
+        assertEquals(ProControlTab.ISO, state.activeProTab)
+
+        state = state.copy(activeProTab = ProControlTab.FOCUS)
+        assertEquals(ProControlTab.FOCUS, state.activeProTab)
+
+        state = state.copy(activeProTab = ProControlTab.WB)
+        assertEquals(ProControlTab.WB, state.activeProTab)
+    }
+
+    @Test
+    fun testShutterSpeedFormatting() {
+        assertEquals("30s", photo.firstproof.camera.core.capture.CameraService.formatShutterSpeed(30_000_000_000L))
+        assertEquals("1s", photo.firstproof.camera.core.capture.CameraService.formatShutterSpeed(1_000_000_000L))
+        assertEquals("1/250", photo.firstproof.camera.core.capture.CameraService.formatShutterSpeed(1_000_000_000L / 250L))
+        assertEquals("1/1000", photo.firstproof.camera.core.capture.CameraService.formatShutterSpeed(1_000_000_000L / 1000L))
+        assertEquals("1/8000", photo.firstproof.camera.core.capture.CameraService.formatShutterSpeed(1_000_000_000L / 8000L))
+    }
+
+    @Test
+    fun testFocusDistanceFormatting() {
+        assertEquals("∞", photo.firstproof.camera.core.capture.CameraService.formatFocusDistance(0.0f))
+        assertEquals("1.0m", photo.firstproof.camera.core.capture.CameraService.formatFocusDistance(1.0f))
+        assertEquals("50cm", photo.firstproof.camera.core.capture.CameraService.formatFocusDistance(2.0f))
+        assertEquals("10cm", photo.firstproof.camera.core.capture.CameraService.formatFocusDistance(10.0f))
+    }
+
+    @Test
+    fun testKelvinWhitebalanceBoundsAndGainMonotonicity() {
+        val gainsWarm = photo.firstproof.camera.core.capture.CameraService.computeKelvinGains(2800)
+        val gainsDaylight = photo.firstproof.camera.core.capture.CameraService.computeKelvinGains(5500)
+        val gainsCool = photo.firstproof.camera.core.capture.CameraService.computeKelvinGains(7500)
+
+        // All channel gains must be well-bounded within [0.5, 4.0]
+        assertTrue(gainsWarm.red in 0.5f..4.0f)
+        assertTrue(gainsWarm.blue in 0.5f..4.0f)
+        assertTrue(gainsDaylight.red in 0.5f..4.0f)
+        assertTrue(gainsDaylight.blue in 0.5f..4.0f)
+        assertTrue(gainsCool.red in 0.5f..4.0f)
+        assertTrue(gainsCool.blue in 0.5f..4.0f)
+
+        // Warm light (tungsten, excess red) requires higher blue gain to neutralize
+        assertTrue("Warm illuminant requires higher blue gain", gainsWarm.blue > gainsDaylight.blue)
+        // Cool light (shade, excess blue) requires higher red gain to neutralize
+        assertTrue("Cool illuminant requires higher red gain", gainsCool.red > gainsDaylight.red)
+    }
+
+    @Test
+    fun testManualExposureUiStateTransitions() {
+        var state = photo.firstproof.camera.core.capture.CameraService.CameraUiState()
+        assertFalse(state.isManualFocus)
+        assertFalse(state.isManualWb)
+        assertFalse(state.isManualShutter)
+        assertFalse(state.isManualIso)
+        assertEquals(photo.firstproof.camera.core.capture.CameraService.ExposureMode.AUTO_PROGRAM, state.exposureMode)
+        assertEquals("AUTO", state.exposureMode.label)
+
+        // Shutter Priority
+        state = state.copy(
+            isManualShutter = true,
+            isManualIso = false,
+            exposureMode = photo.firstproof.camera.core.capture.CameraService.determineExposureMode(true, false),
+            manualExposureTimeNanos = 1_000_000_000L / 500L
+        )
+        assertEquals(photo.firstproof.camera.core.capture.CameraService.ExposureMode.SHUTTER_PRIORITY, state.exposureMode)
+        assertEquals("S", state.exposureMode.label)
+
+        // ISO Priority
+        state = state.copy(
+            isManualShutter = false,
+            isManualIso = true,
+            exposureMode = photo.firstproof.camera.core.capture.CameraService.determineExposureMode(false, true),
+            manualIso = 400
+        )
+        assertEquals(photo.firstproof.camera.core.capture.CameraService.ExposureMode.ISO_PRIORITY, state.exposureMode)
+        assertEquals("Sv", state.exposureMode.label)
+
+        // Engage full manual controls
+        state = state.copy(
+            isManualShutter = true,
+            isManualIso = true,
+            exposureMode = photo.firstproof.camera.core.capture.CameraService.determineExposureMode(true, true),
+            manualIso = 400,
+            manualExposureTimeNanos = 1_000_000_000L / 500L,
+            isManualFocus = true,
+            manualFocusDistanceDiopters = 2.0f,
+            isManualWb = true,
+            manualKelvin = 6500
+        )
+
+        assertEquals(photo.firstproof.camera.core.capture.CameraService.ExposureMode.MANUAL, state.exposureMode)
+        assertEquals("M", state.exposureMode.label)
+        assertEquals(400, state.manualIso)
+        assertEquals(1_000_000_000L / 500L, state.manualExposureTimeNanos)
+        assertTrue(state.isManualFocus)
+        assertEquals(2.0f, state.manualFocusDistanceDiopters, 0.001f)
+        assertTrue(state.isManualWb)
+        assertEquals(6500, state.manualKelvin)
+    }
 }

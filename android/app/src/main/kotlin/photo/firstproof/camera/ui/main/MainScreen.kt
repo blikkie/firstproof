@@ -18,6 +18,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -67,6 +70,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.util.Locale
+import kotlin.math.roundToInt
 import photo.firstproof.camera.core.capture.CameraService
 import uniffi.firstproof_engine.EmulsionArchetype
 import uniffi.firstproof_engine.PrintMediaMode
@@ -236,7 +241,7 @@ private fun CameraHeaderBar(
                 }
 
                 Text(
-                    text = if (state.cameraState.exposureMode == CameraService.ExposureMode.AUTO_PROGRAM) "AUTO" else "M",
+                    text = state.cameraState.exposureMode.label,
                     color = if (state.cameraState.exposureMode == CameraService.ExposureMode.AUTO_PROGRAM) AccentAmber else Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -562,33 +567,15 @@ private fun PortraitCameraLayout(
                 }
             }
 
-            // Exposure Compensation Thumb Slider (-3.0 to +3.0 EV)
-            Row(
+            // Pro Control Deck (EV, Shutter, ISO, Manual Focus, White Balance)
+            ProControlDeck(
+                viewModel = viewModel,
+                state = state,
+                uiRotationAngle = uiRotationAngle,
                 modifier = Modifier
-                    .fillMaxWidth(0.85f)
-                    .padding(bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "EV ${if (state.cameraState.exposureCompensationEv >= 0) "+" else ""}${String.format("%.1f", state.cameraState.exposureCompensationEv)}",
-                    color = AccentAmber,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.width(60.dp).rotate(uiRotationAngle)
-                )
-                Slider(
-                    value = state.cameraState.exposureCompensationEv,
-                    onValueChange = { viewModel.setExposureCompensation(it) },
-                    valueRange = -3.0f..3.0f,
-                    steps = 11,
-                    colors = SliderDefaults.colors(
-                        thumbColor = AccentAmber,
-                        activeTrackColor = AccentAmber,
-                        inactiveTrackColor = Color.DarkGray
-                    ),
-                    modifier = Modifier.weight(1f)
-                )
-            }
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            )
 
             // Shutter Trigger & Review Row
             Row(
@@ -759,30 +746,15 @@ private fun LandscapeCameraLayout(
                 }
             }
 
-            // EV Slider Section
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "EV ${if (state.cameraState.exposureCompensationEv >= 0) "+" else ""}${String.format("%.1f", state.cameraState.exposureCompensationEv)}",
-                    color = AccentAmber,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace
-                )
-                Slider(
-                    value = state.cameraState.exposureCompensationEv,
-                    onValueChange = { viewModel.setExposureCompensation(it) },
-                    valueRange = -3.0f..3.0f,
-                    steps = 11,
-                    colors = SliderDefaults.colors(
-                        thumbColor = AccentAmber,
-                        activeTrackColor = AccentAmber,
-                        inactiveTrackColor = Color.DarkGray
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+            // Pro Control Deck (EV, Shutter, ISO, Manual Focus, White Balance)
+            ProControlDeck(
+                viewModel = viewModel,
+                state = state,
+                uiRotationAngle = 0f,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+            )
 
             // Shutter Trigger & Review Section
             Row(
@@ -877,6 +849,397 @@ private fun TactileShutterButton(
                 .clip(CircleShape)
                 .background(if (isCapturing) AccentAmber.copy(alpha = 0.5f) else AccentAmber)
                 .clickable(enabled = !isCapturing) { onClick() }
+        )
+    }
+}
+
+@Composable
+private fun ProControlDeck(
+    viewModel: MainScreenViewModel,
+    state: AppUiState,
+    uiRotationAngle: Float = 0f,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val cam = state.cameraState
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // 1. Pro Tabs Bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // EV Tab
+            ProTabPill(
+                title = "EV ${if (cam.exposureCompensationEv >= 0) "+" else ""}${String.format(Locale.US, "%.1f", cam.exposureCompensationEv)}",
+                isSelected = state.activeProTab == ProControlTab.EV,
+                isManualOverride = cam.exposureCompensationEv != 0f,
+                uiRotationAngle = uiRotationAngle
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                viewModel.setProControlTab(ProControlTab.EV)
+            }
+
+            // SEC Tab
+            val isManualSec = cam.isManualShutter
+            val secLabel = if (isManualSec) {
+                CameraService.formatShutterSpeed(cam.manualExposureTimeNanos)
+            } else {
+                CameraService.formatShutterSpeed(cam.lastMeasuredExposureTimeNanos)
+            }
+            ProTabPill(
+                title = "SEC $secLabel",
+                isSelected = state.activeProTab == ProControlTab.SHUTTER,
+                isManualOverride = isManualSec,
+                uiRotationAngle = uiRotationAngle
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                viewModel.setProControlTab(ProControlTab.SHUTTER)
+            }
+
+            // ISO Tab
+            val isManualIso = cam.isManualIso
+            val isoLabel = if (isManualIso) "ISO ${cam.manualIso}" else "ISO ${cam.lastMeasuredIso}"
+            ProTabPill(
+                title = isoLabel,
+                isSelected = state.activeProTab == ProControlTab.ISO,
+                isManualOverride = isManualIso,
+                uiRotationAngle = uiRotationAngle
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                viewModel.setProControlTab(ProControlTab.ISO)
+            }
+
+            // FOCUS Tab
+            val focusLabel = if (cam.isManualFocus) {
+                "MF ${CameraService.formatFocusDistance(cam.manualFocusDistanceDiopters)}"
+            } else {
+                "AF"
+            }
+            ProTabPill(
+                title = focusLabel,
+                isSelected = state.activeProTab == ProControlTab.FOCUS,
+                isManualOverride = cam.isManualFocus,
+                uiRotationAngle = uiRotationAngle
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                viewModel.setProControlTab(ProControlTab.FOCUS)
+            }
+
+            // WB Tab
+            val wbLabel = if (cam.isManualWb) "${cam.manualKelvin}K" else "AWB"
+            ProTabPill(
+                title = wbLabel,
+                isSelected = state.activeProTab == ProControlTab.WB,
+                isManualOverride = cam.isManualWb,
+                uiRotationAngle = uiRotationAngle
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                viewModel.setProControlTab(ProControlTab.WB)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        // 2. Active Dial Deck
+        val shutterListState = rememberLazyListState()
+        val isoListState = rememberLazyListState()
+
+        LaunchedEffect(state.activeProTab) {
+            if (state.activeProTab == ProControlTab.SHUTTER) {
+                val targetNanos = if (cam.isManualShutter) cam.manualExposureTimeNanos else cam.lastMeasuredExposureTimeNanos
+                val closestIdx = CameraService.ShutterSpeeds.indices.minByOrNull {
+                    kotlin.math.abs(CameraService.ShutterSpeeds[it].first - targetNanos)
+                } ?: 0
+                val scrollIndex = maxOf(0, closestIdx + 1 - 2)
+                shutterListState.scrollToItem(scrollIndex)
+            } else if (state.activeProTab == ProControlTab.ISO) {
+                val targetIso = if (cam.isManualIso) cam.manualIso else cam.lastMeasuredIso
+                val closestIdx = CameraService.IsoLadder.indices.minByOrNull {
+                    kotlin.math.abs(CameraService.IsoLadder[it] - targetIso)
+                } ?: 0
+                val scrollIndex = maxOf(0, closestIdx + 1 - 2)
+                isoListState.scrollToItem(scrollIndex)
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            when (state.activeProTab) {
+                ProControlTab.EV -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(0.92f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "EV ${if (cam.exposureCompensationEv >= 0) "+" else ""}${String.format(Locale.US, "%.1f", cam.exposureCompensationEv)}",
+                            color = AccentAmber,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.width(56.dp).rotate(uiRotationAngle)
+                        )
+                        Slider(
+                            value = cam.exposureCompensationEv,
+                            onValueChange = {
+                                viewModel.setExposureCompensation(it)
+                            },
+                            valueRange = -3.0f..3.0f,
+                            steps = 11,
+                            colors = SliderDefaults.colors(
+                                thumbColor = AccentAmber,
+                                activeTrackColor = AccentAmber,
+                                inactiveTrackColor = Color.DarkGray
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                ProControlTab.SHUTTER -> {
+                    LazyRow(
+                        state = shutterListState,
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        item {
+                            ProDialChip(
+                                label = "AUTO",
+                                isSelected = !cam.isManualShutter,
+                                uiRotationAngle = uiRotationAngle
+                            ) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.setAutoShutter()
+                            }
+                        }
+
+                        items(CameraService.ShutterSpeeds.size) { idx ->
+                            val (nanos, label) = CameraService.ShutterSpeeds[idx]
+                            val isSelected = cam.isManualShutter && cam.manualExposureTimeNanos == nanos
+                            ProDialChip(
+                                label = label,
+                                isSelected = isSelected,
+                                uiRotationAngle = uiRotationAngle
+                            ) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.setManualShutterSpeed(nanos)
+                            }
+                        }
+                    }
+                }
+                ProControlTab.ISO -> {
+                    LazyRow(
+                        state = isoListState,
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        item {
+                            ProDialChip(
+                                label = "AUTO",
+                                isSelected = !cam.isManualIso,
+                                uiRotationAngle = uiRotationAngle
+                            ) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.setAutoIso()
+                            }
+                        }
+
+                        items(CameraService.IsoLadder.size) { idx ->
+                            val iso = CameraService.IsoLadder[idx]
+                            val isSelected = cam.isManualIso && cam.manualIso == iso
+                            ProDialChip(
+                                label = "$iso",
+                                isSelected = isSelected,
+                                uiRotationAngle = uiRotationAngle
+                            ) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.setManualIso(iso)
+                            }
+                        }
+                    }
+                }
+                ProControlTab.FOCUS -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(0.92f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ProDialChip(
+                            label = "AF",
+                            isSelected = !cam.isManualFocus,
+                            uiRotationAngle = uiRotationAngle
+                        ) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.setManualFocus(false)
+                        }
+
+                        if (cam.isManualFocus) {
+                            Text(
+                                text = CameraService.formatFocusDistance(cam.manualFocusDistanceDiopters),
+                                color = AccentAmber,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.width(48.dp).rotate(uiRotationAngle)
+                            )
+                            Slider(
+                                value = cam.manualFocusDistanceDiopters,
+                                onValueChange = {
+                                    viewModel.setManualFocus(true, it)
+                                },
+                                valueRange = 0.0f..cam.minFocusDistanceDiopters.coerceAtLeast(1.0f),
+                                colors = SliderDefaults.colors(
+                                    thumbColor = AccentAmber,
+                                    activeTrackColor = AccentAmber,
+                                    inactiveTrackColor = Color.DarkGray
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                        } else {
+                            Text(
+                                text = "CONTINUOUS AF ACTIVE",
+                                color = TextSecondary,
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.weight(1f).rotate(uiRotationAngle)
+                            )
+                        }
+
+                        ProDialChip(
+                            label = "MF",
+                            isSelected = cam.isManualFocus,
+                            uiRotationAngle = uiRotationAngle
+                        ) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.setManualFocus(true)
+                        }
+                    }
+                }
+                ProControlTab.WB -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(0.92f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ProDialChip(
+                            label = "AWB",
+                            isSelected = !cam.isManualWb,
+                            uiRotationAngle = uiRotationAngle
+                        ) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.setManualWb(false)
+                        }
+
+                        if (cam.isManualWb) {
+                            Text(
+                                text = "${cam.manualKelvin}K",
+                                color = AccentAmber,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.width(54.dp).rotate(uiRotationAngle)
+                            )
+                            Slider(
+                                value = cam.manualKelvin.toFloat(),
+                                onValueChange = {
+                                    val rounded = ((it / 100f).roundToInt() * 100).coerceIn(2000, 10000)
+                                    viewModel.setManualWb(true, rounded)
+                                },
+                                valueRange = 2000f..10000f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = AccentAmber,
+                                    activeTrackColor = AccentAmber,
+                                    inactiveTrackColor = Color.DarkGray
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                        } else {
+                            Text(
+                                text = "AUTO WHITE BALANCE (AWB)",
+                                color = TextSecondary,
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.weight(1f).rotate(uiRotationAngle)
+                            )
+                        }
+
+                        ProDialChip(
+                            label = "MANUAL",
+                            isSelected = cam.isManualWb,
+                            uiRotationAngle = uiRotationAngle
+                        ) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.setManualWb(true)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProTabPill(
+    title: String,
+    isSelected: Boolean,
+    isManualOverride: Boolean,
+    uiRotationAngle: Float = 0f,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (isSelected) Color(0xFF2E2E2E) else SurfaceDark)
+            .border(
+                width = 1.dp,
+                color = if (isSelected) AccentAmber else if (isManualOverride) AccentAmber.copy(alpha = 0.5f) else Color(0xFF333333),
+                shape = RoundedCornerShape(6.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = title,
+            color = if (isSelected || isManualOverride) AccentAmber else TextSecondary,
+            fontSize = 10.sp,
+            fontWeight = if (isSelected || isManualOverride) FontWeight.Bold else FontWeight.Normal,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.rotate(uiRotationAngle)
+        )
+    }
+}
+
+@Composable
+private fun ProDialChip(
+    label: String,
+    isSelected: Boolean,
+    uiRotationAngle: Float = 0f,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (isSelected) AccentAmber else Color(0xFF262626))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = if (isSelected) Color.Black else TextPrimary,
+            fontSize = 11.sp,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.rotate(uiRotationAngle)
         )
     }
 }

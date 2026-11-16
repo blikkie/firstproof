@@ -17,7 +17,9 @@ import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
+import android.hardware.camera2.params.ColorSpaceTransform
 import android.hardware.camera2.params.OutputConfiguration
+import android.hardware.camera2.params.RggbChannelVector
 import android.hardware.camera2.params.SessionConfiguration
 import android.media.ExifInterface
 import android.media.Image
@@ -82,9 +84,11 @@ class CameraService(
     private var activePhysicalCameraId: String? = null
 
     // Exposure modes
-    enum class ExposureMode {
-        AUTO_PROGRAM, // Intelligent Optical Auto with handheld shutter floor
-        MANUAL        // Tactile precision manual dials
+    enum class ExposureMode(val label: String) {
+        AUTO_PROGRAM("AUTO"),      // Intelligent Optical Auto with handheld shutter floor
+        SHUTTER_PRIORITY("S"),     // Manual shutter speed, dynamic floating ISO
+        ISO_PRIORITY("Sv"),        // Manual ISO sensitivity, dynamic floating shutter
+        MANUAL("M")                // Fully manual shutter and ISO
     }
 
     enum class RawResolutionPreference {
@@ -177,8 +181,10 @@ class CameraService(
         val hasFrontRawCamera: Boolean = false,
         val isFrontFacing: Boolean = false,
         val exposureCompensationEv: Float = 0.0f,
-        val manualIso: Int = 100,
+        val isManualShutter: Boolean = false,
         val manualExposureTimeNanos: Long = 1_000_000_000L / 250L, // 1/250s
+        val isManualIso: Boolean = false,
+        val manualIso: Int = 100,
         val isAeLocked: Boolean = false,
         val isAfLocked: Boolean = false,
         val lastCapturedStem: String? = null,
@@ -188,7 +194,14 @@ class CameraService(
         val focusPoint: FocusPoint? = null,
         val detectedFaces: List<DetectedFace> = emptyList(),
         val isFaceDetectionSupported: Boolean = true,
-        val isFacePriorityEnabled: Boolean = true
+        val isFacePriorityEnabled: Boolean = true,
+        val isManualFocus: Boolean = false,
+        val manualFocusDistanceDiopters: Float = 0.0f, // 0.0f = infinity
+        val minFocusDistanceDiopters: Float = 10.0f,
+        val isManualWb: Boolean = false,
+        val manualKelvin: Int = 5500, // 2000K to 10000K
+        val lastMeasuredIso: Int = 100,
+        val lastMeasuredExposureTimeNanos: Long = 1_000_000_000L / 250L
     )
 
     private val _uiState = MutableStateFlow(CameraUiState())
@@ -227,6 +240,18 @@ class CameraService(
     private val smoothedFaces = mutableMapOf<Int, DetectedFace>()
     private var lastFaceTimestamp = 0L
 
+    @Volatile
+    private var lastColorTransform: ColorSpaceTransform? = null
+    @Volatile
+    private var lastAwbGains: RggbChannelVector? = null
+
+    // Dynamic exposure state for Shutter Priority (Tv) and ISO Priority (Sv)
+    @Volatile
+    private var dynamicIso: Int = 100
+    @Volatile
+    private var dynamicExposureTimeNanos: Long = 1_000_000_000L / 250L
+    private var lastDynamicExposureUpdateTime = 0L
+
     private val previewCaptureCallback = object : CameraCaptureSession.CaptureCallback() {
         private var logCount = 0
         override fun onCaptureCompleted(
@@ -235,6 +260,16 @@ class CameraService(
             result: TotalCaptureResult
         ) {
             lastTotalCaptureResult = result
+
+            // Cache ISP color transform and AWB gains to support manual white balance
+            val currentTransform = result.get(CaptureResult.COLOR_CORRECTION_TRANSFORM)
+            if (currentTransform != null) {
+                lastColorTransform = currentTransform
+            }
+            val currentGains = result.get(CaptureResult.COLOR_CORRECTION_GAINS)
+            if (currentGains != null && !_uiState.value.isManualWb) {
+                lastAwbGains = currentGains
+            }
 
             // AF state tracking for active manual focus point
             val afState = result.get(CaptureResult.CONTROL_AF_STATE)
@@ -250,6 +285,32 @@ class CameraService(
                 if (newFocusState != currentPoint.state) {
                     _uiState.value = _uiState.value.copy(
                         focusPoint = currentPoint.copy(state = newFocusState)
+                    )
+                }
+            }
+
+            // Real-time sensor exposure telemetry
+            val measuredIso = result.get(CaptureResult.SENSOR_SENSITIVITY)
+            val measuredExp = result.get(CaptureResult.SENSOR_EXPOSURE_TIME)
+            if (measuredIso != null && measuredExp != null) {
+                if (_uiState.value.exposureMode == ExposureMode.AUTO_PROGRAM) {
+                    dynamicIso = measuredIso
+                    dynamicExposureTimeNanos = measuredExp
+                }
+                val currentReportedIso = when (_uiState.value.exposureMode) {
+                    ExposureMode.SHUTTER_PRIORITY -> dynamicIso
+                    ExposureMode.MANUAL -> _uiState.value.manualIso
+                    else -> measuredIso
+                }
+                val currentReportedExp = when (_uiState.value.exposureMode) {
+                    ExposureMode.ISO_PRIORITY -> dynamicExposureTimeNanos
+                    ExposureMode.MANUAL -> _uiState.value.manualExposureTimeNanos
+                    else -> measuredExp
+                }
+                if (currentReportedIso != _uiState.value.lastMeasuredIso || currentReportedExp != _uiState.value.lastMeasuredExposureTimeNanos) {
+                    _uiState.value = _uiState.value.copy(
+                        lastMeasuredIso = currentReportedIso,
+                        lastMeasuredExposureTimeNanos = currentReportedExp
                     )
                 }
             }
@@ -501,11 +562,13 @@ class CameraService(
             ?: PrimeLens.DEFAULT_1X
 
         lastPreferredPrime = selectedPrime
+        val minFocus = chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE)
         _uiState.value = _uiState.value.copy(
             availablePrimes = primes,
             activePrime = selectedPrime,
             hasFrontRawCamera = frontCameraId != null,
-            isFrontFacing = isFront
+            isFrontFacing = isFront,
+            minFocusDistanceDiopters = if (minFocus != null && minFocus > 0f) minFocus else 10.0f
         )
 
         Log.i("CameraService", "Opening camera '$cameraId' (facing=$currentFacing) with activePrime=${selectedPrime.displayLabel} (id=${selectedPrime.id})")
@@ -557,6 +620,10 @@ class CameraService(
         }
         activeCharacteristics = targetChars
         sensorActiveArraySize = targetChars.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
+        val minFocusPhys = targetChars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE)
+        if (minFocusPhys != null && minFocusPhys > 0f) {
+            _uiState.value = _uiState.value.copy(minFocusDistanceDiopters = minFocusPhys)
+        }
 
         // 1. Detect binned vs full sensor RAW resolutions dynamically from hardware
         val capabilities = targetChars.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: intArrayOf()
@@ -771,6 +838,18 @@ class CameraService(
                     builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, steps)
                 }
             }
+            ExposureMode.SHUTTER_PRIORITY -> {
+                builder.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+                builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+                builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, state.manualExposureTimeNanos)
+                builder.set(CaptureRequest.SENSOR_SENSITIVITY, dynamicIso)
+            }
+            ExposureMode.ISO_PRIORITY -> {
+                builder.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+                builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+                builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, dynamicExposureTimeNanos)
+                builder.set(CaptureRequest.SENSOR_SENSITIVITY, state.manualIso)
+            }
             ExposureMode.MANUAL -> {
                 builder.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
                 builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
@@ -779,14 +858,17 @@ class CameraService(
             }
         }
 
-        // 3A AF & AE Metering Regions
+        // 3A AF & AE Metering Regions & Manual Focus
         val maxAf = activeCharacteristics?.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0
         val maxAe = activeCharacteristics?.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0
 
         val regionsAf = activeAfRegions ?: (if (state.isFacePriorityEnabled) faceAfRegions else null)
         val regionsAe = activeAeRegions ?: (if (state.isFacePriorityEnabled) faceAeRegions else null)
 
-        if (activeAfRegions != null && maxAf > 0) {
+        if (state.isManualFocus) {
+            builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+            builder.set(CaptureRequest.LENS_FOCUS_DISTANCE, state.manualFocusDistanceDiopters)
+        } else if (activeAfRegions != null && maxAf > 0) {
             builder.set(CaptureRequest.CONTROL_AF_REGIONS, activeAfRegions)
             builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO)
         } else if (state.isAfLocked) {
@@ -803,6 +885,20 @@ class CameraService(
             builder.set(CaptureRequest.CONTROL_AE_REGIONS, regionsAe)
         }
 
+        // White Balance Mode & Manual Kelvin
+        if (state.isManualWb) {
+            builder.set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_OFF)
+            builder.set(CaptureRequest.COLOR_CORRECTION_MODE, CaptureRequest.COLOR_CORRECTION_MODE_TRANSFORM_MATRIX)
+            val gains = kelvinToRggbGains(state.manualKelvin, lastAwbGains)
+            builder.set(CaptureRequest.COLOR_CORRECTION_GAINS, gains)
+            val transform = lastColorTransform
+                ?: activeCharacteristics?.get(CameraCharacteristics.SENSOR_COLOR_TRANSFORM1)
+                ?: defaultIdentityColorTransform
+            builder.set(CaptureRequest.COLOR_CORRECTION_TRANSFORM, transform)
+        } else {
+            builder.set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
+        }
+
         // Hardware face hints:
         // When STATISTICS_FACE_DETECT_MODE is active, Android Camera2 HALs may override or ignore
         // CONTROL_AE_REGIONS and CONTROL_AF_REGIONS in favor of the driver's internal face detector.
@@ -817,6 +913,12 @@ class CameraService(
         } catch (e: Exception) {
             null
         } ?: return
+
+        // Dynamic semi-automatic exposure feedback (Shutter Priority / ISO Priority)
+        val state = _uiState.value
+        if (state.exposureMode == ExposureMode.SHUTTER_PRIORITY || state.exposureMode == ExposureMode.ISO_PRIORITY) {
+            processDynamicExposure(image, state)
+        }
 
         if (!_uiState.value.isFacePriorityEnabled) {
             image.close()
@@ -862,6 +964,85 @@ class CameraService(
                 image.close()
             } catch (_: Exception) {}
             isAnalyzing.set(false)
+        }
+    }
+
+    private fun processDynamicExposure(image: Image, state: CameraUiState) {
+        val now = System.currentTimeMillis()
+        if (now - lastDynamicExposureUpdateTime < 150L) return
+
+        val yPlane = try {
+            image.planes[0]
+        } catch (e: Exception) {
+            null
+        } ?: return
+
+        val buffer = yPlane.buffer
+        val rowStride = yPlane.rowStride
+        val pixelStride = yPlane.pixelStride
+        val w = image.width
+        val h = image.height
+
+        val startX = (w * 0.20).toInt()
+        val endX = (w * 0.80).toInt()
+        val startY = (h * 0.20).toInt()
+        val endY = (h * 0.80).toInt()
+        val stepX = maxOf(1, (endX - startX) / 20)
+        val stepY = maxOf(1, (endY - startY) / 20)
+
+        var sum = 0L
+        var count = 0
+        for (y in startY until endY step stepY) {
+            val rowOffset = y * rowStride
+            for (x in startX until endX step stepX) {
+                val p = buffer.get(rowOffset + x * pixelStride).toInt() and 0xFF
+                sum += p
+                count++
+            }
+        }
+        if (count == 0) return
+        val currentLuma = sum.toFloat() / count.toFloat()
+
+        // 18% standard middle grey in perceptual sRGB is ~118/255.
+        val evFactor = Math.pow(2.0, state.exposureCompensationEv.toDouble() / 2.5).toFloat()
+        val targetLuma = (118f * evFactor).coerceIn(30f, 220f)
+
+        // Deadband threshold: if within ~8% of target luminance, hold steady
+        val diff = currentLuma - targetLuma
+        if (kotlin.math.abs(diff) < 9.0f) {
+            return
+        }
+
+        val ratio = (targetLuma / maxOf(1.0f, currentLuma)).coerceIn(0.5f, 2.0f)
+        val damping = 0.35f
+        val dampedRatio = 1.0f + (ratio - 1.0f) * damping
+
+        when (state.exposureMode) {
+            ExposureMode.SHUTTER_PRIORITY -> {
+                val isoRange = activeCharacteristics?.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
+                val minIso = isoRange?.lower ?: 50
+                val maxIso = isoRange?.upper ?: 12800
+                val newIso = (dynamicIso * dampedRatio).roundToInt().coerceIn(minIso, maxIso)
+                if (newIso != dynamicIso) {
+                    dynamicIso = newIso
+                    lastDynamicExposureUpdateTime = now
+                    _uiState.value = _uiState.value.copy(lastMeasuredIso = newIso)
+                    backgroundHandler?.post { startRepeatingPreview() }
+                }
+            }
+            ExposureMode.ISO_PRIORITY -> {
+                val expRange = activeCharacteristics?.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
+                val minExp = expRange?.lower ?: (1_000_000_000L / 32000L)
+                val maxExp = expRange?.upper ?: 30_000_000_000L
+                val newExp = (dynamicExposureTimeNanos * dampedRatio).toLong().coerceIn(minExp, maxExp)
+                if (newExp != dynamicExposureTimeNanos) {
+                    dynamicExposureTimeNanos = newExp
+                    lastDynamicExposureUpdateTime = now
+                    _uiState.value = _uiState.value.copy(lastMeasuredExposureTimeNanos = newExp)
+                    backgroundHandler?.post { startRepeatingPreview() }
+                }
+            }
+            else -> {}
         }
     }
 
@@ -1122,7 +1303,8 @@ class CameraService(
                 isManualTap = true
             ),
             isAeLocked = false,
-            isAfLocked = false
+            isAfLocked = false,
+            isManualFocus = false
         )
 
         // 1. Update repeating preview with active AF/AE regions and unlocked AE/AF
@@ -1311,24 +1493,164 @@ class CameraService(
     }
 
     /**
-     * Toggles between Auto Program and Manual exposure modes.
+     * Toggles exposure modes or applies a target mode.
      */
     fun setExposureMode(mode: ExposureMode) {
-        _uiState.value = _uiState.value.copy(exposureMode = mode)
+        when (mode) {
+            ExposureMode.AUTO_PROGRAM -> {
+                _uiState.value = _uiState.value.copy(
+                    isManualShutter = false,
+                    isManualIso = false,
+                    exposureMode = ExposureMode.AUTO_PROGRAM
+                )
+            }
+            ExposureMode.SHUTTER_PRIORITY -> {
+                _uiState.value = _uiState.value.copy(
+                    isManualShutter = true,
+                    isManualIso = false,
+                    exposureMode = ExposureMode.SHUTTER_PRIORITY
+                )
+            }
+            ExposureMode.ISO_PRIORITY -> {
+                _uiState.value = _uiState.value.copy(
+                    isManualShutter = false,
+                    isManualIso = true,
+                    exposureMode = ExposureMode.ISO_PRIORITY
+                )
+            }
+            ExposureMode.MANUAL -> {
+                _uiState.value = _uiState.value.copy(
+                    isManualShutter = true,
+                    isManualIso = true,
+                    manualExposureTimeNanos = _uiState.value.lastMeasuredExposureTimeNanos,
+                    manualIso = _uiState.value.lastMeasuredIso,
+                    exposureMode = ExposureMode.MANUAL
+                )
+            }
+        }
         startRepeatingPreview()
     }
 
     /**
-     * Sets manual ISO and shutter speed.
+     * Sets manual ISO and shutter speed (Full Manual).
      */
     fun setManualExposure(iso: Int, exposureTimeNanos: Long) {
         _uiState.value = _uiState.value.copy(
+            isManualShutter = true,
+            isManualIso = true,
             manualIso = iso,
-            manualExposureTimeNanos = exposureTimeNanos
+            manualExposureTimeNanos = exposureTimeNanos,
+            exposureMode = ExposureMode.MANUAL
         )
-        if (_uiState.value.exposureMode == ExposureMode.MANUAL) {
-            startRepeatingPreview()
+        startRepeatingPreview()
+    }
+
+    /**
+     * Sets manual shutter speed. If ISO is currently auto, preserves dynamic auto ISO (Shutter Priority).
+     */
+    fun setManualShutterSpeed(nanos: Long) {
+        val lastExp = _uiState.value.lastMeasuredExposureTimeNanos.coerceAtLeast(1_000_000L)
+        val lastIso = _uiState.value.lastMeasuredIso.coerceIn(50, 12800)
+        if (!_uiState.value.isManualIso) {
+            val targetIso = ((lastIso.toDouble() * lastExp.toDouble()) / nanos.toDouble()).roundToInt()
+            val isoRange = activeCharacteristics?.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
+            val minIso = isoRange?.lower ?: 50
+            val maxIso = isoRange?.upper ?: 12800
+            dynamicIso = targetIso.coerceIn(minIso, maxIso)
+            _uiState.value = _uiState.value.copy(
+                isManualShutter = true,
+                manualExposureTimeNanos = nanos,
+                lastMeasuredIso = dynamicIso,
+                exposureMode = determineExposureMode(true, false)
+            )
+        } else {
+            _uiState.value = _uiState.value.copy(
+                isManualShutter = true,
+                manualExposureTimeNanos = nanos,
+                exposureMode = determineExposureMode(true, true)
+            )
         }
+        startRepeatingPreview()
+    }
+
+    /**
+     * Restores automatic shutter speed.
+     */
+    fun setAutoShutter() {
+        _uiState.value = _uiState.value.copy(
+            isManualShutter = false,
+            exposureMode = determineExposureMode(false, _uiState.value.isManualIso)
+        )
+        startRepeatingPreview()
+    }
+
+    /**
+     * Sets manual ISO. If shutter is currently auto, preserves dynamic auto shutter speed (ISO Priority).
+     */
+    fun setManualIso(iso: Int) {
+        val lastExp = _uiState.value.lastMeasuredExposureTimeNanos.coerceAtLeast(1_000_000L)
+        val lastIso = _uiState.value.lastMeasuredIso.coerceIn(50, 12800)
+        if (!_uiState.value.isManualShutter) {
+            val targetExp = ((lastExp.toDouble() * lastIso.toDouble()) / iso.toDouble()).toLong()
+            val expRange = activeCharacteristics?.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
+            val minExp = expRange?.lower ?: (1_000_000_000L / 32000L)
+            val maxExp = expRange?.upper ?: 30_000_000_000L
+            dynamicExposureTimeNanos = targetExp.coerceIn(minExp, maxExp)
+            _uiState.value = _uiState.value.copy(
+                isManualIso = true,
+                manualIso = iso,
+                lastMeasuredExposureTimeNanos = dynamicExposureTimeNanos,
+                exposureMode = determineExposureMode(false, true)
+            )
+        } else {
+            _uiState.value = _uiState.value.copy(
+                isManualIso = true,
+                manualIso = iso,
+                exposureMode = determineExposureMode(true, true)
+            )
+        }
+        startRepeatingPreview()
+    }
+
+    /**
+     * Restores automatic ISO sensitivity.
+     */
+    fun setAutoIso() {
+        _uiState.value = _uiState.value.copy(
+            isManualIso = false,
+            exposureMode = determineExposureMode(_uiState.value.isManualShutter, false)
+        )
+        startRepeatingPreview()
+    }
+
+    /**
+     * Sets manual focus distance (in diopters, 0.0f = infinity).
+     */
+    fun setManualFocus(isManual: Boolean, distanceDiopters: Float = _uiState.value.manualFocusDistanceDiopters) {
+        val clamped = distanceDiopters.coerceIn(0.0f, _uiState.value.minFocusDistanceDiopters)
+        _uiState.value = _uiState.value.copy(
+            isManualFocus = isManual,
+            manualFocusDistanceDiopters = clamped,
+            focusPoint = if (isManual) null else _uiState.value.focusPoint
+        )
+        if (isManual) {
+            tapResetRunnable?.let { backgroundHandler?.removeCallbacks(it) }
+            tapResetRunnable = null
+            activeAfRegions = null
+        }
+        startRepeatingPreview()
+    }
+
+    /**
+     * Sets manual White Balance in Kelvin (2000K to 10000K).
+     */
+    fun setManualWb(isManual: Boolean, kelvin: Int = _uiState.value.manualKelvin) {
+        val clamped = kelvin.coerceIn(2000, 10000)
+        _uiState.value = _uiState.value.copy(
+            isManualWb = isManual,
+            manualKelvin = clamped
+        )
+        startRepeatingPreview()
     }
 
     /**
@@ -1587,6 +1909,115 @@ class CameraService(
             _uiState.value = _uiState.value.copy(isReady = false)
         } catch (e: Exception) {
             Log.e("CameraService", "Error closing camera", e)
+        }
+    }
+
+    companion object {
+        val ShutterSpeeds = listOf(
+            30_000_000_000L to "30s",
+            15_000_000_000L to "15s",
+            8_000_000_000L to "8s",
+            4_000_000_000L to "4s",
+            2_000_000_000L to "2s",
+            1_000_000_000L to "1s",
+            1_000_000_000L / 2L to "1/2",
+            1_000_000_000L / 4L to "1/4",
+            1_000_000_000L / 8L to "1/8",
+            1_000_000_000L / 15L to "1/15",
+            1_000_000_000L / 30L to "1/30",
+            1_000_000_000L / 60L to "1/60",
+            1_000_000_000L / 125L to "1/125",
+            1_000_000_000L / 250L to "1/250",
+            1_000_000_000L / 500L to "1/500",
+            1_000_000_000L / 1000L to "1/1000",
+            1_000_000_000L / 2000L to "1/2000",
+            1_000_000_000L / 4000L to "1/4000",
+            1_000_000_000L / 8000L to "1/8000",
+            1_000_000_000L / 16000L to "1/16000",
+            1_000_000_000L / 32000L to "1/32000"
+        )
+
+        val IsoLadder = listOf(50, 100, 200, 400, 800, 1600, 3200, 6400, 12800)
+
+        data class WhiteBalanceGains(
+            val red: Float,
+            val green: Float,
+            val blue: Float
+        ) {
+            fun toRggbChannelVector(): RggbChannelVector =
+                RggbChannelVector(red, green, green, blue)
+        }
+
+        fun computeKelvinGains(kelvin: Int): WhiteBalanceGains {
+            val t = kelvin.coerceIn(2000, 10000).toDouble() / 100.0
+            val r: Double = if (t <= 66.0) 255.0 else 329.698727446 * Math.pow(t - 60.0, -0.1332047592)
+            val g: Double = if (t <= 66.0) 99.4708025861 * Math.log(t) - 161.1195681661 else 288.1221695283 * Math.pow(t - 60.0, -0.0755148492)
+            val b: Double = if (t >= 66.0) 255.0 else if (t <= 19.0) 0.0 else 138.5177312231 * Math.log(t - 10.0) - 305.0447927307
+
+            val clampedR = r.coerceIn(1.0, 255.0)
+            val clampedG = g.coerceIn(1.0, 255.0)
+            val clampedB = b.coerceIn(1.0, 255.0)
+
+            val rGain = (clampedG / clampedR).toFloat().coerceIn(0.5f, 4.0f)
+            val bGain = (clampedG / clampedB).toFloat().coerceIn(0.5f, 4.0f)
+            return WhiteBalanceGains(rGain, 1.0f, bGain)
+        }
+
+        val defaultIdentityColorTransform by lazy {
+            ColorSpaceTransform(
+                intArrayOf(
+                    1, 1, 0, 1, 0, 1,
+                    0, 1, 1, 1, 0, 1,
+                    0, 1, 0, 1, 1, 1
+                )
+            )
+        }
+
+        fun kelvinToRggbGains(kelvin: Int, baselineGains: RggbChannelVector? = null): RggbChannelVector {
+            val kelvinFactors = computeKelvinGains(kelvin)
+            val daylightFactors = computeKelvinGains(5500)
+            val rMult = kelvinFactors.red / daylightFactors.red
+            val bMult = kelvinFactors.blue / daylightFactors.blue
+
+            return if (baselineGains != null) {
+                val r = (baselineGains.red * rMult).coerceIn(0.5f, 4.0f)
+                val b = (baselineGains.blue * bMult).coerceIn(0.5f, 4.0f)
+                RggbChannelVector(r, baselineGains.greenEven, baselineGains.greenOdd, b)
+            } else {
+                val r = (2.0f * rMult).coerceIn(0.5f, 4.0f)
+                val b = (1.8f * bMult).coerceIn(0.5f, 4.0f)
+                RggbChannelVector(r, 1.0f, 1.0f, b)
+            }
+        }
+
+        fun formatShutterSpeed(nanos: Long): String {
+            return if (nanos >= 1_000_000_000L) {
+                val sec = (nanos.toDouble() / 1_000_000_000.0)
+                if (sec % 1.0 == 0.0) "${sec.toInt()}s" else String.format(Locale.US, "%.1fs", sec)
+            } else {
+                val denom = Math.round(1_000_000_000.0 / nanos)
+                "1/$denom"
+            }
+        }
+
+        fun determineExposureMode(isManualShutter: Boolean, isManualIso: Boolean): ExposureMode = when {
+            isManualShutter && isManualIso -> ExposureMode.MANUAL
+            isManualShutter -> ExposureMode.SHUTTER_PRIORITY
+            isManualIso -> ExposureMode.ISO_PRIORITY
+            else -> ExposureMode.AUTO_PROGRAM
+        }
+
+        fun formatFocusDistance(diopters: Float): String {
+            return if (diopters <= 0.05f) {
+                "∞"
+            } else {
+                val m = 1.0f / diopters
+                if (m >= 1.0f) {
+                    String.format(Locale.US, "%.1fm", m)
+                } else {
+                    String.format(Locale.US, "%.0fcm", m * 100f)
+                }
+            }
         }
     }
 }

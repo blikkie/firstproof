@@ -30,9 +30,18 @@ enum class EditCategory(val label: String) {
     CROP("Crop")
 }
 
+enum class ProControlTab {
+    EV,
+    SHUTTER,
+    ISO,
+    FOCUS,
+    WB
+}
+
 data class AppUiState(
     val appMode: AppMode = AppMode.CAMERA,
     val editCategory: EditCategory = EditCategory.FILM,
+    val activeProTab: ProControlTab = ProControlTab.EV,
     val activeEdits: EditSettings = DefaultEditSettings.create(),
     val activeEmulsion: EmulsionArchetype = EmulsionArchetype.NONE,
     val remjetBacking: RemjetBackingMode = RemjetBackingMode.INTACT,
@@ -224,6 +233,34 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     fun toggleAeAfLock() {
         cameraService.toggleAeAfLock()
+    }
+
+    fun setProControlTab(tab: ProControlTab) {
+        _uiState.value = _uiState.value.copy(activeProTab = tab)
+    }
+
+    fun setManualShutterSpeed(nanos: Long) {
+        cameraService.setManualShutterSpeed(nanos)
+    }
+
+    fun setAutoShutter() {
+        cameraService.setAutoShutter()
+    }
+
+    fun setManualIso(iso: Int) {
+        cameraService.setManualIso(iso)
+    }
+
+    fun setAutoIso() {
+        cameraService.setAutoIso()
+    }
+
+    fun setManualFocus(isManual: Boolean, distanceDiopters: Float = _uiState.value.cameraState.manualFocusDistanceDiopters) {
+        cameraService.setManualFocus(isManual, distanceDiopters)
+    }
+
+    fun setManualWb(isManual: Boolean, kelvin: Int = _uiState.value.cameraState.manualKelvin) {
+        cameraService.setManualWb(isManual, kelvin)
     }
 
     fun toggleLensCorrection() {
