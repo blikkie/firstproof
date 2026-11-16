@@ -41,7 +41,9 @@ class AgxViewfinderSurfaceView @JvmOverloads constructor(
         paperGrade: Float = 0.0f,
         processDepth: Float = 100.0f,
         displayRotation: Int = -1,
-        lensCorrection: Float = 0.35f
+        lensCorrection: Float = 0.35f,
+        focusPeaking: Float = 0.0f,
+        loupeZoom: Float = 1.0f
     ) {
         renderer.exposureEv = exposureEv
         renderer.contrastGain = contrastGain
@@ -53,6 +55,8 @@ class AgxViewfinderSurfaceView @JvmOverloads constructor(
         renderer.paperGrade = paperGrade
         renderer.processDepth = processDepth
         renderer.lensCorrection = lensCorrection
+        renderer.focusPeaking = focusPeaking
+        renderer.loupeZoom = loupeZoom
         if (displayRotation != -1) {
             renderer.displayRotation = displayRotation
         }

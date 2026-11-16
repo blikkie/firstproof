@@ -477,12 +477,18 @@ private fun PortraitCameraLayout(
         Box(
             modifier = viewfinderModifier
                 .pointerInput(Unit) {
-                    detectTapGestures { offset ->
-                        val normX = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                        val normY = (offset.y / size.height.toFloat()).coerceIn(0f, 1f)
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        viewModel.tapToFocus(normX, normY)
-                    }
+                    detectTapGestures(
+                        onDoubleTap = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.toggleLoupeZoom()
+                        },
+                        onTap = { offset ->
+                            val normX = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                            val normY = (offset.y / size.height.toFloat()).coerceIn(0f, 1f)
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.tapToFocus(normX, normY)
+                        }
+                    )
                 }
         ) {
             AndroidView(
@@ -503,7 +509,9 @@ private fun PortraitCameraLayout(
                         enlargerFilter = uniffi.firstproof_engine.EnlargerFilterMode.NEUTRAL_PANCHROMATIC,
                         paperGrade = 0.0f,
                         processDepth = 100.0f,
-                        lensCorrection = if (state.activeEdits.lensCorrectionEnabled) 0.35f else 0.0f
+                        lensCorrection = if (state.activeEdits.lensCorrectionEnabled) 0.35f else 0.0f,
+                        focusPeaking = if (state.cameraState.isManualFocus && state.isFocusPeakingEnabled && !state.isLoupeZoomActive) 1.0f else 0.0f,
+                        loupeZoom = if (state.isLoupeZoomActive) 2.0f else 1.0f
                     )
                 }
             )
@@ -514,6 +522,27 @@ private fun PortraitCameraLayout(
                 faces = state.cameraState.detectedFaces,
                 modifier = Modifier.fillMaxSize()
             )
+
+            // 100% Loupe Zoom Indicator Badge
+            if (state.isLoupeZoomActive) {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.75f),
+                    shape = RoundedCornerShape(4.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 56.dp)
+                        .border(1.dp, AccentAmber.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+                ) {
+                    Text(
+                        text = "100% LOUPE",
+                        color = AccentAmber,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
 
             // 2. Framing Reticle Overlay (snapped directly to the 3:4 sensor frame)
             Box(
@@ -658,12 +687,18 @@ private fun LandscapeCameraLayout(
                     .fillMaxHeight()
                     .aspectRatio(4f / 3f)
                     .pointerInput(Unit) {
-                        detectTapGestures { offset ->
-                            val normX = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                            val normY = (offset.y / size.height.toFloat()).coerceIn(0f, 1f)
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            viewModel.tapToFocus(normX, normY)
-                        }
+                        detectTapGestures(
+                            onDoubleTap = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                viewModel.toggleLoupeZoom()
+                            },
+                            onTap = { offset ->
+                                val normX = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                val normY = (offset.y / size.height.toFloat()).coerceIn(0f, 1f)
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                viewModel.tapToFocus(normX, normY)
+                            }
+                        )
                     }
             ) {
                 AndroidView(
@@ -684,7 +719,9 @@ private fun LandscapeCameraLayout(
                             enlargerFilter = uniffi.firstproof_engine.EnlargerFilterMode.NEUTRAL_PANCHROMATIC,
                             paperGrade = 0.0f,
                             processDepth = 100.0f,
-                            lensCorrection = if (state.activeEdits.lensCorrectionEnabled) 0.35f else 0.0f
+                            lensCorrection = if (state.activeEdits.lensCorrectionEnabled) 0.35f else 0.0f,
+                            focusPeaking = if (state.cameraState.isManualFocus && state.isFocusPeakingEnabled && !state.isLoupeZoomActive) 1.0f else 0.0f,
+                            loupeZoom = if (state.isLoupeZoomActive) 2.0f else 1.0f
                         )
                     }
                 )
@@ -695,6 +732,27 @@ private fun LandscapeCameraLayout(
                     faces = state.cameraState.detectedFaces,
                     modifier = Modifier.fillMaxSize()
                 )
+
+                // 100% Loupe Zoom Indicator Badge
+                if (state.isLoupeZoomActive) {
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.75f),
+                        shape = RoundedCornerShape(4.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 56.dp)
+                            .border(1.dp, AccentAmber.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+                    ) {
+                        Text(
+                            text = "100% LOUPE",
+                            color = AccentAmber,
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
 
                 // 4:3 Reticle Overlay
                 Box(
@@ -991,10 +1049,10 @@ private fun ProControlDeck(
                         Slider(
                             value = cam.exposureCompensationEv,
                             onValueChange = {
-                                viewModel.setExposureCompensation(it)
+                                val rounded = (it * 10f).roundToInt() / 10f
+                                viewModel.setExposureCompensation(rounded)
                             },
                             valueRange = -3.0f..3.0f,
-                            steps = 11,
                             colors = SliderDefaults.colors(
                                 thumbColor = AccentAmber,
                                 activeTrackColor = AccentAmber,
@@ -1072,7 +1130,7 @@ private fun ProControlDeck(
                     Row(
                         modifier = Modifier.fillMaxWidth(0.92f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         ProDialChip(
                             label = "AF",
@@ -1081,6 +1139,7 @@ private fun ProControlDeck(
                         ) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.setManualFocus(false)
+                            viewModel.setLoupeZoomActive(false)
                         }
 
                         if (cam.isManualFocus) {
@@ -1089,12 +1148,16 @@ private fun ProControlDeck(
                                 color = AccentAmber,
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
-                                modifier = Modifier.width(48.dp).rotate(uiRotationAngle)
+                                modifier = Modifier.width(44.dp).rotate(uiRotationAngle)
                             )
                             Slider(
                                 value = cam.manualFocusDistanceDiopters,
                                 onValueChange = {
+                                    viewModel.setLoupeZoomActive(true)
                                     viewModel.setManualFocus(true, it)
+                                },
+                                onValueChangeFinished = {
+                                    viewModel.setLoupeZoomActive(false)
                                 },
                                 valueRange = 0.0f..cam.minFocusDistanceDiopters.coerceAtLeast(1.0f),
                                 colors = SliderDefaults.colors(
@@ -1104,6 +1167,24 @@ private fun ProControlDeck(
                                 ),
                                 modifier = Modifier.weight(1f)
                             )
+
+                            ProDialChip(
+                                label = "PEAK",
+                                isSelected = state.isFocusPeakingEnabled,
+                                uiRotationAngle = uiRotationAngle
+                            ) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.toggleFocusPeaking()
+                            }
+
+                            ProDialChip(
+                                label = "100%",
+                                isSelected = state.isLoupeZoomActive,
+                                uiRotationAngle = uiRotationAngle
+                            ) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.toggleLoupeZoom()
+                            }
                         } else {
                             Text(
                                 text = "CONTINUOUS AF ACTIVE",
@@ -1145,15 +1226,16 @@ private fun ProControlDeck(
                                 color = AccentAmber,
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
-                                modifier = Modifier.width(54.dp).rotate(uiRotationAngle)
+                                modifier = Modifier.width(62.dp).rotate(uiRotationAngle)
                             )
+                            val miredPos = CameraService.kelvinToMiredNorm(cam.manualKelvin.toDouble())
                             Slider(
-                                value = cam.manualKelvin.toFloat(),
-                                onValueChange = {
-                                    val rounded = ((it / 100f).roundToInt() * 100).coerceIn(2000, 10000)
-                                    viewModel.setManualWb(true, rounded)
+                                value = miredPos,
+                                onValueChange = { norm ->
+                                    val kelvin = CameraService.miredNormToKelvin(norm)
+                                    viewModel.setManualWb(true, kelvin)
                                 },
-                                valueRange = 2000f..10000f,
+                                valueRange = 0.0f..1.0f,
                                 colors = SliderDefaults.colors(
                                     thumbColor = AccentAmber,
                                     activeTrackColor = AccentAmber,
@@ -1550,18 +1632,22 @@ private fun PrintCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState)
 @Composable
 private fun ToneCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-        SliderRow("EXPOSURE", state.activeEdits.exposure, -3.0f..3.0f) { viewModel.updateExposure(it) }
-        SliderRow("CONTRAST", state.activeEdits.contrast, -1.0f..1.0f) { viewModel.updateContrast(it) }
-        SliderRow("HIGHLIGHTS", state.activeEdits.highlights, -1.0f..1.0f) { viewModel.updateHighlights(it) }
-        SliderRow("SHADOWS", state.activeEdits.shadows, -1.0f..1.0f) { viewModel.updateShadows(it) }
+        SliderRow("EXPOSURE", state.activeEdits.exposure, -3.0f..3.0f, unit = " EV", precision = 2) { viewModel.updateExposure(it) }
+        SliderRow("CONTRAST", state.activeEdits.contrast, -100.0f..100.0f, unit = "", precision = 0) { viewModel.updateContrast(it) }
+        SliderRow("HIGHLIGHTS", state.activeEdits.highlights, -100.0f..100.0f, unit = "", precision = 0) { viewModel.updateHighlights(it) }
+        SliderRow("SHADOWS", state.activeEdits.shadows, -100.0f..100.0f, unit = "", precision = 0) { viewModel.updateShadows(it) }
+        SliderRow("WHITES", state.activeEdits.whites, -100.0f..100.0f, unit = "", precision = 0) { viewModel.updateWhites(it) }
+        SliderRow("BLACKS", state.activeEdits.blacks, -100.0f..100.0f, unit = "", precision = 0) { viewModel.updateBlacks(it) }
     }
 }
 
 @Composable
 private fun ColorCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-        SliderRow("TEMPERATURE (K)", state.activeEdits.temperature, 2000.0f..10000.0f) { viewModel.updateTemperature(it) }
-        SliderRow("TINT", state.activeEdits.tint, -100.0f..100.0f) { viewModel.updateTint(it) }
+        TemperatureSliderRow("TEMPERATURE", state.activeEdits.temperature) { viewModel.updateTemperature(it) }
+        SliderRow("TINT", state.activeEdits.tint, -200.0f..200.0f, unit = "", precision = 0) { viewModel.updateTint(it) }
+        SliderRow("VIBRANCE", state.activeEdits.vibrance, -100.0f..100.0f, unit = "", precision = 0) { viewModel.updateVibrance(it) }
+        SliderRow("SATURATION", state.activeEdits.saturation, -100.0f..100.0f, unit = "", precision = 0) { viewModel.updateSaturation(it) }
     }
 }
 
@@ -1641,6 +1727,8 @@ private fun SliderRow(
     label: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
+    unit: String = "",
+    precision: Int = 2,
     onValueChange: (Float) -> Unit
 ) {
     Column(modifier = Modifier.padding(vertical = 4.dp)) {
@@ -1649,12 +1737,53 @@ private fun SliderRow(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(label, color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-            Text(String.format("%.2f", value), color = AccentAmber, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            val formatted = if (precision == 0) {
+                "${if (value > 0f) "+" else ""}${value.roundToInt()}$unit"
+            } else {
+                "${if (value > 0f && unit == " EV") "+" else ""}${String.format(Locale.US, "%.${precision}f", value)}$unit"
+            }
+            Text(formatted, color = AccentAmber, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
         }
         Slider(
             value = value,
-            onValueChange = onValueChange,
+            onValueChange = {
+                val quantized = if (precision == 0) {
+                    it.roundToInt().toFloat()
+                } else if (precision == 1) {
+                    (it * 10f).roundToInt() / 10f
+                } else {
+                    (it * 20f).roundToInt() / 20f
+                }
+                onValueChange(quantized)
+            },
             valueRange = range,
+            colors = SliderDefaults.colors(thumbColor = AccentAmber, activeTrackColor = AccentAmber)
+        )
+    }
+}
+
+@Composable
+private fun TemperatureSliderRow(
+    label: String,
+    kelvin: Float,
+    onValueChange: (Float) -> Unit
+) {
+    val miredPos = CameraService.kelvinToMiredNorm(kelvin.toDouble())
+    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(label, color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            Text("${kelvin.toInt()} K", color = AccentAmber, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+        }
+        Slider(
+            value = miredPos,
+            onValueChange = { norm ->
+                val newK = CameraService.miredNormToKelvin(norm).toFloat()
+                onValueChange(newK)
+            },
+            valueRange = 0.0f..1.0f,
             colors = SliderDefaults.colors(thumbColor = AccentAmber, activeTrackColor = AccentAmber)
         )
     }

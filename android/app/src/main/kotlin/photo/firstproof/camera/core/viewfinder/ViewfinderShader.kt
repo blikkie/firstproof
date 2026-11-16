@@ -156,8 +156,8 @@ struct ViewfinderUniforms {
     float paperGrade;
     float processDepth;
     float pad0_;
-    float pad1_;
-    float pad2_;
+    float focusPeaking;
+    float loupeZoom;
 };
 const mat3x3 LINEAR_SRGB_TO_REC2020_ = mat3x3(vec3(0.6274041, 0.0690972, 0.0163914), vec3(0.3292821, 0.9195411, 0.0880133), vec3(0.0433138, 0.0113617, 0.8955953));
 const mat3x3 REC2020_TO_LINEAR_SRGB = mat3x3(vec3(1.660491, -0.1245505, -0.0181508), vec3(-0.5876411, 1.1328999, -0.1005789), vec3(-0.0728499, -0.0083494, 1.1187297));
@@ -338,9 +338,9 @@ vec3 agxToneMapVivid(vec3 rec2020_color_1, float contrast_gain_1) {
 }
 
 vec3 applyBilateralToneRecovery(vec3 color, float y_c, float y_neighbors[16], float highlights, float shadows, float whites, float blacks) {
-    bool local = false;
     bool local_1 = false;
     bool local_2 = false;
+    bool local_3 = false;
     float total_weight = 1.0;
     float weighted_ev_sum = 0.0;
     int i = 0;
@@ -349,23 +349,23 @@ vec3 applyBilateralToneRecovery(vec3 color, float y_c, float y_neighbors[16], fl
     int i_3 = 12;
     float delta_ev = 0.0;
     if ((highlights == 0.0)) {
-        local = (shadows == 0.0);
-    } else {
-        local = false;
-    }
-    bool _e14 = local;
-    if (_e14) {
-        local_1 = (whites == 0.0);
+        local_1 = (shadows == 0.0);
     } else {
         local_1 = false;
     }
-    bool _e20 = local_1;
-    if (_e20) {
-        local_2 = (blacks == 0.0);
+    bool _e14 = local_1;
+    if (_e14) {
+        local_2 = (whites == 0.0);
     } else {
         local_2 = false;
     }
-    bool _e26 = local_2;
+    bool _e20 = local_2;
+    if (_e20) {
+        local_3 = (blacks == 0.0);
+    } else {
+        local_3 = false;
+    }
+    bool _e26 = local_3;
     if (_e26) {
         return color;
     }
@@ -510,30 +510,30 @@ vec3 applyBilateralToneRecovery(vec3 color, float y_c, float y_neighbors[16], fl
 }
 
 vec3 applyColorAdjustments(vec3 rgb_1, float vibrance, float saturation, float deepBlue, float foliage) {
-    bool local_3 = false;
     bool local_4 = false;
     bool local_5 = false;
+    bool local_6 = false;
     vec3 c_6 = vec3(0.0);
     float skinProtect = 1.0;
     float vibGain = 0.0;
     if ((vibrance == 0.0)) {
-        local_3 = (saturation == 0.0);
-    } else {
-        local_3 = false;
-    }
-    bool _e12 = local_3;
-    if (_e12) {
-        local_4 = (deepBlue == 0.0);
+        local_4 = (saturation == 0.0);
     } else {
         local_4 = false;
     }
-    bool _e18 = local_4;
-    if (_e18) {
-        local_5 = (foliage == 0.0);
+    bool _e12 = local_4;
+    if (_e12) {
+        local_5 = (deepBlue == 0.0);
     } else {
         local_5 = false;
     }
-    bool _e24 = local_5;
+    bool _e18 = local_5;
+    if (_e18) {
+        local_6 = (foliage == 0.0);
+    } else {
+        local_6 = false;
+    }
+    bool _e24 = local_6;
     if (_e24) {
         return rgb_1;
     }
@@ -633,16 +633,16 @@ vec3 applyColorAdjustments(vec3 rgb_1, float vibrance, float saturation, float d
 }
 
 vec3 applySplitToning(vec3 rgb_2, float shadowHue, float shadowSat, float highlightHue, float highlightSat, float balance) {
-    bool local_6 = false;
-    vec3 delta = vec3(0.0);
     bool local_7 = false;
+    vec3 delta = vec3(0.0);
     bool local_8 = false;
+    bool local_9 = false;
     if ((shadowSat <= 0.0)) {
-        local_6 = (highlightSat <= 0.0);
+        local_7 = (highlightSat <= 0.0);
     } else {
-        local_6 = false;
+        local_7 = false;
     }
-    bool _e13 = local_6;
+    bool _e13 = local_7;
     if (_e13) {
         return rgb_2;
     }
@@ -650,11 +650,11 @@ vec3 applySplitToning(vec3 rgb_2, float shadowHue, float shadowSat, float highli
     float yClamp = clamp(lum_2, 0.0, 1.0);
     float t_1 = clamp((0.5 - ((balance / 100.0) * 0.25)), 0.1, 0.9);
     if ((shadowSat > 0.0)) {
-        local_7 = (yClamp < t_1);
+        local_8 = (yClamp < t_1);
     } else {
-        local_7 = false;
+        local_8 = false;
     }
-    bool _e46 = local_7;
+    bool _e46 = local_8;
     if (_e46) {
         float u_s = ((t_1 - yClamp) / t_1);
         float w_s = (((u_s * u_s) * (3.0 - (2.0 * u_s))) * (shadowSat / 100.0));
@@ -664,11 +664,11 @@ vec3 applySplitToning(vec3 rgb_2, float shadowHue, float shadowSat, float highli
         delta = (_e73 + (vec3(w_s) * (_e61 - vec3(tLum))));
     }
     if ((highlightSat > 0.0)) {
-        local_8 = (yClamp > t_1);
+        local_9 = (yClamp > t_1);
     } else {
-        local_8 = false;
+        local_9 = false;
     }
-    bool _e85 = local_8;
+    bool _e85 = local_9;
     if (_e85) {
         float u_h = ((yClamp - t_1) / (1.0 - t_1));
         float w_h = (((u_h * u_h) * (3.0 - (2.0 * u_h))) * (highlightSat / 100.0));
@@ -983,50 +983,97 @@ void main() {
     VertexOutput in_ = VertexOutput(gl_FragCoord, _vs2fs_location0);
     vec2 uv = vec2(0.0);
     vec3 linearOut = vec3(0.0);
+    vec3 displaySrgb = vec3(0.0);
+    bool local = false;
     uv = in_.texCoord;
+    float _e5 = _group_0_binding_0_fs.loupeZoom;
+    if ((_e5 > 1.001)) {
+        float zoom = _group_0_binding_0_fs.loupeZoom;
+        vec2 _e14 = uv;
+        uv = (vec2(0.5, 0.5) + ((_e14 - vec2(0.5, 0.5)) / vec2(zoom)));
+    }
     float k = _group_0_binding_0_fs.pad0_;
     if ((k > 0.001)) {
-        vec2 _e8 = uv;
-        vec2 p = (_e8 - vec2(0.5, 0.5));
+        vec2 _e27 = uv;
+        vec2 p = (_e27 - vec2(0.5, 0.5));
         float r2_ = dot(p, p);
         float norm_1 = (1.0 + (k * 0.5));
         float scale_1 = ((1.0 + (k * r2_)) / norm_1);
         uv = (vec2(0.5, 0.5) + (p * scale_1));
     }
-    vec2 _e29 = uv;
-    vec4 cameraSample = texture(uTexture, vec2(_e29));
-    vec3 _e32 = srgbGammaToLinear3_(cameraSample.xyz);
-    float _e35 = _group_0_binding_0_fs.exposureEv;
-    vec3 linearSrgb = (_e32 * exp2(_e35));
+    vec2 _e48 = uv;
+    vec4 cameraSample = texture(uTexture, vec2(_e48));
+    vec3 _e51 = srgbGammaToLinear3_(cameraSample.xyz);
+    float _e54 = _group_0_binding_0_fs.exposureEv;
+    vec3 linearSrgb = (_e51 * exp2(_e54));
     vec3 rec2020_ = (LINEAR_SRGB_TO_REC2020_ * linearSrgb);
-    int _e42 = _group_0_binding_0_fs.emulsion;
-    float _e45 = _group_0_binding_0_fs.pushPullEv;
-    int _e48 = _group_0_binding_0_fs.enlargerFilter;
-    vec3 _e49 = applyRecordingEmulsion(rec2020_, _e42, _e45, _e48);
-    int _e53 = _group_0_binding_0_fs.agxMode;
-    if ((_e53 == 1)) {
-        float _e58 = _group_0_binding_0_fs.contrastGain;
-        vec3 _e59 = agxToneMap(_e49, _e58);
-        linearOut = _e59;
+    int _e61 = _group_0_binding_0_fs.emulsion;
+    float _e64 = _group_0_binding_0_fs.pushPullEv;
+    int _e67 = _group_0_binding_0_fs.enlargerFilter;
+    vec3 _e68 = applyRecordingEmulsion(rec2020_, _e61, _e64, _e67);
+    int _e72 = _group_0_binding_0_fs.agxMode;
+    if ((_e72 == 1)) {
+        float _e77 = _group_0_binding_0_fs.contrastGain;
+        vec3 _e78 = agxToneMap(_e68, _e77);
+        linearOut = _e78;
     } else {
-        int _e62 = _group_0_binding_0_fs.agxMode;
-        if ((_e62 == 2)) {
-            float _e67 = _group_0_binding_0_fs.contrastGain;
-            vec3 _e68 = agxToneMapVivid(_e49, _e67);
-            linearOut = _e68;
+        int _e81 = _group_0_binding_0_fs.agxMode;
+        if ((_e81 == 2)) {
+            float _e86 = _group_0_binding_0_fs.contrastGain;
+            vec3 _e87 = agxToneMapVivid(_e68, _e86);
+            linearOut = _e87;
         } else {
-            vec3 clamped = clamp(_e49, vec3(0.0), vec3(1.0));
+            vec3 clamped = clamp(_e68, vec3(0.0), vec3(1.0));
             linearOut = (REC2020_TO_LINEAR_SRGB * clamped);
         }
     }
-    vec3 _e76 = linearOut;
-    int _e79 = _group_0_binding_0_fs.printMedia;
-    int _e82 = _group_0_binding_0_fs.enlargerFilter;
-    float _e85 = _group_0_binding_0_fs.paperGrade;
-    float _e88 = _group_0_binding_0_fs.processDepth;
-    vec3 _e89 = applyPrintMedia(_e76, _e79, _e82, _e85, _e88);
-    vec3 _e90 = linearToSrgbGamma3_(_e89);
-    _fs2p_location0 = vec4(clamp(_e90, vec3(0.0), vec3(1.0)), 1.0);
+    vec3 _e95 = linearOut;
+    int _e98 = _group_0_binding_0_fs.printMedia;
+    int _e101 = _group_0_binding_0_fs.enlargerFilter;
+    float _e104 = _group_0_binding_0_fs.paperGrade;
+    float _e107 = _group_0_binding_0_fs.processDepth;
+    vec3 _e108 = applyPrintMedia(_e95, _e98, _e101, _e104, _e107);
+    vec3 _e109 = linearToSrgbGamma3_(_e108);
+    displaySrgb = _e109;
+    float _e113 = _group_0_binding_0_fs.loupeZoom;
+    bool isLoupeActive = (_e113 > 1.001);
+    float _e118 = _group_0_binding_0_fs.focusPeaking;
+    if ((_e118 > 0.001)) {
+        local = !(isLoupeActive);
+    } else {
+        local = false;
+    }
+    bool _e125 = local;
+    if (_e125) {
+        vec2 step_ = vec2(0.0009259, 0.0006944);
+        vec2 _e131 = uv;
+        vec4 _e136 = texture(uTexture, vec2((_e131 - vec2(step_.x, 0.0))));
+        vec3 s_l = _e136.xyz;
+        vec2 _e140 = uv;
+        vec4 _e145 = texture(uTexture, vec2((_e140 + vec2(step_.x, 0.0))));
+        vec3 s_r = _e145.xyz;
+        vec2 _e149 = uv;
+        vec4 _e154 = texture(uTexture, vec2((_e149 - vec2(0.0, step_.y))));
+        vec3 s_b = _e154.xyz;
+        vec2 _e158 = uv;
+        vec4 _e163 = texture(uTexture, vec2((_e158 + vec2(0.0, step_.y))));
+        vec3 s_t = _e163.xyz;
+        float y_c_1 = dot(cameraSample.xyz, vec3(0.299, 0.587, 0.114));
+        float y_l = dot(s_l, vec3(0.299, 0.587, 0.114));
+        float y_r = dot(s_r, vec3(0.299, 0.587, 0.114));
+        float y_b = dot(s_b, vec3(0.299, 0.587, 0.114));
+        float y_t = dot(s_t, vec3(0.299, 0.587, 0.114));
+        float laplacian = abs(((4.0 * y_c_1) - (((y_l + y_r) + y_b) + y_t)));
+        if ((laplacian > 0.18)) {
+            float _e208 = _group_0_binding_0_fs.focusPeaking;
+            float peakAlpha = (clamp(((laplacian - 0.18) * 4.0), 0.0, 0.6) * _e208);
+            vec3 amberPeak = vec3(1.0, 0.702, 0.0);
+            vec3 _e214 = displaySrgb;
+            displaySrgb = mix(_e214, amberPeak, peakAlpha);
+        }
+    }
+    vec3 _e216 = displaySrgb;
+    _fs2p_location0 = vec4(clamp(_e216, vec3(0.0), vec3(1.0)), 1.0);
     return;
 }"""
 

@@ -714,6 +714,11 @@ This archive tracks completed stories and features moved from the active backlog
   - *Continuous Diopter Manual Focus Slider*: Smooth manual focus slider calibrated from $\infty$ ($0.0\text{ diopters}$) to $10\text{cm}$ ($10.0\text{ diopters}$).
   - *Fast Tap-to-Focus/Meter & Face Priority*: Tap-to-focus and metering with ML Kit face detection prioritizing human sitters and quiet tactile haptic confirmation.
   - *Physical Hardware Shutter Release & AE/AF Lock*: Maps `KEYCODE_VOLUME_UP`, `KEYCODE_VOLUME_DOWN`, and `KEYCODE_CAMERA` to trigger capture by default in Camera Mode. Long-press engages continuous AE/AF lock with tactile mechanical haptics.
+  - *Focus Peaking & 100% Loupe Zoom Assist (Milestone 3 Polish)*:
+    - Focus Peaking: High-acutance discrete 2nd-derivative Laplacian operator ($|4 \cdot y_c - (y_l + y_r + y_b + y_t)|$) in canonical WGSL `viewfinder.wgsl` and transpiled GLES 3.0 `ViewfinderShader.kt`. Isolates optical high-frequency acutance curvature (threshold $> 0.18$) with a delicate amber (`#FFB300`) contour, preventing false positives on soft contrast ramps or computer screens. Defaults to opt-in (`isFocusPeakingEnabled = false`) via a dedicated `PEAK` chip in the focus deck, and automatically suppresses during loupe zoom to prevent visual occlusion.
+    - 100% Split-Prism Loupe Zoom Assist: Center crop loupe magnification ($2\times$) in `viewfinder.wgsl` and `AgxViewfinderRenderer`. Automatically engages while dragging the manual focus diopter slider to confirm critical optical acutance on subjects, snapping back smoothly on release.
+    - Dedicated `100%` chip and double-tap gesture on the viewfinder to toggle persistent 100% loupe zoom with `100% LOUPE` amber badge overlay.
+    - Slider Scale & Perceptual Mired Parity: Integrated canonical non-linear Mired scale ($2000\text{ K} \dots 20000\text{ K}$) with $50\text{ K}$ and $200\text{ K}$ step quantization across Camera HUD and Develop drawers; refined EV compensation to continuous $0.1\text{ EV}$ quantization; aligned Develop Sheet slider scales to canonical $[-100, +100]$ integer ranges.
   - *Zero-Config Native Storage*: Writes master `.dng` and `.xmp` pairs directly to `DCIM/FirstProof/` via standard Android `MediaStore` with 100% desktop USB-C and system gallery interoperability.
 
 

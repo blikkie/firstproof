@@ -69,6 +69,8 @@ class AgxViewfinderRenderer(
     @Volatile var paperGrade = 0.0f
     @Volatile var processDepth = 100.0f
     @Volatile var lensCorrection = 0.35f
+    @Volatile var focusPeaking = 0.0f // 0.0f = off, 1.0f = on
+    @Volatile var loupeZoom = 1.0f    // 1.0f = 1x (normal), 2.0f = 2x split-prism loupe
 
     var viewCallback: GLSurfaceView? = null
 
@@ -190,8 +192,8 @@ class AgxViewfinderRenderer(
             uboBuffer.putFloat(paperGrade)       // offset 28
             uboBuffer.putFloat(processDepth)     // offset 32
             uboBuffer.putFloat(lensCorrection)   // offset 36 (pad0: anamorphic de-squeeze)
-            uboBuffer.putFloat(0.0f)             // offset 40 (pad1)
-            uboBuffer.putFloat(0.0f)             // offset 44 (pad2)
+            uboBuffer.putFloat(focusPeaking)     // offset 40 (focusPeaking)
+            uboBuffer.putFloat(loupeZoom)        // offset 44 (loupeZoom)
             uboBuffer.flip()
 
             GLES30.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, uboId)

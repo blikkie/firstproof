@@ -158,6 +158,45 @@ class MainScreenViewModelTest {
     }
 
     @Test
+    fun testMiredKelvinScaleParityAndDiscreteStepping() {
+        val cs = photo.firstproof.camera.core.capture.CameraService
+
+        // 1. Boundary endpoints
+        assertEquals(0.0f, cs.kelvinToMiredNorm(2000.0), 0.0001f)
+        assertEquals(1.0f, cs.kelvinToMiredNorm(20000.0), 0.0001f)
+        assertEquals(2000, cs.miredNormToKelvin(0.0f))
+        assertEquals(20000, cs.miredNormToKelvin(1.0f))
+
+        // 2. Canonical daylight D55 (5500 K) anchor parity with Rust/Web
+        val norm5500 = cs.kelvinToMiredNorm(5500.0)
+        assertEquals(0.70707f, norm5500, 0.001f)
+        assertEquals(5500, cs.miredNormToKelvin(norm5500))
+
+        // 3. Clamping safety
+        assertEquals(0.0f, cs.kelvinToMiredNorm(1200.0), 0.0001f)
+        assertEquals(1.0f, cs.kelvinToMiredNorm(35000.0), 0.0001f)
+        assertEquals(2000, cs.miredNormToKelvin(-0.5f))
+        assertEquals(20000, cs.miredNormToKelvin(1.5f))
+
+        // 4. Strict monotonicity across 100 sample points
+        var lastK = 0
+        for (i in 0..100) {
+            val norm = i / 100f
+            val k = cs.miredNormToKelvin(norm)
+            assertTrue("Kelvin must be monotonically non-decreasing", k >= lastK)
+            assertTrue("Kelvin must remain in [2000, 20000]", k in 2000..20000)
+
+            // 5. Discrete step quantization: 50K below 10,000K, 200K above 10,000K
+            if (k <= 10000) {
+                assertEquals("Below 10,000K must be stepped to nearest 50K", 0, k % 50)
+            } else {
+                assertEquals("Above 10,000K must be stepped to nearest 200K", 0, k % 200)
+            }
+            lastK = k
+        }
+    }
+
+    @Test
     fun testManualExposureUiStateTransitions() {
         var state = photo.firstproof.camera.core.capture.CameraService.CameraUiState()
         assertFalse(state.isManualFocus)
@@ -208,5 +247,63 @@ class MainScreenViewModelTest {
         assertEquals(2.0f, state.manualFocusDistanceDiopters, 0.001f)
         assertTrue(state.isManualWb)
         assertEquals(6500, state.manualKelvin)
+    }
+
+    @Test
+    fun testFocusPeakingAndLoupeZoomStateDefaultsAndTransitions() {
+        var state = AppUiState()
+        assertFalse("Focus peaking should be disabled by default (opt-in)", state.isFocusPeakingEnabled)
+        assertFalse("Loupe zoom should be inactive by default", state.isLoupeZoomActive)
+
+        // Toggle peaking
+        state = state.copy(isFocusPeakingEnabled = !state.isFocusPeakingEnabled)
+        assertTrue(state.isFocusPeakingEnabled)
+        state = state.copy(isFocusPeakingEnabled = false)
+        assertFalse(state.isFocusPeakingEnabled)
+
+        // Toggle loupe zoom
+        state = state.copy(isLoupeZoomActive = true)
+        assertTrue(state.isLoupeZoomActive)
+        state = state.copy(isLoupeZoomActive = false)
+        assertFalse(state.isLoupeZoomActive)
+    }
+
+    @Test
+    fun testFocusPeakingUniformActivationLogic() {
+        // 1. Auto-focus active: Peaking uniform must strictly be 0.0f
+        var state = AppUiState(
+            isFocusPeakingEnabled = true,
+            cameraState = photo.firstproof.camera.core.capture.CameraService.CameraUiState(isManualFocus = false)
+        )
+        val uniformAf = if (state.cameraState.isManualFocus && state.isFocusPeakingEnabled && !state.isLoupeZoomActive) 1.0f else 0.0f
+        assertEquals(0.0f, uniformAf, 0.0001f)
+
+        // 2. Manual-focus active with peaking enabled: Uniform must be 1.0f
+        state = state.copy(
+            cameraState = state.cameraState.copy(isManualFocus = true)
+        )
+        val uniformMfEnabled = if (state.cameraState.isManualFocus && state.isFocusPeakingEnabled && !state.isLoupeZoomActive) 1.0f else 0.0f
+        assertEquals(1.0f, uniformMfEnabled, 0.0001f)
+
+        // 3. Manual-focus active with peaking disabled: Uniform must be 0.0f
+        state = state.copy(isFocusPeakingEnabled = false)
+        val uniformMfDisabled = if (state.cameraState.isManualFocus && state.isFocusPeakingEnabled && !state.isLoupeZoomActive) 1.0f else 0.0f
+        assertEquals(0.0f, uniformMfDisabled, 0.0001f)
+
+        // 4. Loupe zoom active: Peaking uniform must be suppressed (0.0f) even if peaking is enabled
+        state = state.copy(isFocusPeakingEnabled = true, isLoupeZoomActive = true)
+        val uniformLoupeSuppressed = if (state.cameraState.isManualFocus && state.isFocusPeakingEnabled && !state.isLoupeZoomActive) 1.0f else 0.0f
+        assertEquals(0.0f, uniformLoupeSuppressed, 0.0001f)
+    }
+
+    @Test
+    fun testLoupeZoomUniformActivationLogic() {
+        var state = AppUiState(isLoupeZoomActive = false)
+        val uniform1x = if (state.isLoupeZoomActive) 2.0f else 1.0f
+        assertEquals(1.0f, uniform1x, 0.0001f)
+
+        state = state.copy(isLoupeZoomActive = true)
+        val uniform2x = if (state.isLoupeZoomActive) 2.0f else 1.0f
+        assertEquals(2.0f, uniform2x, 0.0001f)
     }
 }

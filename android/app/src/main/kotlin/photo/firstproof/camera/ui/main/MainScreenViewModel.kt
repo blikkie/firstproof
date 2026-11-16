@@ -52,7 +52,9 @@ data class AppUiState(
     val lastCapture: ProofStorageService.SaveResult? = null,
     val statusMessage: String? = null,
     val isFilmDrawerOpen: Boolean = false,
-    val isPrintDrawerOpen: Boolean = false
+    val isPrintDrawerOpen: Boolean = false,
+    val isFocusPeakingEnabled: Boolean = false,
+    val isLoupeZoomActive: Boolean = false
 )
 
 class MainScreenViewModel(application: Application) : AndroidViewModel(application) {
@@ -201,6 +203,26 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.value = _uiState.value.copy(activeEdits = newEdits)
     }
 
+    fun updateWhites(whites: Float) {
+        val newEdits = _uiState.value.activeEdits.copy(`whites` = whites)
+        _uiState.value = _uiState.value.copy(activeEdits = newEdits)
+    }
+
+    fun updateBlacks(blacks: Float) {
+        val newEdits = _uiState.value.activeEdits.copy(`blacks` = blacks)
+        _uiState.value = _uiState.value.copy(activeEdits = newEdits)
+    }
+
+    fun updateVibrance(vibrance: Float) {
+        val newEdits = _uiState.value.activeEdits.copy(`vibrance` = vibrance)
+        _uiState.value = _uiState.value.copy(activeEdits = newEdits)
+    }
+
+    fun updateSaturation(saturation: Float) {
+        val newEdits = _uiState.value.activeEdits.copy(`saturation` = saturation)
+        _uiState.value = _uiState.value.copy(activeEdits = newEdits)
+    }
+
     fun setPrime(prime: photo.firstproof.camera.core.capture.PrimeLens) {
         cameraService.setPrimeLens(prime)
     }
@@ -257,6 +279,22 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     fun setManualFocus(isManual: Boolean, distanceDiopters: Float = _uiState.value.cameraState.manualFocusDistanceDiopters) {
         cameraService.setManualFocus(isManual, distanceDiopters)
+    }
+
+    fun toggleFocusPeaking() {
+        _uiState.value = _uiState.value.copy(isFocusPeakingEnabled = !_uiState.value.isFocusPeakingEnabled)
+    }
+
+    fun setFocusPeakingEnabled(enabled: Boolean) {
+        _uiState.value = _uiState.value.copy(isFocusPeakingEnabled = enabled)
+    }
+
+    fun setLoupeZoomActive(active: Boolean) {
+        _uiState.value = _uiState.value.copy(isLoupeZoomActive = active)
+    }
+
+    fun toggleLoupeZoom() {
+        _uiState.value = _uiState.value.copy(isLoupeZoomActive = !_uiState.value.isLoupeZoomActive)
     }
 
     fun setManualWb(isManual: Boolean, kelvin: Int = _uiState.value.cameraState.manualKelvin) {

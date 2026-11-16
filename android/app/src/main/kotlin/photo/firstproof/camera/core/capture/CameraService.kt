@@ -199,7 +199,7 @@ class CameraService(
         val manualFocusDistanceDiopters: Float = 0.0f, // 0.0f = infinity
         val minFocusDistanceDiopters: Float = 10.0f,
         val isManualWb: Boolean = false,
-        val manualKelvin: Int = 5500, // 2000K to 10000K
+        val manualKelvin: Int = 5500, // 2000K to 20000K (Perceptual Mired scale)
         val lastMeasuredIso: Int = 100,
         val lastMeasuredExposureTimeNanos: Long = 1_000_000_000L / 250L
     )
@@ -1642,10 +1642,10 @@ class CameraService(
     }
 
     /**
-     * Sets manual White Balance in Kelvin (2000K to 10000K).
+     * Sets manual White Balance in Kelvin (2000K to 20000K on Perceptual Mired scale).
      */
     fun setManualWb(isManual: Boolean, kelvin: Int = _uiState.value.manualKelvin) {
-        val clamped = kelvin.coerceIn(2000, 10000)
+        val clamped = kelvin.coerceIn(2000, 20000)
         _uiState.value = _uiState.value.copy(
             isManualWb = isManual,
             manualKelvin = clamped
@@ -1949,7 +1949,7 @@ class CameraService(
         }
 
         fun computeKelvinGains(kelvin: Int): WhiteBalanceGains {
-            val t = kelvin.coerceIn(2000, 10000).toDouble() / 100.0
+            val t = kelvin.coerceIn(2000, 20000).toDouble() / 100.0
             val r: Double = if (t <= 66.0) 255.0 else 329.698727446 * Math.pow(t - 60.0, -0.1332047592)
             val g: Double = if (t <= 66.0) 99.4708025861 * Math.log(t) - 161.1195681661 else 288.1221695283 * Math.pow(t - 60.0, -0.0755148492)
             val b: Double = if (t >= 66.0) 255.0 else if (t <= 19.0) 0.0 else 138.5177312231 * Math.log(t - 10.0) - 305.0447927307
@@ -2018,6 +2018,43 @@ class CameraService(
                     String.format(Locale.US, "%.0fcm", m * 100f)
                 }
             }
+        }
+
+        /**
+         * Converts color temperature in Kelvin (2000K .. 20000K) to normalized [0.0, 1.0]
+         * position on the perceptual Mired (Micro Reciprocal Degrees, 10^6 / K) scale.
+         *
+         * Mathematical formula:
+         *   norm = (500.0 - 10^6 / K) / 450.0
+         *
+         * Parity guaranteed with Rust `firstproof-engine/src/schema.rs:kelvin_to_mired_norm`.
+         */
+        fun kelvinToMiredNorm(kelvin: Double): Float {
+            val k = kelvin.coerceIn(2000.0, 20000.0)
+            val m = 1_000_000.0 / k
+            return (((500.0 - m) / 450.0).coerceIn(0.0, 1.0)).toFloat()
+        }
+
+        /**
+         * Inverse Mired mapping with discrete step quantization:
+         *   K(norm) = 10^6 / (500.0 - 450.0 * norm)
+         *
+         * Below 10,000 K: stepped to nearest 50 K.
+         * Above 10,000 K: stepped to nearest 200 K.
+         *
+         * Parity guaranteed with Rust `firstproof-engine/src/schema.rs:mired_norm_to_kelvin`.
+         */
+        fun miredNormToKelvin(norm: Float): Int {
+            val t = norm.coerceIn(0.0f, 1.0f).toDouble()
+            val m = 500.0 - 450.0 * t
+            if (m <= 0.0) return 20000
+            val rawK = 1_000_000.0 / m
+            val rounded = if (rawK <= 10000.0) {
+                Math.round(rawK / 50.0) * 50L
+            } else {
+                Math.round(rawK / 200.0) * 200L
+            }
+            return rounded.toInt().coerceIn(2000, 20000)
         }
     }
 }

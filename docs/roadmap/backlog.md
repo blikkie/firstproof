@@ -89,10 +89,6 @@ This document strictly tracks pending and deferred features calibrated against o
 
 #### Active Architectural Milestones & Increments
 
-- **Milestone 3 Polish: Focus Peaking & 100% Loupe Zoom Assist**
-  - **Focus Peaking Overlay**: High-contrast Sobel edge detection in `ViewfinderShader.kt` highlighting in-focus optical edges with a delicate monochrome or amber contour.
-  - **Double-Tap / Manual Focus 100% Split-Prism Loupe**: Automatic 100% center crop loupe zoom when dragging the manual focus diopter slider to confirm sharp focus on subjects, returning smoothly to full framing on release.
-
 - **Milestone 4: Sensitometric Metering & Ansel Adams Zone System Assistant**
   - **Precision Metering Modes**: Multi-Zone Evaluative, Center-Weighted, Spot, and **Highlight-Weighted Metering (ETTR)**.
   - **Sensor Highlight Anchor (Highlight-Weighted)**: Analyzes Bayer histogram telemetry in real time in `ImageAnalysis` to anchor the brightest scene highlights directly under the sensor's `LinearResponseLimit` (true ETTR without clipping), allowing AgX shoulder compression to preserve highlight texture.
@@ -105,10 +101,6 @@ This document strictly tracks pending and deferred features calibrated against o
 
 #### Test & Verification Strategy (The Computational Sensor Protocol)
 *In accordance with First Proof's Harness Engineering invariant ("Agent = Model + Harness"): quality is enforced by deterministic computational sensors, not prompt self-critique.*
-
-- **Milestone 3 Polish Test Harness**:
-  - **Focus Peaking Shader Parity**: Verify edge thresholding activates strictly when manual focus mode is active.
-  - **Loupe Crop Invariant**: Verify 100% loupe preview maintains 1:1 sensor pixel scaling without digital upscaling or bilinear blurring.
 
 - **Milestone 4 Test Harness (Sensitometric Metering & Ansel Adams Zone System)**:
   - **Highlight Anchor ETTR Sensor**: Ingest synthetic Bayer frames with known highlight distributions (specular sun vs textured clouds):
