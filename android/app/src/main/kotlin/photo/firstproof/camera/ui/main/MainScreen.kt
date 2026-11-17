@@ -15,6 +15,7 @@ import photo.firstproof.camera.ui.common.getPrintMediaDisplayName
 import photo.firstproof.camera.ui.edit.EditView
 import photo.firstproof.camera.ui.edit.sheets.FilmStockBottomSheet
 import photo.firstproof.camera.ui.edit.sheets.PrintMediaBottomSheet
+import photo.firstproof.camera.ui.edit.sheets.QuickSettingsBottomSheet
 
 @Composable
 fun MainScreen(
@@ -46,6 +47,14 @@ fun MainScreen(
                 currentMedia = state.activePrintMedia,
                 onSelectMedia = { viewModel.setPrintMedia(it) },
                 onDismiss = { viewModel.setPrintDrawerOpen(false) }
+            )
+        }
+
+        if (state.isQuickSettingsOpen) {
+            QuickSettingsBottomSheet(
+                viewModel = viewModel,
+                state = state,
+                onDismiss = { viewModel.setQuickSettingsOpen(false) }
             )
         }
     }

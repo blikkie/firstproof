@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
@@ -87,24 +89,20 @@ fun PortraitCameraLayout(
         label = "cameraControlsRotation"
     )
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        // Enforce authentic 3:4 sensor framing in portrait
-        val isHeightConstrained = maxW * (4f / 3f) > maxH
-        val viewfinderModifier = if (isHeightConstrained) {
-            Modifier
-                .fillMaxHeight()
-                .aspectRatio(3f / 4f)
-                .align(Alignment.Center)
-        } else {
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(3f / 4f)
-                .align(Alignment.Center)
-        }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
+        // Subtle top system bar spacing
+        Spacer(modifier = Modifier.statusBarsPadding())
 
         // 1. Live Camera AgX Filmic Viewfinder (OpenGL ES 3.0 at 60 fps)
+        // Hard Invariant: STRICTLY FULL WIDTH (1080px / 412dp edge-to-edge)
         Box(
-            modifier = viewfinderModifier
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(3f / 4f)
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onDoubleTap = {
@@ -159,7 +157,7 @@ fun PortraitCameraLayout(
                     shape = RoundedCornerShape(4.dp),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(top = 56.dp)
+                        .padding(top = 16.dp)
                         .border(1.dp, AccentAmber.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
                 ) {
                     Text(
@@ -173,47 +171,38 @@ fun PortraitCameraLayout(
                 }
             }
 
-            // 2. Framing Reticle Overlay (snapped directly to the 3:4 sensor frame)
+            // Subtle Framing Reticle (snapped directly to the full 3:4 sensor frame)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(8.dp)
-                    .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(2.dp))
+                    .padding(2.dp)
+                    .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(2.dp))
+            )
+
+            // Floating Heads-Up Display (HUD) hovering over the top of the viewfinder
+            CameraHeaderBar(
+                viewModel = viewModel,
+                state = state,
+                modifier = Modifier.align(Alignment.TopCenter)
             )
         }
 
-        // 3. Top Status & Film/Print Memo Bar
-        CameraHeaderBar(
-            viewModel = viewModel,
-            state = state,
-            modifier = Modifier.align(Alignment.TopCenter)
-        )
-
-        // 4. Bottom Tactile Control Deck
+        // 2. Bottom Tactile Control Deck (Unbroken Solid Black Chin, ~330 dp)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .align(Alignment.BottomCenter)
-                .background(Color.Black.copy(alpha = 0.85f))
+                .weight(1f)
+                .background(Color.Black)
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Sensitometric Ansel Adams Zone System Live Bar
-            ZoneSystemBar(
-                telemetry = state.cameraState.zoneSystemTelemetry,
-                meteringMode = state.cameraState.meteringMode,
-                onCycleMeteringMode = { viewModel.cycleMeteringMode() },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp)
-            )
-
             // Discrete Prime Selector
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 8.dp),
+                    .padding(top = 2.dp),
                 horizontalArrangement = Arrangement.Center
             ) {
                 state.cameraState.availablePrimes.forEach { prime ->
@@ -245,40 +234,66 @@ fun PortraitCameraLayout(
                     .padding(horizontal = 8.dp, vertical = 2.dp)
             )
 
-            // Shutter Trigger & Review Row
+            // Shutter Trigger & Auxiliary Controls Row
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceAround,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(SurfaceDark)
-                        .border(1.dp, Color(0xFF333333), RoundedCornerShape(8.dp))
-                        .clickable { viewModel.setAppMode(AppMode.EDIT) },
-                    contentAlignment = Alignment.Center
+                // Left auxiliary: Darkroom Edit & Quick Settings
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "EDIT",
-                        color = TextSecondary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.rotate(uiRotationAngle)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(50.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(SurfaceDark)
+                            .border(1.dp, Color(0xFF333333), RoundedCornerShape(8.dp))
+                            .clickable { viewModel.setAppMode(AppMode.EDIT) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "EDIT",
+                            color = TextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.rotate(uiRotationAngle)
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(50.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(SurfaceDark)
+                            .border(1.dp, Color(0xFF333333), RoundedCornerShape(8.dp))
+                            .clickable { viewModel.setQuickSettingsOpen(true) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "⚙️",
+                            fontSize = 16.sp,
+                            modifier = Modifier.rotate(uiRotationAngle)
+                        )
+                    }
                 }
 
+                // Center: Tactile Shutter Release Button
                 TactileShutterButton(
                     isCapturing = state.cameraState.isCapturing,
                     onClick = { viewModel.triggerShutter() },
-                    size = 80.dp
+                    size = 76.dp
                 )
 
+                // Right auxiliary: AE/AF Lock Button
                 Box(
                     modifier = Modifier
-                        .size(52.dp)
+                        .size(50.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(SurfaceDark)
                         .border(1.dp, Color(0xFF333333), RoundedCornerShape(8.dp))
@@ -379,7 +394,7 @@ fun LandscapeCameraLayout(
                         shape = RoundedCornerShape(4.dp),
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .padding(top = 56.dp)
+                            .padding(top = 16.dp)
                             .border(1.dp, AccentAmber.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
                     ) {
                         Text(
@@ -397,28 +412,19 @@ fun LandscapeCameraLayout(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(8.dp)
-                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(2.dp))
+                        .padding(4.dp)
+                        .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(2.dp))
                 )
 
-                // Sensitometric Ansel Adams Zone System Live Bar
-                ZoneSystemBar(
-                    telemetry = state.cameraState.zoneSystemTelemetry,
-                    meteringMode = state.cameraState.meteringMode,
-                    onCycleMeteringMode = { viewModel.cycleMeteringMode() },
+                // Floating HUD in Landscape
+                CameraHeaderBar(
+                    viewModel = viewModel,
+                    state = state,
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth(0.92f)
-                        .padding(bottom = 10.dp)
+                        .align(Alignment.TopStart)
+                        .fillMaxWidth(0.75f)
                 )
             }
-
-            // Top Status Bar Overlay across the viewfinder
-            CameraHeaderBar(
-                viewModel = viewModel,
-                state = state,
-                modifier = Modifier.align(Alignment.TopStart)
-            )
         }
 
         // Right Tactile Rangefinder Grip Deck (Thumb controls)
@@ -449,43 +455,35 @@ fun LandscapeCameraLayout(
                             .clip(RoundedCornerShape(4.dp))
                             .background(if (isSelected) Color(0xFF2A2A2A) else Color.Transparent)
                             .clickable { viewModel.setPrime(prime) }
-                            .padding(horizontal = 4.dp, vertical = 6.dp)
+                            .padding(horizontal = 6.dp, vertical = 6.dp)
                     )
                 }
             }
 
-            // Pro Control Deck (EV, Shutter, ISO, Manual Focus, White Balance)
+            // Pro Control Deck
             ProControlDeck(
                 viewModel = viewModel,
                 state = state,
                 uiRotationAngle = 0f,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp)
+                modifier = Modifier.fillMaxWidth()
             )
 
-            // Shutter Trigger & Review Section
+            // Shutter release & controls
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceAround,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(46.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(SurfaceDark)
                         .border(1.dp, Color(0xFF333333), RoundedCornerShape(8.dp))
-                        .clickable { viewModel.setAppMode(AppMode.EDIT) },
+                        .clickable { viewModel.setQuickSettingsOpen(true) },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "EDIT",
-                        color = TextSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
-                    )
+                    Text(text = "⚙️", fontSize = 16.sp)
                 }
 
                 TactileShutterButton(
@@ -496,7 +494,7 @@ fun LandscapeCameraLayout(
 
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(46.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(SurfaceDark)
                         .border(1.dp, Color(0xFF333333), RoundedCornerShape(8.dp))
@@ -507,7 +505,7 @@ fun LandscapeCameraLayout(
                     Text(
                         text = if (isLocked) "LOCKED" else "LOCK",
                         color = if (isLocked) AccentAmber else TextSecondary,
-                        fontSize = 9.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
                     )

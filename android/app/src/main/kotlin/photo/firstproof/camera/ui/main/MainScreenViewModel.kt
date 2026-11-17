@@ -54,7 +54,9 @@ data class AppUiState(
     val isFilmDrawerOpen: Boolean = false,
     val isPrintDrawerOpen: Boolean = false,
     val isFocusPeakingEnabled: Boolean = false,
-    val isLoupeZoomActive: Boolean = false
+    val isLoupeZoomActive: Boolean = false,
+    val isZoneSystemExpanded: Boolean = true,
+    val isQuickSettingsOpen: Boolean = false
 )
 
 class MainScreenViewModel(application: Application) : AndroidViewModel(application) {
@@ -116,6 +118,35 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     fun setPrintDrawerOpen(isOpen: Boolean) {
         _uiState.value = _uiState.value.copy(isPrintDrawerOpen = isOpen)
+    }
+
+    fun setQuickSettingsOpen(isOpen: Boolean) {
+        _uiState.value = _uiState.value.copy(isQuickSettingsOpen = isOpen)
+    }
+
+    fun toggleZoneSystem() {
+        _uiState.value = _uiState.value.copy(isZoneSystemExpanded = !_uiState.value.isZoneSystemExpanded)
+    }
+
+    fun setZoneSystemExpanded(expanded: Boolean) {
+        _uiState.value = _uiState.value.copy(isZoneSystemExpanded = expanded)
+    }
+
+    fun cycleEmulsion(forward: Boolean = true) {
+        val currentArchetype = _uiState.value.activeEmulsion
+        val currentRemjet = _uiState.value.remjetBacking
+        val choices = photo.firstproof.camera.ui.common.FilmStockChoices
+        val currentIndex = choices.indexOfFirst {
+            it.archetype == currentArchetype && it.remjet == currentRemjet
+        }.let { if (it >= 0) it else 0 }
+
+        val nextIndex = if (forward) {
+            (currentIndex + 1) % choices.size
+        } else {
+            (currentIndex - 1 + choices.size) % choices.size
+        }
+        val nextChoice = choices[nextIndex]
+        setEmulsion(nextChoice.archetype, nextChoice.remjet)
     }
 
     fun onResume() {

@@ -738,4 +738,11 @@ This archive tracks completed stories and features moved from the active backlog
   - *Dynamic AE Regions*: In Spot metering mode, anchors Camera2 `CONTROL_AE_REGIONS` to a tight 8% box centered on the active focus/metering reticle; Center-Weighted targets a 35% center box; Multi-Zone evaluates the full sensor frame.
   - *Computational Sensor Test Battery (`ZoneSystemTelemetryTest.kt`)*: Automated unit tests verifying 11-step Ansel Adams grey wedge distribution across Zones 0..X, ETTR highlight anchoring ratio, and spot/center-weighted window isolation.
 
+- **Milestone 4 Polish: Floating Viewfinder HUD & Tactile Ergonomics**:
+  - *Full-Width 3:4 Viewfinder Invariant*: Fixed viewfinder geometry to strictly fill 100% of the device screen width ($1080\text{ px} / 412\text{ dp}$ on Pixel 11 Pro) with exact 3:4 aspect ratio ($1080 \times 1440\text{ px}$), completely eliminating pillarboxing and letterboxing while leaving an unbroken 330 dp bottom chin.
+  - *Translucent Floating Heads-Up Display (HUD)*: Positioned `CameraHeaderBar.kt` as an unobtrusive translucent glass overlay floating over the top headroom/sky area, retaining full composition visibility.
+  - *Collapsible Ansel Adams Zone System Bar*: Added animated collapse/expand toggle (`ZONES ▲` / `ZONES ▼`) allowing photographers to instantly tuck the 11-column Zone System bar and DR/HA telemetry away for distraction-free framing.
+  - *Tactile Film Emulsion Memo Tab*: Analog-style film box tab (`🎞️ Cinema 500 (Hal)`) floating top-left: compact non-brand naming with graceful ellipsis truncation and direct single-tap access to the full 11-stock drawer.
+  - *Quick Settings Modal Sheet (`⚙️`)*: Relocated static/secondary controls (Sensor Resolution 12.5 MP vs 50 MP, Print Media Substrate, Face Priority AF/AE, Optical Lens Calibration) from on-screen clutter into a dedicated settings sheet invoked from the shutter row.
+
 

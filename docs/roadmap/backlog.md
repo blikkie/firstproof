@@ -98,6 +98,16 @@ This document strictly tracks pending and deferred features calibrated against o
   - **Virtual Optical Notch Filtering**: Emulate physical chemical glass filters (such as didymium/neodymium glass that sharply absorbs the $580\text{–}590\,\text{nm}$ sodium doublet, or analog FL-D/FL-W magenta glass) to selectively suppress line-emission spikes without distorting continuous adjacent spectral channels.
   - **Targeted Hue-Band De-Spiking**: Parametric narrow-band chromaticity qualifiers in the color engine that can gently attenuate saturated line-emission spikes toward natural warm amber/tungsten, anchored to known physical emission wavelengths.
 
+### 5.6 Foldable Ergonomics & Waist-Level "TLR" Flex Mode (Post-v1 / Exploratory)
+- **Waist-Level "Twin-Lens Reflex" (TLR) Flex Mode (Clamshells & Book Foldables Bent ~90°)**:
+  - **Physical Hip/Waist Ergonometrics**: Emulates the shooting stance of a classic Rolleiflex 2.8F or Hasselblad 500C for candid street and environmental portraiture without lifting the camera to eye level.
+  - **Bottom Horizontal Display (Looking Down)**: Acts as the dedicated optical ground-glass viewfinder. The photographer looks directly downward from the hip into an edge-to-edge 3:4 / 1:1 preview with zero control clutter.
+  - **Top Vertical Display (Facing Upward / Towards Photographer)**: Houses the pro manual controls, Ansel Adams Zone System telemetry, exposure ladder, and tactile shutter/lock deck, perfectly positioned for thumb adjustment while resting stably in the hands.
+- **Unfolded Inner Display (~6:5) Side-by-Side Rangefinder Layout**:
+  - Automatically routes to an expanded dual-pane layout when unfolded: 3:4 viewfinder on the left, tactile darkroom deck and film memo card on the right, reminiscent of digital medium format backs.
+- **Pragmatic YAGNI Gate**:
+  - Deferred until real-world user adoption warrants it. Rely strictly on standard Android `WindowSizeClass` and Jetpack WindowManager posture abstractions (`FoldingFeature`) when building, avoiding vendor-specific SDK bloat.
+
 ### 5.6 Epic: First Proof Android Camera App — Pure Optical Capture & Tactile Darkroom
 *Brings the quiet presence, tactile pleasure, and deliberate pace of manual camera craft to mobile devices: "Pure capture. Honest color. Zero digital plastic."*
 

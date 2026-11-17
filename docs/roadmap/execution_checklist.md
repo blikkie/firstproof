@@ -102,5 +102,7 @@
     - `[x]` 21.4 Milestone 3 Polish: Focus Peaking & 100% Loupe Zoom Assist (Sobel edge peaking shader, 100% split-prism loupe zoom, double-tap & slider touch integration)
     - `[x]` 21.5 Architectural Refactoring & Subsystem Modularization (Decompose `MainScreen.kt` and `CameraService.kt` into `core/exposure/`, `core/focus/`, `core/sensor/`, `ui/common/`, `ui/camera/`, `ui/camera/pro/`, and `ui/edit/`)
     - `[x]` 21.6 Milestone 4: Sensitometric Metering & Ansel Adams Zone System Assistant (Highlight-Weighted ETTR, Bayer histogram anchor, live Zone System bar)
+    - `[x]` 21.6.1 Floating Viewfinder HUD & Tactile Ergonomics (Full-width 3:4 preview invariant, collapsible Ansel Adams Zone System bar, compact film memo tab, and Quick Settings sheet)
     - `[ ]` 21.7 Milestone 5: Integrated Filmstrip Culling, Instant Archival Share & P2P Sync
+    - `[ ]` 21.8 Foldable Ergonomics & Waist-Level TLR Flex Mode (Post-v1 / Exploratory)
 

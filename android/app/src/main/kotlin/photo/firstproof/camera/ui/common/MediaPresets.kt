@@ -46,6 +46,26 @@ fun getEmulsionDisplayName(stock: EmulsionArchetype, remjet: RemjetBackingMode =
     }
 }
 
+fun getEmulsionShortDisplayName(stock: EmulsionArchetype, remjet: RemjetBackingMode = RemjetBackingMode.INTACT): String {
+    if (stock == EmulsionArchetype.ROCHESTER_CINEMA500 && remjet == RemjetBackingMode.STRIPPED) {
+        return "Cinema 500 (Hal)"
+    }
+    return when (stock) {
+        EmulsionArchetype.NONE -> "None"
+        EmulsionArchetype.ROCHESTER_PORTRAIT400 -> "Portrait 400"
+        EmulsionArchetype.ASHIGARA_CHROME50 -> "Chrome 50"
+        EmulsionArchetype.ROCHESTER_K14_CHROME64 -> "K14 Chrome 64"
+        EmulsionArchetype.ROCHESTER_CINEMA500 -> "Cinema 500"
+        EmulsionArchetype.ROCHESTER_DAYLIGHT200 -> "Daylight 200"
+        EmulsionArchetype.MOBBERLEY_SILVER400 -> "Silver 400"
+        EmulsionArchetype.CAMBRIDGE_DIFFUSION100 -> "Diffusion 100"
+        EmulsionArchetype.LEVERKUSEN_PORTRAIT160 -> "Portrait 160"
+        EmulsionArchetype.ASHIGARA_PORTRAIT400 -> "Portrait 400H"
+        EmulsionArchetype.LIGURIA_CINEMA80 -> "Cinema 80"
+        EmulsionArchetype.BAODING_SILVER100 -> "Silver 100"
+    }
+}
+
 fun getPrintMediaDisplayName(media: PrintMediaMode): String = when (media) {
     PrintMediaMode.NONE -> "None"
     PrintMediaMode.CHROMOGENIC_TYPE_C -> "Chromogenic Type-C (RA-4)"
