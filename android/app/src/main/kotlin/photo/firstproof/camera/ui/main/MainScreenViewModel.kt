@@ -285,6 +285,14 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.value = _uiState.value.copy(isFocusPeakingEnabled = !_uiState.value.isFocusPeakingEnabled)
     }
 
+    fun cycleMeteringMode() {
+        cameraService.cycleMeteringMode()
+    }
+
+    fun setMeteringMode(mode: photo.firstproof.camera.core.exposure.MeteringMode) {
+        cameraService.setMeteringMode(mode)
+    }
+
     fun setFocusPeakingEnabled(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(isFocusPeakingEnabled = enabled)
     }

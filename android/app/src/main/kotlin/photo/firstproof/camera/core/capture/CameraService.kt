@@ -201,7 +201,9 @@ class CameraService(
         val isManualWb: Boolean = false,
         val manualKelvin: Int = 5500, // 2000K to 20000K (Perceptual Mired scale)
         val lastMeasuredIso: Int = 100,
-        val lastMeasuredExposureTimeNanos: Long = 1_000_000_000L / 250L
+        val lastMeasuredExposureTimeNanos: Long = 1_000_000_000L / 250L,
+        val meteringMode: photo.firstproof.camera.core.exposure.MeteringMode = photo.firstproof.camera.core.exposure.MeteringMode.MULTI_ZONE,
+        val zoneSystemTelemetry: photo.firstproof.camera.core.exposure.ZoneSystemTelemetry? = null
     )
 
     private val _uiState = MutableStateFlow(CameraUiState())
@@ -881,7 +883,38 @@ class CameraService(
             builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
         }
 
-        if (regionsAe != null && maxAe > 0) {
+        // Apply AE regions based on metering mode and face priority:
+        if (state.meteringMode == photo.firstproof.camera.core.exposure.MeteringMode.SPOT && maxAe > 0) {
+            val crop = getCurrentCropRegion()
+            val sensorRot = activeCharacteristics?.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+            val isFront = state.isFrontFacing
+            val spotX = state.focusPoint?.normalizedX ?: 0.5f
+            val spotY = state.focusPoint?.normalizedY ?: 0.5f
+            val spotRect = FocusMeteringCalculator.calculateMeteringRectangle(
+                normalizedX = spotX,
+                normalizedY = spotY,
+                cropRegion = crop,
+                sensorOrientation = sensorRot,
+                isFrontFacing = isFront,
+                boxSizePercent = 0.08f,
+                weight = 1000
+            )
+            builder.set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(spotRect))
+        } else if (state.meteringMode == photo.firstproof.camera.core.exposure.MeteringMode.CENTER_WEIGHTED && maxAe > 0) {
+            val crop = getCurrentCropRegion()
+            val sensorRot = activeCharacteristics?.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+            val isFront = state.isFrontFacing
+            val centerRect = FocusMeteringCalculator.calculateMeteringRectangle(
+                normalizedX = 0.5f,
+                normalizedY = 0.5f,
+                cropRegion = crop,
+                sensorOrientation = sensorRot,
+                isFrontFacing = isFront,
+                boxSizePercent = 0.35f,
+                weight = 1000
+            )
+            builder.set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(centerRect))
+        } else if (regionsAe != null && maxAe > 0) {
             builder.set(CaptureRequest.CONTROL_AE_REGIONS, regionsAe)
         }
 
@@ -914,8 +947,29 @@ class CameraService(
             null
         } ?: return
 
-        // Dynamic semi-automatic exposure feedback (Shutter Priority / ISO Priority)
         val state = _uiState.value
+
+        // 1. Ansel Adams Zone System & Highlight Anchor Telemetry Analysis
+        try {
+            val yPlane = image.planes[0]
+            val spotNormX = state.focusPoint?.normalizedX ?: 0.5f
+            val spotNormY = state.focusPoint?.normalizedY ?: 0.5f
+            val telemetry = photo.firstproof.camera.core.exposure.ZoneSystemTelemetry.analyzeFrame(
+                yBuffer = yPlane.buffer,
+                width = image.width,
+                height = image.height,
+                rowStride = yPlane.rowStride,
+                pixelStride = yPlane.pixelStride,
+                meteringMode = state.meteringMode,
+                spotX = spotNormX,
+                spotY = spotNormY
+            )
+            _uiState.value = _uiState.value.copy(zoneSystemTelemetry = telemetry)
+        } catch (e: Exception) {
+            Log.w("CameraService", "Error computing Zone System telemetry", e)
+        }
+
+        // 2. Dynamic semi-automatic exposure feedback (Shutter Priority / ISO Priority / Highlight-Weighted ETTR)
         if (state.exposureMode == ExposureMode.SHUTTER_PRIORITY || state.exposureMode == ExposureMode.ISO_PRIORITY) {
             processDynamicExposure(image, state)
         }
@@ -1015,7 +1069,14 @@ class CameraService(
 
         val ratio = (targetLuma / maxOf(1.0f, currentLuma)).coerceIn(0.5f, 2.0f)
         val damping = 0.35f
-        val dampedRatio = 1.0f + (ratio - 1.0f) * damping
+        var dampedRatio = 1.0f + (ratio - 1.0f) * damping
+
+        // If Highlight-Weighted ETTR is active, modulate dampedRatio by the ETTR adjustment ratio
+        // to strictly anchor the 99.5th percentile highlights below sensor non-linearity ceiling
+        if (state.meteringMode == photo.firstproof.camera.core.exposure.MeteringMode.HIGHLIGHT_WEIGHTED) {
+            val ettrRatio = state.zoneSystemTelemetry?.ettrAdjustmentRatio ?: 1.0f
+            dampedRatio *= ettrRatio
+        }
 
         when (state.exposureMode) {
             ExposureMode.SHUTTER_PRIORITY -> {
@@ -1650,6 +1711,25 @@ class CameraService(
             isManualWb = isManual,
             manualKelvin = clamped
         )
+        startRepeatingPreview()
+    }
+
+    /**
+     * Cycles through the available [MeteringMode]s (MULTI_ZONE -> CENTER_WEIGHTED -> SPOT -> HIGHLIGHT_WEIGHTED).
+     */
+    fun cycleMeteringMode() {
+        val current = _uiState.value.meteringMode
+        val values = photo.firstproof.camera.core.exposure.MeteringMode.entries
+        val next = values[(current.ordinal + 1) % values.size]
+        setMeteringMode(next)
+    }
+
+    /**
+     * Sets the active [MeteringMode].
+     */
+    fun setMeteringMode(mode: photo.firstproof.camera.core.exposure.MeteringMode) {
+        if (_uiState.value.meteringMode == mode) return
+        _uiState.value = _uiState.value.copy(meteringMode = mode)
         startRepeatingPreview()
     }
 

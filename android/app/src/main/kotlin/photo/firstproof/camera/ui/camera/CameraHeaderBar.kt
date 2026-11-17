@@ -127,6 +127,19 @@ fun CameraHeaderBar(
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 )
 
+                Text(
+                    text = state.cameraState.meteringMode.shortLabel,
+                    color = AccentAmber,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color.Black.copy(alpha = 0.6f))
+                        .clickable { viewModel.cycleMeteringMode() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+
                 if (state.cameraState.isAeLocked || state.cameraState.isAfLocked) {
                     val label = when {
                         state.cameraState.isAeLocked && state.cameraState.isAfLocked -> "AE/AF-L"

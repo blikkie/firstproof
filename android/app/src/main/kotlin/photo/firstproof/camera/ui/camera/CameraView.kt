@@ -194,16 +194,26 @@ fun PortraitCameraLayout(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
-                .background(Color.Black.copy(alpha = 0.75f))
+                .background(Color.Black.copy(alpha = 0.85f))
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Sensitometric Ansel Adams Zone System Live Bar
+            ZoneSystemBar(
+                telemetry = state.cameraState.zoneSystemTelemetry,
+                meteringMode = state.cameraState.meteringMode,
+                onCycleMeteringMode = { viewModel.cycleMeteringMode() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+            )
+
             // Discrete Prime Selector
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.Center
             ) {
                 state.cameraState.availablePrimes.forEach { prime ->
@@ -389,6 +399,17 @@ fun LandscapeCameraLayout(
                         .fillMaxSize()
                         .padding(8.dp)
                         .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(2.dp))
+                )
+
+                // Sensitometric Ansel Adams Zone System Live Bar
+                ZoneSystemBar(
+                    telemetry = state.cameraState.zoneSystemTelemetry,
+                    meteringMode = state.cameraState.meteringMode,
+                    onCycleMeteringMode = { viewModel.cycleMeteringMode() },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth(0.92f)
+                        .padding(bottom = 10.dp)
                 )
             }
 

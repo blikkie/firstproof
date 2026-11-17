@@ -730,4 +730,12 @@ This archive tracks completed stories and features moved from the active backlog
     - Preserved 100% backward compatibility via delegation in `CameraService.Companion`.
   - *Zero-Config Native Storage*: Writes master `.dng` and `.xmp` pairs directly to `DCIM/FirstProof/` via standard Android `MediaStore` with 100% desktop USB-C and system gallery interoperability.
 
+- **Milestone 4: Sensitometric Metering & Ansel Adams Zone System Assistant**:
+  - *Precision Metering Modes*: Implemented 4 dedicated metering archetypes in `MeteringMode.kt`: Multi-Zone Evaluative (`MULTI`), Center-Weighted (`CENTER`), Spot (`SPOT`), and Highlight-Weighted ETTR (`ETTR`).
+  - *Highlight-Weighted ETTR (Expose To The Right)*: Real-time analysis of the 99.5th percentile of textured scene highlights in `ZoneSystemTelemetry.kt`. Dynamically modulates the exposure solver to anchor highlights directly below the physical sensor's `LinearResponseLimit` (0.96) without photosite saturation, letting AgX filmic shoulder compression preserve organic highlight texture.
+  - *Ansel Adams 11-Zone Real-Time Telemetry*: Evaluates scene luminance across 11 Ansel Adams zones (Zone 0 to Zone X) relative to 18% middle grey ($0.0\text{ EV}$, Zone V). Computes effective scene dynamic range in EV stops, highlight anchor headroom (`HA +2.0 EV`), and sensor clipping warnings (`CLIP ⚠️`).
+  - *Tactile Zone System Bar (`ZoneSystemBar.kt`)*: Minimalist, non-intrusive 11-column live graphic bar with Roman numerals (`0..X`), animated column heights, distinct Zone V amber accent, and interactive `METER:` chip situated directly above prime lenses in the tactile control deck.
+  - *Dynamic AE Regions*: In Spot metering mode, anchors Camera2 `CONTROL_AE_REGIONS` to a tight 8% box centered on the active focus/metering reticle; Center-Weighted targets a 35% center box; Multi-Zone evaluates the full sensor frame.
+  - *Computational Sensor Test Battery (`ZoneSystemTelemetryTest.kt`)*: Automated unit tests verifying 11-step Ansel Adams grey wedge distribution across Zones 0..X, ETTR highlight anchoring ratio, and spot/center-weighted window isolation.
+
 

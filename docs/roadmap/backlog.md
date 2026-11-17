@@ -19,10 +19,10 @@ This document strictly tracks pending and deferred features calibrated against o
      - `ui/camera/`: `CameraScreen.kt`, `CameraHeaderBar.kt`, `FocusAndFaceOverlay.kt`, `TactileShutterButton.kt`.
      - `ui/camera/pro/`: `ProControlDeck.kt`, `ProDialComponents.kt`, `EvControlDeck.kt`, `ShutterControlDeck.kt`, `IsoControlDeck.kt`, `FocusControlDeck.kt`, `WbControlDeck.kt`.
      - `ui/edit/`: `EditScreen.kt`, category decks (`ToneCategoryDeck.kt`, `ColorCategoryDeck.kt`, `OpticsCategoryDeck.kt`, `CropCategoryDeck.kt`), and bottom sheets (`FilmStockBottomSheet.kt`, `PrintMediaBottomSheet.kt`).
-2. **Milestone 4: Sensitometric Metering & Ansel Adams Zone System Assistant**:
-   - Highlight-Weighted ETTR (Expose To The Right) metering curve preventing sensor clipping.
-   - Real-time 256-bin Bayer raw luminance histogram with 18% middle grey anchor.
-   - Live 11-step Ansel Adams Zone System HUD bar (Zones 0 through X) mapping scene luminance to dynamic range stops.
+2. **Milestone 5: Integrated Filmstrip Culling, Instant Archival Share & P2P Sync**:
+   - Tactile review contact sheet filmstrip with single-gesture star ratings (`1`..`5`) and pick/reject flags (`P`/`X`) syncing to `.xmp` sidecars.
+   - Sub-600ms flagship NEON instant proof export and Android OS Share Sheet invocation (`Intent.ACTION_SEND`).
+   - Local P2P Wi-Fi Sync Bridge via ephemeral QR code pairing with First Proof desktop.
 3. **Physical Evaluation of Delivered Printique 4×6" Luster Proof Matrix** (Dmax, silver grain clumpiness, and print media substrates under D50/D65 gallery illumination).
 4. **Story 5.1: First Proof Local Peer-to-Peer Sync Bridge & Cloud Liberation** (Post-v1)
 
@@ -101,14 +101,9 @@ This document strictly tracks pending and deferred features calibrated against o
 ### 5.6 Epic: First Proof Android Camera App — Pure Optical Capture & Tactile Darkroom
 *Brings the quiet presence, tactile pleasure, and deliberate pace of manual camera craft to mobile devices: "Pure capture. Honest color. Zero digital plastic."*
 
-> **Completed Milestones**: Milestones 1, 2, and 3 (Low-Level Sensor Interop & Pure RAW Capture, Real-Time AgX Filmic Viewfinder & Photochemical Chemistry, and Tactile Rangefinder UI & Pro Controls) have been completed, verified on device, and archived to [completed.md](completed.md#8-android-camera-app--pure-optical-capture--tactile-viewfinder).
+> **Completed Milestones**: Milestones 1, 2, 3, and 4 (Low-Level Sensor Interop & Pure RAW Capture, Real-Time AgX Filmic Viewfinder & Photochemical Chemistry, Tactile Rangefinder UI & Pro Controls, and Sensitometric Metering & Ansel Adams Zone System Assistant) have been completed, verified on device, and archived to [completed.md](completed.md#8-android-camera-app--pure-optical-capture--tactile-viewfinder).
 
 #### Active Architectural Milestones & Increments
-
-- **Milestone 4: Sensitometric Metering & Ansel Adams Zone System Assistant**
-  - **Precision Metering Modes**: Multi-Zone Evaluative, Center-Weighted, Spot, and **Highlight-Weighted Metering (ETTR)**.
-  - **Sensor Highlight Anchor (Highlight-Weighted)**: Analyzes Bayer histogram telemetry in real time in `ImageAnalysis` to anchor the brightest scene highlights directly under the sensor's `LinearResponseLimit` (true ETTR without clipping), allowing AgX shoulder compression to preserve highlight texture.
-  - **Zone System Live Telemetry**: Minimalist, non-intrusive live bar display along the viewfinder edge showing scene dynamic range distribution across Ansel Adams Zones 0–X.
 
 - **Milestone 5: Integrated Filmstrip Culling, Instant Archival Share & P2P Sync**
   - **Tactile Review Filmstrip**: Bottom pull-up contact sheet with single-gesture star ratings (`1`..`5`) and pick/reject flags (`P`/`X`), persisting directly into standard `.xmp` sidecars (`photo.dng.xmp`) in shared storage.
@@ -118,16 +113,7 @@ This document strictly tracks pending and deferred features calibrated against o
 #### Test & Verification Strategy (The Computational Sensor Protocol)
 *In accordance with First Proof's Harness Engineering invariant ("Agent = Model + Harness"): quality is enforced by deterministic computational sensors, not prompt self-critique.*
 
-- **Milestone 4 Test Harness (Sensitometric Metering & Ansel Adams Zone System)**:
-  - **Highlight Anchor ETTR Sensor**: Ingest synthetic Bayer frames with known highlight distributions (specular sun vs textured clouds):
-    - Assert Highlight-Weighted metering anchors the 99.5th percentile of textured highlights within $\pm 0.1\text{ EV}$ of `LinearResponseLimit`.
-  - **Zone System Distribution Sensor**: Ingest calibrated 11-step Ansel Adams test patch (Zones 0–X) and assert the real-time histogram telemetry classifies all 11 zones with zero quantization drift.
-
 - **Milestone 5 Test Harness (Filmstrip Culling, Instant Export & P2P Sync)**:
-  - **Sidecar Non-Destructive Invariant**: Apply ratings and flags in the review filmstrip:
-    - Assert `photo.dng` SHA-256 remains strictly bit-identical (immutable master).
-    - Assert `photo.dng.xmp` is updated with valid `xmp:Rating` and `pm:EmulsionArchetype` tags readable by desktop First Proof.
-  - **mTLS P2P Handshake Integration Test**: Local loopback test establishing TLS connection between mobile client and mock desktop server using Ed25519 keypinning and verifying bidirectional file sync.
   - **Sidecar Non-Destructive Invariant**: Apply ratings and flags in the review filmstrip:
     - Assert `photo.dng` SHA-256 remains strictly bit-identical (immutable master).
     - Assert `photo.dng.xmp` is updated with valid `xmp:Rating` and `pm:EmulsionArchetype` tags readable by desktop First Proof.
