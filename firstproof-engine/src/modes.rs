@@ -302,6 +302,55 @@ impl EmulsionArchetype {
             _ => (1.00, 1.00),
         }
     }
+
+    #[inline]
+    pub fn display_name(&self) -> &'static str {
+        match self {
+            Self::None => "None",
+            Self::RochesterPortrait400 => "Rochester Portrait 400",
+            Self::AshigaraChrome50 => "Ashigara Chrome 50",
+            Self::RochesterK14Chrome64 => "Rochester K14 Chrome 64",
+            Self::RochesterCinema500 => "Rochester Cinema 500",
+            Self::RochesterDaylight200 => "Rochester Daylight 200",
+            Self::MobberleySilver400 => "Mobberley Silver 400",
+            Self::CambridgeDiffusion100 => "Cambridge Diffusion 100",
+            Self::LeverkusenPortrait160 => "Leverkusen Portrait 160",
+            Self::AshigaraPortrait400 => "Ashigara Portrait 400",
+            Self::LiguriaCinema80 => "Liguria Cinema 80",
+            Self::BaodingSilver100 => "Baoding Silver 100",
+        }
+    }
+
+    #[inline]
+    pub fn full_display_name(&self, remjet: RemjetBackingMode) -> &'static str {
+        if matches!(self, Self::RochesterCinema500) && matches!(remjet, RemjetBackingMode::Stripped) {
+            "Rochester Cinema 500 (with halation)"
+        } else {
+            self.display_name()
+        }
+    }
+
+    #[inline]
+    pub fn short_display_name(&self, remjet: RemjetBackingMode) -> &'static str {
+        if matches!(self, Self::RochesterCinema500) && matches!(remjet, RemjetBackingMode::Stripped) {
+            "Cinema 500 (Hal)"
+        } else {
+            match self {
+                Self::None => "None",
+                Self::RochesterPortrait400 => "Portrait 400",
+                Self::AshigaraChrome50 => "Chrome 50",
+                Self::RochesterK14Chrome64 => "K14 Chrome 64",
+                Self::RochesterCinema500 => "Cinema 500",
+                Self::RochesterDaylight200 => "Daylight 200",
+                Self::MobberleySilver400 => "Silver 400",
+                Self::CambridgeDiffusion100 => "Diffusion 100",
+                Self::LeverkusenPortrait160 => "Portrait 160",
+                Self::AshigaraPortrait400 => "Portrait 400H",
+                Self::LiguriaCinema80 => "Cinema 80",
+                Self::BaodingSilver100 => "Silver 100",
+            }
+        }
+    }
 }
 
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
@@ -405,6 +454,20 @@ impl PrintMediaMode {
             6 => Self::Cyanotype,
             7 => Self::BamakoSilverContact,
             _ => Self::None,
+        }
+    }
+
+    #[inline]
+    pub fn display_name(&self) -> &'static str {
+        match self {
+            Self::None => "None",
+            Self::ChromogenicTypeC => "Chromogenic Type-C (RA-4)",
+            Self::SilverDyeBleach => "Silver Dye Bleach",
+            Self::BarytaSilverGelatin => "Baryta Silver Gelatin",
+            Self::WarmtoneChlorobromide => "Warmtone Chlorobromide",
+            Self::PlatinumPalladium => "Platinum / Palladium",
+            Self::Cyanotype => "Historic Cyanotype",
+            Self::BamakoSilverContact => "Bamako Silver Contact",
         }
     }
 }

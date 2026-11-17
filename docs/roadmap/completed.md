@@ -744,5 +744,11 @@ This archive tracks completed stories and features moved from the active backlog
   - *Collapsible Ansel Adams Zone System Bar*: Added animated collapse/expand toggle (`ZONES ▲` / `ZONES ▼`) allowing photographers to instantly tuck the 11-column Zone System bar and DR/HA telemetry away for distraction-free framing.
   - *Tactile Film Emulsion Memo Tab*: Analog-style film box tab (`🎞️ Cinema 500 (Hal)`) floating top-left: compact non-brand naming with graceful ellipsis truncation and direct single-tap access to the full 11-stock drawer.
   - *Quick Settings Modal Sheet (`⚙️`)*: Relocated static/secondary controls (Sensor Resolution 12.5 MP vs 50 MP, Print Media Substrate, Face Priority AF/AE, Optical Lens Calibration) from on-screen clutter into a dedicated settings sheet invoked from the shutter row.
+  - *Shared Rust Core Deduplication & Architectural Parity*:
+    - Kelvin $\leftrightarrow$ Mired Normalization: Replaced duplicate reciprocal math in `ColorTemperature.kt` with direct UniFFI delegation to canonical Rust `convertKelvinToMiredNorm` and `convertMiredNormToKelvin`.
+    - Default `EditSettings` Factory: Exported `default_edit_settings() -> EditSettings` from Rust via UniFFI (`EditSettings::default()`), eliminating 75 lines of handwritten Kotlin constructor boilerplate in `DefaultEditSettings.kt` and rectifying a subtle drift bug (`vignettingCorrectionEnabled` default aligned to `false` across macOS, Web Darkroom, and Rust).
+    - Emulsion Archetype & Print Media String Tables: Implemented canonical display name functions in `firstproof-engine/src/modes.rs` (`display_name`, `full_display_name`, `short_display_name`) and exported them via UniFFI, deduplicating `MediaPresets.kt`.
+    - Anti-Slop & JVM Test Parity: Updated `anti_slop_sensor.py` to recognize canonical UniFFI delegation; configured host JNA linking in `build.gradle.kts` for JUnit test execution; added comprehensive unit tests in `MediaPresetsTest.kt`.
+
 
 

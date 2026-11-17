@@ -40,6 +40,9 @@ android {
 
   testOptions {
     unitTests.isReturnDefaultValues = true
+    unitTests.all {
+      it.systemProperty("jna.library.path", "${rootProject.projectDir.parentFile}/target/debug:${rootProject.projectDir.parentFile}/target/release")
+    }
   }
 }
 
@@ -92,4 +95,5 @@ dependencies {
   // UniFFI native bridge runtime (JNA Android AAR)
   // Native bridge: UniFFI uses JNA on Android (AAR contains Android arm64-v8a libjnidispatch.so)
   implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
+  testImplementation("net.java.dev.jna:jna:${libs.versions.jna.get()}")
 }

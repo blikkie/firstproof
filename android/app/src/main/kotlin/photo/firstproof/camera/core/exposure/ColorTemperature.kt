@@ -72,36 +72,18 @@ object ColorTemperature {
      * Converts color temperature in Kelvin (2000K .. 20000K) to normalized [0.0, 1.0]
      * position on the perceptual Mired (Micro Reciprocal Degrees, 10^6 / K) scale.
      *
-     * Mathematical formula:
-     *   norm = (500.0 - 10^6 / K) / 450.0
-     *
-     * Parity guaranteed with Rust `firstproof-engine/src/schema.rs:kelvin_to_mired_norm`.
+     * Directly delegates to canonical Rust implementation via UniFFI (`convertKelvinToMiredNorm`).
      */
     fun kelvinToMiredNorm(kelvin: Double): Float {
-        val k = kelvin.coerceIn(2000.0, 20000.0)
-        val m = 1_000_000.0 / k
-        return (((500.0 - m) / 450.0).coerceIn(0.0, 1.0)).toFloat()
+        return uniffi.firstproof_core.convertKelvinToMiredNorm(kelvin).toFloat()
     }
 
     /**
-     * Inverse Mired mapping with discrete step quantization:
-     *   K(norm) = 10^6 / (500.0 - 450.0 * norm)
+     * Inverse Mired mapping with discrete step quantization.
      *
-     * Below 10,000 K: stepped to nearest 50 K.
-     * Above 10,000 K: stepped to nearest 200 K.
-     *
-     * Parity guaranteed with Rust `firstproof-engine/src/schema.rs:mired_norm_to_kelvin`.
+     * Directly delegates to canonical Rust implementation via UniFFI (`convertMiredNormToKelvin`).
      */
     fun miredNormToKelvin(norm: Float): Int {
-        val t = norm.coerceIn(0.0f, 1.0f).toDouble()
-        val m = 500.0 - 450.0 * t
-        if (m <= 0.0) return 20000
-        val rawK = 1_000_000.0 / m
-        val rounded = if (rawK <= 10000.0) {
-            Math.round(rawK / 50.0) * 50L
-        } else {
-            Math.round(rawK / 200.0) * 200L
-        }
-        return rounded.toInt().coerceIn(2000, 20000)
+        return uniffi.firstproof_core.convertMiredNormToKelvin(norm.toDouble()).toInt()
     }
 }

@@ -488,6 +488,12 @@ RustBuffer uniffi_firstproof_core_fn_func_decode_raw_preview(RustBuffer path, Ru
 RustBuffer uniffi_firstproof_core_fn_func_decode_raw_preview_binned(RustBuffer path, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_DEFAULT_EDIT_SETTINGS
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_DEFAULT_EDIT_SETTINGS
+RustBuffer uniffi_firstproof_core_fn_func_default_edit_settings(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_DELETE_GLOBAL_LUT
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_DELETE_GLOBAL_LUT
 int8_t uniffi_firstproof_core_fn_func_delete_global_lut(RustBuffer id_or_path, RustCallStatus *_Nonnull out_status
@@ -597,10 +603,25 @@ RustBuffer uniffi_firstproof_core_fn_func_get_builtin_cube_lut_titles(RustCallSt
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_EMULSION_DISPLAY_NAME
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_EMULSION_DISPLAY_NAME
+RustBuffer uniffi_firstproof_core_fn_func_get_emulsion_display_name(RustBuffer stock, RustBuffer remjet, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_EMULSION_SHORT_DISPLAY_NAME
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_EMULSION_SHORT_DISPLAY_NAME
+RustBuffer uniffi_firstproof_core_fn_func_get_emulsion_short_display_name(RustBuffer stock, RustBuffer remjet, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_GLOBAL_LUT_DIR_PATH
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_GLOBAL_LUT_DIR_PATH
 RustBuffer uniffi_firstproof_core_fn_func_get_global_lut_dir_path(RustCallStatus *_Nonnull out_status
     
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_PRINT_MEDIA_DISPLAY_NAME
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_PRINT_MEDIA_DISPLAY_NAME
+RustBuffer uniffi_firstproof_core_fn_func_get_print_media_display_name(RustBuffer media, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_WHITE_BALANCE_PRESET_VALUES
@@ -1061,6 +1082,12 @@ uint16_t uniffi_firstproof_core_checksum_func_decode_raw_preview_binned(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_DEFAULT_EDIT_SETTINGS
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_DEFAULT_EDIT_SETTINGS
+uint16_t uniffi_firstproof_core_checksum_func_default_edit_settings(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_DELETE_GLOBAL_LUT
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_DELETE_GLOBAL_LUT
 uint16_t uniffi_firstproof_core_checksum_func_delete_global_lut(void
@@ -1187,9 +1214,27 @@ uint16_t uniffi_firstproof_core_checksum_func_get_builtin_cube_lut_titles(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_EMULSION_DISPLAY_NAME
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_EMULSION_DISPLAY_NAME
+uint16_t uniffi_firstproof_core_checksum_func_get_emulsion_display_name(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_EMULSION_SHORT_DISPLAY_NAME
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_EMULSION_SHORT_DISPLAY_NAME
+uint16_t uniffi_firstproof_core_checksum_func_get_emulsion_short_display_name(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_GLOBAL_LUT_DIR_PATH
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_GLOBAL_LUT_DIR_PATH
 uint16_t uniffi_firstproof_core_checksum_func_get_global_lut_dir_path(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_PRINT_MEDIA_DISPLAY_NAME
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_PRINT_MEDIA_DISPLAY_NAME
+uint16_t uniffi_firstproof_core_checksum_func_get_print_media_display_name(void
     
 );
 #endif

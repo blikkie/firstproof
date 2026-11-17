@@ -37,6 +37,7 @@ import uniffi.firstproof_engine.CropAspectRatioPreset
 import uniffi.firstproof_engine.CurvePointRecord
 import uniffi.firstproof_engine.DemosaicQuality
 import uniffi.firstproof_engine.EditSettings
+import uniffi.firstproof_engine.EmulsionArchetype
 import uniffi.firstproof_engine.EvHistogramRecord
 import uniffi.firstproof_engine.ExifOrientationRecord
 import uniffi.firstproof_engine.ExportColorSpace
@@ -47,14 +48,19 @@ import uniffi.firstproof_engine.FfiConverterTypeCropAspectRatioPreset
 import uniffi.firstproof_engine.FfiConverterTypeCurvePointRecord
 import uniffi.firstproof_engine.FfiConverterTypeDemosaicQuality
 import uniffi.firstproof_engine.FfiConverterTypeEditSettings
+import uniffi.firstproof_engine.FfiConverterTypeEmulsionArchetype
 import uniffi.firstproof_engine.FfiConverterTypeEvHistogramRecord
 import uniffi.firstproof_engine.FfiConverterTypeExifOrientationRecord
 import uniffi.firstproof_engine.FfiConverterTypeExportColorSpace
 import uniffi.firstproof_engine.FfiConverterTypeExportRenderingIntent
+import uniffi.firstproof_engine.FfiConverterTypePrintMediaMode
+import uniffi.firstproof_engine.FfiConverterTypeRemjetBackingMode
 import uniffi.firstproof_engine.FfiConverterTypeRenderTier
 import uniffi.firstproof_engine.FfiConverterTypeToneCurvesRecord
 import uniffi.firstproof_engine.FfiConverterTypeWhiteBalancePreset
 import uniffi.firstproof_engine.FfiConverterTypeWhiteBalanceResult
+import uniffi.firstproof_engine.PrintMediaMode
+import uniffi.firstproof_engine.RemjetBackingMode
 import uniffi.firstproof_engine.RenderTier
 import uniffi.firstproof_engine.ToneCurvesRecord
 import uniffi.firstproof_engine.WhiteBalancePreset
@@ -65,10 +71,13 @@ import uniffi.firstproof_engine.RustBuffer as RustBufferCropAspectRatioPreset
 import uniffi.firstproof_engine.RustBuffer as RustBufferCurvePointRecord
 import uniffi.firstproof_engine.RustBuffer as RustBufferDemosaicQuality
 import uniffi.firstproof_engine.RustBuffer as RustBufferEditSettings
+import uniffi.firstproof_engine.RustBuffer as RustBufferEmulsionArchetype
 import uniffi.firstproof_engine.RustBuffer as RustBufferEvHistogramRecord
 import uniffi.firstproof_engine.RustBuffer as RustBufferExifOrientationRecord
 import uniffi.firstproof_engine.RustBuffer as RustBufferExportColorSpace
 import uniffi.firstproof_engine.RustBuffer as RustBufferExportRenderingIntent
+import uniffi.firstproof_engine.RustBuffer as RustBufferPrintMediaMode
+import uniffi.firstproof_engine.RustBuffer as RustBufferRemjetBackingMode
 import uniffi.firstproof_engine.RustBuffer as RustBufferRenderTier
 import uniffi.firstproof_engine.RustBuffer as RustBufferToneCurvesRecord
 import uniffi.firstproof_engine.RustBuffer as RustBufferWhiteBalancePreset
@@ -797,6 +806,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_func_decode_raw_preview_binned(
     ): Int
+    external fun uniffi_firstproof_core_checksum_func_default_edit_settings(
+    ): Int
     external fun uniffi_firstproof_core_checksum_func_delete_global_lut(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_detect_white_balance_preset(
@@ -839,7 +850,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_func_get_builtin_cube_lut_titles(
     ): Int
+    external fun uniffi_firstproof_core_checksum_func_get_emulsion_display_name(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_get_emulsion_short_display_name(
+    ): Int
     external fun uniffi_firstproof_core_checksum_func_get_global_lut_dir_path(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_get_print_media_display_name(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_get_white_balance_preset_values(
     ): Int
@@ -1024,6 +1041,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_decode_raw_preview_binned(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_default_edit_settings(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferEditSettings.ByValue
     external fun uniffi_firstproof_core_fn_func_delete_global_lut(`idOrPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     external fun uniffi_firstproof_core_fn_func_detect_white_balance_preset(`temperature`: Double,`tint`: Double,`asShotTemp`: Double,`asShotTint`: Double,uniffi_out_err: UniffiRustCallStatus, 
@@ -1066,7 +1085,13 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_get_builtin_cube_lut_titles(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_get_emulsion_display_name(`stock`: RustBufferEmulsionArchetype.ByValue,`remjet`: RustBufferRemjetBackingMode.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_get_emulsion_short_display_name(`stock`: RustBufferEmulsionArchetype.ByValue,`remjet`: RustBufferRemjetBackingMode.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_get_global_lut_dir_path(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_get_print_media_display_name(`media`: RustBufferPrintMediaMode.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_get_white_balance_preset_values(`preset`: RustBufferWhiteBalancePreset.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1277,6 +1302,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_firstproof_core_checksum_func_decode_raw_preview_binned() and 0xFFFF) != 57219) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_firstproof_core_checksum_func_default_edit_settings() and 0xFFFF) != 33090) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_firstproof_core_checksum_func_delete_global_lut() and 0xFFFF) != 15450) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1340,7 +1368,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_firstproof_core_checksum_func_get_builtin_cube_lut_titles() and 0xFFFF) != 12257) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_firstproof_core_checksum_func_get_emulsion_display_name() and 0xFFFF) != 44019) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_get_emulsion_short_display_name() and 0xFFFF) != 28715) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_firstproof_core_checksum_func_get_global_lut_dir_path() and 0xFFFF) != 27070) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_get_print_media_display_name() and 0xFFFF) != 4686) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_get_white_balance_preset_values() and 0xFFFF) != 35914) {
@@ -2118,8 +2155,6 @@ open class FirstProofDatabase: Disposable, AutoCloseable, FirstProofDatabaseInte
             UniffiLib.uniffi_firstproof_core_fn_clone_firstproofdatabase(handle, status)
         }
     }
-    
-    
 
     override fun `deletePhotos`(`filePaths`: List<kotlin.String>): kotlin.UInt {
             return FfiConverterUInt.lift(
@@ -5654,6 +5689,12 @@ public object FfiConverterSequenceTypeCurvePointRecord: FfiConverterRustBuffer<L
 
 
 
+
+
+
+
+
+
     @Throws(FirstProofException::class) fun `batchConvertCatalogToDng`(`catalogFolder`: kotlin.String, `photoPaths`: List<kotlin.String>, `deleteOriginal`: kotlin.Boolean, `progress`: DngProgressCallback?): DngBatchReportRecord {
             return FfiConverterTypeDngBatchReportRecord.lift(
     uniffiRustCallWithError(FirstProofException) { _status ->
@@ -5911,6 +5952,19 @@ public object FfiConverterSequenceTypeCurvePointRecord: FfiConverterRustBuffer<L
     
         
         FfiConverterString.lower(`path`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Returns the canonical default EditSettings instance matching native First Proof defaults.
+         */ fun `defaultEditSettings`(): EditSettings {
+            return FfiConverterTypeEditSettings.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_default_edit_settings(
+    
+        _status)
 }
     )
     }
@@ -6177,12 +6231,56 @@ public object FfiConverterSequenceTypeCurvePointRecord: FfiConverterRustBuffer<L
     )
     }
     
+
+        /**
+         * Returns the full display name for an emulsion archetype and remjet backing mode.
+         */ fun `getEmulsionDisplayName`(`stock`: EmulsionArchetype, `remjet`: RemjetBackingMode): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_get_emulsion_display_name(
+    
+        
+        FfiConverterTypeEmulsionArchetype.lower(`stock`),
+        FfiConverterTypeRemjetBackingMode.lower(`remjet`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Returns the abbreviated short display name for an emulsion archetype and remjet backing mode.
+         */ fun `getEmulsionShortDisplayName`(`stock`: EmulsionArchetype, `remjet`: RemjetBackingMode): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_get_emulsion_short_display_name(
+    
+        
+        FfiConverterTypeEmulsionArchetype.lower(`stock`),
+        FfiConverterTypeRemjetBackingMode.lower(`remjet`),_status)
+}
+    )
+    }
+    
  fun `getGlobalLutDirPath`(): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_firstproof_core_fn_func_get_global_lut_dir_path(
     
         _status)
+}
+    )
+    }
+    
+
+        /**
+         * Returns the display name for a print media substrate mode.
+         */ fun `getPrintMediaDisplayName`(`media`: PrintMediaMode): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_get_print_media_display_name(
+    
+        
+        FfiConverterTypePrintMediaMode.lower(`media`),_status)
 }
     )
     }

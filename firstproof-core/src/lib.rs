@@ -91,6 +91,30 @@ pub fn edits_has_modifications(
     edits != &default
 }
 
+/// Returns the canonical default EditSettings instance matching native First Proof defaults.
+#[uniffi::export]
+pub fn default_edit_settings() -> EditSettings {
+    EditSettings::default()
+}
+
+/// Returns the full display name for an emulsion archetype and remjet backing mode.
+#[uniffi::export]
+pub fn get_emulsion_display_name(stock: EmulsionArchetype, remjet: RemjetBackingMode) -> String {
+    stock.full_display_name(remjet).to_string()
+}
+
+/// Returns the abbreviated short display name for an emulsion archetype and remjet backing mode.
+#[uniffi::export]
+pub fn get_emulsion_short_display_name(stock: EmulsionArchetype, remjet: RemjetBackingMode) -> String {
+    stock.short_display_name(remjet).to_string()
+}
+
+/// Returns the display name for a print media substrate mode.
+#[uniffi::export]
+pub fn get_print_media_display_name(media: PrintMediaMode) -> String {
+    media.display_name().to_string()
+}
+
 /// Calculates photographic Kelvin temperature and tint from an unadjusted neutral pixel sample.
 #[uniffi::export]
 pub fn calculate_white_balance_from_sample(r: f32, g: f32, b: f32) -> WhiteBalanceResult {

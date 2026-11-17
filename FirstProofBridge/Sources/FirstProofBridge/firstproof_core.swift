@@ -1120,8 +1120,8 @@ public struct FfiConverterTypeAutoAdjustments: FfiConverterRustBuffer {
         return
             try AutoAdjustments(
                 exposure: FfiConverterFloat.read(from: &buf), 
-                contrast: FfiConverterFloat.read(from: &buf),
-                highlights: FfiConverterFloat.read(from: &buf),
+                contrast: FfiConverterFloat.read(from: &buf), 
+                highlights: FfiConverterFloat.read(from: &buf), 
                 shadows: FfiConverterFloat.read(from: &buf)
         )
     }
@@ -4430,6 +4430,16 @@ public func decodeRawPreviewBinned(path: String) -> RawPreviewRecord?  {
     )
 })
 }
+/**
+ * Returns the canonical default EditSettings instance matching native First Proof defaults.
+ */
+public func defaultEditSettings() -> EditSettings  {
+    return try!  FfiConverterTypeEditSettings_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_default_edit_settings(uniffiCallStatus
+    )
+})
+}
 public func deleteGlobalLut(idOrPath: String)throws  -> Bool  {
     return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
         uniffiCallStatus in
@@ -4626,10 +4636,45 @@ public func getBuiltinCubeLutTitles() -> [String]  {
     )
 })
 }
+/**
+ * Returns the full display name for an emulsion archetype and remjet backing mode.
+ */
+public func getEmulsionDisplayName(stock: EmulsionArchetype, remjet: RemjetBackingMode) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_get_emulsion_display_name(
+        FfiConverterTypeEmulsionArchetype_lower(stock),
+        FfiConverterTypeRemjetBackingMode_lower(remjet),uniffiCallStatus
+    )
+})
+}
+/**
+ * Returns the abbreviated short display name for an emulsion archetype and remjet backing mode.
+ */
+public func getEmulsionShortDisplayName(stock: EmulsionArchetype, remjet: RemjetBackingMode) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_get_emulsion_short_display_name(
+        FfiConverterTypeEmulsionArchetype_lower(stock),
+        FfiConverterTypeRemjetBackingMode_lower(remjet),uniffiCallStatus
+    )
+})
+}
 public func getGlobalLutDirPath() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_firstproof_core_fn_func_get_global_lut_dir_path(uniffiCallStatus
+    )
+})
+}
+/**
+ * Returns the display name for a print media substrate mode.
+ */
+public func getPrintMediaDisplayName(media: PrintMediaMode) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_get_print_media_display_name(
+        FfiConverterTypePrintMediaMode_lower(media),uniffiCallStatus
     )
 })
 }
@@ -4861,6 +4906,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_decode_raw_preview_binned() != 57219) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_func_default_edit_settings() != 33090) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_func_delete_global_lut() != 15450) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4924,7 +4972,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_get_builtin_cube_lut_titles() != 12257) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_func_get_emulsion_display_name() != 44019) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_get_emulsion_short_display_name() != 28715) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_func_get_global_lut_dir_path() != 27070) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_get_print_media_display_name() != 4686) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_get_white_balance_preset_values() != 35914) {

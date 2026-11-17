@@ -40,7 +40,7 @@ class PureRawConfigTest {
 
         // Verifies rectilinear lens projection (lens correction off preserves straight lines)
         assertFalse(edits.lensCorrectionEnabled)
-        assertTrue(edits.vignettingCorrectionEnabled)
+        assertFalse(edits.vignettingCorrectionEnabled)
         assertEquals(0.0f, edits.sharpeningAmount, 0.0001f)
         assertEquals(0.0f, edits.noiseReduction, 0.0001f)
 

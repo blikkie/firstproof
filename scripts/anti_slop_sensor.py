@@ -301,16 +301,18 @@ def check_edit_settings_parity():
         )
         if android_defaults_kt.exists():
             content_android = android_defaults_kt.read_text(encoding="utf-8")
-            for r_field in rust_fields:
-                c_field = to_camel(r_field)
-                if (
-                    f"{c_field} =" not in content_android
-                    and f"{c_field}=" not in content_android
-                    and f"`{c_field}`" not in content_android
-                ):
-                    violations.append(
-                        f"EditSettings.{r_field} ({c_field}) is missing from DefaultEditSettings.kt in android"
-                    )
+            # If android delegates to Rust UniFFI defaultEditSettings(), all fields are canonically inherited
+            if "defaultEditSettings()" not in content_android:
+                for r_field in rust_fields:
+                    c_field = to_camel(r_field)
+                    if (
+                        f"{c_field} =" not in content_android
+                        and f"{c_field}=" not in content_android
+                        and f"`{c_field}`" not in content_android
+                    ):
+                        violations.append(
+                            f"EditSettings.{r_field} ({c_field}) is missing from DefaultEditSettings.kt in android"
+                        )
 
     except Exception as e:
         violations.append(f"Failed to check EditSettings parity: {e}")
