@@ -71,7 +71,7 @@ fun FocusAndFaceOverlay(
 
                 // Bottom-Right corner
                 drawLine(faceColor, Offset(right, bottom), Offset(right - armLength, bottom), strokeWidth)
-                drawLine(faceColor, Offset(right, bottom), Offset(right, bottom + armLength), strokeWidth)
+                drawLine(faceColor, Offset(right, bottom), Offset(right, bottom - armLength), strokeWidth)
             }
         }
 
@@ -112,7 +112,7 @@ fun FocusAndFaceOverlay(
 
             // Bottom-Right corner
             drawLine(finalColor, Offset(right, bottom), Offset(right - arm, bottom), strokeWidth)
-            drawLine(finalColor, Offset(right, bottom), Offset(right, bottom + arm), strokeWidth)
+            drawLine(finalColor, Offset(right, bottom), Offset(right, bottom - arm), strokeWidth)
 
             // Center crosshair tick marks (minimal rangefinder style)
             val tick = 4.dp.toPx()

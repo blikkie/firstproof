@@ -230,10 +230,10 @@ class CameraService(
 
     private val faceDetector: FaceDetector by lazy {
         val options = FaceDetectorOptions.Builder()
-            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
             .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_NONE)
             .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_NONE)
-            .setMinFaceSize(0.12f)
+            .setMinFaceSize(0.15f)
             .enableTracking()
             .build()
         FaceDetection.getClient(options)
@@ -950,6 +950,7 @@ class CameraService(
         val state = _uiState.value
 
         // 1. Ansel Adams Zone System & Highlight Anchor Telemetry Analysis
+        var currentTelemetry: photo.firstproof.camera.core.exposure.ZoneSystemTelemetry? = null
         try {
             val yPlane = image.planes[0]
             val spotNormX = state.focusPoint?.normalizedX ?: 0.5f
@@ -964,6 +965,7 @@ class CameraService(
                 spotX = spotNormX,
                 spotY = spotNormY
             )
+            currentTelemetry = telemetry
             _uiState.value = _uiState.value.copy(zoneSystemTelemetry = telemetry)
         } catch (e: Exception) {
             Log.w("CameraService", "Error computing Zone System telemetry", e)
@@ -975,6 +977,19 @@ class CameraService(
         }
 
         if (!_uiState.value.isFacePriorityEnabled) {
+            image.close()
+            if (_uiState.value.detectedFaces.isNotEmpty()) {
+                smoothedFaces.clear()
+                _uiState.value = _uiState.value.copy(detectedFaces = emptyList())
+                clearFaceAfAeRegions()
+            }
+            return
+        }
+
+        // In pitch-black conditions (phone resting face-down on table, in pocket/bag),
+        // over 90% of pixels are buried at the Zone 0 noise floor with near-zero dynamic range.
+        // Suppress face detection to prevent noise false positives and save power.
+        if (currentTelemetry != null && currentTelemetry.shadowFloorFraction > 0.90f && currentTelemetry.dynamicRangeEv < 3.5f) {
             image.close()
             if (_uiState.value.detectedFaces.isNotEmpty()) {
                 smoothedFaces.clear()
@@ -1001,7 +1016,7 @@ class CameraService(
 
             faceDetector.process(inputImage)
                 .addOnSuccessListener { mlFaces ->
-                    handleMlKitFaces(mlFaces, rotatedW, rotatedH, isFront)
+                    handleMlKitFaces(mlFaces, rotatedW, rotatedH, isFront, image, sensorRot)
                 }
                 .addOnFailureListener { e ->
                     Log.w("CameraService", "ML Kit face detection error", e)
@@ -1107,11 +1122,68 @@ class CameraService(
         }
     }
 
+    private fun isFaceLumaSufficient(
+        image: Image,
+        bb: Rect,
+        sensorRot: Int
+    ): Boolean {
+        return try {
+            val yPlane = image.planes[0]
+            val buffer = yPlane.buffer
+            val rowStride = yPlane.rowStride
+            val pixelStride = yPlane.pixelStride
+            val imgW = image.width
+            val imgH = image.height
+
+            val cxR = bb.centerX()
+            val cyR = bb.centerY()
+            val hwR = maxOf(4, bb.width() / 4)
+            val hhR = maxOf(4, bb.height() / 4)
+
+            // Sample 5 points across the candidate face box (center + 4 inner cardinal points)
+            val samplePointsR = listOf(
+                Pair(cxR, cyR),
+                Pair(cxR - hwR, cyR),
+                Pair(cxR + hwR, cyR),
+                Pair(cxR, cyR - hhR),
+                Pair(cxR, cyR + hhR)
+            )
+
+            var sumLuma = 0
+            var validSamples = 0
+
+            for ((xr, yr) in samplePointsR) {
+                val (x, y) = when (sensorRot) {
+                    90 -> Pair(yr, imgH - 1 - xr)
+                    180 -> Pair(imgW - 1 - xr, imgH - 1 - yr)
+                    270 -> Pair(imgW - 1 - yr, xr)
+                    else -> Pair(xr, yr)
+                }
+
+                if (x in 0 until imgW && y in 0 until imgH) {
+                    val p = buffer.get(y * rowStride + x * pixelStride).toInt() and 0xFF
+                    sumLuma += p
+                    validSamples++
+                }
+            }
+
+            if (validSamples == 0) return false
+            val avgLuma = sumLuma.toFloat() / validSamples.toFloat()
+            // In the Ansel Adams Zone System, Zone 0 noise floor is p < 28 (scene radiance < 0.008 relative to middle grey).
+            // A visible, photographable human face requires at least Zone II/III illumination (p >= 32).
+            avgLuma >= 32.0f
+        } catch (_: Exception) {
+            true
+        }
+    }
+
     private fun handleMlKitFaces(
         mlFaces: List<Face>,
         imageW: Int,
         imageH: Int,
-        isFront: Boolean
+        isFront: Boolean,
+        image: Image,
+        sensorRot: Int
     ) {
         if (!_uiState.value.isFacePriorityEnabled) {
             if (_uiState.value.detectedFaces.isNotEmpty()) {
@@ -1122,11 +1194,15 @@ class CameraService(
             return
         }
 
+        val validMlFaces = mlFaces.filter { face ->
+            isFaceLumaSufficient(image, face.boundingBox, sensorRot)
+        }
+
         val now = System.currentTimeMillis()
-        if (mlFaces.isNotEmpty() && imageW > 0 && imageH > 0) {
+        if (validMlFaces.isNotEmpty() && imageW > 0 && imageH > 0) {
             lastFaceTimestamp = now
 
-            val mappedFaces = mlFaces.take(4).map { face ->
+            val mappedFaces = validMlFaces.take(4).map { face ->
                 val bb = face.boundingBox
                 val rawLeft = bb.left.toFloat() / imageW.toFloat()
                 val rawRight = bb.right.toFloat() / imageW.toFloat()
