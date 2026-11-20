@@ -347,6 +347,7 @@ impl RawSensorFrame {
         let baseline_exposure = manifest
             .as_ref()
             .and_then(|m| m.baseline_exposure)
+            .filter(|&exp| exp.abs() > 1e-4)
             .unwrap_or(cal.baseline_exposure);
 
         let baseline_sharpness = manifest

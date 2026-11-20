@@ -18,7 +18,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import uniffi.firstproof_core.BatchExportItemRecord
 import uniffi.firstproof_core.XmpDataRecord
-import uniffi.firstproof_core.computeAutoAdjustments
 import uniffi.firstproof_core.exportBatchPhotos
 import uniffi.firstproof_core.writeXmp
 import uniffi.firstproof_engine.DemosaicQuality
@@ -126,6 +125,17 @@ class ProofStorageService(
         }
         rawImage.close()
 
+        // 1b. Patch Tag 50730 (BaselineExposure) with camera sensor calibration offset + post-RAW boost
+        // Invariant: Embeds authoritative baseline exposure into the master DNG container so Lightroom,
+        // Apple Photos, Darktable, and First Proof open the archival master at nominal photographic exposure.
+        val baseEv = DngMetadataPatcher.resolveCalibratedBaselineExposure()
+        val postRawBoost = captureResult.get(CaptureResult.CONTROL_POST_RAW_SENSITIVITY_BOOST)
+        val boostEv = if (postRawBoost != null && postRawBoost > 100) {
+            (Math.log(postRawBoost.toDouble() / 100.0) / Math.log(2.0)).toFloat()
+        } else 0.0f
+        val effectiveBaselineEv = baseEv + boostEv
+        DngMetadataPatcher.updateBaselineExposure(dngFile, effectiveBaselineEv)
+
         val initialResult = SaveResult(
             stem = stem,
             dngFile = dngFile,
@@ -176,35 +186,14 @@ class ProofStorageService(
                 // Render Companion Proof JPEG if requested
                 if (jpegFile != null) {
                     try {
-                        val postRawBoost = captureResult.get(CaptureResult.CONTROL_POST_RAW_SENSITIVITY_BOOST)
-                        val boostEv = if (postRawBoost != null && postRawBoost > 100) {
-                            (Math.log(postRawBoost.toDouble() / 100.0) / Math.log(2.0)).toFloat()
-                        } else 0.0f
-
-                        val autoAdj = try {
-                            computeAutoAdjustments(dngFile.absolutePath)
-                        } catch (_: Throwable) {
-                            null
-                        }
-                        val autoExposure = autoAdj?.exposure ?: 0.0f
-                        val autoShadows = autoAdj?.shadows ?: 0.0f
-                        val autoHighlights = autoAdj?.highlights ?: 0.0f
-                        val autoContrast = autoAdj?.contrast ?: 0.0f
-
-                        val exposureGain = if (boostEv >= 0.25f) {
-                            boostEv
-                        } else {
-                            (autoExposure + 0.85f).coerceIn(0.5f, 2.0f)
-                        }
-
                         // When temperature is at untouched default (5500K) or non-positive, pass 0.0f to preserve camera native as-shot AWB
                         val companionTemp = if (edits.temperature == 5500.0f || edits.temperature <= 0.0f) 0.0f else edits.temperature
+                        // Companion proof JPEG strictly mirrors the viewfinder preview:
+                        // User's active manual edits (exposure compensation, emulsion, print media)
+                        // without synthetic tone distortion or artificial shadow/highlight manipulation.
                         val proofEdits = companionEdits.copy(
                             temperature = companionTemp,
-                            exposure = edits.exposure + exposureGain,
-                            shadows = if (companionEdits.shadows == 0.0f) autoShadows else companionEdits.shadows,
-                            highlights = if (companionEdits.highlights == 0.0f) autoHighlights else companionEdits.highlights,
-                            contrast = if (companionEdits.contrast == 0.0f) autoContrast else companionEdits.contrast,
+                            exposure = edits.exposure,
                         )
 
                         val item = BatchExportItemRecord(
