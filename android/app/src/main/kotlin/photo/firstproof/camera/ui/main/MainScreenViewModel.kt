@@ -50,15 +50,39 @@ enum class ProControlTab {
     WB
 }
 
+data class CameraPresetState(
+    val emulsionArchetype: EmulsionArchetype = EmulsionArchetype.NONE,
+    val remjetBacking: RemjetBackingMode = RemjetBackingMode.INTACT,
+    val printMedia: PrintMediaMode = PrintMediaMode.NONE,
+    val distortionCorrectionEnabled: Boolean = false,
+    val chromaticAberrationEnabled: Boolean = true,
+    val vignettingCorrectionEnabled: Boolean = false
+) {
+    val lensCorrectionEnabled: Boolean get() = distortionCorrectionEnabled
+
+    fun toCaptureEdits(): EditSettings {
+        val base = DefaultEditSettings.create(
+            emulsionArchetype = emulsionArchetype,
+            printMedia = printMedia
+        )
+        return base.copy(
+            `remjetBacking` = remjetBacking,
+            `lensCorrectionEnabled` = distortionCorrectionEnabled,
+            `tcaCorrectionEnabled` = chromaticAberrationEnabled,
+            `vignettingCorrectionEnabled` = vignettingCorrectionEnabled,
+            `rotation` = 0,
+            `flipHorizontal` = false,
+            `flipVertical` = false
+        )
+    }
+}
+
 data class AppUiState(
     val appMode: AppMode = AppMode.CAMERA,
     val editCategory: EditCategory = EditCategory.FILM,
     val activeProTab: ProControlTab = ProControlTab.EV,
+    val cameraPresets: CameraPresetState = CameraPresetState(),
     val activeEdits: EditSettings = DefaultEditSettings.create(),
-    val activeEmulsion: EmulsionArchetype = EmulsionArchetype.NONE,
-    val remjetBacking: RemjetBackingMode = RemjetBackingMode.INTACT,
-    val activePrintMedia: PrintMediaMode = PrintMediaMode.NONE,
-    val pushPullEv: Float = 0.0f,
     val captureFormat: ProofStorageService.CaptureFormat = ProofStorageService.CaptureFormat.RAW_AND_PROOF_JPEG,
     val cameraState: CameraService.CameraUiState = CameraService.CameraUiState(),
     val lastCapture: ProofStorageService.SaveResult? = null,
@@ -73,7 +97,12 @@ data class AppUiState(
     val isLoupeZoomActive: Boolean = false,
     val isZoneSystemExpanded: Boolean = true,
     val isQuickSettingsOpen: Boolean = false
-)
+) {
+    val activeEmulsion: EmulsionArchetype get() = activeEdits.emulsionArchetype
+    val remjetBacking: RemjetBackingMode get() = activeEdits.remjetBacking
+    val activePrintMedia: PrintMediaMode get() = activeEdits.printMedia
+    val pushPullEv: Float get() = activeEdits.emulsionExposure
+}
 
 class MainScreenViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -103,31 +132,38 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         cameraService.stopBackgroundThread()
     }
 
+    private var pendingCaptureStem: String? = null
+    private var loadedItemStem: String? = null
+
     fun isCameraMode(): Boolean = _uiState.value.appMode == AppMode.CAMERA
 
     fun triggerShutter() {
         if (_uiState.value.cameraState.isCapturing) return
-        val currentEdits = _uiState.value.activeEdits
+        val currentEdits = _uiState.value.cameraPresets.toCaptureEdits()
         val currentFormat = _uiState.value.captureFormat
 
-        _uiState.value = _uiState.value.copy(statusMessage = null)
+        _uiState.update { it.copy(statusMessage = null) }
         cameraService.takePhoto(
             activeEdits = currentEdits,
             format = currentFormat,
             onComplete = { result ->
-                _uiState.value = _uiState.value.copy(
-                    lastCapture = result,
-                    statusMessage = null
-                )
+                pendingCaptureStem = result.stem
+                _uiState.update {
+                    it.copy(
+                        lastCapture = result,
+                        statusMessage = null
+                    )
+                }
                 refreshCullingItems(selectStem = result.stem)
             }
         )
     }
 
     fun setAppMode(mode: AppMode) {
-        _uiState.value = _uiState.value.copy(appMode = mode)
+        _uiState.update { it.copy(appMode = mode) }
         if (mode == AppMode.EDIT) {
-            val targetStem = _uiState.value.lastCapture?.stem ?: _uiState.value.selectedCullingItem?.stem
+            val targetStem =
+                pendingCaptureStem ?: _uiState.value.lastCapture?.stem ?: _uiState.value.selectedCullingItem?.stem
             refreshCullingItems(selectStem = targetStem)
         }
     }
@@ -152,15 +188,14 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
             withContext(Dispatchers.Main) {
                 if (_uiState.value.selectedCullingItem?.stem == item.stem) {
-                    _uiState.value = _uiState.value.copy(
-                        activeEdits = edits,
-                        activeEmulsion = edits.emulsionArchetype,
-                        remjetBacking = edits.remjetBacking,
-                        activePrintMedia = edits.printMedia,
-                        pushPullEv = edits.emulsionExposure,
-                        activeMetadata = xmpRecord,
-                        activeExif = exif
-                    )
+                    loadedItemStem = item.stem
+                    _uiState.update { current ->
+                        current.copy(
+                            activeEdits = edits,
+                            activeMetadata = xmpRecord,
+                            activeExif = exif
+                        )
+                    }
                 }
             }
         }
@@ -175,20 +210,22 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
             } else {
                 items.firstOrNull()
             }
+            val stemChanged = resolvedSelected?.stem != loadedItemStem
             _uiState.update { current ->
                 current.copy(
                     cullingItems = items,
                     selectedCullingItem = resolvedSelected
                 )
             }
-            if (resolvedSelected != null) {
+            if (resolvedSelected != null && stemChanged) {
                 loadItemData(resolvedSelected)
             }
         }
     }
 
     fun selectCullingItem(item: CullingItem) {
-        _uiState.value = _uiState.value.copy(selectedCullingItem = item)
+        if (_uiState.value.selectedCullingItem?.stem == item.stem && loadedItemStem == item.stem) return
+        _uiState.update { it.copy(selectedCullingItem = item) }
         loadItemData(item)
     }
 
@@ -280,8 +317,17 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun cycleEmulsion(forward: Boolean = true) {
-        val currentArchetype = _uiState.value.activeEmulsion
-        val currentRemjet = _uiState.value.remjetBacking
+        val isCamera = _uiState.value.appMode == AppMode.CAMERA
+        val currentArchetype = if (isCamera) {
+            _uiState.value.cameraPresets.emulsionArchetype
+        } else {
+            _uiState.value.activeEdits.emulsionArchetype
+        }
+        val currentRemjet = if (isCamera) {
+            _uiState.value.cameraPresets.remjetBacking
+        } else {
+            _uiState.value.activeEdits.remjetBacking
+        }
         val choices = photo.firstproof.camera.ui.common.FilmStockChoices
         val currentIndex = choices.indexOfFirst {
             it.archetype == currentArchetype && it.remjet == currentRemjet
@@ -293,8 +339,65 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
             (currentIndex - 1 + choices.size) % choices.size
         }
         val nextChoice = choices[nextIndex]
-        setEmulsion(nextChoice.archetype, nextChoice.remjet)
+        if (isCamera) {
+            setCameraEmulsion(nextChoice.archetype, nextChoice.remjet)
+        } else {
+            setEmulsion(nextChoice.archetype, nextChoice.remjet)
+        }
     }
+
+    fun setCameraEmulsion(archetype: EmulsionArchetype, remjet: RemjetBackingMode = RemjetBackingMode.INTACT) {
+        _uiState.update { current ->
+            current.copy(
+                cameraPresets = current.cameraPresets.copy(
+                    emulsionArchetype = archetype,
+                    remjetBacking = remjet
+                ),
+                isFilmDrawerOpen = false
+            )
+        }
+    }
+
+    fun setCameraPrintMedia(printMedia: PrintMediaMode) {
+        _uiState.update { current ->
+            current.copy(
+                cameraPresets = current.cameraPresets.copy(printMedia = printMedia),
+                isPrintDrawerOpen = false
+            )
+        }
+    }
+
+    fun toggleCameraDistortionCorrection() {
+        _uiState.update { current ->
+            current.copy(
+                cameraPresets = current.cameraPresets.copy(
+                    distortionCorrectionEnabled = !current.cameraPresets.distortionCorrectionEnabled
+                )
+            )
+        }
+    }
+
+    fun toggleCameraChromaticAberration() {
+        _uiState.update { current ->
+            current.copy(
+                cameraPresets = current.cameraPresets.copy(
+                    chromaticAberrationEnabled = !current.cameraPresets.chromaticAberrationEnabled
+                )
+            )
+        }
+    }
+
+    fun toggleCameraVignettingCorrection() {
+        _uiState.update { current ->
+            current.copy(
+                cameraPresets = current.cameraPresets.copy(
+                    vignettingCorrectionEnabled = !current.cameraPresets.vignettingCorrectionEnabled
+                )
+            )
+        }
+    }
+
+    fun toggleCameraLensCorrection() = toggleCameraDistortionCorrection()
 
     fun onResume() {
         cameraService.resumeCamera()
@@ -309,17 +412,17 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
             `emulsionArchetype` = archetype,
             `remjetBacking` = remjet
         )
-        _uiState.value = _uiState.value.copy(
-            activeEmulsion = archetype,
-            remjetBacking = remjet,
-            activeEdits = newEdits,
-            isFilmDrawerOpen = false
-        )
+        _uiState.update {
+            it.copy(
+                activeEdits = newEdits,
+                isFilmDrawerOpen = false
+            )
+        }
         scheduleAutoPersistEdits()
     }
 
     fun toggleRemjetBacking() {
-        val next = if (_uiState.value.remjetBacking == RemjetBackingMode.INTACT) {
+        val next = if (_uiState.value.activeEdits.remjetBacking == RemjetBackingMode.INTACT) {
             RemjetBackingMode.STRIPPED
         } else {
             RemjetBackingMode.INTACT
@@ -329,29 +432,28 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     fun setRemjetBacking(mode: RemjetBackingMode) {
         val newEdits = _uiState.value.activeEdits.copy(`remjetBacking` = mode)
-        _uiState.value = _uiState.value.copy(
-            remjetBacking = mode,
-            activeEdits = newEdits
-        )
+        _uiState.update {
+            it.copy(activeEdits = newEdits)
+        }
         scheduleAutoPersistEdits()
     }
 
     fun setPrintMedia(printMedia: PrintMediaMode) {
         val newEdits = _uiState.value.activeEdits.copy(`printMedia` = printMedia)
-        _uiState.value = _uiState.value.copy(
-            activePrintMedia = printMedia,
-            activeEdits = newEdits,
-            isPrintDrawerOpen = false
-        )
+        _uiState.update {
+            it.copy(
+                activeEdits = newEdits,
+                isPrintDrawerOpen = false
+            )
+        }
         scheduleAutoPersistEdits()
     }
 
     fun setPushPullEv(ev: Float) {
         val newEdits = _uiState.value.activeEdits.copy(`emulsionExposure` = ev)
-        _uiState.value = _uiState.value.copy(
-            pushPullEv = ev,
-            activeEdits = newEdits
-        )
+        _uiState.update {
+            it.copy(activeEdits = newEdits)
+        }
         scheduleAutoPersistEdits()
     }
 
@@ -504,12 +606,28 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         cameraService.setManualWb(isManual, kelvin)
     }
 
-    fun toggleLensCorrection() {
+    fun toggleDistortionCorrection() {
         val current = _uiState.value.activeEdits.lensCorrectionEnabled
         val newEdits = _uiState.value.activeEdits.copy(`lensCorrectionEnabled` = !current)
         _uiState.value = _uiState.value.copy(activeEdits = newEdits)
         scheduleAutoPersistEdits()
     }
+
+    fun toggleChromaticAberration() {
+        val current = _uiState.value.activeEdits.tcaCorrectionEnabled
+        val newEdits = _uiState.value.activeEdits.copy(`tcaCorrectionEnabled` = !current)
+        _uiState.value = _uiState.value.copy(activeEdits = newEdits)
+        scheduleAutoPersistEdits()
+    }
+
+    fun toggleVignettingCorrection() {
+        val current = _uiState.value.activeEdits.vignettingCorrectionEnabled
+        val newEdits = _uiState.value.activeEdits.copy(`vignettingCorrectionEnabled` = !current)
+        _uiState.value = _uiState.value.copy(activeEdits = newEdits)
+        scheduleAutoPersistEdits()
+    }
+
+    fun toggleLensCorrection() = toggleDistortionCorrection()
 
     fun updateMetadata(
         title: String?,

@@ -68,7 +68,7 @@ The initial Android Milestone 5 mobile darkroom landed filmstrip culling, `.xmp`
 
 ## 4. Incremental Execution Tracker
 
-- `[ ]` **Increment 0**: Decouple Camera Shooting Presets from Darkroom Photo Edits *(Fixes upside-down portrait captures & edit leakage)*
+- `[x]` **Increment 0**: Decouple Camera Shooting Presets from Darkroom Photo Edits *(Fixes upside-down portrait captures & edit leakage)*
 - `[ ]` **Increment 1**: Canonical `darkroom.wgsl` Asset Pipeline for Android *(Restores ADR-0003)*
 - `[ ]` **Increment 2**: Linear Rec.2020 `RGBA16F` GPU Renderer & Binned RAW Intake *(Fixes Exposure, Push/Pull, Tone, Color, Emulsion, and Print sliders at 60 FPS)*
 - `[ ]` **Increment 3**: Honest Export & Instant Share Sheet Parity *(Fixes stale `COVER.jpg` shares; adds format/quality sheet)*

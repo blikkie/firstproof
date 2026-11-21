@@ -130,13 +130,13 @@ fun PortraitCameraLayout(
                         exposureEv = state.cameraState.exposureCompensationEv,
                         contrastGain = 1.0f,
                         agxMode = 2, // AgX Vivid (Troy Sobotka reference ASC-CDL punchy)
-                        emulsion = state.activeEmulsion,
+                        emulsion = state.cameraPresets.emulsionArchetype,
                         pushPullEv = 0.0f,
-                        printMedia = state.activePrintMedia,
+                        printMedia = state.cameraPresets.printMedia,
                         enlargerFilter = EnlargerFilterMode.NEUTRAL_PANCHROMATIC,
                         paperGrade = 0.0f,
                         processDepth = 100.0f,
-                        lensCorrection = if (state.activeEdits.lensCorrectionEnabled) 0.35f else 0.0f,
+                        lensCorrection = if (state.cameraPresets.lensCorrectionEnabled) 0.35f else 0.0f,
                         focusPeaking = if (state.cameraState.isManualFocus && state.isFocusPeakingEnabled && !state.isLoupeZoomActive) 1.0f else 0.0f,
                         loupeZoom = if (state.isLoupeZoomActive) 2.0f else 1.0f
                     )
@@ -367,13 +367,13 @@ fun LandscapeCameraLayout(
                             exposureEv = state.cameraState.exposureCompensationEv,
                             contrastGain = 1.0f,
                             agxMode = 2, // AgX Vivid (Troy Sobotka reference ASC-CDL punchy)
-                            emulsion = state.activeEmulsion,
+                            emulsion = state.cameraPresets.emulsionArchetype,
                             pushPullEv = 0.0f,
-                            printMedia = state.activePrintMedia,
+                            printMedia = state.cameraPresets.printMedia,
                             enlargerFilter = EnlargerFilterMode.NEUTRAL_PANCHROMATIC,
                             paperGrade = 0.0f,
                             processDepth = 100.0f,
-                            lensCorrection = if (state.activeEdits.lensCorrectionEnabled) 0.35f else 0.0f,
+                            lensCorrection = if (state.cameraPresets.lensCorrectionEnabled) 0.35f else 0.0f,
                             focusPeaking = if (state.cameraState.isManualFocus && state.isFocusPeakingEnabled && !state.isLoupeZoomActive) 1.0f else 0.0f,
                             loupeZoom = if (state.isLoupeZoomActive) 2.0f else 1.0f
                         )

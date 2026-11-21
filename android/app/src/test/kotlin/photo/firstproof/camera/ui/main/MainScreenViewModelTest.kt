@@ -310,4 +310,72 @@ class MainScreenViewModelTest {
         val uniform2x = if (state.isLoupeZoomActive) 2.0f else 1.0f
         assertEquals(2.0f, uniform2x, 0.0001f)
     }
+
+    @Test
+    fun testCameraPresetStateProducesZeroRotationCaptureEdits() {
+        val preset = CameraPresetState(
+            emulsionArchetype = EmulsionArchetype.ROCHESTER_PORTRAIT400,
+            remjetBacking = RemjetBackingMode.STRIPPED,
+            printMedia = PrintMediaMode.BARYTA_SILVER_GELATIN,
+            distortionCorrectionEnabled = false,
+            chromaticAberrationEnabled = true,
+            vignettingCorrectionEnabled = false
+        )
+        val captureEdits = preset.toCaptureEdits()
+        assertEquals(EmulsionArchetype.ROCHESTER_PORTRAIT400, captureEdits.emulsionArchetype)
+        assertEquals(RemjetBackingMode.STRIPPED, captureEdits.remjetBacking)
+        assertEquals(PrintMediaMode.BARYTA_SILVER_GELATIN, captureEdits.printMedia)
+        // Lens corrections: distortion & vignetting are OFF by default; color fringe (TCA) is ON
+        assertFalse(captureEdits.lensCorrectionEnabled)
+        assertTrue(captureEdits.tcaCorrectionEnabled)
+        assertFalse(captureEdits.vignettingCorrectionEnabled)
+        assertEquals(0, captureEdits.rotation)
+        assertFalse(captureEdits.flipHorizontal)
+        assertFalse(captureEdits.flipVertical)
+    }
+
+    @Test
+    fun testCameraPresetStateDefaultsMatchNativeEngine() {
+        val preset = CameraPresetState()
+        assertFalse("Distortion correction must be disabled by default", preset.distortionCorrectionEnabled)
+        assertTrue("Color fringe (TCA) correction must be enabled by default", preset.chromaticAberrationEnabled)
+        assertFalse("Vignetting correction must be disabled by default", preset.vignettingCorrectionEnabled)
+
+        val captureEdits = preset.toCaptureEdits()
+        assertFalse(captureEdits.lensCorrectionEnabled)
+        assertTrue(captureEdits.tcaCorrectionEnabled)
+        assertFalse(captureEdits.vignettingCorrectionEnabled)
+    }
+
+    @Test
+    fun testConsecutivePortraitCapturesDoNotAccumulateRotation() {
+        val preset = CameraPresetState()
+        val capture1Edits = preset.toCaptureEdits()
+        assertEquals(0, capture1Edits.rotation)
+
+        // Simulating portrait orientation:
+        // ProofStorageService adds device rotation (90) to edits.rotation (0) -> resulting XMP rotation is 90
+        val savedXmpRotation1 = capture1Edits.rotation + 90
+        assertEquals(90, savedXmpRotation1)
+
+        // Second shot: CameraPresetState is still independent of darkroom/XMP rotation and produces 0
+        val capture2Edits = preset.toCaptureEdits()
+        assertEquals(0, capture2Edits.rotation)
+        val savedXmpRotation2 = capture2Edits.rotation + 90
+        assertEquals(90, savedXmpRotation2) // Not 180!
+    }
+
+    @Test
+    fun testCameraPresetsIsolatedFromDarkroomEdits() {
+        val initialState = AppUiState()
+        assertEquals(EmulsionArchetype.NONE, initialState.cameraPresets.emulsionArchetype)
+        assertEquals(EmulsionArchetype.NONE, initialState.activeEmulsion)
+
+        // Modifying activeEdits does not alter camera presets
+        val edited = initialState.copy(
+            activeEdits = initialState.activeEdits.copy(`emulsionArchetype` = EmulsionArchetype.MOBBERLEY_SILVER400)
+        )
+        assertEquals(EmulsionArchetype.NONE, edited.cameraPresets.emulsionArchetype)
+        assertEquals(EmulsionArchetype.MOBBERLEY_SILVER400, edited.activeEmulsion)
+    }
 }

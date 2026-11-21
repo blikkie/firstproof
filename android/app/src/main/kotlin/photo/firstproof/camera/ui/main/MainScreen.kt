@@ -34,18 +34,32 @@ fun MainScreen(
         }
 
         if (state.isFilmDrawerOpen) {
+            val isCamera = state.appMode == AppMode.CAMERA
             FilmStockBottomSheet(
-                currentStock = state.activeEmulsion,
-                currentRemjet = state.remjetBacking,
-                onSelectStock = { stock, remjet -> viewModel.setEmulsion(stock, remjet) },
+                currentStock = if (isCamera) state.cameraPresets.emulsionArchetype else state.activeEmulsion,
+                currentRemjet = if (isCamera) state.cameraPresets.remjetBacking else state.remjetBacking,
+                onSelectStock = { stock, remjet ->
+                    if (isCamera) {
+                        viewModel.setCameraEmulsion(stock, remjet)
+                    } else {
+                        viewModel.setEmulsion(stock, remjet)
+                    }
+                },
                 onDismiss = { viewModel.setFilmDrawerOpen(false) }
             )
         }
 
         if (state.isPrintDrawerOpen) {
+            val isCamera = state.appMode == AppMode.CAMERA
             PrintMediaBottomSheet(
-                currentMedia = state.activePrintMedia,
-                onSelectMedia = { viewModel.setPrintMedia(it) },
+                currentMedia = if (isCamera) state.cameraPresets.printMedia else state.activePrintMedia,
+                onSelectMedia = {
+                    if (isCamera) {
+                        viewModel.setCameraPrintMedia(it)
+                    } else {
+                        viewModel.setPrintMedia(it)
+                    }
+                },
                 onDismiss = { viewModel.setPrintDrawerOpen(false) }
             )
         }

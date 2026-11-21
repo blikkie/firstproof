@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import photo.firstproof.camera.ui.common.AccentAmber
 import photo.firstproof.camera.ui.common.FilmStockChoices
 import photo.firstproof.camera.ui.common.SurfaceDark
+import photo.firstproof.camera.ui.main.AppMode
 import photo.firstproof.camera.ui.common.getPrintMediaDisplayName
 import uniffi.firstproof_engine.EmulsionArchetype
 import uniffi.firstproof_engine.PrintMediaMode
@@ -243,9 +244,11 @@ fun QuickSettingsBottomSheet(
                         fontFamily = FontFamily.Monospace
                     )
                 }
+                val isCamera = state.appMode == AppMode.CAMERA
+                val activePrint = if (isCamera) state.cameraPresets.printMedia else state.activePrintMedia
                 Text(
-                    text = getPrintMediaDisplayName(state.activePrintMedia),
-                    color = if (state.activePrintMedia == PrintMediaMode.NONE) photo.firstproof.camera.ui.common.TextSecondary else AccentAmber,
+                    text = getPrintMediaDisplayName(activePrint),
+                    color = if (activePrint == PrintMediaMode.NONE) photo.firstproof.camera.ui.common.TextSecondary else AccentAmber,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace
@@ -292,35 +295,133 @@ fun QuickSettingsBottomSheet(
                 Spacer(modifier = Modifier.height(10.dp))
             }
 
-            // 4. Optical Lens Correction
+            // 4. Lens Corrections (Split into Distortion, Color Fringe / TCA, and Vignetting)
+            val isCamera = state.appMode == AppMode.CAMERA
+            val distortionOn = if (isCamera) state.cameraPresets.distortionCorrectionEnabled else state.activeEdits.lensCorrectionEnabled
+            val tcaOn = if (isCamera) state.cameraPresets.chromaticAberrationEnabled else state.activeEdits.tcaCorrectionEnabled
+            val vignettingOn = if (isCamera) state.cameraPresets.vignettingCorrectionEnabled else state.activeEdits.vignettingCorrectionEnabled
+
+            // Distortion Correction (Off by default)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
                     .background(Color(0xFF242424))
-                    .clickable { viewModel.toggleLensCorrection() }
+                    .clickable {
+                        if (isCamera) {
+                            viewModel.toggleCameraDistortionCorrection()
+                        } else {
+                            viewModel.toggleDistortionCorrection()
+                        }
+                    }
                     .padding(horizontal = 14.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
                     Text(
-                        text = "Optical Lens Calibration",
+                        text = "Geometric Distortion",
                         color = Color.White,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
                     )
                     Text(
-                        text = "Vignette & geometric correction",
+                        text = "Rectilinear & anamorphic profile",
                         color = photo.firstproof.camera.ui.common.TextSecondary,
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace
                     )
                 }
                 Text(
-                    text = if (state.activeEdits.lensCorrectionEnabled) "ON" else "OFF",
-                    color = if (state.activeEdits.lensCorrectionEnabled) AccentAmber else photo.firstproof.camera.ui.common.TextSecondary,
+                    text = if (distortionOn) "ON" else "OFF",
+                    color = if (distortionOn) AccentAmber else photo.firstproof.camera.ui.common.TextSecondary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Color Fringe / Lateral TCA Correction (On by default)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFF242424))
+                    .clickable {
+                        if (isCamera) {
+                            viewModel.toggleCameraChromaticAberration()
+                        } else {
+                            viewModel.toggleChromaticAberration()
+                        }
+                    }
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "Color Fringe Correction",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Text(
+                        text = "Lateral chromatic aberration suppression",
+                        color = photo.firstproof.camera.ui.common.TextSecondary,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+                Text(
+                    text = if (tcaOn) "ON" else "OFF",
+                    color = if (tcaOn) AccentAmber else photo.firstproof.camera.ui.common.TextSecondary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Optical Vignetting Correction (Off by default)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFF242424))
+                    .clickable {
+                        if (isCamera) {
+                            viewModel.toggleCameraVignettingCorrection()
+                        } else {
+                            viewModel.toggleVignettingCorrection()
+                        }
+                    }
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "Optical Vignetting",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Text(
+                        text = "Peripheral light falloff compensation",
+                        color = photo.firstproof.camera.ui.common.TextSecondary,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+                Text(
+                    text = if (vignettingOn) "ON" else "OFF",
+                    color = if (vignettingOn) AccentAmber else photo.firstproof.camera.ui.common.TextSecondary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace

@@ -61,8 +61,8 @@ fun CameraHeaderBar(
         ) {
             // Film Stock Memo Tab (analog camera memo back tab)
             FilmStockMemoPill(
-                activeEmulsion = state.activeEmulsion,
-                remjetBacking = state.remjetBacking,
+                activeEmulsion = state.cameraPresets.emulsionArchetype,
+                remjetBacking = state.cameraPresets.remjetBacking,
                 onTap = { viewModel.setFilmDrawerOpen(true) },
                 modifier = Modifier
                     .weight(1f, fill = false)
