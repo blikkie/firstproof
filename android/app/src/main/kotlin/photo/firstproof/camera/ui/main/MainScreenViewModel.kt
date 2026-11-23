@@ -33,10 +33,10 @@ enum class AppMode {
 }
 
 enum class EditCategory(val label: String) {
-    FILM("Film"),
-    PRINT("Print"),
     TONE("Tone"),
     COLOR("Color"),
+    FILM("Film"),
+    PRINT("Print"),
     OPTICS("Optics"),
     CROP("Crop"),
     META("Meta")
@@ -79,7 +79,7 @@ data class CameraPresetState(
 
 data class AppUiState(
     val appMode: AppMode = AppMode.CAMERA,
-    val editCategory: EditCategory = EditCategory.FILM,
+    val editCategory: EditCategory = EditCategory.TONE,
     val activeProTab: ProControlTab = ProControlTab.EV,
     val cameraPresets: CameraPresetState = CameraPresetState(),
     val activeEdits: EditSettings = DefaultEditSettings.create(),
@@ -169,6 +169,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     private var persistEditsJob: Job? = null
+    private var loadDataJob: Job? = null
 
     private fun scheduleAutoPersistEdits() {
         persistEditsJob?.cancel()
@@ -181,10 +182,71 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     private fun loadItemData(item: CullingItem) {
-        viewModelScope.launch(Dispatchers.IO) {
+        loadDataJob?.cancel()
+        loadDataJob = viewModelScope.launch(Dispatchers.IO) {
             val xmpRecord = cullingRepository.readXmpRecord(item)
             val exif = cullingRepository.readExifMetadata(item)
-            val edits = xmpRecord?.edits ?: DefaultEditSettings.create()
+
+            val orientationDecoded = exif?.orientation?.let {
+                try {
+                    uniffi.firstproof_core.decodeExifOrientation(it)
+                } catch (t: Throwable) {
+                    null
+                }
+            }
+            val exifRotation = orientationDecoded?.rotation ?: 0
+            val exifFlipH = orientationDecoded?.flipHorizontal ?: false
+            val exifFlipV = orientationDecoded?.flipVertical ?: false
+
+            val asShotWb = if (item.dngFile.exists()) {
+                try {
+                    uniffi.firstproof_core.getAsShotWhiteBalance(item.dngFile.absolutePath)
+                } catch (t: Throwable) {
+                    null
+                }
+            } else null
+
+            val asShotTemp = asShotWb?.temperature ?: (xmpRecord?.asShotTemperature ?: 5500.0f)
+            val asShotTint = asShotWb?.tint ?: (xmpRecord?.asShotTint ?: 0.0f)
+
+            val edits: EditSettings = if (xmpRecord != null) {
+                val saved = xmpRecord.edits
+                // Check whether sidecar contains untouched default develop settings
+                val isPristineDefault = saved == DefaultEditSettings.create()
+                val hasModifications = if (isPristineDefault) {
+                    false
+                } else if (saved.rotation != exifRotation) {
+                    true
+                } else {
+                    val normalized = saved.copy(rotation = 0)
+                    try {
+                        uniffi.firstproof_core.editsHasModifications(normalized, asShotTemp, asShotTint)
+                    } catch (t: Throwable) {
+                        true
+                    }
+                }
+
+                if (!hasModifications) {
+                    // Sidecar has no custom develop modifications: adopt camera as-shot WB and EXIF orientation
+                    saved.copy(
+                        rotation = exifRotation,
+                        flipHorizontal = exifFlipH,
+                        flipVertical = exifFlipV,
+                        temperature = asShotTemp,
+                        tint = asShotTint
+                    )
+                } else {
+                    saved
+                }
+            } else {
+                DefaultEditSettings.create().copy(
+                    rotation = exifRotation,
+                    flipHorizontal = exifFlipH,
+                    flipVertical = exifFlipV,
+                    temperature = asShotTemp,
+                    tint = asShotTint
+                )
+            }
 
             withContext(Dispatchers.Main) {
                 if (_uiState.value.selectedCullingItem?.stem == item.stem) {
@@ -225,6 +287,17 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     fun selectCullingItem(item: CullingItem) {
         if (_uiState.value.selectedCullingItem?.stem == item.stem && loadedItemStem == item.stem) return
+
+        // Flush any debounced edits for the previously selected item immediately
+        persistEditsJob?.cancel()
+        val prevItem = _uiState.value.selectedCullingItem
+        if (prevItem != null && prevItem.stem != item.stem) {
+            val editsToSave = _uiState.value.activeEdits
+            viewModelScope.launch(Dispatchers.IO) {
+                cullingRepository.updateEdits(prevItem, editsToSave)
+            }
+        }
+
         _uiState.update { it.copy(selectedCullingItem = item) }
         loadItemData(item)
     }

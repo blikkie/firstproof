@@ -27,7 +27,9 @@ object DarkroomUniformPacker {
         clippingOverlayActive: Boolean = false,
         softProofEnabled: Boolean = false,
         gamutWarningEnabled: Boolean = false,
-        proofIntent: Int = 0
+        proofIntent: Int = 0,
+        asShotTemperature: Float = 5500.0f,
+        asShotTint: Float = 0.0f
     ) {
         buffer.clear()
 
@@ -115,8 +117,8 @@ object DarkroomUniformPacker {
         val halationMode = if (edits.remjetBacking == RemjetBackingMode.STRIPPED && edits.emulsionArchetype == EmulsionArchetype.ROCHESTER_CINEMA500) 1 else 0
         buffer.putInt(halationMode)                                              // 66: halationMode
         buffer.putInt(((edits.rotation % 360) + 360) % 360)                      // 67: rotation
-        buffer.putFloat(5500.0f)                                                 // 68: asShotTemperature
-        buffer.putFloat(0.0f)                                                    // 69: asShotTint
+        buffer.putFloat(asShotTemperature)                                       // 68: asShotTemperature
+        buffer.putFloat(asShotTint)                                              // 69: asShotTint
 
         // 70..83: Chromatic aberration (TCA), defringe & zebra
         buffer.putInt(0)                                                         // 70: hasTca

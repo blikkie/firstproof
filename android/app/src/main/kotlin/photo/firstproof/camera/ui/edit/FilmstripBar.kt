@@ -198,19 +198,77 @@ fun FilmstripThumbnailCard(
 /**
  * Loads a downsampled bitmap for the contact sheet thumbnail.
  * Checks companion proof JPEG first; falls back to embedded preview extraction from DNG.
+ * Strictly respects and applies EXIF orientation transforms so thumbnails remain upright.
  */
 private fun loadThumbnailBitmap(item: CullingItem): android.graphics.Bitmap? {
     return try {
         val jpegFile = item.companionJpegFile
+        var rawBitmap: android.graphics.Bitmap? = null
+        var exifOrientation = android.media.ExifInterface.ORIENTATION_NORMAL
+
         if (jpegFile != null && jpegFile.exists() && jpegFile.length() > 0) {
-            decodeSampledBitmapFromFile(jpegFile, 140, 105)
+            rawBitmap = decodeSampledBitmapFromFile(jpegFile, 140, 105)
+            exifOrientation = try {
+                android.media.ExifInterface(jpegFile.absolutePath)
+                    .getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)
+            } catch (_: Throwable) {
+                android.media.ExifInterface.ORIENTATION_NORMAL
+            }
         } else if (item.dngFile.exists()) {
             val previewBytes = extractPreview(item.dngFile.absolutePath)
             if (previewBytes != null && previewBytes.isNotEmpty()) {
                 val opts = BitmapFactory.Options().apply { inSampleSize = 8 }
-                BitmapFactory.decodeByteArray(previewBytes, 0, previewBytes.size, opts)
-            } else null
-        } else null
+                rawBitmap = BitmapFactory.decodeByteArray(previewBytes, 0, previewBytes.size, opts)
+                exifOrientation = try {
+                    val stream = java.io.ByteArrayInputStream(previewBytes)
+                    android.media.ExifInterface(stream)
+                        .getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_UNDEFINED)
+                } catch (_: Throwable) {
+                    android.media.ExifInterface.ORIENTATION_UNDEFINED
+                }
+                if (exifOrientation == android.media.ExifInterface.ORIENTATION_UNDEFINED ||
+                    exifOrientation == android.media.ExifInterface.ORIENTATION_NORMAL) {
+                    try {
+                        val dngMeta = uniffi.firstproof_core.extractMetadata(item.dngFile.absolutePath)
+                        exifOrientation = dngMeta?.orientation?.toInt() ?: android.media.ExifInterface.ORIENTATION_NORMAL
+                    } catch (_: Throwable) {
+                        exifOrientation = android.media.ExifInterface.ORIENTATION_NORMAL
+                    }
+                }
+            }
+        }
+
+        if (rawBitmap == null) return null
+
+        val rotationDegrees = when (exifOrientation) {
+            android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90
+            android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180
+            android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270
+            android.media.ExifInterface.ORIENTATION_TRANSPOSE -> 90
+            android.media.ExifInterface.ORIENTATION_TRANSVERSE -> 270
+            else -> 0
+        }
+        val flipH = exifOrientation == android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL ||
+                    exifOrientation == android.media.ExifInterface.ORIENTATION_TRANSPOSE
+        val flipV = exifOrientation == android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL ||
+                    exifOrientation == android.media.ExifInterface.ORIENTATION_TRANSVERSE
+
+        if (rotationDegrees != 0 || flipH || flipV) {
+            val matrix = android.graphics.Matrix().apply {
+                if (flipH) postScale(-1f, 1f)
+                if (flipV) postScale(1f, -1f)
+                if (rotationDegrees != 0) postRotate(rotationDegrees.toFloat())
+            }
+            val rotated = android.graphics.Bitmap.createBitmap(
+                rawBitmap, 0, 0, rawBitmap.width, rawBitmap.height, matrix, true
+            )
+            if (rotated !== rawBitmap) {
+                rawBitmap.recycle()
+            }
+            rotated
+        } else {
+            rawBitmap
+        }
     } catch (e: Exception) {
         if (e is kotlinx.coroutines.CancellationException) throw e
         null

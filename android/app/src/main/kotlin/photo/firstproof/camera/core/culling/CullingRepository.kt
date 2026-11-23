@@ -47,19 +47,23 @@ class CullingRepository(private val storageDir: File) {
         val stem = when {
             fileName.endsWith(".RAW-02.ORIGINAL.dng", ignoreCase = true) ->
                 fileName.substring(0, fileName.length - ".RAW-02.ORIGINAL.dng".length)
+            fileName.contains("-02.ORIGINAL.dng", ignoreCase = true) ->
+                fileName.substring(0, fileName.indexOf("-02.ORIGINAL.dng", ignoreCase = true))
             fileName.endsWith(".dng", ignoreCase = true) ->
                 fileName.substring(0, fileName.length - ".dng".length)
             else -> fileName
         }
 
-        // Companion JPEG resolution
-        val companionCoverJpg = File(storageDir, "$stem.RAW-01.COVER.jpg")
-        val fallbackJpg = File(storageDir, "$stem.jpg")
-        val companionJpeg = when {
-            companionCoverJpg.exists() && companionCoverJpg.length() > 0 -> companionCoverJpg
-            fallbackJpg.exists() && fallbackJpg.length() > 0 -> fallbackJpg
-            else -> null
+        // Companion JPEG resolution (handles standard RAW, Motion Photos, and Top Shot)
+        val candidateJpegs = mutableListOf<File>()
+        candidateJpegs.add(File(storageDir, "$stem.RAW-01.COVER.jpg"))
+        candidateJpegs.add(File(storageDir, "$stem.RAW-01.MP.COVER.jpg"))
+        if (fileName.contains("-02.ORIGINAL.dng", ignoreCase = true)) {
+            candidateJpegs.add(File(storageDir, fileName.replace("-02.ORIGINAL.dng", "-01.COVER.jpg", ignoreCase = true)))
+            candidateJpegs.add(File(storageDir, fileName.replace("-02.ORIGINAL.dng", "-01.MP.COVER.jpg", ignoreCase = true)))
         }
+        candidateJpegs.add(File(storageDir, "$stem.jpg"))
+        val companionJpeg = candidateJpegs.firstOrNull { it.exists() && it.length() > 0 && it.name.endsWith(".jpg", ignoreCase = true) }
 
         // Sidecar resolution: prefer <dngFile.name>.xmp, then <stem>.xmp
         val dngXmp = File(storageDir, "${dngFile.name}.xmp")
@@ -180,6 +184,51 @@ class CullingRepository(private val storageDir: File) {
         return writeRecord(item.xmpFile, updatedRecord)
     }
 
+    /**
+     * Resolves default edit settings for a capture item, populating camera as-shot
+     * white balance and EXIF orientation when available.
+     */
+    fun resolveBaselineEdits(item: CullingItem): Pair<uniffi.firstproof_engine.EditSettings, Pair<Float, Float>> {
+        var asShotTemp = 5500.0f
+        var asShotTint = 0.0f
+        var exifRot = 0
+        var exifFlipH = false
+        var exifFlipV = false
+
+        if (item.dngFile.exists()) {
+            try {
+                val wb = uniffi.firstproof_core.getAsShotWhiteBalance(item.dngFile.absolutePath)
+                if (wb != null) {
+                    asShotTemp = wb.temperature
+                    asShotTint = wb.tint
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "Error extracting as-shot WB for ${item.stem}: ${t.message}")
+            }
+
+            try {
+                val exif = readExifMetadata(item)
+                if (exif?.orientation != null) {
+                    val decoded = uniffi.firstproof_core.decodeExifOrientation(exif.orientation!!)
+                    exifRot = decoded.rotation
+                    exifFlipH = decoded.flipHorizontal
+                    exifFlipV = decoded.flipVertical
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "Error decoding EXIF orientation for ${item.stem}: ${t.message}")
+            }
+        }
+
+        val baselineEdits = DefaultEditSettings.create().copy(
+            rotation = exifRot,
+            flipHorizontal = exifFlipH,
+            flipVertical = exifFlipV,
+            temperature = asShotTemp,
+            tint = asShotTint
+        )
+        return Pair(baselineEdits, Pair(asShotTemp, asShotTint))
+    }
+
     private fun readOrCreateRecord(item: CullingItem): XmpDataRecord {
         if (item.xmpFile.exists()) {
             try {
@@ -189,6 +238,9 @@ class CullingRepository(private val storageDir: File) {
                 Log.w(TAG, "Error reading existing XMP, generating fallback: ${t.message}")
             }
         }
+
+        val (baselineEdits, wb) = resolveBaselineEdits(item)
+        val (asShotTemp, asShotTint) = wb
 
         return XmpDataRecord(
             rating = if (item.rating in 1..5) item.rating else null,
@@ -200,9 +252,9 @@ class CullingRepository(private val storageDir: File) {
             keywords = listOf("FirstProof"),
             latitude = null,
             longitude = null,
-            edits = DefaultEditSettings.create(),
-            asShotTemperature = 5500.0f,
-            asShotTint = 0.0f
+            edits = baselineEdits,
+            asShotTemperature = asShotTemp,
+            asShotTint = asShotTint
         )
     }
 

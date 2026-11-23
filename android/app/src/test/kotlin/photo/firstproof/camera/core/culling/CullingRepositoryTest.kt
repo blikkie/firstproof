@@ -100,4 +100,24 @@ class CullingRepositoryTest {
         assertEquals(0, resolved.rating)
         assertEquals("REJECT", resolved.status)
     }
+
+    @Test
+    fun testResolveBaselineEditsDefaults() {
+        val root = tempFolder.root
+        val repo = CullingRepository(root)
+
+        val dng = File(root, "FP_test_baseline.dng").apply {
+            writeBytes(byteArrayOf(1, 2, 3))
+        }
+        val item = repo.resolveCullingItem(dng)
+        val (edits, wb) = repo.resolveBaselineEdits(item)
+
+        assertEquals(5500.0f, edits.temperature, 0.01f)
+        assertEquals(0.0f, edits.tint, 0.01f)
+        assertEquals(0, edits.rotation)
+        assertEquals(false, edits.flipHorizontal)
+        assertEquals(false, edits.flipVertical)
+        assertEquals(5500.0f, wb.first, 0.01f)
+        assertEquals(0.0f, wb.second, 0.01f)
+    }
 }

@@ -78,10 +78,31 @@ class ProofShareService(private val context: Context) {
         }
 
         return try {
-            val edits = if (item.xmpFile.exists()) {
+            var edits = if (item.xmpFile.exists()) {
                 readXmp(item.xmpFile.absolutePath)?.edits ?: DefaultEditSettings.create()
             } else {
                 DefaultEditSettings.create()
+            }
+
+            // If temperature is untouched default (5500K), set to 0.0f so Rust export pipeline uses as-shot AWB
+            if (item.dngFile.exists() && edits.temperature == 5500.0f) {
+                edits = edits.copy(temperature = 0.0f)
+            }
+            // If rotation is 0 and DNG has EXIF orientation, apply it for upright export
+            if (item.dngFile.exists() && edits.rotation == 0) {
+                try {
+                    val exif = uniffi.firstproof_core.extractMetadata(item.dngFile.absolutePath)
+                    if (exif?.orientation != null) {
+                        val decoded = uniffi.firstproof_core.decodeExifOrientation(exif.orientation!!)
+                        edits = edits.copy(
+                            rotation = decoded.rotation,
+                            flipHorizontal = decoded.flipHorizontal,
+                            flipVertical = decoded.flipVertical
+                        )
+                    }
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Failed resolving EXIF orientation for share: ${t.message}")
+                }
             }
 
             val exportItem = BatchExportItemRecord(

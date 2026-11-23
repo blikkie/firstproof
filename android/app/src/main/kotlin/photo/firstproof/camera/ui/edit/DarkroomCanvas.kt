@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -36,17 +37,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import photo.firstproof.camera.core.culling.CullingItem
-import photo.firstproof.camera.core.culling.DarkroomPreviewRenderer
 import photo.firstproof.camera.core.darkroom.AgxDarkroomSurfaceView
 import photo.firstproof.camera.ui.common.AccentAmber
 import photo.firstproof.camera.ui.common.PickGreen
 import photo.firstproof.camera.ui.common.RejectRed
 import photo.firstproof.camera.ui.common.TextSecondary
+import uniffi.firstproof_core.decodeRawPreviewBinned
 import uniffi.firstproof_core.extractPreview
+import uniffi.firstproof_core.RawPreviewRecord
 import uniffi.firstproof_engine.EditSettings
 import java.io.File
 
@@ -69,52 +74,103 @@ fun DarkroomCanvas(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     var scale by remember { mutableFloatStateOf(1.0f) }
     var panOffset by remember { mutableStateOf(Offset.Zero) }
     var surfaceView by remember { mutableStateOf<AgxDarkroomSurfaceView?>(null) }
+    var currentRecord by remember { mutableStateOf<RawPreviewRecord?>(null) }
     var currentBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var isBitmapLoaded by remember { mutableStateOf(false) }
+    var isTextureLoaded by remember { mutableStateOf(false) }
 
-    // Reset zoom and load photo texture whenever active capture changes
+    // Bind SurfaceView pause/resume directly to the Android lifecycle
+    DisposableEffect(lifecycleOwner, surfaceView) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> surfaceView?.onResume()
+                Lifecycle.Event.ON_PAUSE -> surfaceView?.onPause()
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    // Reset zoom and stream 10–15ms 2x2 binned Linear Rec.2020 RAW texture whenever active capture changes
     LaunchedEffect(item?.stem) {
         scale = 1.0f
         panOffset = Offset.Zero
-        isBitmapLoaded = false
+        isTextureLoaded = false
+        currentRecord = null
+        currentBitmap = null
+        surfaceView?.clearTexture()
         surfaceView?.updateTransform(1.0f, 0f, 0f)
 
         if (item != null) {
-            val bmp = withContext(Dispatchers.IO) {
-                loadCanvasBitmap(item)
-            }
-            currentBitmap = bmp
-            if (bmp != null) {
-                surfaceView?.loadBitmap(bmp)
-                surfaceView?.updateEdits(activeEdits)
-                isBitmapLoaded = true
+            withContext(Dispatchers.IO) {
+                // Primary path: 10–15ms binned Linear Rec.2020 RGBA16F RAW preview
+                if (item.dngFile.exists()) {
+                    val rawRecord = decodeRawPreviewBinned(item.dngFile.absolutePath)
+                    if (rawRecord != null) {
+                        withContext(Dispatchers.Main) {
+                            currentRecord = rawRecord
+                            currentBitmap = null
+                            surfaceView?.loadRawPreview(rawRecord)
+                            surfaceView?.updateEdits(activeEdits)
+                            isTextureLoaded = true
+                        }
+                        return@withContext
+                    }
+                }
+
+                // Fallback for non-RAW images or if RAW decode fails
+                val bmp = loadCanvasBitmap(item)
+                withContext(Dispatchers.Main) {
+                    currentBitmap = bmp
+                    currentRecord = null
+                    if (bmp != null) {
+                        surfaceView?.loadBitmap(bmp)
+                        surfaceView?.updateEdits(activeEdits)
+                        isTextureLoaded = true
+                    }
+                }
             }
         } else {
+            currentRecord = null
             currentBitmap = null
+            surfaceView?.clearTexture()
         }
     }
 
     val context = LocalContext.current
 
-    // Ensure bitmap and edits are synced when surfaceView becomes available
-    LaunchedEffect(surfaceView, currentBitmap) {
+    // Ensure texture and edits are synced when surfaceView becomes available
+    LaunchedEffect(surfaceView, currentRecord, currentBitmap) {
         val sv = surfaceView
+        val rec = currentRecord
         val bmp = currentBitmap
-        if (sv != null && bmp != null) {
-            sv.loadBitmap(bmp)
-            sv.updateEdits(activeEdits)
-            sv.updateTransform(scale, panOffset.x, panOffset.y)
-            isBitmapLoaded = true
+        if (sv != null) {
+            if (rec != null) {
+                sv.loadRawPreview(rec)
+                sv.updateEdits(activeEdits)
+                sv.updateTransform(scale, panOffset.x, panOffset.y)
+                isTextureLoaded = true
+            } else if (bmp != null) {
+                sv.loadBitmap(bmp)
+                sv.updateEdits(activeEdits)
+                sv.updateTransform(scale, panOffset.x, panOffset.y)
+                isTextureLoaded = true
+            }
         }
     }
 
     // Real-time GPU uniform updates on any slider or emulsion archetype change
-    LaunchedEffect(activeEdits) {
-        surfaceView?.updateEdits(activeEdits)
+    LaunchedEffect(activeEdits, isTextureLoaded) {
+        if (isTextureLoaded) {
+            surfaceView?.updateEdits(activeEdits)
+        }
     }
 
     // Update GPU geometry transform on pinch/zoom/pan
@@ -216,21 +272,24 @@ fun DarkroomCanvas(
                 factory = { ctx ->
                     AgxDarkroomSurfaceView(ctx).also { view ->
                         surfaceView = view
-                        currentBitmap?.let { bmp -> view.loadBitmap(bmp) }
+                        currentRecord?.let { rec -> view.loadRawPreview(rec) }
+                            ?: currentBitmap?.let { bmp -> view.loadBitmap(bmp) }
                         view.updateEdits(activeEdits)
                         view.updateTransform(scale, panOffset.x, panOffset.y)
                     }
                 },
                 update = { view ->
                     surfaceView = view
-                    view.updateEdits(activeEdits)
+                    if (isTextureLoaded) {
+                        view.updateEdits(activeEdits)
+                    }
                     view.updateTransform(scale, panOffset.x, panOffset.y)
                 },
                 modifier = Modifier.fillMaxSize()
             )
 
             // Loading state banner while first texture decodes
-            if (!isBitmapLoaded) {
+            if (!isTextureLoaded) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = item.displayName,

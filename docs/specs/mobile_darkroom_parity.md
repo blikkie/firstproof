@@ -70,7 +70,7 @@ The initial Android Milestone 5 mobile darkroom landed filmstrip culling, `.xmp`
 
 - `[x]` **Increment 0**: Decouple Camera Shooting Presets from Darkroom Photo Edits *(Fixes upside-down portrait captures & edit leakage)*
 - `[x]` **Increment 1**: Canonical `darkroom.wgsl` Asset Pipeline for Android *(Restores ADR-0003)*
-- `[ ]` **Increment 2**: Linear Rec.2020 `RGBA16F` GPU Renderer & Binned RAW Intake *(Fixes Exposure, Push/Pull, Tone, Color, Emulsion, and Print sliders at 60 FPS)*
+- `[x]` **Increment 2**: Linear Rec.2020 `RGBA16F` GPU Renderer & Binned RAW Intake *(Fixes Exposure, Push/Pull, Tone, Color, Emulsion, and Print sliders at 60 FPS)*
 - `[ ]` **Increment 3**: Honest Export & Instant Share Sheet Parity *(Fixes stale `COVER.jpg` shares; adds format/quality sheet)*
 - `[ ]` **Increment 4**: Develop, Emulsion, Print & Detail Inspector Controls Parity *(WB presets, Auto WB/Tone, Split Toning, Original Peek, Reset, 12 stocks, Grain, Enlarger Filters, Detail)*
 - `[ ]` **Increment 5**: Interactive Tone Curves & Live Sensitometric EV Histogram *(4-channel curve LUTs & EV histogram with Clipping Zebra overlay)*
@@ -113,7 +113,7 @@ The initial Android Milestone 5 mobile darkroom landed filmstrip culling, `.xmp`
   - `cargo test -p firstproof-engine` and `cargo run -p firstproof-core --bin firstproof-cli -- shaders --check`.
   - Android debug build succeeds with `assets/shaders/darkroom.frag.glsl` packaged in the APK.
 
-### Increment 2 — Linear Rec.2020 `RGBA16F` GPU Renderer & Binned RAW Intake
+### Increment 2 — Linear Rec.2020 `RGBA16F` GPU Renderer & Binned RAW Intake *(Completed)*
 - **Goal**: Run the full 92-uniform canonical darkroom shader at 60 FPS over 2x2 binned Linear Rec.2020 RAW textures on the mobile GPU.
 - **Files**:
   - `android/app/src/main/kotlin/photo/firstproof/camera/core/darkroom/DarkroomGlRenderer.kt`

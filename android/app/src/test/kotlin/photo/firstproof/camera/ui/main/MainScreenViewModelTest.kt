@@ -16,7 +16,7 @@ class MainScreenViewModelTest {
         val state = AppUiState()
 
         assertEquals(AppMode.CAMERA, state.appMode)
-        assertEquals(EditCategory.FILM, state.editCategory)
+        assertEquals(EditCategory.TONE, state.editCategory)
         assertEquals(EmulsionArchetype.NONE, state.activeEmulsion)
         assertEquals(RemjetBackingMode.INTACT, state.remjetBacking)
         assertEquals(PrintMediaMode.NONE, state.activePrintMedia)
@@ -40,7 +40,7 @@ class MainScreenViewModelTest {
     @Test
     fun testEditCategoryTransitions() {
         var state = AppUiState()
-        assertEquals(EditCategory.FILM, state.editCategory)
+        assertEquals(EditCategory.TONE, state.editCategory)
 
         state = state.copy(editCategory = EditCategory.PRINT)
         assertEquals(EditCategory.PRINT, state.editCategory)

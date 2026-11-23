@@ -127,20 +127,30 @@ fun FilmCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = "PUSH / PULL EXPOSURE: ${if (state.pushPullEv >= 0) "+" else ""}${String.format("%.1f", state.pushPullEv)} EV",
-            color = TextSecondary,
-            fontSize = 11.sp,
-            fontFamily = FontFamily.Monospace
-        )
-        Slider(
-            value = state.pushPullEv,
-            onValueChange = { viewModel.setPushPullEv(it) },
-            valueRange = -2.0f..2.0f,
-            steps = 7,
-            colors = SliderDefaults.colors(thumbColor = AccentAmber, activeTrackColor = AccentAmber)
-        )
+        if (state.activeEmulsion != uniffi.firstproof_engine.EmulsionArchetype.NONE) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "PUSH / PULL EXPOSURE: ${if (state.pushPullEv >= 0) "+" else ""}${String.format("%.1f", state.pushPullEv)} EV",
+                color = TextSecondary,
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace
+            )
+            Slider(
+                value = state.pushPullEv,
+                onValueChange = { viewModel.setPushPullEv(it) },
+                valueRange = -2.0f..2.0f,
+                steps = 7,
+                colors = SliderDefaults.colors(thumbColor = AccentAmber, activeTrackColor = AccentAmber)
+            )
+        } else {
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "Select an emulsion stock above to enable push/pull development.",
+                color = TextSecondary.copy(alpha = 0.6f),
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace
+            )
+        }
     }
 }
 

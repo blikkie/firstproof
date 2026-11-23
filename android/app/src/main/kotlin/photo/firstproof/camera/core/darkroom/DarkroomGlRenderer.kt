@@ -1,10 +1,12 @@
 package photo.firstproof.camera.core.darkroom
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
 import android.util.Log
+import uniffi.firstproof_core.RawPreviewRecord
 import uniffi.firstproof_engine.EditSettings
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -17,9 +19,10 @@ import javax.microedition.khronos.opengles.GL10
  * pipeline (transpiled via Naga to GLSL ES 300) directly on mobile GPU.
  *
  * Evaluates exposure, contrast, tone recovery, film emulsion archetypes, print media
- * substrates, and AgX filmic tone mapping in Linear Rec.2020 at sub-millisecond latencies.
+ * substrates, and AgX filmic tone mapping in Linear Rec.2020 at sub-millisecond latencies
+ * directly over 16-bit half-float RGBA16F textures.
  */
-class DarkroomGlRenderer(private val context: android.content.Context) : GLSurfaceView.Renderer {
+class DarkroomGlRenderer(private val context: Context) : GLSurfaceView.Renderer {
 
     private val tag = "DarkroomGlRenderer"
 
@@ -38,17 +41,17 @@ class DarkroomGlRenderer(private val context: android.content.Context) : GLSurfa
     private var uPanOffsetLoc = -1
     private var uFlipLoc = -1
 
-    // UBO 48-byte direct memory buffer
+    // UBO 368-byte direct memory buffer matching std140 layout
     private val uboBuffer = ByteBuffer.allocateDirect(DarkroomShader.SHADER_UNIFORM_SIZE_BYTES)
         .order(ByteOrder.nativeOrder())
 
-    // Quad geometry: full-screen triangle strip (X, Y, U, V)
-    // Vertices order: (-1, -1), (1, -1), (-1, 1), (1, 1)
+    // Dynamic quad geometry: triangle strip (X, Y, U, V)
+    // Vertices order: TL (-1, 1), TR (1, 1), BL (-1, -1), BR (1, -1)
     private val vertexData = floatArrayOf(
+        -1.0f,  1.0f, 0.0f, 0.0f,
+         1.0f,  1.0f, 1.0f, 0.0f,
         -1.0f, -1.0f, 0.0f, 1.0f,
-        1.0f, -1.0f, 1.0f, 1.0f,
-        -1.0f, 1.0f, 0.0f, 0.0f,
-        1.0f, 1.0f, 1.0f, 0.0f
+         1.0f, -1.0f, 1.0f, 1.0f
     )
     private val vertexBuffer: FloatBuffer = ByteBuffer.allocateDirect(vertexData.size * 4)
         .order(ByteOrder.nativeOrder())
@@ -63,6 +66,9 @@ class DarkroomGlRenderer(private val context: android.content.Context) : GLSurfa
     private var viewHeight = 1
     private var texWidth = 1
     private var texHeight = 1
+    private var isLinearRaw = false
+    private var asShotTemperature = 5500.0f
+    private var asShotTint = 0.0f
 
     @Volatile
     var zoomScale = 1.0f
@@ -80,9 +86,16 @@ class DarkroomGlRenderer(private val context: android.content.Context) : GLSurfa
             needsUniformUpdate = true
         }
 
+    private sealed class PendingImage {
+        data class Raw(val record: RawPreviewRecord) : PendingImage()
+        data class Srgb(val bitmap: Bitmap) : PendingImage()
+    }
+
     private val lock = Any()
-    private var pendingBitmap: Bitmap? = null
+    private var pendingImage: PendingImage? = null
+    private var currentLoadedRecord: RawPreviewRecord? = null
     private var currentLoadedBitmap: Bitmap? = null
+    private var hasUploadedTexture = false
     private var currentEdits: EditSettings? = null
     private var needsUniformUpdate = true
 
@@ -104,6 +117,10 @@ class DarkroomGlRenderer(private val context: android.content.Context) : GLSurfa
         // Bind UBO block for ShaderUniforms
         val blockIndex = GLES30.glGetUniformBlockIndex(programId, DarkroomShader.SHADER_UNIFORM_BLOCK_NAME)
         if (blockIndex != -1) {
+            val sizeBuf = IntArray(1)
+            GLES30.glGetActiveUniformBlockiv(programId, blockIndex, GLES30.GL_UNIFORM_BLOCK_DATA_SIZE, sizeBuf, 0)
+            Log.i(tag, "UBO block ${DarkroomShader.SHADER_UNIFORM_BLOCK_NAME} index: $blockIndex, size: ${sizeBuf[0]} bytes (expected ${DarkroomShader.SHADER_UNIFORM_SIZE_BYTES})")
+
             GLES30.glUniformBlockBinding(programId, blockIndex, 0)
             val ubos = IntArray(1)
             GLES30.glGenBuffers(1, ubos, 0)
@@ -250,6 +267,16 @@ class DarkroomGlRenderer(private val context: android.content.Context) : GLSurfa
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
 
+        // Reset texture upload tracking so context loss forces re-upload
+        synchronized(lock) {
+            hasUploadedTexture = false
+            if (currentLoadedRecord != null) {
+                pendingImage = PendingImage.Raw(currentLoadedRecord!!)
+            } else if (currentLoadedBitmap != null) {
+                pendingImage = PendingImage.Srgb(currentLoadedBitmap!!)
+            }
+        }
+
         checkGlError("onSurfaceCreated")
     }
 
@@ -265,35 +292,84 @@ class DarkroomGlRenderer(private val context: android.content.Context) : GLSurfa
         GLES30.glClearColor(0.05f, 0.06f, 0.08f, 1.0f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
 
-        // Upload any pending photo bitmap
-        var bmpToUpload: Bitmap? = null
+        // Upload any pending photo texture (Linear Rec.2020 RGBA16F or sRGB Bitmap)
+        var imageToUpload: PendingImage? = null
         synchronized(lock) {
-            if (pendingBitmap != null) {
-                bmpToUpload = pendingBitmap
-                pendingBitmap = null
+            if (pendingImage != null) {
+                imageToUpload = pendingImage
+                pendingImage = null
             }
         }
 
-        if (bmpToUpload != null && !bmpToUpload.isRecycled) {
-            texWidth = bmpToUpload.width
-            texHeight = bmpToUpload.height
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textureId)
-            GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bmpToUpload, 0)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
-            needsUniformUpdate = true
+        val toUpload = imageToUpload
+        if (toUpload != null) {
+            when (toUpload) {
+                is PendingImage.Raw -> {
+                    val record = toUpload.record
+                    texWidth = maxOf(record.width.toInt(), 1)
+                    texHeight = maxOf(record.height.toInt(), 1)
+                    isLinearRaw = true
+                    asShotTemperature = record.asShotTemperature ?: 5500.0f
+                    asShotTint = record.asShotTint ?: 0.0f
+
+                    val directBuf = ByteBuffer.allocateDirect(record.data.size)
+                        .order(ByteOrder.nativeOrder())
+                        .apply {
+                            put(record.data)
+                            position(0)
+                        }
+
+                    GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+                    GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textureId)
+                    GLES30.glTexImage2D(
+                        GLES30.GL_TEXTURE_2D,
+                        0,
+                        GLES30.GL_RGBA16F,
+                        texWidth,
+                        texHeight,
+                        0,
+                        GLES30.GL_RGBA,
+                        GLES30.GL_HALF_FLOAT,
+                        directBuf
+                    )
+                    GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+                    GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+                    GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+                    GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+                    hasUploadedTexture = true
+                    needsUniformUpdate = true
+                }
+                is PendingImage.Srgb -> {
+                    val bmp = toUpload.bitmap
+                    if (!bmp.isRecycled) {
+                        texWidth = maxOf(bmp.width, 1)
+                        texHeight = maxOf(bmp.height, 1)
+                        isLinearRaw = false
+                        asShotTemperature = 5500.0f
+                        asShotTint = 0.0f
+
+                        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+                        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textureId)
+                        GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bmp, 0)
+                        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+                        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+                        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+                        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+                        hasUploadedTexture = true
+                        needsUniformUpdate = true
+                    }
+                }
+            }
+        }
+
+        if (!hasUploadedTexture) {
+            return
         }
 
         GLES30.glUseProgram(programId)
 
-        // Update UBO buffer with active develop settings
-        var edits: EditSettings? = null
-        synchronized(lock) {
-            edits = currentEdits
-        }
+        // Retrieve active develop settings
+        val edits = synchronized(lock) { currentEdits }
 
         if (uboId != 0) {
             GLES30.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, uboId)
@@ -306,32 +382,55 @@ class DarkroomGlRenderer(private val context: android.content.Context) : GLSurfa
             GLES30.glBindBufferBase(GLES30.GL_UNIFORM_BUFFER, 0, uboId)
         }
 
-        // Calculate aspect-fit geometry matching native Swift/Metal and WebGL quad fit
-        val imageAspect = texWidth.toFloat() / maxOf(texHeight.toFloat(), 1.0f)
-        val viewAspect = viewWidth.toFloat() / maxOf(viewHeight.toFloat(), 1.0f)
+        val rotation = edits?.rotation ?: 0
+        val flipH = edits?.flipHorizontal == true
+        val flipV = edits?.flipVertical == true
 
-        val fitScaleX: Float
-        val fitScaleY: Float
-        if (imageAspect > viewAspect) {
-            fitScaleX = 1.0f
-            fitScaleY = viewAspect / imageAspect
-        } else {
-            fitScaleX = imageAspect / viewAspect
-            fitScaleY = 1.0f
-        }
+        // Update quad UV coordinates incorporating rotation and flip
+        val uvs = DarkroomGeometry.calculateQuadUVs(
+            rotationDegrees = rotation,
+            flipHorizontal = flipH,
+            flipVertical = flipV
+        )
+        vertexData[0] = -1.0f; vertexData[1] =  1.0f; vertexData[2] = uvs.tlX; vertexData[3] = uvs.tlY
+        vertexData[4] =  1.0f; vertexData[5] =  1.0f; vertexData[6] = uvs.trX; vertexData[7] = uvs.trY
+        vertexData[8] = -1.0f; vertexData[9] = -1.0f; vertexData[10] = uvs.blX; vertexData[11] = uvs.blY
+        vertexData[12] = 1.0f; vertexData[13] = -1.0f; vertexData[14] = uvs.brX; vertexData[15] = uvs.brY
+        vertexBuffer.position(0)
+        vertexBuffer.put(vertexData)
+        vertexBuffer.position(0)
+
+        // Compute aspect-ratio fit scale factors matching Swift and WebGL
+        val (fitScaleX, fitScaleY) = DarkroomGeometry.computeFitScale(
+            viewWidth = viewWidth,
+            viewHeight = viewHeight,
+            texWidth = texWidth,
+            texHeight = texHeight,
+            rotation = rotation,
+            cropLeft = edits?.cropLeft ?: 0.0f,
+            cropTop = edits?.cropTop ?: 0.0f,
+            cropRight = edits?.cropRight ?: 1.0f,
+            cropBottom = edits?.cropBottom ?: 1.0f,
+            cropModeActive = false
+        )
+
+        // Clamp pan offsets so photo quad does not pan completely off-screen in NDC coordinates
+        val effW = fitScaleX * zoomScale
+        val effH = fitScaleY * zoomScale
+        val maxPanX = maxOf(0.0f, effW - 1.0f)
+        val maxPanY = maxOf(0.0f, effH - 1.0f)
+
+        val rawNdcPanX = (panX / (viewWidth * 0.5f))
+        val rawNdcPanY = (-panY / (viewHeight * 0.5f))
+        val ndcPanX = rawNdcPanX.coerceIn(-maxPanX, maxPanX)
+        val ndcPanY = rawNdcPanY.coerceIn(-maxPanY, maxPanY)
 
         // Vertex uniforms
         if (uFitScaleLoc != -1) GLES30.glUniform2f(uFitScaleLoc, fitScaleX, fitScaleY)
         if (uZoomScaleLoc != -1) GLES30.glUniform1f(uZoomScaleLoc, zoomScale)
-        // Pan offset normalized to NDC (-1..1) space
-        val ndcPanX = (panX / (viewWidth * 0.5f))
-        val ndcPanY = (-panY / (viewHeight * 0.5f))
         if (uPanOffsetLoc != -1) GLES30.glUniform2f(uPanOffsetLoc, ndcPanX, ndcPanY)
-        if (uFlipLoc != -1) {
-            val flipH = if (edits?.flipHorizontal == true) 1.0f else 0.0f
-            val flipV = if (edits?.flipVertical == true) 1.0f else 0.0f
-            GLES30.glUniform2f(uFlipLoc, flipH, flipV)
-        }
+        // Flips are already applied in calculateQuadUVs; pass identity to vertex shader
+        if (uFlipLoc != -1) GLES30.glUniform2f(uFlipLoc, 0.0f, 0.0f)
 
         // Bind all 6 canonical textures to their units before drawing
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
@@ -352,7 +451,7 @@ class DarkroomGlRenderer(private val context: android.content.Context) : GLSurfa
         GLES30.glActiveTexture(GLES30.GL_TEXTURE5)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, proofLutTex)
 
-        // Draw quad
+        // Draw quad with dynamic UVs
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glEnableVertexAttribArray(1)
         vertexBuffer.position(0)
@@ -369,15 +468,48 @@ class DarkroomGlRenderer(private val context: android.content.Context) : GLSurfa
     }
 
     /**
-     * Updates the active photo bitmap for GPU texture upload.
+     * Uploads a Linear Rec.2020 binned RAW preview record (RGBA16F) into the GPU texture cache.
+     */
+    fun loadRawPreview(record: RawPreviewRecord) {
+        synchronized(lock) {
+            if (currentLoadedRecord === record && pendingImage == null && hasUploadedTexture) {
+                return
+            }
+            pendingImage = PendingImage.Raw(record)
+            currentLoadedRecord = record
+            currentLoadedBitmap = null
+            hasUploadedTexture = false
+        }
+        viewCallback?.requestRender()
+    }
+
+    /**
+     * Uploads a standard sRGB photo bitmap into the GPU texture cache.
      */
     fun loadBitmap(bitmap: Bitmap) {
         synchronized(lock) {
-            if (currentLoadedBitmap === bitmap && pendingBitmap == null) {
+            if (currentLoadedBitmap === bitmap && pendingImage == null && hasUploadedTexture) {
                 return
             }
-            pendingBitmap = bitmap
+            pendingImage = PendingImage.Srgb(bitmap)
             currentLoadedBitmap = bitmap
+            currentLoadedRecord = null
+            hasUploadedTexture = false
+        }
+        viewCallback?.requestRender()
+    }
+
+    /**
+     * Clears any active or pending photo texture, leaving the viewport cleared to darkroom neutral background.
+     */
+    fun clearTexture() {
+        synchronized(lock) {
+            pendingImage = null
+            currentLoadedRecord = null
+            currentLoadedBitmap = null
+            hasUploadedTexture = false
+            currentEdits = null
+            needsUniformUpdate = true
         }
         viewCallback?.requestRender()
     }
@@ -405,9 +537,7 @@ class DarkroomGlRenderer(private val context: android.content.Context) : GLSurfa
     }
 
     /**
-     * Packs the 48-byte UBO buffer matching the canonical WGSL ViewfinderUniforms struct:
-     * exposureEv, contrastGain, agxMode, emulsion, pushPullEv, printMedia, enlargerFilter,
-     * paperGrade, processDepth, lensCorrection, focusPeaking, loupeZoom.
+     * Packs the 368-byte UBO buffer matching the canonical WGSL ShaderUniforms struct.
      */
     private fun packUniforms(edits: EditSettings) {
         DarkroomUniformPacker.pack(
@@ -416,8 +546,10 @@ class DarkroomGlRenderer(private val context: android.content.Context) : GLSurfa
             texWidth = texWidth,
             texHeight = texHeight,
             isOriginal = isShowingOriginal,
-            isLinearRaw = false,
-            isIntermediate = false
+            isLinearRaw = isLinearRaw,
+            isIntermediate = false,
+            asShotTemperature = asShotTemperature,
+            asShotTint = asShotTint
         )
     }
 

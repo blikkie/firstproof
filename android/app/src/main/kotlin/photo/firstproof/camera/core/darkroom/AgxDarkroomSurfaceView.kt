@@ -35,6 +35,20 @@ class AgxDarkroomSurfaceView @JvmOverloads constructor(
     }
 
     /**
+     * Uploads a 16-bit half-float Linear Rec.2020 RAW buffer into the GPU texture cache.
+     */
+    fun loadRawPreview(record: uniffi.firstproof_core.RawPreviewRecord) {
+        renderer.loadRawPreview(record)
+    }
+
+    /**
+     * Clears the current GPU texture and development state, rendering a clean background.
+     */
+    fun clearTexture() {
+        renderer.clearTexture()
+    }
+
+    /**
      * Updates active develop adjustments (Exposure, Contrast, Highlights, Shadows,
      * Emulsion Archetypes, Print Media, etc.), triggering an immediate sub-millisecond GPU redraw.
      */
