@@ -824,7 +824,7 @@ fn cmd_shaders(args: &[String]) -> Result<(), String> {
     let mut glsl_path = PathBuf::from("web/src/shaders/GeneratedGLSL.ts");
     let mut wgsl_path = PathBuf::from("web/src/shaders/CanonicalWGSL.ts");
     let mut android_path = PathBuf::from("android/app/src/main/kotlin/photo/firstproof/camera/core/viewfinder/ViewfinderShader.kt");
-    let android_darkroom_path = PathBuf::from("android/app/src/main/kotlin/photo/firstproof/camera/core/darkroom/DarkroomShader.kt");
+    let android_darkroom_glsl_path = PathBuf::from("android/app/src/main/assets/shaders/darkroom.frag.glsl");
 
     let mut i = 0;
     while i < args.len() {
@@ -896,15 +896,12 @@ export const CANONICAL_DARKROOM_WGSL = `{}`;
     let android_content = firstproof_engine::shader::compile_to_android_viewfinder_kotlin()
         .map_err(|e| e.to_string())?;
 
-    let android_darkroom_content = firstproof_engine::shader::compile_to_android_darkroom_kotlin()
-        .map_err(|e| e.to_string())?;
-
     let targets = [
         ("MSL (.metal)", &msl_path, &msl_content),
         ("WebGL 2 (GLSL TS)", &glsl_path, &glsl_content),
         ("WebGPU (WGSL TS)", &wgsl_path, &wgsl_content),
         ("Android Viewfinder (GLES 3.0 KT)", &android_path, &android_content),
-        ("Android Darkroom (GLES 3.0 KT)", &android_darkroom_path, &android_darkroom_content),
+        ("Android Darkroom Asset (GLSL)", &android_darkroom_glsl_path, &raw_glsl),
     ];
 
     if check_only {

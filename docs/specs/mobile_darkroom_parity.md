@@ -69,7 +69,7 @@ The initial Android Milestone 5 mobile darkroom landed filmstrip culling, `.xmp`
 ## 4. Incremental Execution Tracker
 
 - `[x]` **Increment 0**: Decouple Camera Shooting Presets from Darkroom Photo Edits *(Fixes upside-down portrait captures & edit leakage)*
-- `[ ]` **Increment 1**: Canonical `darkroom.wgsl` Asset Pipeline for Android *(Restores ADR-0003)*
+- `[x]` **Increment 1**: Canonical `darkroom.wgsl` Asset Pipeline for Android *(Restores ADR-0003)*
 - `[ ]` **Increment 2**: Linear Rec.2020 `RGBA16F` GPU Renderer & Binned RAW Intake *(Fixes Exposure, Push/Pull, Tone, Color, Emulsion, and Print sliders at 60 FPS)*
 - `[ ]` **Increment 3**: Honest Export & Instant Share Sheet Parity *(Fixes stale `COVER.jpg` shares; adds format/quality sheet)*
 - `[ ]` **Increment 4**: Develop, Emulsion, Print & Detail Inspector Controls Parity *(WB presets, Auto WB/Tone, Split Toning, Original Peek, Reset, 12 stocks, Grain, Enlarger Filters, Detail)*
@@ -96,7 +96,7 @@ The initial Android Milestone 5 mobile darkroom landed filmstrip culling, `.xmp`
   - `./gradlew testDebugUnitTest` asserting 3 consecutive portrait captures all persist `rotation = 90` and darkroom edits never alter camera presets.
   - Live test on Pixel 11 Pro: take 3 portrait captures in a row and confirm all 3 `.xmp` sidecars record `<pm:rotation>90</pm:rotation>` and render upright.
 
-### Increment 1 — Canonical `darkroom.wgsl` Asset Pipeline for Android
+### Increment 1 — Canonical `darkroom.wgsl` Asset Pipeline for Android *(Completed)*
 - **Goal**: Restore canonical `darkroom.wgsl` as single source of truth on Android via generated GLSL asset file, removing the `viewfinder.wgsl` darkroom overload.
 - **Files**:
   - `firstproof-engine/src/shader/mod.rs`

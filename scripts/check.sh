@@ -153,6 +153,11 @@ PID_ANDROID=""
 # --- Track A: Rust Core & Engine ---
 if [[ "$RUN_RUST" -eq 1 ]]; then
     (
+        # Ensure XDG_DATA_HOME is writable in isolated or sandbox environments
+        if [[ ! -w "${XDG_DATA_HOME:-$HOME/.local/share}" ]]; then
+            export XDG_DATA_HOME="${TMP_DIR}/xdg_data"
+            mkdir -p "$XDG_DATA_HOME"
+        fi
         if cargo deny --version >/dev/null 2>&1; then
             echo "    [Rust] Running license compliance gate..."
             cargo deny check licenses
@@ -168,7 +173,9 @@ if [[ "$RUN_RUST" -eq 1 ]]; then
         echo "    [Rust] Building & verifying WebAssembly..."
         (cd firstproof-wasm && wasm-pack build ${WASM_BUILD_FLAG} --target web --out-dir pkg >/dev/null 2>&1)
         (cd firstproof-wasm && wasm-pack build ${WASM_BUILD_FLAG} --target nodejs --out-dir pkg-node >/dev/null 2>&1)
-        node firstproof-wasm/test_wasm.js >/dev/null
+        if command -v node >/dev/null 2>&1; then
+            node firstproof-wasm/test_wasm.js >/dev/null
+        fi
         echo "    ✅ [Rust Track] Passed cleanly"
     ) > "$TMP_DIR/rust.log" 2>&1 &
     PID_RUST=$!
@@ -206,6 +213,15 @@ fi
 if [[ "$RUN_ANDROID" -eq 1 ]]; then
     if [[ -x "android/gradlew" ]]; then
         (
+            # Resolve working JAVA_HOME if unset or pointing to invalid directory without bin/java
+            if [[ -z "$JAVA_HOME" || ! -x "$JAVA_HOME/bin/java" ]]; then
+                for jdk in "$HOME/.gradle/jdks"/* /usr/lib/jvm/*; do
+                    if [[ -x "$jdk/bin/java" ]]; then
+                        export JAVA_HOME="$jdk"
+                        break
+                    fi
+                done
+            fi
             echo "    [Android] Running Gradle unit tests..."
             (cd android && ./gradlew testDebugUnitTest --quiet)
             echo "    ✅ [Android Track] Passed cleanly"

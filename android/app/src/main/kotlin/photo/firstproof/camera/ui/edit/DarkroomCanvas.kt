@@ -100,27 +100,6 @@ fun DarkroomCanvas(
 
     val context = LocalContext.current
 
-    // Re-render preview texture when emulsion archetype or print media changes away from as-shot
-    var lastRenderedEmulsion by remember(item?.stem) { mutableStateOf(activeEdits.emulsionArchetype) }
-    var lastRenderedPrintMedia by remember(item?.stem) { mutableStateOf(activeEdits.printMedia) }
-
-    LaunchedEffect(item?.stem, activeEdits.emulsionArchetype, activeEdits.printMedia) {
-        if (item != null && item.dngFile.exists()) {
-            if (activeEdits.emulsionArchetype != lastRenderedEmulsion || activeEdits.printMedia != lastRenderedPrintMedia) {
-                lastRenderedEmulsion = activeEdits.emulsionArchetype
-                lastRenderedPrintMedia = activeEdits.printMedia
-                val bmp = withContext(Dispatchers.IO) {
-                    DarkroomPreviewRenderer.renderPreview(context.cacheDir, item, activeEdits)
-                }
-                if (bmp != null) {
-                    currentBitmap = bmp
-                    surfaceView?.loadBitmap(bmp)
-                    surfaceView?.updateEdits(activeEdits)
-                }
-            }
-        }
-    }
-
     // Ensure bitmap and edits are synced when surfaceView becomes available
     LaunchedEffect(surfaceView, currentBitmap) {
         val sv = surfaceView

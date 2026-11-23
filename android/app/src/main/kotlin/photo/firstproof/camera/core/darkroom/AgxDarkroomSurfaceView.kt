@@ -18,7 +18,7 @@ class AgxDarkroomSurfaceView @JvmOverloads constructor(
     attrs: AttributeSet? = null
 ) : GLSurfaceView(context, attrs) {
 
-    val renderer = DarkroomGlRenderer()
+    val renderer = DarkroomGlRenderer(context)
 
     init {
         setEGLContextClientVersion(3)

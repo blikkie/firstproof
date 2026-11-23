@@ -228,7 +228,7 @@ fun PortraitCameraLayout(
             ProControlDeck(
                 viewModel = viewModel,
                 state = state,
-                uiRotationAngle = uiRotationAngle,
+                uiRotationAngle = 0f,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp, vertical = 2.dp)

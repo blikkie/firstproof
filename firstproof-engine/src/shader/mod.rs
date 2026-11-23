@@ -246,6 +246,7 @@ pub fn compile_to_glsl() -> Result<String, ShaderError> {
     glsl_binding_map.insert(naga::ResourceBinding { group: 0, binding: 5 }, 2); // master curve 2
     glsl_binding_map.insert(naga::ResourceBinding { group: 0, binding: 6 }, 3); // rgb curve 3
     glsl_binding_map.insert(naga::ResourceBinding { group: 0, binding: 8 }, 4); // gain map 4
+    glsl_binding_map.insert(naga::ResourceBinding { group: 0, binding: 11 }, 5); // proof lut 5
     
     let glsl_options = glsl::Options {
         version: glsl::Version::Embedded { version: 300, is_webgl: true },
@@ -376,131 +377,6 @@ smooth out vec2 _vs2fs_location0;
 void main() {{
     gl_Position = aPosition;
     _vs2fs_location0 = (uTexMatrix * aTexCoord).xy;
-}}
-"""
-
-    const val FRAGMENT_SHADER_SOURCE = """{}"""
-
-    fun compileShader(type: Int, source: String): Int {{
-        val shader = GLES30.glCreateShader(type)
-        if (shader == 0) {{
-            Log.e(TAG, "Could not create shader type: " + type)
-            return 0
-        }}
-        GLES30.glShaderSource(shader, source)
-        GLES30.glCompileShader(shader)
-        val compiled = IntArray(1)
-        GLES30.glGetShaderiv(shader, GLES30.GL_COMPILE_STATUS, compiled, 0)
-        if (compiled[0] == 0) {{
-            val info = GLES30.glGetShaderInfoLog(shader)
-            Log.e(TAG, "Could not compile shader " + type + ": " + info)
-            GLES30.glDeleteShader(shader)
-            return 0
-        }}
-        return shader
-    }}
-
-    fun createProgram(vertexSrc: String, fragmentSrc: String): Int {{
-        val vertexShader = compileShader(GLES30.GL_VERTEX_SHADER, vertexSrc)
-        if (vertexShader == 0) return 0
-        val fragmentShader = compileShader(GLES30.GL_FRAGMENT_SHADER, fragmentSrc)
-        if (fragmentShader == 0) {{
-            GLES30.glDeleteShader(vertexShader)
-            return 0
-        }}
-
-        val program = GLES30.glCreateProgram()
-        if (program == 0) {{
-            Log.e(TAG, "Could not create GLES30 program")
-            GLES30.glDeleteShader(vertexShader)
-            GLES30.glDeleteShader(fragmentShader)
-            return 0
-        }}
-
-        GLES30.glAttachShader(program, vertexShader)
-        GLES30.glAttachShader(program, fragmentShader)
-        GLES30.glLinkProgram(program)
-
-        val linked = IntArray(1)
-        GLES30.glGetProgramiv(program, GLES30.GL_LINK_STATUS, linked, 0)
-        if (linked[0] == 0) {{
-            val info = GLES30.glGetProgramInfoLog(program)
-            Log.e(TAG, "Could not link program: " + info)
-            GLES30.glDeleteProgram(program)
-            GLES30.glDeleteShader(vertexShader)
-            GLES30.glDeleteShader(fragmentShader)
-            return 0
-        }}
-
-        return program
-    }}
-}}
-"##,
-        adapted_glsl.trim_end()
-    );
-
-    Ok(kt_content)
-}
-
-/// Compiles and formats the complete Android DarkroomShader.kt source file,
-/// adapting the Naga-transpiled canonical viewfinder GLSL for standard GLES 3.0 texture rendering.
-pub fn compile_to_android_darkroom_kotlin() -> Result<String, ShaderError> {
-    let raw_glsl = compile_viewfinder_glsl()?;
-
-    let mut adapted_glsl = String::new();
-    let lines: Vec<&str> = raw_glsl.lines().collect();
-
-    for line in lines {
-        if line.contains("sampler2D _group_0_binding_1_fs;") || line.contains("sampler2D u_viewfinder_texture;") {
-            adapted_glsl.push_str("uniform sampler2D uTexture;\n");
-        } else if line.contains("_group_0_binding_1_fs") {
-            adapted_glsl.push_str(&line.replace("_group_0_binding_1_fs", "uTexture"));
-            adapted_glsl.push('\n');
-        } else {
-            adapted_glsl.push_str(line);
-            adapted_glsl.push('\n');
-        }
-    }
-
-    let kt_content = format!(
-        r##"package photo.firstproof.camera.core.darkroom
-
-// AUTO-GENERATED from canonical WGSL by firstproof-cli shaders
-// DO NOT EDIT DIRECTLY. Edit firstproof-engine/shaders/*.wgsl instead.
-
-import android.opengl.GLES30
-import android.util.Log
-
-/**
- * OpenGL ES 3.0 shader program evaluating the complete First Proof Darkroom pipeline:
- * Exposure, Contrast, Emulsion Archetypes, Push/Pull Exposure, Print Media Substrates,
- * Paper Grade, Process Depth, and AgX Filmic Tone Mapping at 60 fps in real-time on GPU.
- */
-object DarkroomShader {{
-
-    private const val TAG = "DarkroomShader"
-
-    const val SHADER_UNIFORM_BLOCK_NAME = "ViewfinderUniforms_block_0Fragment"
-    const val SHADER_UNIFORM_SIZE_BYTES = 48
-
-    const val VERTEX_SHADER_SOURCE = """#version 300 es
-layout(location = 0) in vec4 aPosition;
-layout(location = 1) in vec2 aTexCoord;
-
-uniform vec2 uFitScale;
-uniform float uZoomScale;
-uniform vec2 uPanOffset;
-uniform vec2 uFlip;
-
-smooth out vec2 _vs2fs_location0;
-
-void main() {{
-    vec2 pos = aPosition.xy * uFitScale * uZoomScale + uPanOffset;
-    gl_Position = vec4(pos, 0.0, 1.0);
-    vec2 uv = aTexCoord;
-    if (uFlip.x > 0.5) {{ uv.x = 1.0 - uv.x; }}
-    if (uFlip.y > 0.5) {{ uv.y = 1.0 - uv.y; }}
-    _vs2fs_location0 = uv;
 }}
 """
 

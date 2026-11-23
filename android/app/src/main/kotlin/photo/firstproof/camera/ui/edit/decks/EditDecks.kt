@@ -1,9 +1,10 @@
 package photo.firstproof.camera.ui.edit.decks
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,10 +14,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,28 +41,89 @@ import photo.firstproof.camera.ui.common.TextSecondary
 import photo.firstproof.camera.ui.common.getPrintMediaDisplayName
 import photo.firstproof.camera.ui.main.AppUiState
 import photo.firstproof.camera.ui.main.MainScreenViewModel
+import uniffi.firstproof_engine.EmulsionArchetype
 import uniffi.firstproof_engine.PrintMediaMode
 
 @Composable
 fun FilmCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
+    var expanded by remember { mutableStateOf(false) }
+
+    val currentChoice = FilmStockChoices.find {
+        it.archetype == state.activeEmulsion && it.remjet == state.remjetBacking
+    } ?: FilmStockChoices.first()
+
     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
         Text("EMULSION ARCHETYPE", color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
         Spacer(modifier = Modifier.height(8.dp))
-        Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-            FilmStockChoices.take(8).forEach { choice ->
-                val isSelected = state.activeEmulsion == choice.archetype && state.remjetBacking == choice.remjet
+
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(SurfaceDark)
+                    .border(1.dp, Color(0xFF333333), RoundedCornerShape(8.dp))
+                    .clickable { expanded = true }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = choice.displayName,
-                    color = if (isSelected) AccentAmber else TextSecondary,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    modifier = Modifier
-                        .padding(end = 6.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (isSelected) Color(0xFF333333) else SurfaceDark)
-                        .clickable { viewModel.setEmulsion(choice.archetype, choice.remjet) }
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                    text = currentChoice.displayName,
+                    color = if (currentChoice.archetype != EmulsionArchetype.NONE) AccentAmber else Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
                 )
+                Text(
+                    text = if (expanded) "▲" else "▼",
+                    color = AccentAmber,
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                modifier = Modifier
+                    .background(SurfaceDark)
+                    .border(1.dp, Color(0xFF383838), RoundedCornerShape(8.dp))
+            ) {
+                FilmStockChoices.forEach { choice ->
+                    val isSelected = state.activeEmulsion == choice.archetype && state.remjetBacking == choice.remjet
+                    DropdownMenuItem(
+                        text = {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = choice.displayName,
+                                    color = if (isSelected) AccentAmber else Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                                if (isSelected) {
+                                    Text(
+                                        text = "✓",
+                                        color = AccentAmber,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(start = 12.dp)
+                                    )
+                                }
+                            }
+                        },
+                        onClick = {
+                            viewModel.setEmulsion(choice.archetype, choice.remjet)
+                            expanded = false
+                        },
+                        modifier = Modifier.background(if (isSelected) Color(0xFF2C2C2C) else Color.Transparent)
+                    )
+                }
             }
         }
 
@@ -78,24 +146,81 @@ fun FilmCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
 
 @Composable
 fun PrintCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
+    var expanded by remember { mutableStateOf(false) }
+    val currentMedia = state.activePrintMedia
+
     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
         Text("PRINT MEDIA SUBSTRATE", color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
         Spacer(modifier = Modifier.height(8.dp))
-        Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-            PrintMediaMode.entries.forEach { media ->
-                val isSelected = state.activePrintMedia == media
+
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(SurfaceDark)
+                    .border(1.dp, Color(0xFF333333), RoundedCornerShape(8.dp))
+                    .clickable { expanded = true }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = getPrintMediaDisplayName(media),
-                    color = if (isSelected) AccentAmber else TextSecondary,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    modifier = Modifier
-                        .padding(end = 6.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (isSelected) Color(0xFF333333) else SurfaceDark)
-                        .clickable { viewModel.setPrintMedia(media) }
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                    text = getPrintMediaDisplayName(currentMedia),
+                    color = if (currentMedia != PrintMediaMode.NONE) AccentAmber else Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
                 )
+                Text(
+                    text = if (expanded) "▲" else "▼",
+                    color = AccentAmber,
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                modifier = Modifier
+                    .background(SurfaceDark)
+                    .border(1.dp, Color(0xFF383838), RoundedCornerShape(8.dp))
+            ) {
+                PrintMediaMode.entries.forEach { media ->
+                    val isSelected = currentMedia == media
+                    DropdownMenuItem(
+                        text = {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = getPrintMediaDisplayName(media),
+                                    color = if (isSelected) AccentAmber else Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                                if (isSelected) {
+                                    Text(
+                                        text = "✓",
+                                        color = AccentAmber,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(start = 12.dp)
+                                    )
+                                }
+                            }
+                        },
+                        onClick = {
+                            viewModel.setPrintMedia(media)
+                            expanded = false
+                        },
+                        modifier = Modifier.background(if (isSelected) Color(0xFF2C2C2C) else Color.Transparent)
+                    )
+                }
             }
         }
     }

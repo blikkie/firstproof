@@ -37,36 +37,21 @@ fn viewfinderFragment(in: VertexOutput) -> @location(0) vec4<f32> {
         uv = vec2<f32>(0.5, 0.5) + p * scale;
     }
     let cameraSample = textureSample(u_viewfinder_texture, u_viewfinder_sampler, uv);
-    var displaySrgb: vec3<f32>;
 
-    if (vf_uniforms.agxMode == 0) {
-        // Intermediate / already-rendered proof texture:
-        // Texture already has emulsion and tone mapping baked in.
-        // Modulate exposure and contrast around 0.18 middle gray without double-tone-mapping.
-        let linearSrgb = srgbGammaToLinear3(cameraSample.rgb) * exp2(vf_uniforms.exposureEv);
-        var contrasted = linearSrgb;
-        if (abs(vf_uniforms.contrastGain - 1.0) > 0.001) {
-            contrasted = clamp((linearSrgb - vec3<f32>(0.18)) * vf_uniforms.contrastGain + vec3<f32>(0.18), vec3<f32>(0.0), vec3<f32>(1.0));
-        } else {
-            contrasted = clamp(linearSrgb, vec3<f32>(0.0), vec3<f32>(1.0));
-        }
-        displaySrgb = linearToSrgbGamma3(contrasted);
+    // Raw scene-referred stream: Full Photochemical Emulsion + AgX Filmic Pipeline
+    let linearSrgb = srgbGammaToLinear3(cameraSample.rgb) * exp2(vf_uniforms.exposureEv);
+    let rec2020 = LINEAR_SRGB_TO_REC2020 * linearSrgb;
+    let emulRec2020 = applyRecordingEmulsion(rec2020, vf_uniforms.emulsion, vf_uniforms.pushPullEv, vf_uniforms.enlargerFilter);
+    var linearOut: vec3<f32>;
+    if (vf_uniforms.agxMode == 1) {
+        // AgX Standard maps Rec.2020 -> Linear sRGB
+        linearOut = agxToneMap(emulRec2020, vf_uniforms.contrastGain);
     } else {
-        // Raw scene-referred stream: Full Photochemical Emulsion + AgX Filmic Pipeline
-        let linearSrgb = srgbGammaToLinear3(cameraSample.rgb) * exp2(vf_uniforms.exposureEv);
-        let rec2020 = LINEAR_SRGB_TO_REC2020 * linearSrgb;
-        let emulRec2020 = applyRecordingEmulsion(rec2020, vf_uniforms.emulsion, vf_uniforms.pushPullEv, vf_uniforms.enlargerFilter);
-        var linearOut: vec3<f32>;
-        if (vf_uniforms.agxMode == 1) {
-            // AgX Standard maps Rec.2020 -> Linear sRGB
-            linearOut = agxToneMap(emulRec2020, vf_uniforms.contrastGain);
-        } else {
-            // AgX Vivid maps Rec.2020 -> Linear sRGB (Sobotka ASC-CDL Punchy)
-            linearOut = agxToneMapVivid(emulRec2020, vf_uniforms.contrastGain);
-        }
-        let printOut = applyPrintMedia(linearOut, vf_uniforms.printMedia, vf_uniforms.enlargerFilter, vf_uniforms.paperGrade, vf_uniforms.processDepth);
-        displaySrgb = linearToSrgbGamma3(printOut);
+        // AgX Vivid maps Rec.2020 -> Linear sRGB (Sobotka ASC-CDL Punchy)
+        linearOut = agxToneMapVivid(emulRec2020, vf_uniforms.contrastGain);
     }
+    let printOut = applyPrintMedia(linearOut, vf_uniforms.printMedia, vf_uniforms.enlargerFilter, vf_uniforms.paperGrade, vf_uniforms.processDepth);
+    var displaySrgb = linearToSrgbGamma3(printOut);
 
 
     // Focus Peaking: High-acutance Laplacian 2nd-derivative sharpness detection overlay.
