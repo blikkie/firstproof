@@ -23,8 +23,7 @@ This document strictly tracks pending and deferred features calibrated against o
    - Tactile review contact sheet filmstrip with single-gesture star ratings (`1`..`5`) and pick/reject flags (`P`/`X`) syncing to `.xmp` sidecars.
    - Sub-600ms flagship NEON instant proof export and Android OS Share Sheet invocation (`Intent.ACTION_SEND`).
    - Local P2P Wi-Fi Sync Bridge via ephemeral QR code pairing with First Proof desktop.
-3. **Physical Evaluation of Delivered Printique 4×6" Luster Proof Matrix** (Dmax, silver grain clumpiness, and print media substrates under D50/D65 gallery illumination).
-4. **Story 5.1: First Proof Local Peer-to-Peer Sync Bridge & Cloud Liberation** (Post-v1)
+3. **Story 5.1: First Proof Local Peer-to-Peer Sync Bridge & Cloud Liberation** (Post-v1)
 
 ---
 

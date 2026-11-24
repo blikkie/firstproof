@@ -672,6 +672,10 @@ This archive tracks completed stories and features moved from the active backlog
     - Wired CPU export directly to `firstproof_engine::color::pipeline::apply_point_spread_halation`, evaluating continuous $C^1$ quadratic shoulder excess $(y - 0.55)^2 / (0.25 + (y - 0.55))$ with a 2D separable continuous exponential convolution kernel ($w = e^{-d / \lambda}$).
     - Enforced optical integrity: Rochester Cinema 500 with intact carbon remjet produces zero halation; stripped remjet produces natural continuous red-shifted bloom ($R > G > B$); Baoding Silver 100 produces continuous neutral panchromatic glow.
   - *Physical Lab Verification Run*: Successfully executed archival RCD demosaicing and Rec.2020 wide-gamut rendering across 5 diverse real-world challenge scenes (Portrait, Night Scene, Textured Documentary, Saturated Primaries, HDR Sunset), generating exactly 105 upload-ready 300 DPI JPEGs ($1800 \times 1200$) in `~/Desktop/Printique Proof Run (4x6 Luster)/` for physical printing on Printique's continuous-tone silver halide Luster paper ($0.32/print, $33.60 total order).
+  - *Physical Lab Evaluation & Ground Truth Verification*:
+    - Evaluated physical Printique 4×6" continuous-tone silver halide luster prints across the 21-variation matrix.
+    - Verified tonal and substrate characteristics: prints exhibit high fidelity and distinct archetype separation matching on-screen soft-proof and viewport rendering.
+    - Confirmed grain behavior: sensitometric grain emulation can still register somewhat like synthetic noise on fine physical luster emulsion, reinforcing the architectural decision to keep grain strictly disabled by default (`isEmulsionGrainEnabled: false`).
 
 ---
 
