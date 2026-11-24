@@ -312,9 +312,9 @@ pub fn compile_viewfinder_glsl() -> Result<String, ShaderError> {
     Ok(glsl_out)
 }
 
-/// Compiles and formats the complete Android AgxFilmicShader.kt source file,
-/// adapting the Naga-transpiled canonical GLSL for Camera2 OES external preview stream.
-pub fn compile_to_android_viewfinder_kotlin() -> Result<String, ShaderError> {
+/// Compiles the canonical viewfinder WGSL shader to OpenGL ES 3.0 GLSL for Android,
+/// adapting the Naga-transpiled GLSL for the Camera2 OES external preview stream.
+pub fn compile_to_android_viewfinder_glsl() -> Result<String, ShaderError> {
     let raw_glsl = compile_viewfinder_glsl()?;
 
     // Adapt Naga GLSL for Android Camera2 SurfaceTexture external OES texture:
@@ -344,102 +344,6 @@ pub fn compile_to_android_viewfinder_kotlin() -> Result<String, ShaderError> {
         }
     }
 
-    let kt_content = format!(
-        r##"package photo.firstproof.camera.core.viewfinder
-
-// AUTO-GENERATED from canonical WGSL by firstproof-cli shaders (Story 4.8 / Epic 5.6)
-// DO NOT EDIT DIRECTLY. Edit firstproof-engine/shaders/*.wgsl instead.
-
-import android.opengl.GLES30
-import android.util.Log
-
-/**
- * OpenGL ES 3.0 shader program evaluating AgX Filmic Tone Mapping,
- * 11 Photochemical Emulsion Archetypes, and 7 Curated Fine-Art Print Media
- * in real-time Linear Rec.2020 at 60 fps.
- *
- * Mechanically transpiled via Naga from canonical WGSL shaders.
- */
-object ViewfinderShader {{
-
-    private const val TAG = "ViewfinderShader"
-
-    const val SHADER_UNIFORM_BLOCK_NAME = "ViewfinderUniforms_block_0Fragment"
-    const val SHADER_UNIFORM_SIZE_BYTES = 48
-
-    const val VERTEX_SHADER_SOURCE = """#version 300 es
-layout(location = 0) in vec4 aPosition;
-layout(location = 1) in vec4 aTexCoord;
-
-uniform mat4 uTexMatrix;
-smooth out vec2 _vs2fs_location0;
-
-void main() {{
-    gl_Position = aPosition;
-    _vs2fs_location0 = (uTexMatrix * aTexCoord).xy;
-}}
-"""
-
-    const val FRAGMENT_SHADER_SOURCE = """{}"""
-
-    fun compileShader(type: Int, source: String): Int {{
-        val shader = GLES30.glCreateShader(type)
-        if (shader == 0) {{
-            Log.e(TAG, "Could not create shader type: " + type)
-            return 0
-        }}
-        GLES30.glShaderSource(shader, source)
-        GLES30.glCompileShader(shader)
-        val compiled = IntArray(1)
-        GLES30.glGetShaderiv(shader, GLES30.GL_COMPILE_STATUS, compiled, 0)
-        if (compiled[0] == 0) {{
-            val info = GLES30.glGetShaderInfoLog(shader)
-            Log.e(TAG, "Could not compile shader " + type + ": " + info)
-            GLES30.glDeleteShader(shader)
-            return 0
-        }}
-        return shader
-    }}
-
-    fun createProgram(vertexSrc: String, fragmentSrc: String): Int {{
-        val vertexShader = compileShader(GLES30.GL_VERTEX_SHADER, vertexSrc)
-        if (vertexShader == 0) return 0
-        val fragmentShader = compileShader(GLES30.GL_FRAGMENT_SHADER, fragmentSrc)
-        if (fragmentShader == 0) {{
-            GLES30.glDeleteShader(vertexShader)
-            return 0
-        }}
-
-        val program = GLES30.glCreateProgram()
-        if (program == 0) {{
-            Log.e(TAG, "Could not create GLES30 program")
-            GLES30.glDeleteShader(vertexShader)
-            GLES30.glDeleteShader(fragmentShader)
-            return 0
-        }}
-
-        GLES30.glAttachShader(program, vertexShader)
-        GLES30.glAttachShader(program, fragmentShader)
-        GLES30.glLinkProgram(program)
-
-        val linked = IntArray(1)
-        GLES30.glGetProgramiv(program, GLES30.GL_LINK_STATUS, linked, 0)
-        if (linked[0] == 0) {{
-            val info = GLES30.glGetProgramInfoLog(program)
-            Log.e(TAG, "Could not link program: " + info)
-            GLES30.glDeleteProgram(program)
-            GLES30.glDeleteShader(vertexShader)
-            GLES30.glDeleteShader(fragmentShader)
-            return 0
-        }}
-
-        return program
-    }}
-}}
-"##,
-        adapted_glsl.trim_end()
-    );
-
-    Ok(kt_content)
+    Ok(adapted_glsl)
 }
 

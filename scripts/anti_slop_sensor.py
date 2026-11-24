@@ -393,8 +393,6 @@ def check_kotlin_file_size_budget():
     legacy_ratchet = {
         "CameraService.kt": 2088,
         "MainScreenViewModel.kt": 1328,
-        "EditModalSheets.kt": 786,
-        "EditDecks.kt": 785,
         "DarkroomGlRenderer.kt": 726,
         "DarkroomCanvas.kt": 594,
     }

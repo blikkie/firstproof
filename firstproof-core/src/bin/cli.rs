@@ -811,8 +811,8 @@ OPTIONS:
                      (default: web/src/shaders/GeneratedGLSL.ts)
     --wgsl <PATH>    Target path for WebGPU TypeScript WGSL output
                      (default: web/src/shaders/CanonicalWGSL.ts)
-    --android <PATH> Target path for Android Kotlin GLSL output
-                     (default: android/app/src/main/kotlin/photo/firstproof/camera/core/viewfinder/ViewfinderShader.kt)
+    --android <PATH> Target path for Android viewfinder GLSL asset output
+                     (default: android/app/src/main/assets/shaders/viewfinder.frag.glsl)
     -h, --help       Print this help message
 "#
     );
@@ -823,7 +823,7 @@ fn cmd_shaders(args: &[String]) -> Result<(), String> {
     let mut msl_path = PathBuf::from("FirstProofApp/Sources/Shaders/Shaders.metal");
     let mut glsl_path = PathBuf::from("web/src/shaders/GeneratedGLSL.ts");
     let mut wgsl_path = PathBuf::from("web/src/shaders/CanonicalWGSL.ts");
-    let mut android_path = PathBuf::from("android/app/src/main/kotlin/photo/firstproof/camera/core/viewfinder/ViewfinderShader.kt");
+    let mut android_path = PathBuf::from("android/app/src/main/assets/shaders/viewfinder.frag.glsl");
     let android_darkroom_glsl_path = PathBuf::from("android/app/src/main/assets/shaders/darkroom.frag.glsl");
 
     let mut i = 0;
@@ -893,14 +893,14 @@ export const CANONICAL_DARKROOM_WGSL = `{}`;
         raw_wgsl
     );
 
-    let android_content = firstproof_engine::shader::compile_to_android_viewfinder_kotlin()
+    let android_content = firstproof_engine::shader::compile_to_android_viewfinder_glsl()
         .map_err(|e| e.to_string())?;
 
     let targets = [
         ("MSL (.metal)", &msl_path, &msl_content),
         ("WebGL 2 (GLSL TS)", &glsl_path, &glsl_content),
         ("WebGPU (WGSL TS)", &wgsl_path, &wgsl_content),
-        ("Android Viewfinder (GLES 3.0 KT)", &android_path, &android_content),
+        ("Android Viewfinder Asset (GLES 3.0 GLSL)", &android_path, &android_content),
         ("Android Darkroom Asset (GLSL)", &android_darkroom_glsl_path, &raw_glsl),
     ];
 

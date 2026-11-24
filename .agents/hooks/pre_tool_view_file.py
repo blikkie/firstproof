@@ -27,7 +27,6 @@ def main():
         "firstproof_engine.kt",
         "darkroom.frag.glsl",
         "viewfinder.frag.glsl",
-        "ViewfinderShader.kt",
         "GeneratedGLSL.ts",
         "CanonicalWGSL.ts",
     )

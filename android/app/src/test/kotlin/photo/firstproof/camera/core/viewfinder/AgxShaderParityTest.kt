@@ -3,31 +3,45 @@ package photo.firstproof.camera.core.viewfinder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
- * Verifies that the mechanically generated [ViewfinderShader] adhering to
- * canonical WGSL specifications satisfies OpenGL ES 3.0 requirements:
+ * Verifies that the mechanically generated `assets/shaders/viewfinder.frag.glsl`
+ * adhering to canonical WGSL specifications satisfies OpenGL ES 3.0 requirements:
  * - Version 300 es declaration
  * - Uniform buffer object (UBO) block layout and 48-byte std140 packing
  * - Camera2 OES external texture samplers and extensions
- * - Complete AgX tone mapping curve, 11 emulsion archetypes, and 7 fine-art print media
+ * - Complete AgX tone mapping curve, emulsion archetypes, and print media
  */
 class AgxShaderParityTest {
 
+    private fun loadViewfinderFragmentShaderAsset(): String {
+        val candidates = listOf(
+            File("src/main/assets/${ViewfinderShader.SHADER_ASSET_PATH}"),
+            File("app/src/main/assets/${ViewfinderShader.SHADER_ASSET_PATH}")
+        )
+        val file = candidates.firstOrNull { it.exists() }
+            ?: error("Could not locate ${ViewfinderShader.SHADER_ASSET_PATH} from ${File(".").absolutePath}")
+        return file.readText()
+    }
+
     @Test
     fun testGeneratedShaderHeaderAndVersion() {
+        val fs = loadViewfinderFragmentShaderAsset()
+        assertEquals("shaders/viewfinder.frag.glsl", ViewfinderShader.SHADER_ASSET_PATH)
         assertTrue(
             "Vertex shader must target OpenGL ES 3.0 (#version 300 es)",
             ViewfinderShader.VERTEX_SHADER_SOURCE.trim().startsWith("#version 300 es")
         )
         assertTrue(
             "Fragment shader must target OpenGL ES 3.0 (#version 300 es)",
-            ViewfinderShader.FRAGMENT_SHADER_SOURCE.trim().startsWith("#version 300 es")
+            fs.trim().startsWith("#version 300 es")
         )
     }
 
     @Test
     fun testGeneratedShaderUniformBlockLayout() {
+        val fs = loadViewfinderFragmentShaderAsset()
         assertEquals(
             "Uniform block name must match Naga std140 fragment uniform block",
             "ViewfinderUniforms_block_0Fragment",
@@ -40,13 +54,13 @@ class AgxShaderParityTest {
         )
         assertTrue(
             "Fragment shader must define std140 uniform block for ViewfinderUniforms",
-            ViewfinderShader.FRAGMENT_SHADER_SOURCE.contains("ViewfinderUniforms_block_0Fragment")
+            fs.contains("ViewfinderUniforms_block_0Fragment")
         )
     }
 
     @Test
     fun testGeneratedShaderCamera2OesExtension() {
-        val fs = ViewfinderShader.FRAGMENT_SHADER_SOURCE
+        val fs = loadViewfinderFragmentShaderAsset()
         assertTrue(
             "Fragment shader must enable GL_OES_EGL_image_external_essl3 for Camera2 preview stream",
             fs.contains("#extension GL_OES_EGL_image_external_essl3 : enable")
@@ -59,7 +73,7 @@ class AgxShaderParityTest {
 
     @Test
     fun testGeneratedShaderColorScienceAndAgxCurve() {
-        val fs = ViewfinderShader.FRAGMENT_SHADER_SOURCE
+        val fs = loadViewfinderFragmentShaderAsset()
 
         // Horner polynomial coefficients for AgX 6th-order curve
         assertTrue(

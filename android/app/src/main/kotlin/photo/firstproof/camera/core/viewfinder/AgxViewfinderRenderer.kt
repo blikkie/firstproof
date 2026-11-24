@@ -1,5 +1,6 @@
 package photo.firstproof.camera.core.viewfinder
 
+import android.content.Context
 import android.graphics.SurfaceTexture
 import android.opengl.GLES11Ext
 import android.opengl.GLES30
@@ -18,6 +19,7 @@ import javax.microedition.khronos.opengles.GL10
  * and real-time photochemical film stock / AgX filmic tone mapping evaluation.
  */
 class AgxViewfinderRenderer(
+    private val context: Context,
     private val onSurfaceReady: (Surface, SurfaceTexture) -> Unit
 ) : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailableListener {
 
@@ -75,10 +77,7 @@ class AgxViewfinderRenderer(
     var viewCallback: GLSurfaceView? = null
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        programId = ViewfinderShader.createProgram(
-            ViewfinderShader.VERTEX_SHADER_SOURCE,
-            ViewfinderShader.FRAGMENT_SHADER_SOURCE
-        )
+        programId = ViewfinderShader.createProgram(context)
 
         if (programId == 0) {
             Log.e(tag, "Failed to compile ViewfinderShader program")

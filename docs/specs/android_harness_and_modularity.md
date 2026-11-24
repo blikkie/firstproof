@@ -72,7 +72,7 @@ All sensors run in under 200 ms total inside `scripts/anti_slop_sensor.py` (invo
 ## 4. Incremental Execution Tracker
 
 - `[x]` **Increment 1**: Harness, Token Defense, Build Targets & Regression Sensors *(Zero runtime risk; immediate AI speedup)*
-- `[ ]` **Increment 2**: `ViewfinderShader` Asset Extraction & `EditView` / Deck Decomposition *(Cuts per-turn context reads 50–70%)*
+- `[x]` **Increment 2**: `ViewfinderShader` Asset Extraction & `EditView` / Deck Decomposition *(Cuts per-turn context reads 50–70%)*
 - `[ ]` **Increment 3**: Narrow Kotlin FFI Error Handling *(Eliminate 30+ `catch (t: Throwable)` masks)*
 - `[ ]` **Increment 4**: `MainScreenViewModel` & `CameraService` Decomposition + Real JVM Behavioral Tests *(Run after or alongside remaining `mobile_darkroom_parity.md` Increments 6–7)*
 

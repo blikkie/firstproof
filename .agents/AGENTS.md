@@ -64,7 +64,7 @@
 
 ## 6. Token Efficiency & Reactive Execution
 - **Strict Zero-Polling Invariant**: When a long command is launched via `run_command` in the background, **never call `schedule` or `manage_task(status)` in a loop**. Simply inform the user and stop calling tools. The harness will automatically wake the agent when the task terminates.
-- **Token Defense for Generated Files**: Never read generated UniFFI bindings (`firstproof_core.swift`, `firstproof_engine.swift`, `firstproof_core.kt`, `firstproof_engine.kt`) or generated Naga shaders (`darkroom.frag.glsl`, `viewfinder.frag.glsl`, `ViewfinderShader.kt`, `GeneratedGLSL.ts`, `CanonicalWGSL.ts`)—enforced by `.agents/hooks.json`. Inspect `firstproof-core/src/lib.rs`, `firstproof-engine/src/lib.rs`, or `firstproof-engine/shaders/*.wgsl` instead. Never search inside `android/app/build/`.
+- **Token Defense for Generated Files**: Never read generated UniFFI bindings (`firstproof_core.swift`, `firstproof_engine.swift`, `firstproof_core.kt`, `firstproof_engine.kt`) or generated Naga shaders (`darkroom.frag.glsl`, `viewfinder.frag.glsl`, `GeneratedGLSL.ts`, `CanonicalWGSL.ts`)—enforced by `.agents/hooks.json`. Inspect `firstproof-core/src/lib.rs`, `firstproof-engine/src/lib.rs`, or `firstproof-engine/shaders/*.wgsl` instead. Never search inside `android/app/build/`.
 - **Slices for Large Files**: Always provide `StartLine` and `EndLine` (target 80–120 lines per slice) when reading files over 300 lines.
 - **Targeted Searches**: Always scope `grep_search` with specific `Includes` and `SearchPath` rather than searching the workspace root.
 - **Backlog Focus**: When inspecting `docs/roadmap/backlog.md`, read only the top 25 lines (`StartLine: 1, EndLine: 25`). Archive completed tasks to `docs/roadmap/completed.md`.

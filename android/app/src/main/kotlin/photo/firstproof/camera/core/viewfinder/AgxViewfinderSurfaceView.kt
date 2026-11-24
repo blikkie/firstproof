@@ -17,7 +17,7 @@ class AgxViewfinderSurfaceView @JvmOverloads constructor(
     onSurfaceReady: (Surface, android.graphics.SurfaceTexture) -> Unit = { _, _ -> }
 ) : GLSurfaceView(context, attrs) {
 
-    val renderer = AgxViewfinderRenderer(onSurfaceReady)
+    val renderer = AgxViewfinderRenderer(context, onSurfaceReady)
 
     init {
         setEGLContextClientVersion(3)
