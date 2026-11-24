@@ -80,11 +80,8 @@ class DarkroomGlRenderer(private val context: Context) : GLSurfaceView.Renderer 
     var panY = 0.0f
 
     @Volatile
-    var isShowingOriginal = false
-        set(value) {
-            field = value
-            needsUniformUpdate = true
-        }
+    var isShowingOriginal: Boolean = false
+        private set
 
     private sealed class PendingImage {
         data class Raw(val record: RawPreviewRecord) : PendingImage()
@@ -97,6 +94,7 @@ class DarkroomGlRenderer(private val context: Context) : GLSurfaceView.Renderer 
     private var currentLoadedBitmap: Bitmap? = null
     private var hasUploadedTexture = false
     private var currentEdits: EditSettings? = null
+    @Volatile
     private var needsUniformUpdate = true
 
     var viewCallback: GLSurfaceView? = null
@@ -337,7 +335,9 @@ class DarkroomGlRenderer(private val context: Context) : GLSurfaceView.Renderer 
                     GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
                     GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
                     hasUploadedTexture = true
-                    needsUniformUpdate = true
+                    synchronized(lock) {
+                        needsUniformUpdate = true
+                    }
                 }
                 is PendingImage.Srgb -> {
                     val bmp = toUpload.bitmap
@@ -356,7 +356,9 @@ class DarkroomGlRenderer(private val context: Context) : GLSurfaceView.Renderer 
                         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
                         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
                         hasUploadedTexture = true
-                        needsUniformUpdate = true
+                        synchronized(lock) {
+                            needsUniformUpdate = true
+                        }
                     }
                 }
             }
@@ -368,16 +370,23 @@ class DarkroomGlRenderer(private val context: Context) : GLSurfaceView.Renderer 
 
         GLES30.glUseProgram(programId)
 
-        // Retrieve active develop settings
-        val edits = synchronized(lock) { currentEdits }
+        // Atomically snapshot edits, dirty flag, and original-peek flag together
+        val edits: EditSettings?
+        val shouldUpdateUniforms: Boolean
+        val showOriginal: Boolean
+        synchronized(lock) {
+            edits = currentEdits
+            shouldUpdateUniforms = needsUniformUpdate
+            showOriginal = isShowingOriginal
+            needsUniformUpdate = false
+        }
 
         if (uboId != 0) {
             GLES30.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, uboId)
-            if (needsUniformUpdate) {
+            if (shouldUpdateUniforms) {
                 val active = edits ?: photo.firstproof.camera.core.capture.DefaultEditSettings.create()
-                packUniforms(active)
+                packUniforms(active, showOriginal)
                 GLES30.glBufferSubData(GLES30.GL_UNIFORM_BUFFER, 0, DarkroomShader.SHADER_UNIFORM_SIZE_BYTES, uboBuffer)
-                needsUniformUpdate = false
             }
             GLES30.glBindBufferBase(GLES30.GL_UNIFORM_BUFFER, 0, uboId)
         }
@@ -509,6 +518,7 @@ class DarkroomGlRenderer(private val context: Context) : GLSurfaceView.Renderer 
             currentLoadedBitmap = null
             hasUploadedTexture = false
             currentEdits = null
+            isShowingOriginal = false
             needsUniformUpdate = true
         }
         viewCallback?.requestRender()
@@ -527,6 +537,17 @@ class DarkroomGlRenderer(private val context: Context) : GLSurfaceView.Renderer 
     }
 
     /**
+     * Enables or disables before/after original peek on the canonical darkroom shader.
+     */
+    fun setShowOriginal(showOriginal: Boolean) {
+        synchronized(lock) {
+            isShowingOriginal = showOriginal
+            needsUniformUpdate = true
+        }
+        viewCallback?.requestRender()
+    }
+
+    /**
      * Updates interactive zoom and pan transforms.
      */
     fun updateTransform(zoom: Float, pan: android.opengl.Matrix? = null, offsetX: Float = 0f, offsetY: Float = 0f) {
@@ -539,13 +560,13 @@ class DarkroomGlRenderer(private val context: Context) : GLSurfaceView.Renderer 
     /**
      * Packs the 368-byte UBO buffer matching the canonical WGSL ShaderUniforms struct.
      */
-    private fun packUniforms(edits: EditSettings) {
+    private fun packUniforms(edits: EditSettings, showOriginal: Boolean) {
         DarkroomUniformPacker.pack(
             buffer = uboBuffer,
             edits = edits,
             texWidth = texWidth,
             texHeight = texHeight,
-            isOriginal = isShowingOriginal,
+            isOriginal = showOriginal,
             isLinearRaw = isLinearRaw,
             isIntermediate = false,
             asShotTemperature = asShotTemperature,

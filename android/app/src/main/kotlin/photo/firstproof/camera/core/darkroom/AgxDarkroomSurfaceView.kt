@@ -67,8 +67,7 @@ class AgxDarkroomSurfaceView @JvmOverloads constructor(
      * Sets whether the user is holding original peek.
      */
     fun setShowOriginal(showOriginal: Boolean) {
-        renderer.isShowingOriginal = showOriginal
-        requestRender()
+        renderer.setShowOriginal(showOriginal)
     }
 
     override fun onDetachedFromWindow() {

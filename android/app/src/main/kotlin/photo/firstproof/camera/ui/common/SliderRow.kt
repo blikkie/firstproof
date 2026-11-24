@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import photo.firstproof.camera.core.exposure.ColorTemperature
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -24,8 +25,10 @@ fun SliderRow(
     range: ClosedFloatingPointRange<Float>,
     unit: String = "",
     precision: Int = 2,
+    showPlusSign: Boolean = range.start < 0f,
     onValueChange: (Float) -> Unit
 ) {
+    val cleanValue = if (abs(value) < 0.0001f) 0f else value
     Column(modifier = Modifier.padding(vertical = 4.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -33,14 +36,17 @@ fun SliderRow(
         ) {
             Text(label, color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
             val formatted = if (precision == 0) {
-                "${if (value > 0f) "+" else ""}${value.roundToInt()}$unit"
+                val rounded = cleanValue.roundToInt()
+                val prefix = if (showPlusSign && rounded > 0) "+" else ""
+                "$prefix$rounded$unit"
             } else {
-                "${if (value > 0f && unit == " EV") "+" else ""}${String.format(Locale.US, "%.${precision}f", value)}$unit"
+                val prefix = if (showPlusSign && cleanValue > 0f) "+" else ""
+                "$prefix${String.format(Locale.US, "%.${precision}f", cleanValue)}$unit"
             }
             Text(formatted, color = AccentAmber, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
         }
         Slider(
-            value = value,
+            value = value.coerceIn(range.start, range.endInclusive),
             onValueChange = {
                 val quantized = if (precision == 0) {
                     it.roundToInt().toFloat()

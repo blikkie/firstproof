@@ -72,7 +72,7 @@ The initial Android Milestone 5 mobile darkroom landed filmstrip culling, `.xmp`
 - `[x]` **Increment 1**: Canonical `darkroom.wgsl` Asset Pipeline for Android *(Restores ADR-0003)*
 - `[x]` **Increment 2**: Linear Rec.2020 `RGBA16F` GPU Renderer & Binned RAW Intake *(Fixes Exposure, Push/Pull, Tone, Color, Emulsion, and Print sliders at 60 FPS)*
 - `[x]` **Increment 3**: Honest Export & Instant Share Sheet Parity *(Fixes stale `COVER.jpg` shares; adds format/quality sheet)*
-- `[ ]` **Increment 4**: Develop, Emulsion, Print & Detail Inspector Controls Parity *(WB presets, Auto WB/Tone, Split Toning, Original Peek, Reset, 12 stocks, Grain, Enlarger Filters, Detail)*
+- `[x]` **Increment 4**: Develop, Emulsion, Print & Detail Inspector Controls Parity *(WB presets, Auto WB/Tone, Split Toning, Original Peek, Reset, 12 stocks, Grain, Enlarger Filters, Detail)*
 - `[ ]` **Increment 5**: Interactive Tone Curves & Live Sensitometric EV Histogram *(4-channel curve LUTs & EV histogram with Clipping Zebra overlay)*
 - `[ ]` **Increment 6**: Interactive Crop, Straighten & Rotate/Flip Overlay *(90 deg CCW/CW, H/V flip, stationary display-space crop overlay)*
 - `[ ]` **Increment 7**: Optical Lens Corrections (Lensfun) & Filmstrip/Metadata Polish *(Bundled Lensfun, thumbnail invalidation/badges, remove Pixel fallback strings)*
@@ -144,7 +144,7 @@ The initial Android Milestone 5 mobile darkroom landed filmstrip culling, `.xmp`
   - Unit test verifying `ProofShareService` cache keys invalidate whenever `EditSettings` change.
   - Live share test on Pixel 11 Pro verifying shared output includes active Exposure, Monochrome/Emulsion, Print Media, and Crop/Rotation edits.
 
-### Increment 4 — Develop, Emulsion, Print & Detail Inspector Controls Parity
+### Increment 4 — Develop, Emulsion, Print & Detail Inspector Controls Parity *(Completed)*
 - **Goal**: Expose all remaining shader-backed Develop, Emulsion, Print, and Detail controls already evaluated by `darkroom.wgsl`.
 - **Files**:
   - `android/app/src/main/kotlin/photo/firstproof/camera/ui/edit/decks/EditDecks.kt`

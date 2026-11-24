@@ -22,12 +22,25 @@ import photo.firstproof.camera.core.location.LocationService
 import photo.firstproof.camera.core.share.ExportShareOptions
 import photo.firstproof.camera.core.share.ProofShareService
 import photo.firstproof.camera.core.storage.ProofStorageService
+import photo.firstproof.camera.ui.common.getCalibratedGrainDefaults
+import uniffi.firstproof_core.AutoAdjustments
 import uniffi.firstproof_core.ImageMetadata
+import uniffi.firstproof_core.RawPreviewRecord
 import uniffi.firstproof_core.XmpDataRecord
+import uniffi.firstproof_core.computeAutoAdjustments
+import uniffi.firstproof_core.computeAutoAdjustmentsFromBuffer
+import uniffi.firstproof_core.computeAutoWhiteBalance
+import uniffi.firstproof_core.computeAutoWhiteBalanceFromBuffer
+import uniffi.firstproof_core.getWhiteBalancePresetValues
 import uniffi.firstproof_engine.EditSettings
 import uniffi.firstproof_engine.EmulsionArchetype
+import uniffi.firstproof_engine.EmulsionFormat
+import uniffi.firstproof_engine.EmulsionGrainMode
+import uniffi.firstproof_engine.EnlargerFilterMode
 import uniffi.firstproof_engine.PrintMediaMode
 import uniffi.firstproof_engine.RemjetBackingMode
+import uniffi.firstproof_engine.WhiteBalancePreset
+import uniffi.firstproof_engine.WhiteBalanceResult
 
 enum class AppMode {
     CAMERA,
@@ -38,6 +51,7 @@ enum class EditCategory(val label: String) {
     TONE("Tone"),
     COLOR("Color"),
     MEDIA("Media"),
+    DETAIL("Detail"),
     OPTICS("Optics"),
     CROP("Crop"),
     META("Meta")
@@ -84,6 +98,10 @@ data class AppUiState(
     val activeProTab: ProControlTab = ProControlTab.EV,
     val cameraPresets: CameraPresetState = CameraPresetState(),
     val activeEdits: EditSettings = DefaultEditSettings.create(),
+    val darkroomAsShotTemperature: Float = 5500.0f,
+    val darkroomAsShotTint: Float = 0.0f,
+    val isComputingAutoTone: Boolean = false,
+    val isComputingAutoWb: Boolean = false,
     val captureFormat: ProofStorageService.CaptureFormat = ProofStorageService.CaptureFormat.RAW_AND_PROOF_JPEG,
     val cameraState: CameraService.CameraUiState = CameraService.CameraUiState(),
     val lastCapture: ProofStorageService.SaveResult? = null,
@@ -175,6 +193,13 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     private var persistEditsJob: Job? = null
     private var loadDataJob: Job? = null
+    private var autoToneJob: Job? = null
+    private var autoWbJob: Job? = null
+    private var activeRawPreview: Pair<String, RawPreviewRecord>? = null
+
+    fun onRawPreviewLoaded(stem: String, record: RawPreviewRecord?) {
+        activeRawPreview = if (record != null && stem.isNotEmpty()) stem to record else null
+    }
 
     private fun scheduleAutoPersistEdits() {
         persistEditsJob?.cancel()
@@ -188,6 +213,8 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     private fun loadItemData(item: CullingItem) {
         loadDataJob?.cancel()
+        autoToneJob?.cancel()
+        autoWbJob?.cancel()
         loadDataJob = viewModelScope.launch(Dispatchers.IO) {
             val xmpRecord = cullingRepository.readXmpRecord(item)
             val exif = cullingRepository.readExifMetadata(item)
@@ -259,6 +286,10 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                     _uiState.update { current ->
                         current.copy(
                             activeEdits = edits,
+                            darkroomAsShotTemperature = asShotTemp,
+                            darkroomAsShotTint = asShotTint,
+                            isComputingAutoTone = false,
+                            isComputingAutoWb = false,
                             activeMetadata = xmpRecord,
                             activeExif = exif
                         )
@@ -295,6 +326,8 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
         // Flush any debounced edits for the previously selected item immediately
         persistEditsJob?.cancel()
+        autoToneJob?.cancel()
+        autoWbJob?.cancel()
         val prevItem = _uiState.value.selectedCullingItem
         if (prevItem != null && prevItem.stem != item.stem) {
             val editsToSave = _uiState.value.activeEdits
@@ -426,12 +459,21 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     fun resetAllEdits() {
         val item = _uiState.value.selectedCullingItem ?: return
         persistEditsJob?.cancel()
+        autoToneJob?.cancel()
+        autoWbJob?.cancel()
         viewModelScope.launch(Dispatchers.IO) {
-            val (baselineEdits, _) = cullingRepository.resolveBaselineEdits(item)
+            val (baselineEdits, asShotWb) = cullingRepository.resolveBaselineEdits(item)
+            val (asShotTemp, asShotTint) = asShotWb
             withContext(Dispatchers.Main) {
                 if (_uiState.value.selectedCullingItem?.stem == item.stem) {
                     _uiState.update { current ->
-                        current.copy(activeEdits = baselineEdits)
+                        current.copy(
+                            activeEdits = baselineEdits,
+                            darkroomAsShotTemperature = asShotTemp,
+                            darkroomAsShotTint = asShotTint,
+                            isComputingAutoTone = false,
+                            isComputingAutoWb = false
+                        )
                     }
                 }
             }
@@ -551,16 +593,34 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun setEmulsion(archetype: EmulsionArchetype, remjet: RemjetBackingMode = RemjetBackingMode.INTACT) {
-        val newEdits = _uiState.value.activeEdits.copy(
-            `emulsionArchetype` = archetype,
-            `remjetBacking` = remjet
-        )
         _uiState.update {
             it.copy(
-                activeEdits = newEdits,
+                activeEdits = applyEmulsionSelectionToEdits(it.activeEdits, archetype, remjet),
                 isFilmDrawerOpen = false
             )
         }
+        scheduleAutoPersistEdits()
+    }
+
+    fun setEmulsionFormat(format: EmulsionFormat) {
+        _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`emulsionFormat` = format)) }
+        scheduleAutoPersistEdits()
+    }
+
+    fun setEmulsionGrainEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(activeEdits = applyGrainToggleToEdits(it.activeEdits, enabled)) }
+        scheduleAutoPersistEdits()
+    }
+
+    fun updateGrainSize(size: Float) {
+        val clamped = size.coerceIn(0.2f, 3.0f)
+        _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`grainSize` = clamped)) }
+        scheduleAutoPersistEdits()
+    }
+
+    fun updateGrainAmount(amount: Float) {
+        val clamped = amount.coerceIn(0.0f, 2.0f)
+        _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`grainAmount` = clamped)) }
         scheduleAutoPersistEdits()
     }
 
@@ -592,11 +652,184 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         scheduleAutoPersistEdits()
     }
 
+    fun setEnlargerFilter(filter: EnlargerFilterMode) {
+        _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`enlargerFilter` = filter)) }
+        scheduleAutoPersistEdits()
+    }
+
+    fun updatePrintPaperGrade(grade: Float) {
+        val clamped = grade.coerceIn(-2.0f, 2.0f)
+        _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`printPaperGrade` = clamped)) }
+        scheduleAutoPersistEdits()
+    }
+
+    fun updatePrintProcessDepth(depth: Float) {
+        val clamped = depth.coerceIn(0.0f, 100.0f)
+        _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`printProcessDepth` = clamped)) }
+        scheduleAutoPersistEdits()
+    }
+
     fun setPushPullEv(ev: Float) {
         val newEdits = _uiState.value.activeEdits.copy(`emulsionExposure` = ev)
         _uiState.update {
             it.copy(activeEdits = newEdits)
         }
+        scheduleAutoPersistEdits()
+    }
+
+    fun applyAutoTone() {
+        val item = _uiState.value.selectedCullingItem ?: return
+        if (_uiState.value.isComputingAutoTone) return
+        val cachedRec = activeRawPreview?.takeIf { it.first == item.stem }?.second
+
+        autoToneJob?.cancel()
+        _uiState.update { it.copy(isComputingAutoTone = true) }
+        autoToneJob = viewModelScope.launch(Dispatchers.Default) {
+            val adj = try {
+                if (cachedRec != null) {
+                    computeAutoAdjustmentsFromBuffer(cachedRec.width, cachedRec.height, cachedRec.data)
+                } else {
+                    withContext(Dispatchers.IO) {
+                        if (item.dngFile.exists()) computeAutoAdjustments(item.dngFile.absolutePath) else null
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                Log.w("MainScreenViewModel", "Auto Tone failed for ${item.stem}: ${t.message}")
+                null
+            }
+            withContext(Dispatchers.Main) {
+                if (_uiState.value.selectedCullingItem?.stem == item.stem) {
+                    if (adj != null) {
+                        _uiState.update { current ->
+                            current.copy(
+                                activeEdits = applyAutoAdjustmentsToEdits(current.activeEdits, adj),
+                                isComputingAutoTone = false
+                            )
+                        }
+                        scheduleAutoPersistEdits()
+                    } else {
+                        _uiState.update { it.copy(isComputingAutoTone = false) }
+                    }
+                }
+            }
+        }
+    }
+
+    fun applyAutoWhiteBalance() {
+        val item = _uiState.value.selectedCullingItem ?: return
+        if (_uiState.value.isComputingAutoWb) return
+        val cachedRec = activeRawPreview?.takeIf { it.first == item.stem }?.second
+
+        autoWbJob?.cancel()
+        _uiState.update { it.copy(isComputingAutoWb = true) }
+        autoWbJob = viewModelScope.launch(Dispatchers.Default) {
+            val wb = try {
+                if (cachedRec != null) {
+                    computeAutoWhiteBalanceFromBuffer(cachedRec.width, cachedRec.height, cachedRec.data)
+                } else {
+                    withContext(Dispatchers.IO) {
+                        if (item.dngFile.exists()) computeAutoWhiteBalance(item.dngFile.absolutePath) else null
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                Log.w("MainScreenViewModel", "Auto WB failed for ${item.stem}: ${t.message}")
+                null
+            }
+            withContext(Dispatchers.Main) {
+                if (_uiState.value.selectedCullingItem?.stem == item.stem) {
+                    if (wb != null) {
+                        _uiState.update { current ->
+                            current.copy(
+                                activeEdits = applyWhiteBalanceResultToEdits(current.activeEdits, wb),
+                                isComputingAutoWb = false
+                            )
+                        }
+                        scheduleAutoPersistEdits()
+                    } else {
+                        _uiState.update { it.copy(isComputingAutoWb = false) }
+                    }
+                }
+            }
+        }
+    }
+
+    fun applyWhiteBalancePreset(preset: WhiteBalancePreset) {
+        if (preset == WhiteBalancePreset.AUTO) {
+            applyAutoWhiteBalance()
+            return
+        }
+        val state = _uiState.value
+        val updated = applyWhiteBalancePresetToEdits(
+            edits = state.activeEdits,
+            preset = preset,
+            asShotTemp = state.darkroomAsShotTemperature,
+            asShotTint = state.darkroomAsShotTint
+        )
+        _uiState.update { it.copy(activeEdits = updated) }
+        scheduleAutoPersistEdits()
+    }
+
+    fun updateDeepBlue(value: Float) {
+        _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`deepBlue` = value.coerceIn(-100.0f, 100.0f))) }
+        scheduleAutoPersistEdits()
+    }
+
+    fun updateFoliage(value: Float) {
+        _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`foliage` = value.coerceIn(-100.0f, 100.0f))) }
+        scheduleAutoPersistEdits()
+    }
+
+    fun updateSplitToningShadowHue(hue: Float) {
+        _uiState.update { it.copy(activeEdits = applySplitToningToEdits(it.activeEdits, shadowHue = hue)) }
+        scheduleAutoPersistEdits()
+    }
+
+    fun updateSplitToningShadowSat(sat: Float) {
+        _uiState.update { it.copy(activeEdits = applySplitToningToEdits(it.activeEdits, shadowSat = sat)) }
+        scheduleAutoPersistEdits()
+    }
+
+    fun updateSplitToningHighlightHue(hue: Float) {
+        _uiState.update { it.copy(activeEdits = applySplitToningToEdits(it.activeEdits, highlightHue = hue)) }
+        scheduleAutoPersistEdits()
+    }
+
+    fun updateSplitToningHighlightSat(sat: Float) {
+        _uiState.update { it.copy(activeEdits = applySplitToningToEdits(it.activeEdits, highlightSat = sat)) }
+        scheduleAutoPersistEdits()
+    }
+
+    fun updateSplitToningBalance(balance: Float) {
+        _uiState.update { it.copy(activeEdits = applySplitToningToEdits(it.activeEdits, balance = balance)) }
+        scheduleAutoPersistEdits()
+    }
+
+    fun resetSplitToning() {
+        _uiState.update { it.copy(activeEdits = resetSplitToningOnEdits(it.activeEdits)) }
+        scheduleAutoPersistEdits()
+    }
+
+    fun updateSharpeningAmount(amount: Float) {
+        _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`sharpeningAmount` = amount.coerceIn(0.0f, 100.0f))) }
+        scheduleAutoPersistEdits()
+    }
+
+    fun updateSharpeningRadius(radius: Float) {
+        _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`sharpeningRadius` = radius.coerceIn(0.5f, 3.0f))) }
+        scheduleAutoPersistEdits()
+    }
+
+    fun updateSharpeningMasking(masking: Float) {
+        _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`sharpeningMasking` = masking.coerceIn(0.0f, 100.0f))) }
+        scheduleAutoPersistEdits()
+    }
+
+    fun updateNoiseReduction(amount: Float) {
+        _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`noiseReduction` = amount.coerceIn(0.0f, 100.0f))) }
         scheduleAutoPersistEdits()
     }
 
@@ -828,5 +1061,115 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     fun toggleFacePriority() {
         val current = _uiState.value.cameraState.isFacePriorityEnabled
         cameraService.setFacePriorityEnabled(!current)
+    }
+
+    companion object {
+        fun applyAutoAdjustmentsToEdits(edits: EditSettings, adj: AutoAdjustments): EditSettings {
+            return edits.copy(
+                `exposure` = adj.exposure,
+                `contrast` = adj.contrast,
+                `highlights` = adj.highlights,
+                `shadows` = adj.shadows
+            )
+        }
+
+        fun applyWhiteBalanceResultToEdits(edits: EditSettings, wb: WhiteBalanceResult): EditSettings {
+            return edits.copy(
+                `temperature` = wb.temperature,
+                `tint` = wb.tint
+            )
+        }
+
+        fun applyWhiteBalancePresetToEdits(
+            edits: EditSettings,
+            preset: WhiteBalancePreset,
+            asShotTemp: Float,
+            asShotTint: Float
+        ): EditSettings {
+            if (preset == WhiteBalancePreset.AS_SHOT) {
+                return edits.copy(
+                    `temperature` = asShotTemp,
+                    `tint` = asShotTint
+                )
+            }
+            val values = getWhiteBalancePresetValues(preset) ?: return edits
+            return edits.copy(
+                `temperature` = values.temperature.toFloat(),
+                `tint` = values.tint.toFloat()
+            )
+        }
+
+        fun applyEmulsionSelectionToEdits(
+            edits: EditSettings,
+            archetype: EmulsionArchetype,
+            remjet: RemjetBackingMode = RemjetBackingMode.INTACT
+        ): EditSettings {
+            val stockChanged = edits.emulsionArchetype != archetype
+            val (grainSize, grainAmount) = if (stockChanged && archetype != EmulsionArchetype.NONE) {
+                getCalibratedGrainDefaults(archetype)
+            } else {
+                edits.grainSize to edits.grainAmount
+            }
+            val normalizedFormat = if (
+                archetype == EmulsionArchetype.CAMBRIDGE_DIFFUSION100 &&
+                (edits.emulsionFormat == EmulsionFormat.SUPER8 || edits.emulsionFormat == EmulsionFormat.FORMAT16MM)
+            ) {
+                EmulsionFormat.FORMAT35MM
+            } else {
+                edits.emulsionFormat
+            }
+            return edits.copy(
+                `emulsionArchetype` = archetype,
+                `remjetBacking` = remjet,
+                `emulsionFormat` = normalizedFormat,
+                `grainSize` = grainSize,
+                `grainAmount` = grainAmount
+            )
+        }
+
+        fun applyGrainToggleToEdits(edits: EditSettings, enabled: Boolean): EditSettings {
+            val mode = if (enabled) EmulsionGrainMode.SEED_FROM_SENSOR else EmulsionGrainMode.OFF
+            if (enabled &&
+                edits.emulsionArchetype != EmulsionArchetype.NONE &&
+                edits.grainSize == 1.0f &&
+                edits.grainAmount == 1.0f
+            ) {
+                val (defaultSize, defaultAmount) = getCalibratedGrainDefaults(edits.emulsionArchetype)
+                return edits.copy(
+                    `emulsionGrainMode` = mode,
+                    `grainSize` = defaultSize,
+                    `grainAmount` = defaultAmount
+                )
+            }
+            return edits.copy(`emulsionGrainMode` = mode)
+        }
+
+        fun applySplitToningToEdits(
+            edits: EditSettings,
+            shadowHue: Float = edits.splitToningShadowHue,
+            shadowSat: Float = edits.splitToningShadowSat,
+            highlightHue: Float = edits.splitToningHighlightHue,
+            highlightSat: Float = edits.splitToningHighlightSat,
+            balance: Float = edits.splitToningBalance
+        ): EditSettings {
+            return edits.copy(
+                `splitToningShadowHue` = shadowHue.coerceIn(0.0f, 360.0f),
+                `splitToningShadowSat` = shadowSat.coerceIn(0.0f, 100.0f),
+                `splitToningHighlightHue` = highlightHue.coerceIn(0.0f, 360.0f),
+                `splitToningHighlightSat` = highlightSat.coerceIn(0.0f, 100.0f),
+                `splitToningBalance` = balance.coerceIn(-100.0f, 100.0f)
+            )
+        }
+
+        fun resetSplitToningOnEdits(edits: EditSettings): EditSettings {
+            val defaults = DefaultEditSettings.create()
+            return edits.copy(
+                `splitToningShadowHue` = defaults.splitToningShadowHue,
+                `splitToningShadowSat` = defaults.splitToningShadowSat,
+                `splitToningHighlightHue` = defaults.splitToningHighlightHue,
+                `splitToningHighlightSat` = defaults.splitToningHighlightSat,
+                `splitToningBalance` = defaults.splitToningBalance
+            )
+        }
     }
 }

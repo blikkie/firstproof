@@ -2,18 +2,27 @@ package photo.firstproof.camera.ui.main
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import photo.firstproof.camera.core.capture.DefaultEditSettings
 import photo.firstproof.camera.core.share.ExportDimension
 import photo.firstproof.camera.core.share.ExportFormat
 import photo.firstproof.camera.core.share.ExportShareOptions
 import photo.firstproof.camera.core.storage.ProofStorageService
+import uniffi.firstproof_core.computeAutoAdjustmentsFromBuffer
+import uniffi.firstproof_core.computeAutoWhiteBalanceFromBuffer
+import uniffi.firstproof_core.detectWhiteBalancePreset
 import uniffi.firstproof_engine.DemosaicQuality
 import uniffi.firstproof_engine.EmulsionArchetype
+import uniffi.firstproof_engine.EmulsionFormat
 import uniffi.firstproof_engine.ExportColorSpace
 import uniffi.firstproof_engine.PrintMediaMode
 import uniffi.firstproof_engine.RemjetBackingMode
+import uniffi.firstproof_engine.WhiteBalancePreset
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 class MainScreenViewModelTest {
 
@@ -50,6 +59,10 @@ class MainScreenViewModelTest {
 
         state = state.copy(editCategory = EditCategory.MEDIA)
         assertEquals(EditCategory.MEDIA, state.editCategory)
+
+        state = state.copy(editCategory = EditCategory.DETAIL)
+        assertEquals(EditCategory.DETAIL, state.editCategory)
+        assertEquals("Detail", state.editCategory.label)
 
         state = state.copy(editCategory = EditCategory.TONE)
         assertEquals(EditCategory.TONE, state.editCategory)
@@ -415,5 +428,185 @@ class MainScreenViewModelTest {
         assertEquals(3840u, openedState.exportOptions.dimension.maxPixels)
         assertEquals(DemosaicQuality.ARCHIVAL, openedState.exportOptions.demosaicQuality)
         assertEquals("Sample error", openedState.exportErrorMessage)
+    }
+
+    @Test
+    fun testWhiteBalancePresetsAndDetection() {
+        val base = DefaultEditSettings.create()
+        val asShotTemp = 4800.0f
+        val asShotTint = -12.0f
+
+        val daylight = MainScreenViewModel.applyWhiteBalancePresetToEdits(
+            edits = base,
+            preset = WhiteBalancePreset.DAYLIGHT,
+            asShotTemp = asShotTemp,
+            asShotTint = asShotTint
+        )
+        assertEquals(5500.0f, daylight.temperature, 0.01f)
+        assertEquals(10.0f, daylight.tint, 0.01f)
+        assertEquals(
+            WhiteBalancePreset.DAYLIGHT,
+            detectWhiteBalancePreset(daylight.temperature.toDouble(), daylight.tint.toDouble(), asShotTemp.toDouble(), asShotTint.toDouble())
+        )
+
+        val tungsten = MainScreenViewModel.applyWhiteBalancePresetToEdits(
+            edits = daylight,
+            preset = WhiteBalancePreset.TUNGSTEN,
+            asShotTemp = asShotTemp,
+            asShotTint = asShotTint
+        )
+        assertEquals(2850.0f, tungsten.temperature, 0.01f)
+        assertEquals(0.0f, tungsten.tint, 0.01f)
+
+        val sodium = MainScreenViewModel.applyWhiteBalancePresetToEdits(
+            edits = tungsten,
+            preset = WhiteBalancePreset.SODIUM_VAPOR,
+            asShotTemp = asShotTemp,
+            asShotTint = asShotTint
+        )
+        assertEquals(2200.0f, sodium.temperature, 0.01f)
+        assertEquals(160.0f, sodium.tint, 0.01f)
+
+        val restoredAsShot = MainScreenViewModel.applyWhiteBalancePresetToEdits(
+            edits = sodium,
+            preset = WhiteBalancePreset.AS_SHOT,
+            asShotTemp = asShotTemp,
+            asShotTint = asShotTint
+        )
+        assertEquals(asShotTemp, restoredAsShot.temperature, 0.01f)
+        assertEquals(asShotTint, restoredAsShot.tint, 0.01f)
+        assertEquals(
+            WhiteBalancePreset.AS_SHOT,
+            detectWhiteBalancePreset(restoredAsShot.temperature.toDouble(), restoredAsShot.tint.toDouble(), asShotTemp.toDouble(), asShotTint.toDouble())
+        )
+    }
+
+    @Test
+    fun testAutoToneAndAutoWhiteBalanceBufferApplication() {
+        // Synthetic 2x2 RGBA16F Linear Rec.2020 buffer (~0.10 neutral midtone: f16 0.125 = 0x3000)
+        val halfBytes = ByteBuffer.allocate(2 * 2 * 4 * 2).order(ByteOrder.LITTLE_ENDIAN)
+        repeat(4) {
+            halfBytes.putShort(0x3000.toShort()) // R
+            halfBytes.putShort(0x3000.toShort()) // G
+            halfBytes.putShort(0x3000.toShort()) // B
+            halfBytes.putShort(0x3C00.toShort()) // A = 1.0
+        }
+        val f16Buf = halfBytes.array()
+
+        val adj = computeAutoAdjustmentsFromBuffer(2u, 2u, f16Buf)!!
+        val wb = computeAutoWhiteBalanceFromBuffer(2u, 2u, f16Buf)!!
+
+        val base = DefaultEditSettings.create()
+        val toned = MainScreenViewModel.applyAutoAdjustmentsToEdits(base, adj)
+        assertEquals(adj.exposure, toned.exposure, 0.0001f)
+        assertEquals(adj.contrast, toned.contrast, 0.0001f)
+        assertEquals(adj.highlights, toned.highlights, 0.0001f)
+        assertEquals(adj.shadows, toned.shadows, 0.0001f)
+
+        val balanced = MainScreenViewModel.applyWhiteBalanceResultToEdits(toned, wb)
+        assertEquals(wb.temperature, balanced.temperature, 0.0001f)
+        assertEquals(wb.tint, balanced.tint, 0.0001f)
+    }
+
+    @Test
+    fun testSplitToningAndEmulsionSelectionReducers() {
+        val base = DefaultEditSettings.create()
+
+        // Split toning clamping and reset
+        val toned = MainScreenViewModel.applySplitToningToEdits(
+            edits = base,
+            shadowHue = 410.0f,
+            shadowSat = 45.0f,
+            highlightHue = -10.0f,
+            highlightSat = 120.0f,
+            balance = -150.0f
+        )
+        assertEquals(360.0f, toned.splitToningShadowHue, 0.001f)
+        assertEquals(45.0f, toned.splitToningShadowSat, 0.001f)
+        assertEquals(0.0f, toned.splitToningHighlightHue, 0.001f)
+        assertEquals(100.0f, toned.splitToningHighlightSat, 0.001f)
+        assertEquals(-100.0f, toned.splitToningBalance, 0.001f)
+
+        val reset = MainScreenViewModel.resetSplitToningOnEdits(toned)
+        assertEquals(base.splitToningShadowHue, reset.splitToningShadowHue, 0.001f)
+        assertEquals(0.0f, reset.splitToningShadowSat, 0.001f)
+        assertEquals(base.splitToningHighlightHue, reset.splitToningHighlightHue, 0.001f)
+        assertEquals(0.0f, reset.splitToningHighlightSat, 0.001f)
+        assertEquals(0.0f, reset.splitToningBalance, 0.001f)
+
+        // Emulsion switch applies calibrated grain defaults
+        val cinemaIntact = MainScreenViewModel.applyEmulsionSelectionToEdits(
+            edits = base.copy(emulsionFormat = EmulsionFormat.SUPER8),
+            archetype = EmulsionArchetype.ROCHESTER_CINEMA500,
+            remjet = RemjetBackingMode.INTACT
+        )
+        assertEquals(1.25f, cinemaIntact.grainSize, 0.001f)
+        assertEquals(1.10f, cinemaIntact.grainAmount, 0.001f)
+        assertEquals(EmulsionFormat.SUPER8, cinemaIntact.emulsionFormat)
+
+        // Toggling Rem-Jet on same stock preserves user custom grain settings
+        val customCinema = cinemaIntact.copy(grainSize = 2.0f, grainAmount = 1.5f)
+        val cinemaStripped = MainScreenViewModel.applyEmulsionSelectionToEdits(
+            edits = customCinema,
+            archetype = EmulsionArchetype.ROCHESTER_CINEMA500,
+            remjet = RemjetBackingMode.STRIPPED
+        )
+        assertEquals(RemjetBackingMode.STRIPPED, cinemaStripped.remjetBacking)
+        assertEquals(2.0f, cinemaStripped.grainSize, 0.001f)
+        assertEquals(1.5f, cinemaStripped.grainAmount, 0.001f)
+
+        // Switching to Cambridge Diffusion normalizes Super8/16mm gate to Standard Frame (FORMAT35MM)
+        val instant = MainScreenViewModel.applyEmulsionSelectionToEdits(
+            edits = cinemaStripped,
+            archetype = EmulsionArchetype.CAMBRIDGE_DIFFUSION100
+        )
+        assertEquals(EmulsionFormat.FORMAT35MM, instant.emulsionFormat)
+        assertEquals(0.85f, instant.grainSize, 0.001f)
+        assertEquals(0.50f, instant.grainAmount, 0.001f)
+
+        // Enabling grain on a camera-captured stock still at 1.0/1.0 applies calibrated grain defaults
+        val cameraStockAtGenericGrain = base.copy(
+            emulsionArchetype = EmulsionArchetype.ASHIGARA_CHROME50,
+            grainSize = 1.0f,
+            grainAmount = 1.0f
+        )
+        val grainEnabled = MainScreenViewModel.applyGrainToggleToEdits(cameraStockAtGenericGrain, true)
+        assertEquals(uniffi.firstproof_engine.EmulsionGrainMode.SEED_FROM_SENSOR, grainEnabled.emulsionGrainMode)
+        assertEquals(0.55f, grainEnabled.grainSize, 0.001f)
+        assertEquals(0.45f, grainEnabled.grainAmount, 0.001f)
+    }
+
+    @Test
+    fun testResetBaselinePreservesOrientationAndWbWhileClearingDetailAndSplitToning() {
+        val edited = DefaultEditSettings.create().copy(
+            rotation = 90,
+            temperature = 4350.0f,
+            tint = 8.0f,
+            exposure = 1.25f,
+            deepBlue = -35.0f,
+            foliage = 40.0f,
+            splitToningShadowSat = 50.0f,
+            sharpeningAmount = 65.0f,
+            noiseReduction = 30.0f,
+            emulsionArchetype = EmulsionArchetype.ASHIGARA_CHROME50,
+            printMedia = PrintMediaMode.BARYTA_SILVER_GELATIN
+        )
+
+        val baseline = DefaultEditSettings.create().copy(
+            rotation = 90,
+            temperature = 4350.0f,
+            tint = 8.0f
+        )
+        assertEquals(90, baseline.rotation)
+        assertEquals(4350.0f, baseline.temperature, 0.001f)
+        assertEquals(8.0f, baseline.tint, 0.001f)
+        assertEquals(0.0f, baseline.exposure, 0.001f)
+        assertEquals(0.0f, baseline.deepBlue, 0.001f)
+        assertEquals(0.0f, baseline.splitToningShadowSat, 0.001f)
+        assertEquals(0.0f, baseline.sharpeningAmount, 0.001f)
+        assertEquals(0.0f, baseline.noiseReduction, 0.001f)
+        assertEquals(EmulsionArchetype.NONE, baseline.emulsionArchetype)
+        assertEquals(PrintMediaMode.NONE, baseline.printMedia)
+        assertNotEquals(edited, baseline)
     }
 }

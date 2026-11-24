@@ -35,6 +35,7 @@ import photo.firstproof.camera.ui.common.SurfaceDark
 import photo.firstproof.camera.ui.common.TextSecondary
 import photo.firstproof.camera.ui.edit.decks.ColorCategoryDeck
 import photo.firstproof.camera.ui.edit.decks.CropCategoryDeck
+import photo.firstproof.camera.ui.edit.decks.DetailCategoryDeck
 import photo.firstproof.camera.ui.edit.decks.MediaCategoryDeck
 import photo.firstproof.camera.ui.edit.decks.MetadataCategoryDeck
 import photo.firstproof.camera.ui.edit.decks.OpticsCategoryDeck
@@ -134,7 +135,8 @@ fun PortraitEditLayout(
                 onNavigateNext = { viewModel.selectNextCullingItem() },
                 onNavigatePrevious = { viewModel.selectPreviousCullingItem() },
                 onQuickPick = { viewModel.setCullingStatus("PICK") },
-                onQuickReject = { viewModel.setCullingStatus("REJECT") }
+                onQuickReject = { viewModel.setCullingStatus("REJECT") },
+                onRawPreviewLoaded = { stem, record -> viewModel.onRawPreviewLoaded(stem, record) }
             )
         }
 
@@ -190,6 +192,7 @@ fun PortraitEditLayout(
                 EditCategory.MEDIA -> MediaCategoryDeck(viewModel = viewModel, state = state)
                 EditCategory.TONE -> ToneCategoryDeck(viewModel = viewModel, state = state)
                 EditCategory.COLOR -> ColorCategoryDeck(viewModel = viewModel, state = state)
+                EditCategory.DETAIL -> DetailCategoryDeck(viewModel = viewModel, state = state)
                 EditCategory.OPTICS -> OpticsCategoryDeck(viewModel = viewModel, state = state)
                 EditCategory.CROP -> CropCategoryDeck(viewModel = viewModel, state = state)
                 EditCategory.META -> MetadataCategoryDeck(viewModel = viewModel, state = state)
@@ -277,7 +280,8 @@ fun LandscapeEditLayout(
                     onNavigateNext = { viewModel.selectNextCullingItem() },
                     onNavigatePrevious = { viewModel.selectPreviousCullingItem() },
                     onQuickPick = { viewModel.setCullingStatus("PICK") },
-                    onQuickReject = { viewModel.setCullingStatus("REJECT") }
+                    onQuickReject = { viewModel.setCullingStatus("REJECT") },
+                    onRawPreviewLoaded = { stem, record -> viewModel.onRawPreviewLoaded(stem, record) }
                 )
             }
 
@@ -337,6 +341,7 @@ fun LandscapeEditLayout(
                     EditCategory.MEDIA -> MediaCategoryDeck(viewModel = viewModel, state = state)
                     EditCategory.TONE -> ToneCategoryDeck(viewModel = viewModel, state = state)
                     EditCategory.COLOR -> ColorCategoryDeck(viewModel = viewModel, state = state)
+                    EditCategory.DETAIL -> DetailCategoryDeck(viewModel = viewModel, state = state)
                     EditCategory.OPTICS -> OpticsCategoryDeck(viewModel = viewModel, state = state)
                     EditCategory.CROP -> CropCategoryDeck(viewModel = viewModel, state = state)
                     EditCategory.META -> MetadataCategoryDeck(viewModel = viewModel, state = state)

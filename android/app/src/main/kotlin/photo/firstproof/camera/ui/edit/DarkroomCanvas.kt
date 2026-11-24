@@ -6,9 +6,13 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -71,6 +76,7 @@ fun DarkroomCanvas(
     onNavigatePrevious: () -> Unit,
     onQuickPick: () -> Unit,
     onQuickReject: () -> Unit,
+    onRawPreviewLoaded: (stem: String, record: RawPreviewRecord?) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
@@ -82,6 +88,14 @@ fun DarkroomCanvas(
     var currentRecord by remember { mutableStateOf<RawPreviewRecord?>(null) }
     var currentBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isTextureLoaded by remember { mutableStateOf(false) }
+    var isPeekingOriginal by remember { mutableStateOf(false) }
+
+    // Ensure Original Peek never leaks across composition disposal
+    DisposableEffect(Unit) {
+        onDispose {
+            surfaceView?.setShowOriginal(false)
+        }
+    }
 
     // Bind SurfaceView pause/resume directly to the Android lifecycle
     DisposableEffect(lifecycleOwner, surfaceView) {
@@ -98,15 +112,18 @@ fun DarkroomCanvas(
         }
     }
 
-    // Reset zoom and stream 10–15ms 2x2 binned Linear Rec.2020 RAW texture whenever active capture changes
+    // Reset zoom, original peek, and stream 10–15ms 2x2 binned Linear Rec.2020 RAW texture whenever active capture changes
     LaunchedEffect(item?.stem) {
         scale = 1.0f
         panOffset = Offset.Zero
         isTextureLoaded = false
+        isPeekingOriginal = false
         currentRecord = null
         currentBitmap = null
+        surfaceView?.setShowOriginal(false)
         surfaceView?.clearTexture()
         surfaceView?.updateTransform(1.0f, 0f, 0f)
+        onRawPreviewLoaded(item?.stem ?: "", null)
 
         if (item != null) {
             withContext(Dispatchers.IO) {
@@ -119,7 +136,9 @@ fun DarkroomCanvas(
                             currentBitmap = null
                             surfaceView?.loadRawPreview(rawRecord)
                             surfaceView?.updateEdits(activeEdits)
+                            surfaceView?.setShowOriginal(isPeekingOriginal)
                             isTextureLoaded = true
+                            onRawPreviewLoaded(item.stem, rawRecord)
                         }
                         return@withContext
                     }
@@ -133,6 +152,7 @@ fun DarkroomCanvas(
                     if (bmp != null) {
                         surfaceView?.loadBitmap(bmp)
                         surfaceView?.updateEdits(activeEdits)
+                        surfaceView?.setShowOriginal(isPeekingOriginal)
                         isTextureLoaded = true
                     }
                 }
@@ -178,84 +198,17 @@ fun DarkroomCanvas(
         surfaceView?.updateTransform(scale, panOffset.x, panOffset.y)
     }
 
+    // Sync press-and-hold Original Peek state with GPU renderer
+    LaunchedEffect(isPeekingOriginal, isTextureLoaded) {
+        if (isTextureLoaded) {
+            surfaceView?.setShowOriginal(isPeekingOriginal)
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black)
-            .pointerInput(item?.stem) {
-                detectTransformGestures { _, pan, zoom, _ ->
-                    val newScale = (scale * zoom).coerceIn(1.0f, 6.0f)
-                    scale = newScale
-                    if (newScale > 1.0f) {
-                        panOffset = Offset(
-                            x = panOffset.x + pan.x,
-                            y = panOffset.y + pan.y
-                        )
-                    } else {
-                        panOffset = Offset.Zero
-                    }
-                    surfaceView?.updateTransform(scale, panOffset.x, panOffset.y)
-                }
-            }
-            .pointerInput(item?.stem) {
-                detectTapGestures(
-                    onDoubleTap = { tapOffset ->
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        if (scale > 1.2f) {
-                            scale = 1.0f
-                            panOffset = Offset.Zero
-                        } else {
-                            scale = 2.5f
-                            // Center zoom on double-tap coordinate relative to center
-                            panOffset = Offset(
-                                x = (size.width / 2f - tapOffset.x) * 1.5f,
-                                y = (size.height / 2f - tapOffset.y) * 1.5f
-                            )
-                        }
-                        surfaceView?.updateTransform(scale, panOffset.x, panOffset.y)
-                    }
-                )
-            }
-            .pointerInput(item?.stem) {
-                // Swipe triage detector active when at 1.0x nominal scale
-                var totalDragX = 0f
-                var totalDragY = 0f
-                detectDragGestures(
-                    onDragStart = {
-                        totalDragX = 0f
-                        totalDragY = 0f
-                    },
-                    onDrag = { change, dragAmount ->
-                        if (scale <= 1.05f) {
-                            change.consume()
-                            totalDragX += dragAmount.x
-                            totalDragY += dragAmount.y
-                        }
-                    },
-                    onDragEnd = {
-                        if (scale <= 1.05f) {
-                            val threshold = 90f
-                            if (kotlin.math.abs(totalDragX) > kotlin.math.abs(totalDragY)) {
-                                if (totalDragX < -threshold) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onNavigateNext()
-                                } else if (totalDragX > threshold) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onNavigatePrevious()
-                                }
-                            } else {
-                                if (totalDragY < -threshold) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onQuickPick()
-                                } else if (totalDragY > threshold) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onQuickReject()
-                                }
-                            }
-                        }
-                    }
-                )
-            },
+            .background(Color.Black),
         contentAlignment = Alignment.Center
     ) {
         if (item == null) {
@@ -267,44 +220,165 @@ fun DarkroomCanvas(
                 fontFamily = FontFamily.Monospace
             )
         } else {
-            // Real-time 60 FPS OpenGL ES 3.0 Canvas
-            AndroidView(
-                factory = { ctx ->
-                    AgxDarkroomSurfaceView(ctx).also { view ->
-                        surfaceView = view
-                        currentRecord?.let { rec -> view.loadRawPreview(rec) }
-                            ?: currentBitmap?.let { bmp -> view.loadBitmap(bmp) }
-                        view.updateEdits(activeEdits)
-                        view.updateTransform(scale, panOffset.x, panOffset.y)
-                    }
-                },
-                update = { view ->
-                    surfaceView = view
-                    if (isTextureLoaded) {
-                        view.updateEdits(activeEdits)
-                    }
-                    view.updateTransform(scale, panOffset.x, panOffset.y)
-                },
-                modifier = Modifier.fillMaxSize()
-            )
+            // Interactive gesture + GL canvas layer (sibling behind overlay badges & ORIG pill)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(item.stem, isTextureLoaded) {
+                        if (!isTextureLoaded) return@pointerInput
+                        // Stationary long-press-and-hold Original Peek (>=250ms); aborts on pinch, pan/swipe, or early lift
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = true)
+                            val aborted = withTimeoutOrNull(250L) {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Main)
+                                    val pressedCount = event.changes.count { it.pressed }
+                                    if (pressedCount != 1) {
+                                        return@withTimeoutOrNull true
+                                    }
+                                    val moveDist = (event.changes.first().position - down.position).getDistance()
+                                    if (moveDist > viewConfiguration.touchSlop) {
+                                        return@withTimeoutOrNull true
+                                    }
+                                }
+                                @Suppress("UNREACHABLE_CODE")
+                                false
+                            } ?: false
 
-            // Loading state banner while first texture decodes
-            if (!isTextureLoaded) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = item.displayName,
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
-                    )
-                    Text(
-                        text = "LOADING OPTICAL PREVIEW...",
-                        color = AccentAmber,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
+                            if (!aborted) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                isPeekingOriginal = true
+                                try {
+                                    do {
+                                        val event = awaitPointerEvent(PointerEventPass.Main)
+                                        event.changes.forEach { it.consume() }
+                                    } while (event.changes.any { it.pressed })
+                                } finally {
+                                    isPeekingOriginal = false
+                                }
+                            } else {
+                                while (currentEvent.changes.any { it.pressed }) {
+                                    awaitPointerEvent(PointerEventPass.Main)
+                                }
+                            }
+                        }
+                    }
+                    .pointerInput(item.stem) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            val newScale = (scale * zoom).coerceIn(1.0f, 6.0f)
+                            scale = newScale
+                            if (newScale > 1.0f) {
+                                panOffset = Offset(
+                                    x = panOffset.x + pan.x,
+                                    y = panOffset.y + pan.y
+                                )
+                            } else {
+                                panOffset = Offset.Zero
+                            }
+                            surfaceView?.updateTransform(scale, panOffset.x, panOffset.y)
+                        }
+                    }
+                    .pointerInput(item.stem) {
+                        detectTapGestures(
+                            onDoubleTap = { tapOffset ->
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                if (scale > 1.2f) {
+                                    scale = 1.0f
+                                    panOffset = Offset.Zero
+                                } else {
+                                    scale = 2.5f
+                                    // Center zoom on double-tap coordinate relative to center
+                                    panOffset = Offset(
+                                        x = (size.width / 2f - tapOffset.x) * 1.5f,
+                                        y = (size.height / 2f - tapOffset.y) * 1.5f
+                                    )
+                                }
+                                surfaceView?.updateTransform(scale, panOffset.x, panOffset.y)
+                            }
+                        )
+                    }
+                    .pointerInput(item.stem) {
+                        // Swipe triage detector active when at 1.0x nominal scale
+                        var totalDragX = 0f
+                        var totalDragY = 0f
+                        detectDragGestures(
+                            onDragStart = {
+                                totalDragX = 0f
+                                totalDragY = 0f
+                            },
+                            onDrag = { change, dragAmount ->
+                                if (scale <= 1.05f) {
+                                    change.consume()
+                                    totalDragX += dragAmount.x
+                                    totalDragY += dragAmount.y
+                                }
+                            },
+                            onDragEnd = {
+                                if (scale <= 1.05f) {
+                                    val threshold = 90f
+                                    if (kotlin.math.abs(totalDragX) > kotlin.math.abs(totalDragY)) {
+                                        if (totalDragX < -threshold) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onNavigateNext()
+                                        } else if (totalDragX > threshold) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onNavigatePrevious()
+                                        }
+                                    } else {
+                                        if (totalDragY < -threshold) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onQuickPick()
+                                        } else if (totalDragY > threshold) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onQuickReject()
+                                        }
+                                    }
+                                }
+                            }
+                        )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                // Real-time 60 FPS OpenGL ES 3.0 Canvas
+                AndroidView(
+                    factory = { ctx ->
+                        AgxDarkroomSurfaceView(ctx).also { view ->
+                            surfaceView = view
+                            currentRecord?.let { rec -> view.loadRawPreview(rec) }
+                                ?: currentBitmap?.let { bmp -> view.loadBitmap(bmp) }
+                            view.updateEdits(activeEdits)
+                            view.updateTransform(scale, panOffset.x, panOffset.y)
+                        }
+                    },
+                    update = { view ->
+                        surfaceView = view
+                        if (isTextureLoaded) {
+                            view.updateEdits(activeEdits)
+                            view.setShowOriginal(isPeekingOriginal)
+                        }
+                        view.updateTransform(scale, panOffset.x, panOffset.y)
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                // Loading state banner while first texture decodes
+                if (!isTextureLoaded) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = item.displayName,
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Text(
+                            text = "LOADING OPTICAL PREVIEW...",
+                            color = AccentAmber,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
                 }
             }
         }
@@ -328,6 +402,69 @@ fun DarkroomCanvas(
                     text = "100% LOUPE",
                     color = AccentAmber,
                     fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+
+        // Before / After Original Peek Badge (Top Center)
+        AnimatedVisibility(
+            visible = isPeekingOriginal && item != null && isTextureLoaded,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color.Black.copy(alpha = 0.75f))
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = "ORIGINAL",
+                    color = AccentAmber,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+
+        // Instant Press-and-Hold Original Peek Pill (Bottom Right)
+        if (item != null && isTextureLoaded) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(12.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .border(
+                        width = 1.dp,
+                        color = if (isPeekingOriginal) AccentAmber else Color(0xFF444444),
+                        shape = RoundedCornerShape(6.dp)
+                    )
+                    .pointerInput(item.stem) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown()
+                            down.consume()
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            isPeekingOriginal = true
+                            try {
+                                waitForUpOrCancellation()
+                            } finally {
+                                isPeekingOriginal = false
+                            }
+                        }
+                    }
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = "ORIG",
+                    color = if (isPeekingOriginal) AccentAmber else TextSecondary,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace
                 )
