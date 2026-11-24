@@ -114,6 +114,34 @@ fn raw_metadata_to_record(rm: &rawler::decoders::RawMetadata) -> ImageMetadataRe
     }
 }
 
+/// Combines `rawler::decoders::RawMetadata` with EXIF bytes fallback without re-reading disk.
+pub(crate) fn extract_metadata_from_raw_and_bytes(
+    rm: &rawler::decoders::RawMetadata,
+    bytes: &[u8],
+) -> ImageMetadataRecord {
+    let mut rec = raw_metadata_to_record(rm);
+    let byte_rec = extract_metadata_from_bytes(bytes);
+    merge_metadata_fallback(&mut rec, byte_rec);
+    rec
+}
+
+fn merge_metadata_fallback(r: &mut ImageMetadataRecord, byte_rec: ImageMetadataRecord) {
+    if r.camera_make.is_none() { r.camera_make = byte_rec.camera_make; }
+    if r.camera_model.is_none() { r.camera_model = byte_rec.camera_model; }
+    if r.lens_model.is_none() { r.lens_model = byte_rec.lens_model; }
+    if r.iso.is_none() { r.iso = byte_rec.iso; }
+    if r.aperture.is_none() { r.aperture = byte_rec.aperture; }
+    if r.shutter_speed.is_none() { r.shutter_speed = byte_rec.shutter_speed; }
+    if r.focal_length.is_none() { r.focal_length = byte_rec.focal_length; }
+    if r.taken_time.is_none() { r.taken_time = byte_rec.taken_time; }
+    if r.latitude.is_none() { r.latitude = byte_rec.latitude; }
+    if r.longitude.is_none() { r.longitude = byte_rec.longitude; }
+    if r.description.is_none() { r.description = byte_rec.description; }
+    if r.creator.is_none() { r.creator = byte_rec.creator; }
+    if r.copyright.is_none() { r.copyright = byte_rec.copyright; }
+    if r.orientation.is_none() { r.orientation = byte_rec.orientation; }
+}
+
 /// Extracts metadata from the RAW/DNG file path.
 pub fn extract_metadata<P: AsRef<Path>>(path: P) -> std::io::Result<ImageMetadataRecord> {
     let path_ref = path.as_ref();
@@ -134,20 +162,7 @@ pub fn extract_metadata<P: AsRef<Path>>(path: P) -> std::io::Result<ImageMetadat
     if let Ok(bytes) = std::fs::read(path_ref) {
         let byte_rec = extract_metadata_from_bytes(&bytes);
         if let Some(ref mut r) = rec {
-            if r.camera_make.is_none() { r.camera_make = byte_rec.camera_make; }
-            if r.camera_model.is_none() { r.camera_model = byte_rec.camera_model; }
-            if r.lens_model.is_none() { r.lens_model = byte_rec.lens_model; }
-            if r.iso.is_none() { r.iso = byte_rec.iso; }
-            if r.aperture.is_none() { r.aperture = byte_rec.aperture; }
-            if r.shutter_speed.is_none() { r.shutter_speed = byte_rec.shutter_speed; }
-            if r.focal_length.is_none() { r.focal_length = byte_rec.focal_length; }
-            if r.taken_time.is_none() { r.taken_time = byte_rec.taken_time; }
-            if r.latitude.is_none() { r.latitude = byte_rec.latitude; }
-            if r.longitude.is_none() { r.longitude = byte_rec.longitude; }
-            if r.description.is_none() { r.description = byte_rec.description; }
-            if r.creator.is_none() { r.creator = byte_rec.creator; }
-            if r.copyright.is_none() { r.copyright = byte_rec.copyright; }
-            if r.orientation.is_none() { r.orientation = byte_rec.orientation; }
+            merge_metadata_fallback(r, byte_rec);
         } else {
             rec = Some(byte_rec);
         }

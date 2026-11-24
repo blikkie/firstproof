@@ -23,6 +23,7 @@ use std::time::Instant;
 pub use sidecar::{load_source_xmp_packet, migrate_sidecars_on_deletion, propagate_sidecars_for_dng, reconcile_sidecars_for_existing_dng};
 pub use verify::{verify_dng_from_disk, DngVerificationReport};
 pub use writer::{compute_source_cfa_hash, generate_agx_preview, hash_cfa_data, write_archival_dng, WriteDngParams};
+use writer::write_archival_dng_with_metadata;
 
 fn resolve_unique_dng_path(path: &Path) -> PathBuf {
     if !path.exists() {
@@ -81,6 +82,16 @@ pub fn convert_raw_to_dng<P: AsRef<Path>>(
     input_path: P,
     options: &DngConvertOptions,
 ) -> Result<DngConvertReport, String> {
+    let (report, _) = convert_raw_to_dng_with_metadata(input_path, options)?;
+    Ok(report)
+}
+
+/// Converts a proprietary camera RAW file into an archival DNG container, also returning
+/// the extracted metadata so callers (e.g. catalog import) can avoid re-parsing the DNG.
+pub(crate) fn convert_raw_to_dng_with_metadata<P: AsRef<Path>>(
+    input_path: P,
+    options: &DngConvertOptions,
+) -> Result<(DngConvertReport, Option<crate::raw::ImageMetadataRecord>), String> {
     let start_time = Instant::now();
     let input_path = input_path.as_ref();
 
@@ -127,7 +138,7 @@ pub fn convert_raw_to_dng<P: AsRef<Path>>(
                         0.0
                     };
 
-                    return Ok(DngConvertReport {
+                    return Ok((DngConvertReport {
                         source_path: input_path.to_path_buf(),
                         dng_path: target_dng_path,
                         source_size_bytes,
@@ -140,7 +151,7 @@ pub fn convert_raw_to_dng<P: AsRef<Path>>(
                         deleted_original,
                         already_existed: true,
                         sidecars_migrated,
-                    });
+                    }, None));
                 }
             }
         }
@@ -170,12 +181,12 @@ pub fn convert_raw_to_dng<P: AsRef<Path>>(
     };
 
     // Stage 1 & 2: Stream & Encode to atomic temporary file
-    let source_cfa_hash = {
+    let (source_cfa_hash, extracted_metadata) = {
         let file = File::create(&tmp_path)
             .map_err(|e| format!("Failed to create temporary DNG file {}: {}", tmp_path.display(), e))?;
         let mut writer = BufWriter::new(file);
 
-        let hash = write_archival_dng(input_path, &mut writer, &write_params)?;
+        let (hash, meta) = write_archival_dng_with_metadata(input_path, &mut writer, &write_params)?;
 
         writer
             .into_inner()
@@ -183,7 +194,7 @@ pub fn convert_raw_to_dng<P: AsRef<Path>>(
             .sync_all()
             .map_err(|e| format!("Failed to sync temporary DNG to disk: {}", e))?;
 
-        hash
+        (hash, meta)
     };
 
     // Stage 3: Independent Disk Read-Back Verification
@@ -249,7 +260,7 @@ pub fn convert_raw_to_dng<P: AsRef<Path>>(
 
     let elapsed_ms = start_time.elapsed().as_secs_f64() * 1000.0;
 
-    Ok(DngConvertReport {
+    Ok((DngConvertReport {
         source_path: input_path.to_path_buf(),
         dng_path: target_dng_path,
         source_size_bytes,
@@ -262,7 +273,7 @@ pub fn convert_raw_to_dng<P: AsRef<Path>>(
         deleted_original,
         already_existed: false,
         sidecars_migrated,
-    })
+    }, Some(extracted_metadata)))
 }
 
 /// Standalone verification of an existing DNG file against an original source RAW.

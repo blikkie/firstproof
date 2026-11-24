@@ -44,7 +44,7 @@ public struct ImportSheetView: View {
         if isCurrentFolderActive {
             return deduplicateRawOverJpeg ? viewModel.filteredPhotos.count : viewModel.photos.count
         }
-        return viewModel.photos.count
+        return 0
     }
     
     public var body: some View {

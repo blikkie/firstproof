@@ -863,7 +863,7 @@ impl FirstProofDatabase {
                 cb.on_progress(curr, tot, file.to_string());
             }
         });
-        let progress_ref: Option<&dyn Fn(u32, u32, &str)> = match &progress_fn {
+        let progress_ref: Option<&(dyn Fn(u32, u32, &str) + Sync)> = match &progress_fn {
             Some(f) => Some(f),
             None => None,
         };
@@ -987,7 +987,7 @@ pub fn import_to_library(
             cb.on_progress(curr, tot, file.to_string());
         }
     });
-    let progress_ref: Option<&dyn Fn(u32, u32, &str)> = match &progress_fn {
+    let progress_ref: Option<&(dyn Fn(u32, u32, &str) + Sync)> = match &progress_fn {
         Some(f) => Some(f),
         None => None,
     };
@@ -1114,7 +1114,7 @@ pub fn batch_convert_catalog_to_dng(
             cb.on_progress(curr, tot, file.to_string());
         }
     });
-    let progress_ref: Option<&dyn Fn(u32, u32, &str)> = match &progress_fn {
+    let progress_ref: Option<&(dyn Fn(u32, u32, &str) + Sync)> = match &progress_fn {
         Some(f) => Some(f),
         None => None,
     };

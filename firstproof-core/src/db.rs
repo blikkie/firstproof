@@ -1059,7 +1059,7 @@ impl Database {
         catalog_folder: P,
         photo_paths: &[String],
         delete_original: bool,
-        progress: Option<&dyn Fn(u32, u32, &str)>,
+        progress: Option<&(dyn Fn(u32, u32, &str) + Sync)>,
     ) -> std::result::Result<DngBatchReport, String> {
         let catalog_path = Self::resolve_catalog_path(catalog_folder.as_ref(), false);
         let db = Self::open(&catalog_path).map_err(|e| e.to_string())?;
@@ -1262,7 +1262,7 @@ impl Database {
         source_paths_or_folders: &[String],
         destination_folder: P,
         options: &ImportOptions,
-        progress: Option<&dyn Fn(u32, u32, &str)>,
+        progress: Option<&(dyn Fn(u32, u32, &str) + Sync)>,
     ) -> std::result::Result<ImportReport, String> {
         let base_dest = destination_folder.as_ref();
         let dest_folder = if let Some(sub) = &options.subfolder_name {
@@ -1383,14 +1383,21 @@ impl Database {
             }
         }
 
-        // 4. Process each winning candidate
-        let mut records_to_insert: Vec<PhotoRecord> = Vec::new();
-        let total_winning = winning_candidates.len() as u32;
-        for (idx, (src_path, siblings)) in winning_candidates.into_iter().enumerate() {
+        // 4. Plan each winning candidate sequentially (duplicate suppression & collision-free target paths)
+        struct PlannedImportItem {
+            src_path: PathBuf,
+            siblings: Vec<PathBuf>,
+            src_size: i64,
+            is_convertible_raw: bool,
+            target_dest_path: PathBuf,
+            existing_record: Option<PhotoRecord>,
+        }
+
+        let mut reserved_dest_paths: HashSet<PathBuf> = HashSet::new();
+        let mut planned_items: Vec<PlannedImportItem> = Vec::with_capacity(winning_candidates.len());
+
+        for (src_path, siblings) in winning_candidates {
             let file_name_str = src_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-            if let Some(cb) = progress {
-                cb((idx + 1) as u32, total_winning, &file_name_str);
-            }
             let file_name = match src_path.file_name() {
                 Some(n) => n,
                 None => {
@@ -1454,235 +1461,350 @@ impl Database {
                 }
             }
 
-            let final_dest_file_path = if dest_file_path.exists() {
-                resolve_unique_destination_path(&dest_folder, file_name)
-            } else {
-                dest_file_path.clone()
-            };
-
-            // Read source sidecars before transferring master negative (in case convert_to_dng removes src_path)
-            let pre_read_consolidated_xmp = if options.consolidate_sidecars {
-                let mut xmp_data = xmp::io::read_xmp_file(&src_path).ok();
-                if xmp_data.is_none() {
-                    for sib in &siblings {
-                        if let Ok(data) = xmp::io::read_xmp_file(sib) {
-                            xmp_data = Some(data);
-                            break;
-                        }
-                    }
-                }
-                if let Some(json_path) = takeout::match_takeout_json(&src_path) {
-                    if let Ok(takeout_meta) = takeout::parse_takeout_json(&json_path) {
-                        let mut data = xmp_data.unwrap_or_default();
-                        if data.title.is_none() && !takeout_meta.title.is_empty() {
-                            data.title = Some(takeout_meta.title);
-                        }
-                        if data.description.is_none() && takeout_meta.description.is_some() {
-                            data.description = takeout_meta.description;
-                        }
-                        if data.latitude.is_none() && takeout_meta.latitude.is_some() {
-                            data.latitude = takeout_meta.latitude;
-                        }
-                        if data.longitude.is_none() && takeout_meta.longitude.is_some() {
-                            data.longitude = takeout_meta.longitude;
-                        }
-                        xmp_data = Some(data);
-                    }
-                }
-                xmp_data
-            } else {
-                None
-            };
-            let pre_matched_takeout_json = takeout::match_takeout_json(&src_path);
-
-            // Transfer master negative FIRST before writing destination sidecars or deleting source sidecars/siblings
             let is_convertible_raw = options.convert_to_dng
                 && is_raw_format(&src_path)
                 && src_path.extension().and_then(|e| e.to_str()).map(|s| s.to_lowercase()) != Some("dng".to_string());
 
-            let (actual_dest_path, actual_dest_size) = if is_convertible_raw {
-                let target_dng_name = format!("{}.dng", src_path.file_stem().unwrap_or_default().to_string_lossy());
-                let dest_dng_candidate = dest_folder.join(&target_dng_name);
-                let final_dng_path = if dest_dng_candidate.exists() {
-                    resolve_unique_destination_path(&dest_folder, std::ffi::OsStr::new(&target_dng_name))
-                } else {
-                    dest_dng_candidate
-                };
-
-                let dng_opts = crate::dng::DngConvertOptions {
-                    output_path: Some(final_dng_path.clone()),
-                    delete_original: options.move_files,
-                    verify: true,
-                    quiet: true,
-                };
-
-                match crate::dng::convert_raw_to_dng(&src_path, &dng_opts) {
-                    Ok(rep) => {
-                        dng_converted_count += 1;
-                        (rep.dng_path, rep.dng_size_bytes as i64)
-                    }
-                    Err(e) => {
-                        error_count += 1;
-                        error_messages.push(format!("Failed to convert {} to Archival DNG: {}", src_path.display(), e));
-                        continue;
-                    }
-                }
+            let candidate_name = if is_convertible_raw {
+                format!("{}.dng", src_stem)
             } else {
-                if options.move_files {
-                    if let Err(e) = fs::copy(&src_path, &final_dest_file_path) {
-                        error_count += 1;
-                        error_messages.push(format!("Failed to copy {}: {}", src_path.display(), e));
-                        continue;
-                    }
-
-                    // Bit-level cryptographic verification before source deletion
-                    match crate::checksum::verify_files_identical(&src_path, &final_dest_file_path) {
-                        Ok(true) => {
-                            if let Err(e) = fs::remove_file(&src_path) {
-                                error_count += 1;
-                                error_messages.push(format!("Failed to remove source negative {}: {}", src_path.display(), e));
-                            }
-                        }
-                        Ok(false) => {
-                            error_count += 1;
-                            error_messages.push(format!("Cryptographic checksum verification failed for {}: source negative preserved", src_path.display()));
-                            continue;
-                        }
-                        Err(e) => {
-                            error_count += 1;
-                            error_messages.push(format!("Verification I/O error for {}: {}. Source negative preserved", src_path.display(), e));
-                            continue;
-                        }
-                    }
-                } else {
-                    if let Err(e) = fs::copy(&src_path, &final_dest_file_path) {
-                        error_count += 1;
-                        error_messages.push(format!("Failed to copy {}: {}", src_path.display(), e));
-                        continue;
-                    }
-                }
-                (final_dest_file_path, src_size)
+                file_name_str.clone()
             };
-
-            // Consolidate or transfer sidecars AFTER master file transfer succeeded
-            if options.consolidate_sidecars {
-                if let Some(data) = pre_read_consolidated_xmp {
-                    let dst_xmp = actual_dest_path.with_extension("xmp");
-                    let xml_str = xmp::generate_xmp(&data);
-                    if let Err(e) = fs::write(&dst_xmp, xml_str) {
-                        error_messages.push(format!("Failed to write consolidated XMP for {}: {}", src_path.display(), e));
-                    } else {
-                        consolidated_sidecars += 1;
+            let mut target_dest_path = dest_folder.join(&candidate_name);
+            if target_dest_path.exists() || reserved_dest_paths.contains(&target_dest_path) {
+                let mut resolved = resolve_unique_destination_path(&dest_folder, std::ffi::OsStr::new(&candidate_name));
+                while reserved_dest_paths.contains(&resolved) {
+                    let stem = Path::new(&candidate_name).file_stem().and_then(|s| s.to_str()).unwrap_or("photo");
+                    let ext = Path::new(&candidate_name).extension().and_then(|e| e.to_str()).unwrap_or("");
+                    let mut counter = 1u32;
+                    loop {
+                        let next_name = if ext.is_empty() {
+                            format!("{}_{}", stem, counter)
+                        } else {
+                            format!("{}_{}.{}", stem, counter, ext)
+                        };
+                        let next_path = dest_folder.join(next_name);
+                        if !next_path.exists() && !reserved_dest_paths.contains(&next_path) {
+                            resolved = next_path;
+                            break;
+                        }
+                        counter += 1;
                     }
                 }
+                target_dest_path = resolved;
+            }
+            reserved_dest_paths.insert(target_dest_path.clone());
 
-                // If moving, clean up disparate source sidecars and suppressed siblings now that master transfer succeeded
-                if options.move_files {
-                    let sidecars = [
-                        src_path.with_extension("xmp"),
-                        PathBuf::from(format!("{}.xmp", src_path_str)),
-                    ];
-                    for s in &sidecars {
-                        if s.exists() && s != &src_path {
-                            let _ = fs::remove_file(s);
+            let existing_record = self.get_photo(&src_path_str).ok().flatten();
+
+            planned_items.push(PlannedImportItem {
+                src_path,
+                siblings,
+                src_size,
+                is_convertible_raw,
+                target_dest_path,
+                existing_record,
+            });
+        }
+
+        // 5. Execute I/O + DNG transcoding in parallel across workers
+        use rayon::prelude::*;
+        use std::sync::atomic::{AtomicU32, Ordering};
+
+        struct ImportWorkerOutcome {
+            src_path_str: String,
+            record: Option<PhotoRecord>,
+            dng_converted: bool,
+            consolidated_sidecar: bool,
+            errors: Vec<String>,
+            failed: bool,
+        }
+
+        let total_planned = planned_items.len() as u32;
+        let progress_counter = AtomicU32::new(0);
+
+        let outcomes: Vec<ImportWorkerOutcome> = planned_items
+            .into_par_iter()
+            .map(|item| {
+                let src_path = item.src_path;
+                let siblings = item.siblings;
+                let src_path_str = src_path.to_string_lossy().to_string();
+                let file_name_str = src_path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default();
+
+                let curr = progress_counter.fetch_add(1, Ordering::Relaxed) + 1;
+                if let Some(cb) = progress {
+                    cb(curr, total_planned, &file_name_str);
+                }
+
+                let mut worker_errors = Vec::new();
+                let mut consolidated_sidecar = false;
+                let mut dng_converted = false;
+
+                // Read source sidecars before transferring master negative (in case convert_to_dng removes src_path)
+                let pre_matched_takeout_json = takeout::match_takeout_json(&src_path);
+                let pre_read_consolidated_xmp = if options.consolidate_sidecars {
+                    let mut xmp_data = xmp::io::read_xmp_file(&src_path).ok();
+                    if xmp_data.is_none() {
+                        for sib in &siblings {
+                            if let Ok(data) = xmp::io::read_xmp_file(sib) {
+                                xmp_data = Some(data);
+                                break;
+                            }
                         }
                     }
                     if let Some(ref json_path) = pre_matched_takeout_json {
-                        let _ = fs::remove_file(json_path);
+                        if let Ok(takeout_meta) = takeout::parse_takeout_json(json_path) {
+                            let mut data = xmp_data.unwrap_or_default();
+                            if data.title.is_none() && !takeout_meta.title.is_empty() {
+                                data.title = Some(takeout_meta.title);
+                            }
+                            if data.description.is_none() && takeout_meta.description.is_some() {
+                                data.description = takeout_meta.description;
+                            }
+                            if data.latitude.is_none() && takeout_meta.latitude.is_some() {
+                                data.latitude = takeout_meta.latitude;
+                            }
+                            if data.longitude.is_none() && takeout_meta.longitude.is_some() {
+                                data.longitude = takeout_meta.longitude;
+                            }
+                            xmp_data = Some(data);
+                        }
                     }
-                    for sib in &siblings {
-                        let _ = fs::remove_file(sib);
-                        let sib_str = sib.to_string_lossy().to_string();
-                        let sib_sidecars = [
-                            sib.with_extension("xmp"),
-                            PathBuf::from(format!("{}.xmp", sib_str)),
+                    xmp_data
+                } else {
+                    None
+                };
+
+                // Transfer master negative FIRST before writing destination sidecars or deleting source sidecars/siblings
+                let (actual_dest_path, actual_dest_size, pre_extracted_meta) = if item.is_convertible_raw {
+                    let dng_opts = crate::dng::DngConvertOptions {
+                        output_path: Some(item.target_dest_path.clone()),
+                        delete_original: options.move_files,
+                        verify: true,
+                        quiet: true,
+                    };
+
+                    match crate::dng::convert_raw_to_dng_with_metadata(&src_path, &dng_opts) {
+                        Ok((rep, meta)) => {
+                            dng_converted = true;
+                            (rep.dng_path, rep.dng_size_bytes as i64, meta)
+                        }
+                        Err(e) => {
+                            worker_errors.push(format!("Failed to convert {} to Archival DNG: {}", src_path.display(), e));
+                            return ImportWorkerOutcome {
+                                src_path_str,
+                                record: None,
+                                dng_converted: false,
+                                consolidated_sidecar: false,
+                                errors: worker_errors,
+                                failed: true,
+                            };
+                        }
+                    }
+                } else {
+                    if options.move_files {
+                        if let Err(e) = fs::copy(&src_path, &item.target_dest_path) {
+                            worker_errors.push(format!("Failed to copy {}: {}", src_path.display(), e));
+                            return ImportWorkerOutcome {
+                                src_path_str,
+                                record: None,
+                                dng_converted: false,
+                                consolidated_sidecar: false,
+                                errors: worker_errors,
+                                failed: true,
+                            };
+                        }
+
+                        // Bit-level cryptographic verification before source deletion
+                        match crate::checksum::verify_files_identical(&src_path, &item.target_dest_path) {
+                            Ok(true) => {
+                                if let Err(e) = fs::remove_file(&src_path) {
+                                    worker_errors.push(format!("Failed to remove source negative {}: {}", src_path.display(), e));
+                                }
+                            }
+                            Ok(false) => {
+                                worker_errors.push(format!("Cryptographic checksum verification failed for {}: source negative preserved", src_path.display()));
+                                return ImportWorkerOutcome {
+                                    src_path_str,
+                                    record: None,
+                                    dng_converted: false,
+                                    consolidated_sidecar: false,
+                                    errors: worker_errors,
+                                    failed: true,
+                                };
+                            }
+                            Err(e) => {
+                                worker_errors.push(format!("Verification I/O error for {}: {}. Source negative preserved", src_path.display(), e));
+                                return ImportWorkerOutcome {
+                                    src_path_str,
+                                    record: None,
+                                    dng_converted: false,
+                                    consolidated_sidecar: false,
+                                    errors: worker_errors,
+                                    failed: true,
+                                };
+                            }
+                        }
+                    } else if let Err(e) = fs::copy(&src_path, &item.target_dest_path) {
+                        worker_errors.push(format!("Failed to copy {}: {}", src_path.display(), e));
+                        return ImportWorkerOutcome {
+                            src_path_str,
+                            record: None,
+                            dng_converted: false,
+                            consolidated_sidecar: false,
+                            errors: worker_errors,
+                            failed: true,
+                        };
+                    }
+                    (item.target_dest_path, item.src_size, None)
+                };
+
+                // Consolidate or transfer sidecars AFTER master file transfer succeeded
+                if options.consolidate_sidecars {
+                    if let Some(data) = pre_read_consolidated_xmp {
+                        let dst_xmp = actual_dest_path.with_extension("xmp");
+                        let xml_str = xmp::generate_xmp(&data);
+                        if let Err(e) = fs::write(&dst_xmp, xml_str) {
+                            worker_errors.push(format!("Failed to write consolidated XMP for {}: {}", src_path.display(), e));
+                        } else {
+                            consolidated_sidecar = true;
+                        }
+                    }
+
+                    // If moving, clean up disparate source sidecars and suppressed siblings now that master transfer succeeded
+                    if options.move_files {
+                        let sidecars = [
+                            src_path.with_extension("xmp"),
+                            PathBuf::from(format!("{}.xmp", src_path_str)),
                         ];
-                        for s in &sib_sidecars {
-                            if s.exists() && s != sib {
+                        for s in &sidecars {
+                            if s.exists() && s != &src_path {
                                 let _ = fs::remove_file(s);
                             }
                         }
-                        if let Some(json_path) = takeout::match_takeout_json(sib) {
+                        if let Some(ref json_path) = pre_matched_takeout_json {
                             let _ = fs::remove_file(json_path);
                         }
+                        for sib in &siblings {
+                            let _ = fs::remove_file(sib);
+                            let sib_str = sib.to_string_lossy().to_string();
+                            let sib_sidecars = [
+                                sib.with_extension("xmp"),
+                                PathBuf::from(format!("{}.xmp", sib_str)),
+                            ];
+                            for s in &sib_sidecars {
+                                if s.exists() && s != sib {
+                                    let _ = fs::remove_file(s);
+                                }
+                            }
+                            if let Some(json_path) = takeout::match_takeout_json(sib) {
+                                let _ = fs::remove_file(json_path);
+                            }
+                        }
                     }
-                }
-            } else {
-                let dst_xmp = actual_dest_path.with_extension("xmp");
-                let dst_full_xmp = PathBuf::from(format!("{}.xmp", actual_dest_path.to_string_lossy()));
-                let sidecar_candidates = [
-                    (src_path.with_extension("xmp"), dst_xmp),
-                    (PathBuf::from(format!("{}.xmp", src_path_str)), dst_full_xmp),
-                ];
-                for (src_s, dst_s) in sidecar_candidates {
-                    if src_s.exists() && src_s != src_path {
-                        let _ = fs::copy(&src_s, &dst_s);
-                        if options.move_files {
-                            let _ = fs::remove_file(&src_s);
+                } else {
+                    let dst_xmp = actual_dest_path.with_extension("xmp");
+                    let dst_full_xmp = PathBuf::from(format!("{}.xmp", actual_dest_path.to_string_lossy()));
+                    let sidecar_candidates = [
+                        (src_path.with_extension("xmp"), dst_xmp),
+                        (PathBuf::from(format!("{}.xmp", src_path_str)), dst_full_xmp),
+                    ];
+                    for (src_s, dst_s) in sidecar_candidates {
+                        if src_s.exists() && src_s != src_path {
+                            let _ = fs::copy(&src_s, &dst_s);
+                            if options.move_files {
+                                let _ = fs::remove_file(&src_s);
+                            }
+                        }
+                    }
+                    if let Some(src_json) = pre_matched_takeout_json {
+                        if let Some(jname) = src_json.file_name() {
+                            let dst_json = dest_folder.join(jname);
+                            let _ = fs::copy(&src_json, &dst_json);
+                            if options.move_files {
+                                let _ = fs::remove_file(&src_json);
+                            }
                         }
                     }
                 }
-                if let Some(src_json) = pre_matched_takeout_json {
-                    if let Some(jname) = src_json.file_name() {
-                        let dst_json = dest_folder.join(jname);
-                        let _ = fs::copy(&src_json, &dst_json);
-                        if options.move_files {
-                            let _ = fs::remove_file(&src_json);
-                        }
+
+                let record = if let Some(mut rec) = item.existing_record {
+                    rec.file_path = actual_dest_path.to_string_lossy().to_string();
+                    rec.file_name = actual_dest_path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or(file_name_str);
+                    rec.file_size = actual_dest_size;
+                    rec.updated_at = current_timestamp();
+                    rec
+                } else {
+                    let raw_meta = pre_extracted_meta.or_else(|| raw::extract_metadata(&actual_dest_path).ok());
+                    let now = current_timestamp();
+                    PhotoRecord {
+                        id: 0,
+                        file_path: actual_dest_path.to_string_lossy().to_string(),
+                        file_name: actual_dest_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
+                        file_size: actual_dest_size,
+                        modified_time: now,
+                        camera_make: raw_meta.as_ref().and_then(|m| m.camera_make.clone()),
+                        camera_model: raw_meta.as_ref().and_then(|m| m.camera_model.clone()),
+                        lens_model: raw_meta.as_ref().and_then(|m| m.lens_model.clone()),
+                        iso: raw_meta.as_ref().and_then(|m| m.iso),
+                        aperture: raw_meta.as_ref().and_then(|m| m.aperture),
+                        shutter_speed: raw_meta.as_ref().and_then(|m| m.shutter_speed.clone()),
+                        focal_length: raw_meta.as_ref().and_then(|m| m.focal_length),
+                        taken_time: raw_meta.as_ref().and_then(|m| m.taken_time),
+                        latitude: raw_meta.as_ref().and_then(|m| m.latitude),
+                        longitude: raw_meta.as_ref().and_then(|m| m.longitude),
+                        title: None,
+                        description: raw_meta.as_ref().and_then(|m| m.description.clone()),
+                        creator: raw_meta.as_ref().and_then(|m| m.creator.clone()),
+                        copyright: raw_meta.as_ref().and_then(|m| m.copyright.clone()),
+                        keywords: None,
+                        rating: None,
+                        status: "None".to_string(),
+                        has_xmp: actual_dest_path.with_extension("xmp").exists(),
+                        has_takeout: false,
+                        created_at: now,
+                        updated_at: now,
                     }
-                }
-            }
-
-            let actual_name_lower = actual_dest_path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
-            dest_by_name_and_size.insert((actual_name_lower, actual_dest_size));
-
-            // Collect record for atomic SQL batch insert into destination catalog database
-            if let Ok(Some(mut record)) = self.get_photo(&src_path_str) {
-                record.file_path = actual_dest_path.to_string_lossy().to_string();
-                record.file_name = actual_dest_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| file_name.to_string_lossy().to_string());
-                record.file_size = actual_dest_size;
-                record.updated_at = current_timestamp();
-                records_to_insert.push(record);
-            } else {
-                let raw_meta = raw::extract_metadata(&actual_dest_path).ok();
-                let now = current_timestamp();
-                let new_record = PhotoRecord {
-                    id: 0,
-                    file_path: actual_dest_path.to_string_lossy().to_string(),
-                    file_name: actual_dest_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
-                    file_size: actual_dest_size,
-                    modified_time: now,
-                    camera_make: raw_meta.as_ref().and_then(|m| m.camera_make.clone()),
-                    camera_model: raw_meta.as_ref().and_then(|m| m.camera_model.clone()),
-                    lens_model: raw_meta.as_ref().and_then(|m| m.lens_model.clone()),
-                    iso: raw_meta.as_ref().and_then(|m| m.iso),
-                    aperture: raw_meta.as_ref().and_then(|m| m.aperture),
-                    shutter_speed: raw_meta.as_ref().and_then(|m| m.shutter_speed.clone()),
-                    focal_length: raw_meta.as_ref().and_then(|m| m.focal_length),
-                    taken_time: raw_meta.as_ref().and_then(|m| m.taken_time),
-                    latitude: raw_meta.as_ref().and_then(|m| m.latitude),
-                    longitude: raw_meta.as_ref().and_then(|m| m.longitude),
-                    title: None,
-                    description: raw_meta.as_ref().and_then(|m| m.description.clone()),
-                    creator: raw_meta.as_ref().and_then(|m| m.creator.clone()),
-                    copyright: raw_meta.as_ref().and_then(|m| m.copyright.clone()),
-                    keywords: None,
-                    rating: None,
-                    status: "None".to_string(),
-                    has_xmp: actual_dest_path.with_extension("xmp").exists(),
-                    has_takeout: false,
-                    created_at: now,
-                    updated_at: now,
                 };
-                records_to_insert.push(new_record);
-            }
 
+                ImportWorkerOutcome {
+                    src_path_str,
+                    record: Some(record),
+                    dng_converted,
+                    consolidated_sidecar,
+                    errors: worker_errors,
+                    failed: false,
+                }
+            })
+            .collect();
+
+        let mut records_to_insert: Vec<PhotoRecord> = Vec::with_capacity(outcomes.len());
+        for outcome in outcomes {
+            error_messages.extend(outcome.errors);
+            if outcome.failed {
+                error_count += 1;
+                continue;
+            }
+            if outcome.dng_converted {
+                dng_converted_count += 1;
+            }
+            if outcome.consolidated_sidecar {
+                consolidated_sidecars += 1;
+            }
+            if let Some(rec) = outcome.record {
+                records_to_insert.push(rec);
+            }
             if options.move_files {
                 if let Ok(conn) = self.conn.lock() {
-                    let _ = conn.execute("DELETE FROM photos WHERE file_path = ?1", [&src_path_str]);
+                    let _ = conn.execute("DELETE FROM photos WHERE file_path = ?1", [&outcome.src_path_str]);
                 }
             }
-
             imported_count += 1;
         }
 
