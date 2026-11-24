@@ -11,14 +11,16 @@ import uniffi.firstproof_core.BatchExportItemRecord
 import uniffi.firstproof_core.exportBatchPhotos
 import uniffi.firstproof_core.readXmp
 import uniffi.firstproof_engine.DemosaicQuality
+import uniffi.firstproof_engine.EditSettings
 import uniffi.firstproof_engine.ExportColorSpace
 import uniffi.firstproof_engine.ExportRenderingIntent
 import uniffi.firstproof_engine.RenderTier
 import java.io.File
+import java.security.MessageDigest
 
 /**
- * ProofShareService prepares finished companion proof JPEGs and invokes
- * the native Android OS Share Sheet (`Intent.ACTION_SEND`).
+ * ProofShareService prepares finished archival proof JPEGs reflecting active
+ * darkroom edits and invokes the native Android OS Share Sheet (`Intent.ACTION_SEND`).
  *
  * Invariant: Never alters or mutates master raw sensor DNG bytes during share.
  */
@@ -26,14 +28,24 @@ class ProofShareService(private val context: Context) {
 
     companion object {
         private const val TAG = "ProofShareService"
+
+        /**
+         * Computes a deterministic short cache signature for [edits] so cached share JPEGs
+         * automatically invalidate whenever any develop adjustment changes.
+         */
+        fun editsCacheSignature(edits: EditSettings): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(edits.toString().toByteArray(Charsets.UTF_8))
+            return digest.take(6).joinToString("") { "%02x".format(it) }
+        }
     }
 
     /**
-     * Resolves or renders a finished proof JPEG for [item] and produces an
+     * Renders a finished proof JPEG for [item] with [activeEdits] and produces an
      * [Intent] ready for [Context.startActivity] with the Android system chooser.
      */
-    fun createShareChooserIntent(item: CullingItem): Intent? {
-        val jpegFile = resolveOrRenderProofJpeg(item) ?: return null
+    fun createShareChooserIntent(item: CullingItem, activeEdits: EditSettings? = null): Intent? {
+        val jpegFile = resolveOrRenderProofJpeg(item, activeEdits) ?: return null
 
         val authority = "${context.packageName}.fileprovider"
         val contentUri: Uri = try {
@@ -54,42 +66,33 @@ class ProofShareService(private val context: Context) {
     }
 
     /**
-     * Resolves the finished JPEG. If a companion proof JPEG is present on disk,
-     * it is reused immediately (< 10ms). Otherwise, executes a fast batch export
-     * from the master DNG into a cached companion JPEG.
+     * Renders a finished proof JPEG from the master DNG reflecting [activeEdits] (or the
+     * XMP sidecar if [activeEdits] is null), cached by [editsCacheSignature].
+     * Falls back to [CullingItem.companionJpegFile] only when no master DNG exists.
      */
-    fun resolveOrRenderProofJpeg(item: CullingItem): File? {
-        val existingJpeg = item.companionJpegFile
-        if (existingJpeg != null && existingJpeg.exists() && existingJpeg.length() > 0) {
-            return existingJpeg
-        }
-
-        // Fast-path on-demand export from master DNG
+    fun resolveOrRenderProofJpeg(item: CullingItem, activeEdits: EditSettings? = null): File? {
         if (!item.dngFile.exists() || item.dngFile.length() == 0L) {
+            val existingJpeg = item.companionJpegFile
+            if (existingJpeg != null && existingJpeg.exists() && existingJpeg.length() > 0) {
+                return existingJpeg
+            }
             Log.w(TAG, "Master DNG does not exist: ${item.dngFile.absolutePath}")
             return null
         }
 
-        val shareDir = File(context.cacheDir, "proof_shares").apply { if (!exists()) mkdirs() }
-        val targetJpeg = File(shareDir, "${item.stem}.proof.jpg")
-
-        if (targetJpeg.exists() && targetJpeg.length() > 0) {
-            return targetJpeg
-        }
-
         return try {
-            var edits = if (item.xmpFile.exists()) {
+            var edits = activeEdits ?: if (item.xmpFile.exists()) {
                 readXmp(item.xmpFile.absolutePath)?.edits ?: DefaultEditSettings.create()
             } else {
                 DefaultEditSettings.create()
             }
 
             // If temperature is untouched default (5500K), set to 0.0f so Rust export pipeline uses as-shot AWB
-            if (item.dngFile.exists() && edits.temperature == 5500.0f) {
+            if (edits.temperature == 5500.0f) {
                 edits = edits.copy(temperature = 0.0f)
             }
             // If rotation is 0 and DNG has EXIF orientation, apply it for upright export
-            if (item.dngFile.exists() && edits.rotation == 0) {
+            if (edits.rotation == 0) {
                 try {
                     val exif = uniffi.firstproof_core.extractMetadata(item.dngFile.absolutePath)
                     if (exif?.orientation != null) {
@@ -104,6 +107,18 @@ class ProofShareService(private val context: Context) {
                     Log.w(TAG, "Failed resolving EXIF orientation for share: ${t.message}")
                 }
             }
+
+            val sig = editsCacheSignature(edits)
+            val shareDir = File(context.cacheDir, "proof_shares").apply { if (!exists()) mkdirs() }
+            val targetJpeg = File(shareDir, "${item.stem}_$sig.proof.jpg")
+
+            if (targetJpeg.exists() && targetJpeg.length() > 0) {
+                return targetJpeg
+            }
+
+            // Prune stale cached renders for this photo stem before writing the new one
+            shareDir.listFiles { f -> f.name.startsWith("${item.stem}_") && f.name.endsWith(".proof.jpg") }
+                ?.forEach { it.delete() }
 
             val exportItem = BatchExportItemRecord(
                 inputPath = item.dngFile.absolutePath,

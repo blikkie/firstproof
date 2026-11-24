@@ -45,12 +45,14 @@ import uniffi.firstproof_engine.EmulsionArchetype
 import uniffi.firstproof_engine.PrintMediaMode
 
 @Composable
-fun FilmCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
-    var expanded by remember { mutableStateOf(false) }
+fun MediaCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
+    var filmExpanded by remember { mutableStateOf(false) }
+    var printExpanded by remember { mutableStateOf(false) }
 
     val currentChoice = FilmStockChoices.find {
         it.archetype == state.activeEmulsion && it.remjet == state.remjetBacking
     } ?: FilmStockChoices.first()
+    val currentMedia = state.activePrintMedia
 
     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
         Text("EMULSION ARCHETYPE", color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
@@ -63,7 +65,7 @@ fun FilmCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
                     .clip(RoundedCornerShape(8.dp))
                     .background(SurfaceDark)
                     .border(1.dp, Color(0xFF333333), RoundedCornerShape(8.dp))
-                    .clickable { expanded = true }
+                    .clickable { filmExpanded = true }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -76,7 +78,7 @@ fun FilmCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
                     fontFamily = FontFamily.Monospace
                 )
                 Text(
-                    text = if (expanded) "▲" else "▼",
+                    text = if (filmExpanded) "▲" else "▼",
                     color = AccentAmber,
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace
@@ -84,8 +86,8 @@ fun FilmCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
             }
 
             DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
+                expanded = filmExpanded,
+                onDismissRequest = { filmExpanded = false },
                 modifier = Modifier
                     .background(SurfaceDark)
                     .border(1.dp, Color(0xFF383838), RoundedCornerShape(8.dp))
@@ -119,7 +121,7 @@ fun FilmCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
                         },
                         onClick = {
                             viewModel.setEmulsion(choice.archetype, choice.remjet)
-                            expanded = false
+                            filmExpanded = false
                         },
                         modifier = Modifier.background(if (isSelected) Color(0xFF2C2C2C) else Color.Transparent)
                     )
@@ -127,7 +129,7 @@ fun FilmCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
             }
         }
 
-        if (state.activeEmulsion != uniffi.firstproof_engine.EmulsionArchetype.NONE) {
+        if (state.activeEmulsion != EmulsionArchetype.NONE) {
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = "PUSH / PULL EXPOSURE: ${if (state.pushPullEv >= 0) "+" else ""}${String.format("%.1f", state.pushPullEv)} EV",
@@ -143,7 +145,7 @@ fun FilmCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
                 colors = SliderDefaults.colors(thumbColor = AccentAmber, activeTrackColor = AccentAmber)
             )
         } else {
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = "Select an emulsion stock above to enable push/pull development.",
                 color = TextSecondary.copy(alpha = 0.6f),
@@ -151,15 +153,8 @@ fun FilmCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
                 fontFamily = FontFamily.Monospace
             )
         }
-    }
-}
 
-@Composable
-fun PrintCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
-    var expanded by remember { mutableStateOf(false) }
-    val currentMedia = state.activePrintMedia
-
-    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        Spacer(modifier = Modifier.height(20.dp))
         Text("PRINT MEDIA SUBSTRATE", color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
         Spacer(modifier = Modifier.height(8.dp))
 
@@ -170,7 +165,7 @@ fun PrintCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
                     .clip(RoundedCornerShape(8.dp))
                     .background(SurfaceDark)
                     .border(1.dp, Color(0xFF333333), RoundedCornerShape(8.dp))
-                    .clickable { expanded = true }
+                    .clickable { printExpanded = true }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -183,7 +178,7 @@ fun PrintCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
                     fontFamily = FontFamily.Monospace
                 )
                 Text(
-                    text = if (expanded) "▲" else "▼",
+                    text = if (printExpanded) "▲" else "▼",
                     color = AccentAmber,
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace
@@ -191,8 +186,8 @@ fun PrintCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
             }
 
             DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
+                expanded = printExpanded,
+                onDismissRequest = { printExpanded = false },
                 modifier = Modifier
                     .background(SurfaceDark)
                     .border(1.dp, Color(0xFF383838), RoundedCornerShape(8.dp))
@@ -226,7 +221,7 @@ fun PrintCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
                         },
                         onClick = {
                             viewModel.setPrintMedia(media)
-                            expanded = false
+                            printExpanded = false
                         },
                         modifier = Modifier.background(if (isSelected) Color(0xFF2C2C2C) else Color.Transparent)
                     )

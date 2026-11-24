@@ -36,10 +36,9 @@ import photo.firstproof.camera.ui.common.SurfaceDark
 import photo.firstproof.camera.ui.common.TextSecondary
 import photo.firstproof.camera.ui.edit.decks.ColorCategoryDeck
 import photo.firstproof.camera.ui.edit.decks.CropCategoryDeck
-import photo.firstproof.camera.ui.edit.decks.FilmCategoryDeck
+import photo.firstproof.camera.ui.edit.decks.MediaCategoryDeck
 import photo.firstproof.camera.ui.edit.decks.MetadataCategoryDeck
 import photo.firstproof.camera.ui.edit.decks.OpticsCategoryDeck
-import photo.firstproof.camera.ui.edit.decks.PrintCategoryDeck
 import photo.firstproof.camera.ui.edit.decks.ToneCategoryDeck
 import photo.firstproof.camera.ui.main.AppMode
 import photo.firstproof.camera.ui.main.AppUiState
@@ -95,11 +94,23 @@ fun PortraitEditLayout(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(
-                    onClick = { viewModel.shareCurrentProof(context) },
+                    onClick = { viewModel.resetAllEdits() },
                     enabled = currentItem != null
                 ) {
                     Text(
-                        text = "SHARE",
+                        text = "RESET",
+                        color = if (currentItem != null) Color.White else TextSecondary,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+
+                TextButton(
+                    onClick = { viewModel.shareCurrentProof(context) },
+                    enabled = currentItem != null && !state.isSharingProof
+                ) {
+                    Text(
+                        text = if (state.isSharingProof) "SHARING..." else "SHARE",
                         color = if (currentItem != null) AccentAmber else TextSecondary,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
@@ -178,8 +189,7 @@ fun PortraitEditLayout(
                 .padding(12.dp)
         ) {
             when (state.editCategory) {
-                EditCategory.FILM -> FilmCategoryDeck(viewModel = viewModel, state = state)
-                EditCategory.PRINT -> PrintCategoryDeck(viewModel = viewModel, state = state)
+                EditCategory.MEDIA -> MediaCategoryDeck(viewModel = viewModel, state = state)
                 EditCategory.TONE -> ToneCategoryDeck(viewModel = viewModel, state = state)
                 EditCategory.COLOR -> ColorCategoryDeck(viewModel = viewModel, state = state)
                 EditCategory.OPTICS -> OpticsCategoryDeck(viewModel = viewModel, state = state)
@@ -228,11 +238,24 @@ fun LandscapeEditLayout(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(
-                        onClick = { viewModel.shareCurrentProof(context) },
+                        onClick = { viewModel.resetAllEdits() },
                         enabled = currentItem != null
                     ) {
                         Text(
-                            text = "SHARE",
+                            text = "RESET",
+                            color = if (currentItem != null) Color.White else TextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+
+                    TextButton(
+                        onClick = { viewModel.shareCurrentProof(context) },
+                        enabled = currentItem != null && !state.isSharingProof
+                    ) {
+                        Text(
+                            text = if (state.isSharingProof) "SHARING..." else "SHARE",
                             color = if (currentItem != null) AccentAmber else TextSecondary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -314,8 +337,7 @@ fun LandscapeEditLayout(
                     .padding(12.dp)
             ) {
                 when (state.editCategory) {
-                    EditCategory.FILM -> FilmCategoryDeck(viewModel = viewModel, state = state)
-                    EditCategory.PRINT -> PrintCategoryDeck(viewModel = viewModel, state = state)
+                    EditCategory.MEDIA -> MediaCategoryDeck(viewModel = viewModel, state = state)
                     EditCategory.TONE -> ToneCategoryDeck(viewModel = viewModel, state = state)
                     EditCategory.COLOR -> ColorCategoryDeck(viewModel = viewModel, state = state)
                     EditCategory.OPTICS -> OpticsCategoryDeck(viewModel = viewModel, state = state)

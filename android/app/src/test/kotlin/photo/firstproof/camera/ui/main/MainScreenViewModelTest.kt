@@ -42,8 +42,8 @@ class MainScreenViewModelTest {
         var state = AppUiState()
         assertEquals(EditCategory.TONE, state.editCategory)
 
-        state = state.copy(editCategory = EditCategory.PRINT)
-        assertEquals(EditCategory.PRINT, state.editCategory)
+        state = state.copy(editCategory = EditCategory.MEDIA)
+        assertEquals(EditCategory.MEDIA, state.editCategory)
 
         state = state.copy(editCategory = EditCategory.TONE)
         assertEquals(EditCategory.TONE, state.editCategory)

@@ -35,8 +35,7 @@ enum class AppMode {
 enum class EditCategory(val label: String) {
     TONE("Tone"),
     COLOR("Color"),
-    FILM("Film"),
-    PRINT("Print"),
+    MEDIA("Media"),
     OPTICS("Optics"),
     CROP("Crop"),
     META("Meta")
@@ -96,7 +95,8 @@ data class AppUiState(
     val isFocusPeakingEnabled: Boolean = false,
     val isLoupeZoomActive: Boolean = false,
     val isZoneSystemExpanded: Boolean = true,
-    val isQuickSettingsOpen: Boolean = false
+    val isQuickSettingsOpen: Boolean = false,
+    val isSharingProof: Boolean = false
 ) {
     val activeEmulsion: EmulsionArchetype get() = activeEdits.emulsionArchetype
     val remjetBacking: RemjetBackingMode get() = activeEdits.remjetBacking
@@ -356,17 +356,50 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     fun shareCurrentProof(context: Context) {
         val current = _uiState.value.selectedCullingItem ?: return
+        if (_uiState.value.isSharingProof) return
+        val edits = _uiState.value.activeEdits
+
+        _uiState.update { it.copy(isSharingProof = true) }
         viewModelScope.launch(Dispatchers.IO) {
-            val chooserIntent = shareService.createShareChooserIntent(current)
-            if (chooserIntent != null) {
-                chooserIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(chooserIntent)
+            try {
+                val chooserIntent = shareService.createShareChooserIntent(current, edits)
+                withContext(Dispatchers.Main) {
+                    _uiState.update { it.copy(isSharingProof = false) }
+                    if (chooserIntent != null) {
+                        chooserIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(chooserIntent)
+                    }
+                }
+            } catch (t: Throwable) {
+                withContext(Dispatchers.Main) {
+                    _uiState.update { it.copy(isSharingProof = false) }
+                }
             }
         }
     }
 
     fun setEditCategory(category: EditCategory) {
         _uiState.value = _uiState.value.copy(editCategory = category)
+    }
+
+    /**
+     * Resets all develop modifications for the active capture back to its as-shot baseline
+     * (EXIF orientation, camera as-shot white balance, 0.0 EV, no film/print emulation).
+     */
+    fun resetAllEdits() {
+        val item = _uiState.value.selectedCullingItem ?: return
+        persistEditsJob?.cancel()
+        viewModelScope.launch(Dispatchers.IO) {
+            val (baselineEdits, _) = cullingRepository.resolveBaselineEdits(item)
+            withContext(Dispatchers.Main) {
+                if (_uiState.value.selectedCullingItem?.stem == item.stem) {
+                    _uiState.update { current ->
+                        current.copy(activeEdits = baselineEdits)
+                    }
+                }
+            }
+            cullingRepository.updateEdits(item, baselineEdits)
+        }
     }
 
     fun setFilmDrawerOpen(isOpen: Boolean) {
