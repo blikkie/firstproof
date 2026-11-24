@@ -1,6 +1,6 @@
 # Tech Spec: Android AI Harness, Token Defense & Modularity
 
-## Status: Proposed Incremental Plan
+## Status: Completed (Increments 1–4)
 **Scope**: `.agents/`, `scripts/`, `Makefile`, `android/`, `firstproof-engine/src/shader/`, `firstproof-core/src/bin/cli.rs`
 **Related Specs**:
 - [mobile_darkroom_parity.md](mobile_darkroom_parity.md) (Mobile Darkroom Feature Parity — Increments 0–7)
@@ -74,7 +74,7 @@ All sensors run in under 200 ms total inside `scripts/anti_slop_sensor.py` (invo
 - `[x]` **Increment 1**: Harness, Token Defense, Build Targets & Regression Sensors *(Zero runtime risk; immediate AI speedup)*
 - `[x]` **Increment 2**: `ViewfinderShader` Asset Extraction & `EditView` / Deck Decomposition *(Cuts per-turn context reads 50–70%)*
 - `[x]` **Increment 3**: Narrow Kotlin FFI Error Handling *(Eliminate 30+ `catch (t: Throwable)` masks)*
-- `[ ]` **Increment 4**: `MainScreenViewModel` & `CameraService` Decomposition + Real JVM Behavioral Tests *(Run after or alongside remaining `mobile_darkroom_parity.md` Increments 6–7)*
+- `[x]` **Increment 4**: `MainScreenViewModel` & `CameraService` Decomposition + Real JVM Behavioral Tests *(Run after or alongside remaining `mobile_darkroom_parity.md` Increments 6–7)*
 
 ---
 

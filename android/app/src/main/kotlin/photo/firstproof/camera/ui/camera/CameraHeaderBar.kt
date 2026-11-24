@@ -30,7 +30,7 @@ import photo.firstproof.camera.ui.common.AccentAmber
 import photo.firstproof.camera.ui.common.TextSecondary
 import photo.firstproof.camera.ui.common.getEmulsionShortDisplayName
 import photo.firstproof.camera.ui.main.AppUiState
-import photo.firstproof.camera.ui.main.MainScreenViewModel
+import photo.firstproof.camera.ui.main.*
 import uniffi.firstproof_engine.EmulsionArchetype
 import uniffi.firstproof_engine.RemjetBackingMode
 

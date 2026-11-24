@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.sp
 import photo.firstproof.camera.ui.common.AccentAmber
 import photo.firstproof.camera.ui.common.SurfaceDark
 import photo.firstproof.camera.ui.common.TextSecondary
-import photo.firstproof.camera.ui.main.AppMode
+import photo.firstproof.camera.ui.main.*
 import photo.firstproof.camera.ui.common.getPrintMediaDisplayName
 import uniffi.firstproof_engine.PrintMediaMode
 

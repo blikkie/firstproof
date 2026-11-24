@@ -28,7 +28,7 @@ import photo.firstproof.camera.ui.common.SliderRow
 import photo.firstproof.camera.ui.common.SurfaceDark
 import photo.firstproof.camera.ui.common.TextSecondary
 import photo.firstproof.camera.ui.main.AppUiState
-import photo.firstproof.camera.ui.main.MainScreenViewModel
+import photo.firstproof.camera.ui.main.*
 
 @Composable
 fun ToneCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {

@@ -34,7 +34,7 @@ import photo.firstproof.camera.core.focus.FocusCalculator
 import photo.firstproof.camera.ui.common.AccentAmber
 import photo.firstproof.camera.ui.common.TextSecondary
 import photo.firstproof.camera.ui.main.AppUiState
-import photo.firstproof.camera.ui.main.MainScreenViewModel
+import photo.firstproof.camera.ui.main.*
 import photo.firstproof.camera.ui.main.ProControlTab
 import java.util.Locale
 import kotlin.math.roundToInt

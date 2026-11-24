@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.sp
 import photo.firstproof.camera.ui.common.SliderRow
 import photo.firstproof.camera.ui.common.TextSecondary
 import photo.firstproof.camera.ui.main.AppUiState
-import photo.firstproof.camera.ui.main.MainScreenViewModel
+import photo.firstproof.camera.ui.main.*
 
 @Composable
 fun DetailCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {

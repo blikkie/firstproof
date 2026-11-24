@@ -23,38 +23,38 @@ import javax.microedition.khronos.opengles.GL10
  * substrates, and AgX filmic tone mapping in Linear Rec.2020 at sub-millisecond latencies
  * directly over 16-bit half-float RGBA16F textures.
  */
-class DarkroomGlRenderer(private val context: Context) : GLSurfaceView.Renderer {
+class DarkroomGlRenderer(internal val context: Context) : GLSurfaceView.Renderer {
 
-    private val tag = "DarkroomGlRenderer"
+    internal val tag = "DarkroomGlRenderer"
 
-    private var programId = 0
-    private var textureId = 0
-    private var lut3dTex = 0
-    private var curveMasterTex = 0
-    private var curveRgbTex = 0
-    private var gainMapTex = 0
-    private var proofLutTex = 0
-    private var uboId = 0
+    internal var programId = 0
+    internal var textureId = 0
+    internal var lut3dTex = 0
+    internal var curveMasterTex = 0
+    internal var curveRgbTex = 0
+    internal var gainMapTex = 0
+    internal var proofLutTex = 0
+    internal var uboId = 0
 
     // Uniform locations
-    private var uFitScaleLoc = -1
-    private var uZoomScaleLoc = -1
-    private var uPanOffsetLoc = -1
-    private var uFlipLoc = -1
+    internal var uFitScaleLoc = -1
+    internal var uZoomScaleLoc = -1
+    internal var uPanOffsetLoc = -1
+    internal var uFlipLoc = -1
 
     // UBO 368-byte direct memory buffer matching std140 layout
-    private val uboBuffer = ByteBuffer.allocateDirect(DarkroomShader.SHADER_UNIFORM_SIZE_BYTES)
+    internal val uboBuffer = ByteBuffer.allocateDirect(DarkroomShader.SHADER_UNIFORM_SIZE_BYTES)
         .order(ByteOrder.nativeOrder())
 
     // Dynamic quad geometry: triangle strip (X, Y, U, V)
     // Vertices order: TL (-1, 1), TR (1, 1), BL (-1, -1), BR (1, -1)
-    private val vertexData = floatArrayOf(
+    internal val vertexData = floatArrayOf(
         -1.0f,  1.0f, 0.0f, 0.0f,
          1.0f,  1.0f, 1.0f, 0.0f,
         -1.0f, -1.0f, 0.0f, 1.0f,
          1.0f, -1.0f, 1.0f, 1.0f
     )
-    private val vertexBuffer: FloatBuffer = ByteBuffer.allocateDirect(vertexData.size * 4)
+    internal val vertexBuffer: FloatBuffer = ByteBuffer.allocateDirect(vertexData.size * 4)
         .order(ByteOrder.nativeOrder())
         .asFloatBuffer()
         .apply {
@@ -63,13 +63,13 @@ class DarkroomGlRenderer(private val context: Context) : GLSurfaceView.Renderer 
         }
 
     // Canvas state
-    private var viewWidth = 1
-    private var viewHeight = 1
-    private var texWidth = 1
-    private var texHeight = 1
-    private var isLinearRaw = false
-    private var asShotTemperature = 5500.0f
-    private var asShotTint = 0.0f
+    internal var viewWidth = 1
+    internal var viewHeight = 1
+    internal var texWidth = 1
+    internal var texHeight = 1
+    internal var isLinearRaw = false
+    internal var asShotTemperature = 5500.0f
+    internal var asShotTint = 0.0f
 
     @Volatile
     var zoomScale = 1.0f
@@ -82,33 +82,33 @@ class DarkroomGlRenderer(private val context: Context) : GLSurfaceView.Renderer 
 
     @Volatile
     var isShowingOriginal: Boolean = false
-        private set
+        internal set
 
-    private sealed class PendingImage {
+    internal sealed class PendingImage {
         data class Raw(val record: RawPreviewRecord) : PendingImage()
         data class Srgb(val bitmap: Bitmap) : PendingImage()
     }
 
-    private val curveMasterBuffer = ByteBuffer.allocateDirect(ToneCurveLutPacker.LUT_SIZE * 4)
+    internal val curveMasterBuffer = ByteBuffer.allocateDirect(ToneCurveLutPacker.LUT_SIZE * 4)
         .order(ByteOrder.nativeOrder())
-    private val curveRgbBuffer = ByteBuffer.allocateDirect(ToneCurveLutPacker.LUT_SIZE * 4)
+    internal val curveRgbBuffer = ByteBuffer.allocateDirect(ToneCurveLutPacker.LUT_SIZE * 4)
         .order(ByteOrder.nativeOrder())
 
-    private val lock = Any()
-    private var pendingImage: PendingImage? = null
-    private var currentLoadedRecord: RawPreviewRecord? = null
-    private var currentLoadedBitmap: Bitmap? = null
-    private var hasUploadedTexture = false
-    private var currentEdits: EditSettings? = null
+    internal val lock = Any()
+    internal var pendingImage: PendingImage? = null
+    internal var currentLoadedRecord: RawPreviewRecord? = null
+    internal var currentLoadedBitmap: Bitmap? = null
+    internal var hasUploadedTexture = false
+    internal var currentEdits: EditSettings? = null
     @Volatile
-    private var needsUniformUpdate = true
-    private var clippingOverlayActive = false
-    private var lastEvaluatedCurves: ToneCurvesRecord? = null
-    private var currentMasterLutBytes: ByteArray? = null
-    private var currentRgbLutBytes: ByteArray? = null
-    private var hasMasterCurve = false
-    private var hasRgbCurves = false
-    private var needsCurveLutUpload = false
+    internal var needsUniformUpdate = true
+    internal var clippingOverlayActive = false
+    internal var lastEvaluatedCurves: ToneCurvesRecord? = null
+    internal var currentMasterLutBytes: ByteArray? = null
+    internal var currentRgbLutBytes: ByteArray? = null
+    internal var hasMasterCurve = false
+    internal var hasRgbCurves = false
+    internal var needsCurveLutUpload = false
 
     var viewCallback: GLSurfaceView? = null
 
@@ -516,211 +516,4 @@ class DarkroomGlRenderer(private val context: Context) : GLSurfaceView.Renderer 
         checkGlError("glDrawArrays")
     }
 
-    /**
-     * Uploads a Linear Rec.2020 binned RAW preview record (RGBA16F) into the GPU texture cache.
-     */
-    fun loadRawPreview(record: RawPreviewRecord) {
-        synchronized(lock) {
-            if (currentLoadedRecord === record && pendingImage == null && hasUploadedTexture) {
-                return
-            }
-            pendingImage = PendingImage.Raw(record)
-            currentLoadedRecord = record
-            currentLoadedBitmap = null
-            hasUploadedTexture = false
-        }
-        viewCallback?.requestRender()
-    }
-
-    /**
-     * Uploads a standard sRGB photo bitmap into the GPU texture cache.
-     */
-    fun loadBitmap(bitmap: Bitmap) {
-        synchronized(lock) {
-            if (currentLoadedBitmap === bitmap && pendingImage == null && hasUploadedTexture) {
-                return
-            }
-            pendingImage = PendingImage.Srgb(bitmap)
-            currentLoadedBitmap = bitmap
-            currentLoadedRecord = null
-            hasUploadedTexture = false
-        }
-        viewCallback?.requestRender()
-    }
-
-    /**
-     * Clears any active or pending photo texture, leaving the viewport cleared to darkroom neutral background.
-     */
-    fun clearTexture() {
-        synchronized(lock) {
-            pendingImage = null
-            currentLoadedRecord = null
-            currentLoadedBitmap = null
-            hasUploadedTexture = false
-            currentEdits = null
-            isShowingOriginal = false
-            lastEvaluatedCurves = null
-            currentMasterLutBytes = null
-            currentRgbLutBytes = null
-            hasMasterCurve = false
-            hasRgbCurves = false
-            needsCurveLutUpload = false
-            needsUniformUpdate = true
-        }
-        viewCallback?.requestRender()
-    }
-
-    /**
-     * Updates active develop adjustments (Exposure, Contrast, Emulsion, Print Media, Tone Curves, etc.).
-     * Evaluates monotone cubic spline LUTs only when [EditSettings.curves] changes and triggers a 60 FPS GPU redraw.
-     */
-    fun updateEdits(edits: EditSettings) {
-        synchronized(lock) {
-            currentEdits = edits
-            if (edits.curves != lastEvaluatedCurves) {
-                val packed = ToneCurveLutPacker.packLuts(edits.curves)
-                lastEvaluatedCurves = edits.curves
-                currentMasterLutBytes = packed.masterRgba
-                currentRgbLutBytes = packed.rgbRgba
-                hasMasterCurve = packed.hasMasterCurve
-                hasRgbCurves = packed.hasRgbCurves
-                needsCurveLutUpload = true
-            }
-            needsUniformUpdate = true
-        }
-        viewCallback?.requestRender()
-    }
-
-    /**
-     * Enables or disables before/after original peek on the canonical darkroom shader.
-     */
-    fun setShowOriginal(showOriginal: Boolean) {
-        synchronized(lock) {
-            isShowingOriginal = showOriginal
-            needsUniformUpdate = true
-        }
-        viewCallback?.requestRender()
-    }
-
-    /**
-     * Enables or disables highlight/shadow clipping zebra overlays on the canonical darkroom shader.
-     */
-    fun setClippingOverlayActive(active: Boolean) {
-        synchronized(lock) {
-            if (clippingOverlayActive == active) return
-            clippingOverlayActive = active
-            needsUniformUpdate = true
-        }
-        viewCallback?.requestRender()
-    }
-
-    /**
-     * Updates interactive zoom and pan transforms.
-     */
-    fun updateTransform(zoom: Float, pan: android.opengl.Matrix? = null, offsetX: Float = 0f, offsetY: Float = 0f) {
-        zoomScale = zoom
-        panX = offsetX
-        panY = offsetY
-        viewCallback?.requestRender()
-    }
-
-    private fun uploadCurveTextures(masterBytes: ByteArray?, rgbBytes: ByteArray?) {
-        if (masterBytes != null && curveMasterTex != 0) {
-            curveMasterBuffer.clear()
-            curveMasterBuffer.put(masterBytes, 0, minOf(masterBytes.size, curveMasterBuffer.capacity()))
-            curveMasterBuffer.position(0)
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, curveMasterTex)
-            GLES30.glTexImage2D(
-                GLES30.GL_TEXTURE_2D,
-                0,
-                GLES30.GL_RGBA,
-                ToneCurveLutPacker.LUT_SIZE,
-                1,
-                0,
-                GLES30.GL_RGBA,
-                GLES30.GL_UNSIGNED_BYTE,
-                curveMasterBuffer
-            )
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
-        }
-        if (rgbBytes != null && curveRgbTex != 0) {
-            curveRgbBuffer.clear()
-            curveRgbBuffer.put(rgbBytes, 0, minOf(rgbBytes.size, curveRgbBuffer.capacity()))
-            curveRgbBuffer.position(0)
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, curveRgbTex)
-            GLES30.glTexImage2D(
-                GLES30.GL_TEXTURE_2D,
-                0,
-                GLES30.GL_RGBA,
-                ToneCurveLutPacker.LUT_SIZE,
-                1,
-                0,
-                GLES30.GL_RGBA,
-                GLES30.GL_UNSIGNED_BYTE,
-                curveRgbBuffer
-            )
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
-        }
-    }
-
-    /**
-     * Packs the 368-byte UBO buffer matching the canonical WGSL ShaderUniforms struct.
-     */
-    private fun packUniforms(
-        edits: EditSettings,
-        showOriginal: Boolean,
-        clippingActive: Boolean,
-        hasMasterCurve: Boolean,
-        hasRgbCurves: Boolean
-    ) {
-        DarkroomUniformPacker.pack(
-            buffer = uboBuffer,
-            edits = edits,
-            texWidth = texWidth,
-            texHeight = texHeight,
-            isOriginal = showOriginal,
-            isLinearRaw = isLinearRaw,
-            isIntermediate = false,
-            hasMasterCurve = hasMasterCurve,
-            hasRgbCurves = hasRgbCurves,
-            clippingOverlayActive = clippingActive,
-            asShotTemperature = asShotTemperature,
-            asShotTint = asShotTint
-        )
-    }
-
-    private fun checkGlError(op: String) {
-        val error = GLES30.glGetError()
-        if (error != GLES30.GL_NO_ERROR) {
-            Log.e(tag, "GLES Error after $op: 0x${Integer.toHexString(error)} ($error)")
-        }
-    }
-
-    fun release() {
-        val textures = intArrayOf(textureId, lut3dTex, curveMasterTex, curveRgbTex, gainMapTex, proofLutTex)
-        GLES30.glDeleteTextures(textures.size, textures, 0)
-        textureId = 0
-        lut3dTex = 0
-        curveMasterTex = 0
-        curveRgbTex = 0
-        gainMapTex = 0
-        proofLutTex = 0
-
-        if (uboId != 0) {
-            GLES30.glDeleteBuffers(1, intArrayOf(uboId), 0)
-            uboId = 0
-        }
-        if (programId != 0) {
-            GLES30.glDeleteProgram(programId)
-            programId = 0
-        }
-    }
 }

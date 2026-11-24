@@ -19,7 +19,7 @@ import photo.firstproof.camera.ui.common.AccentAmber
 import photo.firstproof.camera.ui.common.SurfaceDark
 import photo.firstproof.camera.ui.common.TextSecondary
 import photo.firstproof.camera.ui.main.AppUiState
-import photo.firstproof.camera.ui.main.MainScreenViewModel
+import photo.firstproof.camera.ui.main.*
 
 @Composable
 fun CropCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {

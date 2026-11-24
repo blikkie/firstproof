@@ -36,7 +36,7 @@ import photo.firstproof.camera.ui.common.TemperatureSliderRow
 import photo.firstproof.camera.ui.common.TextSecondary
 import photo.firstproof.camera.ui.common.getWhiteBalancePresetDisplayName
 import photo.firstproof.camera.ui.main.AppUiState
-import photo.firstproof.camera.ui.main.MainScreenViewModel
+import photo.firstproof.camera.ui.main.*
 import uniffi.firstproof_core.detectWhiteBalancePreset
 import uniffi.firstproof_engine.WhiteBalancePreset
 

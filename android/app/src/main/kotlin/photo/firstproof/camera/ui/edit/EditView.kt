@@ -44,7 +44,7 @@ import photo.firstproof.camera.ui.edit.decks.ToneCurveDeck
 import photo.firstproof.camera.ui.main.AppMode
 import photo.firstproof.camera.ui.main.AppUiState
 import photo.firstproof.camera.ui.main.EditCategory
-import photo.firstproof.camera.ui.main.MainScreenViewModel
+import photo.firstproof.camera.ui.main.*
 
 @Composable
 fun EditView(

@@ -383,30 +383,41 @@ def check_token_defense_coverage():
 
 
 def check_kotlin_file_size_budget():
-    """Enforce 550-line modularity ceiling on hand-written Android Kotlin files with downward-only ratchet for legacy monoliths."""
+    """Enforce 550-line modularity ceiling on all hand-written Android Kotlin files (zero exemptions)."""
     kotlin_root = ROOT_DIR / "android" / "app" / "src" / "main" / "kotlin"
     if not kotlin_root.exists():
         return []
 
     max_lines = 550
-    # Downward-only ratchet for pre-existing oversized files (shrink and remove per docs/specs/android_harness_and_modularity.md)
-    legacy_ratchet = {
-        "CameraService.kt": 2088,
-        "MainScreenViewModel.kt": 1328,
-        "DarkroomGlRenderer.kt": 726,
-        "DarkroomCanvas.kt": 594,
-    }
-
     violations = []
     for path in kotlin_root.rglob("*.kt"):
         text = path.read_text(encoding="utf-8")
         if "AUTO-GENERATED" in text[:400]:
             continue
         line_count = len(text.splitlines())
-        limit = legacy_ratchet.get(path.name, max_lines)
-        if line_count > limit:
+        if line_count > max_lines:
             violations.append(
-                f"{path.relative_to(ROOT_DIR)} has {line_count} lines (limit: {limit}). Split into focused modules."
+                f"{path.relative_to(ROOT_DIR)} has {line_count} lines (limit: {max_lines}). Split into focused modules."
+            )
+
+    return violations
+
+
+def check_android_viewmodel_test_reality():
+    """Ensure Android *ViewModelTest.kt and *ReducerTest.kt files actually invoke production logic, not only .copy()."""
+    test_root = ROOT_DIR / "android" / "app" / "src" / "test" / "kotlin"
+    if not test_root.exists():
+        return []
+
+    violations = []
+    for path in test_root.rglob("*Test.kt"):
+        if not (path.name.endswith("ViewModelTest.kt") or path.name.endswith("ReducerTest.kt")):
+            continue
+        text = path.read_text(encoding="utf-8")
+        subject = path.name.removesuffix("Test.kt")
+        if f"{subject}." not in text and f"{subject}(" not in text:
+            violations.append(
+                f"{path.relative_to(ROOT_DIR)} never references {subject} directly (avoid pure data-class .copy() theater tests)."
             )
 
     return violations
@@ -548,6 +559,10 @@ def main():
     kotlin_ffi_violations = check_kotlin_ffi_swallowing()
     if kotlin_ffi_violations:
         all_violations.extend(["[Kotlin FFI Error-Swallowing Violations]", *kotlin_ffi_violations])
+
+    vm_test_violations = check_android_viewmodel_test_reality()
+    if vm_test_violations:
+        all_violations.extend(["[Android ViewModel/Reducer Test Reality Violations]", *vm_test_violations])
 
     if all_violations:
         print("❌ Architectural Anti-Slop & Invariant Sensor FAILED:")
