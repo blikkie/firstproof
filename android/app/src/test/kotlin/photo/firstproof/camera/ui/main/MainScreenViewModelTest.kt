@@ -38,6 +38,9 @@ class MainScreenViewModelTest {
         assertEquals(ProofStorageService.CaptureFormat.RAW_AND_PROOF_JPEG, state.captureFormat)
         assertFalse(state.isFilmDrawerOpen)
         assertFalse(state.isPrintDrawerOpen)
+        assertNull(state.histogramRecord)
+        assertTrue(state.isHistogramExpanded)
+        assertFalse(state.isClippingOverlayActive)
     }
 
     @Test
@@ -56,6 +59,10 @@ class MainScreenViewModelTest {
     fun testEditCategoryTransitions() {
         var state = AppUiState()
         assertEquals(EditCategory.TONE, state.editCategory)
+
+        state = state.copy(editCategory = EditCategory.CURVE)
+        assertEquals(EditCategory.CURVE, state.editCategory)
+        assertEquals("Curve", state.editCategory.label)
 
         state = state.copy(editCategory = EditCategory.MEDIA)
         assertEquals(EditCategory.MEDIA, state.editCategory)
@@ -608,5 +615,40 @@ class MainScreenViewModelTest {
         assertEquals(EmulsionArchetype.NONE, baseline.emulsionArchetype)
         assertEquals(PrintMediaMode.NONE, baseline.printMedia)
         assertNotEquals(edited, baseline)
+    }
+
+    @Test
+    fun testToneCurveChannelAndResetHelpers() {
+        val base = DefaultEditSettings.create()
+        val customMaster = listOf(
+            uniffi.firstproof_engine.CurvePointRecord(0.0f, 0.0f),
+            uniffi.firstproof_engine.CurvePointRecord(0.5f, 0.7f),
+            uniffi.firstproof_engine.CurvePointRecord(1.0f, 1.0f)
+        )
+        val customRed = listOf(
+            uniffi.firstproof_engine.CurvePointRecord(0.0f, 0.0f),
+            uniffi.firstproof_engine.CurvePointRecord(0.25f, 0.15f),
+            uniffi.firstproof_engine.CurvePointRecord(1.0f, 1.0f)
+        )
+        val withCurves = base.copy(
+            curves = base.curves.copy(master = customMaster, red = customRed)
+        )
+
+        val resetMaster = MainScreenViewModel.resetToneCurveChannelOnEdits(
+            withCurves,
+            photo.firstproof.camera.core.darkroom.ToneCurveChannel.MASTER
+        )
+        assertEquals(2, resetMaster.curves.master.size)
+        assertEquals(3, resetMaster.curves.red.size)
+
+        val resetAll = MainScreenViewModel.resetAllToneCurvesOnEdits(resetMaster)
+        assertEquals(DefaultEditSettings.createDefaultToneCurves(), resetAll.curves)
+
+        val toggledState = AppUiState().copy(
+            isHistogramExpanded = false,
+            isClippingOverlayActive = true
+        )
+        assertFalse(toggledState.isHistogramExpanded)
+        assertTrue(toggledState.isClippingOverlayActive)
     }
 }

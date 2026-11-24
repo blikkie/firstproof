@@ -54,6 +54,7 @@ import photo.firstproof.camera.ui.common.AccentAmber
 import photo.firstproof.camera.ui.common.PickGreen
 import photo.firstproof.camera.ui.common.RejectRed
 import photo.firstproof.camera.ui.common.TextSecondary
+import uniffi.firstproof_core.clearActiveHistogramRawBuffer
 import uniffi.firstproof_core.decodeRawPreviewBinned
 import uniffi.firstproof_core.extractPreview
 import uniffi.firstproof_core.RawPreviewRecord
@@ -72,6 +73,7 @@ import java.io.File
 fun DarkroomCanvas(
     item: CullingItem?,
     activeEdits: EditSettings,
+    isClippingOverlayActive: Boolean = false,
     onNavigateNext: () -> Unit,
     onNavigatePrevious: () -> Unit,
     onQuickPick: () -> Unit,
@@ -90,10 +92,11 @@ fun DarkroomCanvas(
     var isTextureLoaded by remember { mutableStateOf(false) }
     var isPeekingOriginal by remember { mutableStateOf(false) }
 
-    // Ensure Original Peek never leaks across composition disposal
+    // Ensure Original Peek and Rust histogram RAW buffer never leak across composition disposal
     DisposableEffect(Unit) {
         onDispose {
             surfaceView?.setShowOriginal(false)
+            clearActiveHistogramRawBuffer()
         }
     }
 
@@ -137,6 +140,7 @@ fun DarkroomCanvas(
                             surfaceView?.loadRawPreview(rawRecord)
                             surfaceView?.updateEdits(activeEdits)
                             surfaceView?.setShowOriginal(isPeekingOriginal)
+                            surfaceView?.setClippingOverlayActive(isClippingOverlayActive)
                             isTextureLoaded = true
                             onRawPreviewLoaded(item.stem, rawRecord)
                         }
@@ -145,6 +149,7 @@ fun DarkroomCanvas(
                 }
 
                 // Fallback for non-RAW images or if RAW decode fails
+                clearActiveHistogramRawBuffer()
                 val bmp = loadCanvasBitmap(item)
                 withContext(Dispatchers.Main) {
                     currentBitmap = bmp
@@ -153,11 +158,15 @@ fun DarkroomCanvas(
                         surfaceView?.loadBitmap(bmp)
                         surfaceView?.updateEdits(activeEdits)
                         surfaceView?.setShowOriginal(isPeekingOriginal)
+                        surfaceView?.setClippingOverlayActive(isClippingOverlayActive)
                         isTextureLoaded = true
                     }
                 }
             }
         } else {
+            withContext(Dispatchers.IO) {
+                clearActiveHistogramRawBuffer()
+            }
             currentRecord = null
             currentBitmap = null
             surfaceView?.clearTexture()
@@ -175,11 +184,15 @@ fun DarkroomCanvas(
             if (rec != null) {
                 sv.loadRawPreview(rec)
                 sv.updateEdits(activeEdits)
+                sv.setShowOriginal(isPeekingOriginal)
+                sv.setClippingOverlayActive(isClippingOverlayActive)
                 sv.updateTransform(scale, panOffset.x, panOffset.y)
                 isTextureLoaded = true
             } else if (bmp != null) {
                 sv.loadBitmap(bmp)
                 sv.updateEdits(activeEdits)
+                sv.setShowOriginal(isPeekingOriginal)
+                sv.setClippingOverlayActive(isClippingOverlayActive)
                 sv.updateTransform(scale, panOffset.x, panOffset.y)
                 isTextureLoaded = true
             }
@@ -202,6 +215,13 @@ fun DarkroomCanvas(
     LaunchedEffect(isPeekingOriginal, isTextureLoaded) {
         if (isTextureLoaded) {
             surfaceView?.setShowOriginal(isPeekingOriginal)
+        }
+    }
+
+    // Sync highlight/shadow clipping zebra overlay with GPU renderer
+    LaunchedEffect(isClippingOverlayActive, isTextureLoaded) {
+        if (isTextureLoaded) {
+            surfaceView?.setClippingOverlayActive(isClippingOverlayActive)
         }
     }
 
@@ -347,6 +367,7 @@ fun DarkroomCanvas(
                             currentRecord?.let { rec -> view.loadRawPreview(rec) }
                                 ?: currentBitmap?.let { bmp -> view.loadBitmap(bmp) }
                             view.updateEdits(activeEdits)
+                            view.setClippingOverlayActive(isClippingOverlayActive)
                             view.updateTransform(scale, panOffset.x, panOffset.y)
                         }
                     },
@@ -355,6 +376,7 @@ fun DarkroomCanvas(
                         if (isTextureLoaded) {
                             view.updateEdits(activeEdits)
                             view.setShowOriginal(isPeekingOriginal)
+                            view.setClippingOverlayActive(isClippingOverlayActive)
                         }
                         view.updateTransform(scale, panOffset.x, panOffset.y)
                     },
@@ -427,6 +449,32 @@ fun DarkroomCanvas(
                     text = "ORIGINAL",
                     color = AccentAmber,
                     fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+
+        // Clipping Zebra Overlay Indicator Badge (Bottom Start)
+        AnimatedVisibility(
+            visible = isClippingOverlayActive && !isPeekingOriginal && item != null && isTextureLoaded,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color.Black.copy(alpha = 0.75f))
+                    .border(1.dp, AccentAmber, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = "ZEBRA",
+                    color = AccentAmber,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace
                 )

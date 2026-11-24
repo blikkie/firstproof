@@ -22,6 +22,8 @@ import photo.firstproof.camera.core.location.LocationService
 import photo.firstproof.camera.core.share.ExportShareOptions
 import photo.firstproof.camera.core.share.ProofShareService
 import photo.firstproof.camera.core.storage.ProofStorageService
+import photo.firstproof.camera.core.darkroom.ToneCurveChannel
+import photo.firstproof.camera.core.darkroom.ToneCurveLutPacker
 import photo.firstproof.camera.ui.common.getCalibratedGrainDefaults
 import uniffi.firstproof_core.AutoAdjustments
 import uniffi.firstproof_core.ImageMetadata
@@ -31,14 +33,18 @@ import uniffi.firstproof_core.computeAutoAdjustments
 import uniffi.firstproof_core.computeAutoAdjustmentsFromBuffer
 import uniffi.firstproof_core.computeAutoWhiteBalance
 import uniffi.firstproof_core.computeAutoWhiteBalanceFromBuffer
+import uniffi.firstproof_core.computeEvHistogram
+import uniffi.firstproof_core.computeEvHistogramActive
 import uniffi.firstproof_core.getWhiteBalancePresetValues
 import uniffi.firstproof_engine.EditSettings
 import uniffi.firstproof_engine.EmulsionArchetype
 import uniffi.firstproof_engine.EmulsionFormat
 import uniffi.firstproof_engine.EmulsionGrainMode
 import uniffi.firstproof_engine.EnlargerFilterMode
+import uniffi.firstproof_engine.EvHistogramRecord
 import uniffi.firstproof_engine.PrintMediaMode
 import uniffi.firstproof_engine.RemjetBackingMode
+import uniffi.firstproof_engine.ToneCurvesRecord
 import uniffi.firstproof_engine.WhiteBalancePreset
 import uniffi.firstproof_engine.WhiteBalanceResult
 
@@ -49,6 +55,7 @@ enum class AppMode {
 
 enum class EditCategory(val label: String) {
     TONE("Tone"),
+    CURVE("Curve"),
     COLOR("Color"),
     MEDIA("Media"),
     DETAIL("Detail"),
@@ -119,7 +126,10 @@ data class AppUiState(
     val isExportSheetOpen: Boolean = false,
     val exportOptions: ExportShareOptions = ExportShareOptions(),
     val exportErrorMessage: String? = null,
-    val isSharingProof: Boolean = false
+    val isSharingProof: Boolean = false,
+    val histogramRecord: EvHistogramRecord? = null,
+    val isHistogramExpanded: Boolean = true,
+    val isClippingOverlayActive: Boolean = false
 ) {
     val activeEmulsion: EmulsionArchetype get() = activeEdits.emulsionArchetype
     val remjetBacking: RemjetBackingMode get() = activeEdits.remjetBacking
@@ -195,10 +205,72 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     private var loadDataJob: Job? = null
     private var autoToneJob: Job? = null
     private var autoWbJob: Job? = null
+    private var histogramDebounceJob: Job? = null
     private var activeRawPreview: Pair<String, RawPreviewRecord>? = null
 
     fun onRawPreviewLoaded(stem: String, record: RawPreviewRecord?) {
         activeRawPreview = if (record != null && stem.isNotEmpty()) stem to record else null
+        if (record != null && stem.isNotEmpty()) {
+            if (_uiState.value.selectedCullingItem?.stem == stem && loadedItemStem == stem) {
+                scheduleHistogramUpdate(immediate = true)
+            }
+        } else {
+            histogramDebounceJob?.cancel()
+            if (_uiState.value.selectedCullingItem?.stem == stem || stem.isEmpty()) {
+                _uiState.update { it.copy(histogramRecord = null) }
+            }
+        }
+    }
+
+    fun toggleHistogramExpanded() {
+        val expanded = !_uiState.value.isHistogramExpanded
+        _uiState.update { it.copy(isHistogramExpanded = expanded) }
+        if (expanded) {
+            scheduleHistogramUpdate(immediate = true)
+        } else {
+            histogramDebounceJob?.cancel()
+        }
+    }
+
+    fun toggleClippingOverlay() {
+        _uiState.update { it.copy(isClippingOverlayActive = !it.isClippingOverlayActive) }
+    }
+
+    private fun scheduleHistogramUpdate(immediate: Boolean = false, debounceMs: Long = 28L) {
+        histogramDebounceJob?.cancel()
+        val state = _uiState.value
+        if (!state.isHistogramExpanded) return
+        val item = state.selectedCullingItem ?: return
+        if (loadedItemStem != item.stem) return
+        val cached = activeRawPreview?.takeIf { it.first == item.stem }?.second
+        val edits = state.activeEdits
+        histogramDebounceJob = viewModelScope.launch(Dispatchers.Default) {
+            if (!immediate) {
+                delay(debounceMs)
+            }
+            val record = computeHistogramForEdits(edits, cached)
+            withContext(Dispatchers.Main) {
+                val currentState = _uiState.value
+                if (currentState.selectedCullingItem?.stem == item.stem && currentState.isHistogramExpanded) {
+                    _uiState.update { it.copy(histogramRecord = record) }
+                }
+            }
+        }
+    }
+
+    fun updateToneCurves(curves: ToneCurvesRecord) {
+        _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`curves` = curves)) }
+        scheduleAutoPersistEdits()
+    }
+
+    fun resetToneCurveChannel(channel: ToneCurveChannel) {
+        _uiState.update { it.copy(activeEdits = resetToneCurveChannelOnEdits(it.activeEdits, channel)) }
+        scheduleAutoPersistEdits()
+    }
+
+    fun resetAllToneCurves() {
+        _uiState.update { it.copy(activeEdits = resetAllToneCurvesOnEdits(it.activeEdits)) }
+        scheduleAutoPersistEdits()
     }
 
     private fun scheduleAutoPersistEdits() {
@@ -294,6 +366,9 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                             activeExif = exif
                         )
                     }
+                    if (activeRawPreview?.first == item.stem) {
+                        scheduleHistogramUpdate(immediate = true)
+                    }
                 }
             }
         }
@@ -328,15 +403,22 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         persistEditsJob?.cancel()
         autoToneJob?.cancel()
         autoWbJob?.cancel()
+        histogramDebounceJob?.cancel()
         val prevItem = _uiState.value.selectedCullingItem
         if (prevItem != null && prevItem.stem != item.stem) {
+            activeRawPreview = null
             val editsToSave = _uiState.value.activeEdits
             viewModelScope.launch(Dispatchers.IO) {
                 cullingRepository.updateEdits(prevItem, editsToSave)
             }
         }
 
-        _uiState.update { it.copy(selectedCullingItem = item) }
+        _uiState.update {
+            it.copy(
+                selectedCullingItem = item,
+                histogramRecord = if (prevItem?.stem != item.stem) null else it.histogramRecord
+            )
+        }
         loadItemData(item)
     }
 
@@ -475,6 +557,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                             isComputingAutoWb = false
                         )
                     }
+                    scheduleHistogramUpdate(immediate = true)
                 }
             }
             cullingRepository.updateEdits(item, baselineEdits)
@@ -709,6 +792,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                             )
                         }
                         scheduleAutoPersistEdits()
+                        scheduleHistogramUpdate(immediate = true)
                     } else {
                         _uiState.update { it.copy(isComputingAutoTone = false) }
                     }
@@ -837,24 +921,28 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         val newEdits = _uiState.value.activeEdits.copy(`exposure` = exposure)
         _uiState.value = _uiState.value.copy(activeEdits = newEdits)
         scheduleAutoPersistEdits()
+        scheduleHistogramUpdate()
     }
 
     fun updateContrast(contrast: Float) {
         val newEdits = _uiState.value.activeEdits.copy(`contrast` = contrast)
         _uiState.value = _uiState.value.copy(activeEdits = newEdits)
         scheduleAutoPersistEdits()
+        scheduleHistogramUpdate()
     }
 
     fun updateHighlights(highlights: Float) {
         val newEdits = _uiState.value.activeEdits.copy(`highlights` = highlights)
         _uiState.value = _uiState.value.copy(activeEdits = newEdits)
         scheduleAutoPersistEdits()
+        scheduleHistogramUpdate()
     }
 
     fun updateShadows(shadows: Float) {
         val newEdits = _uiState.value.activeEdits.copy(`shadows` = shadows)
         _uiState.value = _uiState.value.copy(activeEdits = newEdits)
         scheduleAutoPersistEdits()
+        scheduleHistogramUpdate()
     }
 
     fun updateTemperature(kelvin: Float) {
@@ -873,12 +961,14 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         val newEdits = _uiState.value.activeEdits.copy(`whites` = whites)
         _uiState.value = _uiState.value.copy(activeEdits = newEdits)
         scheduleAutoPersistEdits()
+        scheduleHistogramUpdate()
     }
 
     fun updateBlacks(blacks: Float) {
         val newEdits = _uiState.value.activeEdits.copy(`blacks` = blacks)
         _uiState.value = _uiState.value.copy(activeEdits = newEdits)
         scheduleAutoPersistEdits()
+        scheduleHistogramUpdate()
     }
 
     fun updateVibrance(vibrance: Float) {
@@ -987,6 +1077,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         val newEdits = _uiState.value.activeEdits.copy(`lensCorrectionEnabled` = !current)
         _uiState.value = _uiState.value.copy(activeEdits = newEdits)
         scheduleAutoPersistEdits()
+        scheduleHistogramUpdate()
     }
 
     fun toggleChromaticAberration() {
@@ -994,6 +1085,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         val newEdits = _uiState.value.activeEdits.copy(`tcaCorrectionEnabled` = !current)
         _uiState.value = _uiState.value.copy(activeEdits = newEdits)
         scheduleAutoPersistEdits()
+        scheduleHistogramUpdate()
     }
 
     fun toggleVignettingCorrection() {
@@ -1001,6 +1093,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         val newEdits = _uiState.value.activeEdits.copy(`vignettingCorrectionEnabled` = !current)
         _uiState.value = _uiState.value.copy(activeEdits = newEdits)
         scheduleAutoPersistEdits()
+        scheduleHistogramUpdate()
     }
 
     fun toggleLensCorrection() = toggleDistortionCorrection()
@@ -1170,6 +1263,66 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                 `splitToningHighlightSat` = defaults.splitToningHighlightSat,
                 `splitToningBalance` = defaults.splitToningBalance
             )
+        }
+
+        fun resetToneCurveChannelOnEdits(
+            edits: EditSettings,
+            channel: ToneCurveChannel
+        ): EditSettings {
+            val linear = ToneCurveLutPacker.linearChannel()
+            return edits.copy(
+                `curves` = ToneCurveLutPacker.withChannelPoints(edits.curves, channel, linear)
+            )
+        }
+
+        fun resetAllToneCurvesOnEdits(edits: EditSettings): EditSettings {
+            return edits.copy(`curves` = DefaultEditSettings.createDefaultToneCurves())
+        }
+
+        fun computeHistogramForEdits(
+            edits: EditSettings,
+            cachedRec: RawPreviewRecord? = null
+        ): EvHistogramRecord? {
+            return computeEvHistogramActive(
+                exposure = edits.exposure,
+                contrast = edits.contrast,
+                highlights = edits.highlights,
+                shadows = edits.shadows,
+                whites = edits.whites,
+                blacks = edits.blacks,
+                cropLeft = edits.cropLeft,
+                cropTop = edits.cropTop,
+                cropRight = edits.cropRight,
+                cropBottom = edits.cropBottom,
+                lensCorrectionEnabled = edits.lensCorrectionEnabled,
+                tcaCorrectionEnabled = edits.tcaCorrectionEnabled,
+                vignettingCorrectionEnabled = edits.vignettingCorrectionEnabled,
+                vignettingK1 = 0.0f,
+                vignettingK2 = 0.0f,
+                vignettingK3 = 0.0f
+            ) ?: cachedRec?.let { rec ->
+                computeEvHistogram(
+                    width = rec.width,
+                    height = rec.height,
+                    data = rec.data,
+                    exposure = edits.exposure,
+                    contrast = edits.contrast,
+                    highlights = edits.highlights,
+                    shadows = edits.shadows,
+                    whites = edits.whites,
+                    blacks = edits.blacks,
+                    cropLeft = edits.cropLeft,
+                    cropTop = edits.cropTop,
+                    cropRight = edits.cropRight,
+                    cropBottom = edits.cropBottom,
+                    lensCorrectionEnabled = edits.lensCorrectionEnabled,
+                    tcaCorrectionEnabled = edits.tcaCorrectionEnabled,
+                    vignettingCorrectionEnabled = edits.vignettingCorrectionEnabled,
+                    vignettingK1 = 0.0f,
+                    vignettingK2 = 0.0f,
+                    vignettingK3 = 0.0f
+                )
+            }
         }
     }
 }

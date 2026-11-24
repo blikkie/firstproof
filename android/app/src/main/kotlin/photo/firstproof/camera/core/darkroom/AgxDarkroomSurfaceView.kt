@@ -70,6 +70,13 @@ class AgxDarkroomSurfaceView @JvmOverloads constructor(
         renderer.setShowOriginal(showOriginal)
     }
 
+    /**
+     * Enables or disables highlight/shadow clipping zebra overlays.
+     */
+    fun setClippingOverlayActive(active: Boolean) {
+        renderer.setClippingOverlayActive(active)
+    }
+
     override fun onDetachedFromWindow() {
         queueEvent {
             renderer.release()

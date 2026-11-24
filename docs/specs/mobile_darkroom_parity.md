@@ -73,7 +73,7 @@ The initial Android Milestone 5 mobile darkroom landed filmstrip culling, `.xmp`
 - `[x]` **Increment 2**: Linear Rec.2020 `RGBA16F` GPU Renderer & Binned RAW Intake *(Fixes Exposure, Push/Pull, Tone, Color, Emulsion, and Print sliders at 60 FPS)*
 - `[x]` **Increment 3**: Honest Export & Instant Share Sheet Parity *(Fixes stale `COVER.jpg` shares; adds format/quality sheet)*
 - `[x]` **Increment 4**: Develop, Emulsion, Print & Detail Inspector Controls Parity *(WB presets, Auto WB/Tone, Split Toning, Original Peek, Reset, 12 stocks, Grain, Enlarger Filters, Detail)*
-- `[ ]` **Increment 5**: Interactive Tone Curves & Live Sensitometric EV Histogram *(4-channel curve LUTs & EV histogram with Clipping Zebra overlay)*
+- `[x]` **Increment 5**: Interactive Tone Curves & Live Sensitometric EV Histogram *(4-channel curve LUTs & EV histogram with Clipping Zebra overlay)*
 - `[ ]` **Increment 6**: Interactive Crop, Straighten & Rotate/Flip Overlay *(90 deg CCW/CW, H/V flip, stationary display-space crop overlay)*
 - `[ ]` **Increment 7**: Optical Lens Corrections (Lensfun) & Filmstrip/Metadata Polish *(Bundled Lensfun, thumbnail invalidation/badges, remove Pixel fallback strings)*
 
@@ -158,13 +158,17 @@ The initial Android Milestone 5 mobile darkroom landed filmstrip culling, `.xmp`
   - ViewModel unit tests for Auto WB, Auto Tone, Reset All, and Split Toning state updates.
   - Live verification of every control in the Pixel 11 Pro darkroom inspector.
 
-### Increment 5 — Interactive Tone Curves & Live Sensitometric EV Histogram
+### Increment 5 — Interactive Tone Curves & Live Sensitometric EV Histogram *(Completed)*
 - **Goal**: Bring interactive 4-channel Tone Curves and EV Zone Histogram with Clipping Zebra telemetry to the mobile darkroom.
 - **Files**:
+  - `android/app/src/main/kotlin/photo/firstproof/camera/core/darkroom/ToneCurveLutPacker.kt` *(new)*
   - `android/app/src/main/kotlin/photo/firstproof/camera/ui/edit/decks/ToneCurveDeck.kt` *(new)*
   - `android/app/src/main/kotlin/photo/firstproof/camera/ui/edit/DarkroomHistogramBar.kt` *(new)*
   - `android/app/src/main/kotlin/photo/firstproof/camera/core/darkroom/DarkroomGlRenderer.kt`
+  - `android/app/src/main/kotlin/photo/firstproof/camera/ui/edit/DarkroomCanvas.kt`
   - `android/app/src/main/kotlin/photo/firstproof/camera/ui/edit/EditView.kt`
+  - `android/app/src/main/kotlin/photo/firstproof/camera/ui/main/MainScreenViewModel.kt`
+  - `android/app/src/test/kotlin/photo/firstproof/camera/core/darkroom/ToneCurveAndHistogramTest.kt` *(new)*
 - **Changes**:
   - Build a touch-friendly 4-channel (`Master` / `R` / `G` / `B`) Tone Curve control with locked square aspect ratio calling UniFFI `evaluateAllCurvesLut(curves)` and uploading 256x1 RGBA LUTs to `GL_TEXTURE2` and `GL_TEXTURE3`.
   - Add a collapsible EV Histogram strip (`-8 EV` to `+4 EV`, luminance + RGB, Floor/AgX/Clip badges, tap badge to toggle Clipping Zebra overlay `clippingOverlayActive`) powered by UniFFI `computeEvHistogramActive(...)`.

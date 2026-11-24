@@ -8,6 +8,7 @@ import android.opengl.GLUtils
 import android.util.Log
 import uniffi.firstproof_core.RawPreviewRecord
 import uniffi.firstproof_engine.EditSettings
+import uniffi.firstproof_engine.ToneCurvesRecord
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -88,6 +89,11 @@ class DarkroomGlRenderer(private val context: Context) : GLSurfaceView.Renderer 
         data class Srgb(val bitmap: Bitmap) : PendingImage()
     }
 
+    private val curveMasterBuffer = ByteBuffer.allocateDirect(ToneCurveLutPacker.LUT_SIZE * 4)
+        .order(ByteOrder.nativeOrder())
+    private val curveRgbBuffer = ByteBuffer.allocateDirect(ToneCurveLutPacker.LUT_SIZE * 4)
+        .order(ByteOrder.nativeOrder())
+
     private val lock = Any()
     private var pendingImage: PendingImage? = null
     private var currentLoadedRecord: RawPreviewRecord? = null
@@ -96,6 +102,13 @@ class DarkroomGlRenderer(private val context: Context) : GLSurfaceView.Renderer 
     private var currentEdits: EditSettings? = null
     @Volatile
     private var needsUniformUpdate = true
+    private var clippingOverlayActive = false
+    private var lastEvaluatedCurves: ToneCurvesRecord? = null
+    private var currentMasterLutBytes: ByteArray? = null
+    private var currentRgbLutBytes: ByteArray? = null
+    private var hasMasterCurve = false
+    private var hasRgbCurves = false
+    private var needsCurveLutUpload = false
 
     var viewCallback: GLSurfaceView? = null
 
@@ -273,6 +286,10 @@ class DarkroomGlRenderer(private val context: Context) : GLSurfaceView.Renderer 
             } else if (currentLoadedBitmap != null) {
                 pendingImage = PendingImage.Srgb(currentLoadedBitmap!!)
             }
+            if (currentMasterLutBytes != null || currentRgbLutBytes != null) {
+                needsCurveLutUpload = true
+            }
+            needsUniformUpdate = true
         }
 
         checkGlError("onSurfaceCreated")
@@ -370,22 +387,45 @@ class DarkroomGlRenderer(private val context: Context) : GLSurfaceView.Renderer 
 
         GLES30.glUseProgram(programId)
 
-        // Atomically snapshot edits, dirty flag, and original-peek flag together
+        // Atomically snapshot edits, curve LUTs, dirty flags, and viewport overlay toggles together
         val edits: EditSettings?
         val shouldUpdateUniforms: Boolean
         val showOriginal: Boolean
+        val clippingActive: Boolean
+        val masterCurveActive: Boolean
+        val rgbCurvesActive: Boolean
+        val shouldUploadCurves: Boolean
+        val masterBytes: ByteArray?
+        val rgbBytes: ByteArray?
         synchronized(lock) {
             edits = currentEdits
             shouldUpdateUniforms = needsUniformUpdate
             showOriginal = isShowingOriginal
+            clippingActive = clippingOverlayActive
+            masterCurveActive = hasMasterCurve
+            rgbCurvesActive = hasRgbCurves
+            shouldUploadCurves = needsCurveLutUpload
+            masterBytes = if (shouldUploadCurves) currentMasterLutBytes else null
+            rgbBytes = if (shouldUploadCurves) currentRgbLutBytes else null
             needsUniformUpdate = false
+            needsCurveLutUpload = false
+        }
+
+        if (shouldUploadCurves) {
+            uploadCurveTextures(masterBytes, rgbBytes)
         }
 
         if (uboId != 0) {
             GLES30.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, uboId)
             if (shouldUpdateUniforms) {
                 val active = edits ?: photo.firstproof.camera.core.capture.DefaultEditSettings.create()
-                packUniforms(active, showOriginal)
+                packUniforms(
+                    edits = active,
+                    showOriginal = showOriginal,
+                    clippingActive = clippingActive,
+                    hasMasterCurve = masterCurveActive,
+                    hasRgbCurves = rgbCurvesActive
+                )
                 GLES30.glBufferSubData(GLES30.GL_UNIFORM_BUFFER, 0, DarkroomShader.SHADER_UNIFORM_SIZE_BYTES, uboBuffer)
             }
             GLES30.glBindBufferBase(GLES30.GL_UNIFORM_BUFFER, 0, uboId)
@@ -519,18 +559,33 @@ class DarkroomGlRenderer(private val context: Context) : GLSurfaceView.Renderer 
             hasUploadedTexture = false
             currentEdits = null
             isShowingOriginal = false
+            lastEvaluatedCurves = null
+            currentMasterLutBytes = null
+            currentRgbLutBytes = null
+            hasMasterCurve = false
+            hasRgbCurves = false
+            needsCurveLutUpload = false
             needsUniformUpdate = true
         }
         viewCallback?.requestRender()
     }
 
     /**
-     * Updates active develop adjustments (Exposure, Contrast, Emulsion, Print Media, etc.).
-     * Triggers an immediate 60 FPS GPU redraw.
+     * Updates active develop adjustments (Exposure, Contrast, Emulsion, Print Media, Tone Curves, etc.).
+     * Evaluates monotone cubic spline LUTs only when [EditSettings.curves] changes and triggers a 60 FPS GPU redraw.
      */
     fun updateEdits(edits: EditSettings) {
         synchronized(lock) {
             currentEdits = edits
+            if (edits.curves != lastEvaluatedCurves) {
+                val packed = ToneCurveLutPacker.packLuts(edits.curves)
+                lastEvaluatedCurves = edits.curves
+                currentMasterLutBytes = packed.masterRgba
+                currentRgbLutBytes = packed.rgbRgba
+                hasMasterCurve = packed.hasMasterCurve
+                hasRgbCurves = packed.hasRgbCurves
+                needsCurveLutUpload = true
+            }
             needsUniformUpdate = true
         }
         viewCallback?.requestRender()
@@ -548,6 +603,18 @@ class DarkroomGlRenderer(private val context: Context) : GLSurfaceView.Renderer 
     }
 
     /**
+     * Enables or disables highlight/shadow clipping zebra overlays on the canonical darkroom shader.
+     */
+    fun setClippingOverlayActive(active: Boolean) {
+        synchronized(lock) {
+            if (clippingOverlayActive == active) return
+            clippingOverlayActive = active
+            needsUniformUpdate = true
+        }
+        viewCallback?.requestRender()
+    }
+
+    /**
      * Updates interactive zoom and pan transforms.
      */
     fun updateTransform(zoom: Float, pan: android.opengl.Matrix? = null, offsetX: Float = 0f, offsetY: Float = 0f) {
@@ -557,10 +624,63 @@ class DarkroomGlRenderer(private val context: Context) : GLSurfaceView.Renderer 
         viewCallback?.requestRender()
     }
 
+    private fun uploadCurveTextures(masterBytes: ByteArray?, rgbBytes: ByteArray?) {
+        if (masterBytes != null && curveMasterTex != 0) {
+            curveMasterBuffer.clear()
+            curveMasterBuffer.put(masterBytes, 0, minOf(masterBytes.size, curveMasterBuffer.capacity()))
+            curveMasterBuffer.position(0)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, curveMasterTex)
+            GLES30.glTexImage2D(
+                GLES30.GL_TEXTURE_2D,
+                0,
+                GLES30.GL_RGBA,
+                ToneCurveLutPacker.LUT_SIZE,
+                1,
+                0,
+                GLES30.GL_RGBA,
+                GLES30.GL_UNSIGNED_BYTE,
+                curveMasterBuffer
+            )
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        }
+        if (rgbBytes != null && curveRgbTex != 0) {
+            curveRgbBuffer.clear()
+            curveRgbBuffer.put(rgbBytes, 0, minOf(rgbBytes.size, curveRgbBuffer.capacity()))
+            curveRgbBuffer.position(0)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, curveRgbTex)
+            GLES30.glTexImage2D(
+                GLES30.GL_TEXTURE_2D,
+                0,
+                GLES30.GL_RGBA,
+                ToneCurveLutPacker.LUT_SIZE,
+                1,
+                0,
+                GLES30.GL_RGBA,
+                GLES30.GL_UNSIGNED_BYTE,
+                curveRgbBuffer
+            )
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        }
+    }
+
     /**
      * Packs the 368-byte UBO buffer matching the canonical WGSL ShaderUniforms struct.
      */
-    private fun packUniforms(edits: EditSettings, showOriginal: Boolean) {
+    private fun packUniforms(
+        edits: EditSettings,
+        showOriginal: Boolean,
+        clippingActive: Boolean,
+        hasMasterCurve: Boolean,
+        hasRgbCurves: Boolean
+    ) {
         DarkroomUniformPacker.pack(
             buffer = uboBuffer,
             edits = edits,
@@ -569,6 +689,9 @@ class DarkroomGlRenderer(private val context: Context) : GLSurfaceView.Renderer 
             isOriginal = showOriginal,
             isLinearRaw = isLinearRaw,
             isIntermediate = false,
+            hasMasterCurve = hasMasterCurve,
+            hasRgbCurves = hasRgbCurves,
+            clippingOverlayActive = clippingActive,
             asShotTemperature = asShotTemperature,
             asShotTint = asShotTint
         )

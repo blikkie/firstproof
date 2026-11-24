@@ -40,6 +40,7 @@ import photo.firstproof.camera.ui.edit.decks.MediaCategoryDeck
 import photo.firstproof.camera.ui.edit.decks.MetadataCategoryDeck
 import photo.firstproof.camera.ui.edit.decks.OpticsCategoryDeck
 import photo.firstproof.camera.ui.edit.decks.ToneCategoryDeck
+import photo.firstproof.camera.ui.edit.decks.ToneCurveDeck
 import photo.firstproof.camera.ui.main.AppMode
 import photo.firstproof.camera.ui.main.AppUiState
 import photo.firstproof.camera.ui.main.EditCategory
@@ -122,16 +123,17 @@ fun PortraitEditLayout(
             }
         }
 
-        // Top 46% Interactive Darkroom Canvas
+        // Top Interactive Darkroom Canvas
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.46f)
+                .fillMaxHeight(if (state.isHistogramExpanded) 0.40f else 0.46f)
                 .background(Color.Black)
         ) {
             DarkroomCanvas(
                 item = currentItem,
                 activeEdits = state.activeEdits,
+                isClippingOverlayActive = state.isClippingOverlayActive,
                 onNavigateNext = { viewModel.selectNextCullingItem() },
                 onNavigatePrevious = { viewModel.selectPreviousCullingItem() },
                 onQuickPick = { viewModel.setCullingStatus("PICK") },
@@ -139,6 +141,14 @@ fun PortraitEditLayout(
                 onRawPreviewLoaded = { stem, record -> viewModel.onRawPreviewLoaded(stem, record) }
             )
         }
+
+        DarkroomHistogramBar(
+            record = state.histogramRecord,
+            isExpanded = state.isHistogramExpanded,
+            isClippingOverlayActive = state.isClippingOverlayActive,
+            onToggleExpanded = { viewModel.toggleHistogramExpanded() },
+            onToggleClippingOverlay = { viewModel.toggleClippingOverlay() }
+        )
 
         // Tactile Culling Action Bar (Pick / Reject & 1..5 Stars)
         CullingActionBar(
@@ -191,6 +201,7 @@ fun PortraitEditLayout(
             when (state.editCategory) {
                 EditCategory.MEDIA -> MediaCategoryDeck(viewModel = viewModel, state = state)
                 EditCategory.TONE -> ToneCategoryDeck(viewModel = viewModel, state = state)
+                EditCategory.CURVE -> ToneCurveDeck(viewModel = viewModel, state = state)
                 EditCategory.COLOR -> ColorCategoryDeck(viewModel = viewModel, state = state)
                 EditCategory.DETAIL -> DetailCategoryDeck(viewModel = viewModel, state = state)
                 EditCategory.OPTICS -> OpticsCategoryDeck(viewModel = viewModel, state = state)
@@ -277,6 +288,7 @@ fun LandscapeEditLayout(
                 DarkroomCanvas(
                     item = currentItem,
                     activeEdits = state.activeEdits,
+                    isClippingOverlayActive = state.isClippingOverlayActive,
                     onNavigateNext = { viewModel.selectNextCullingItem() },
                     onNavigatePrevious = { viewModel.selectPreviousCullingItem() },
                     onQuickPick = { viewModel.setCullingStatus("PICK") },
@@ -306,6 +318,13 @@ fun LandscapeEditLayout(
                 .background(DarkBackground)
                 .navigationBarsPadding()
         ) {
+            DarkroomHistogramBar(
+                record = state.histogramRecord,
+                isExpanded = state.isHistogramExpanded,
+                isClippingOverlayActive = state.isClippingOverlayActive,
+                onToggleExpanded = { viewModel.toggleHistogramExpanded() },
+                onToggleClippingOverlay = { viewModel.toggleClippingOverlay() }
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -340,6 +359,7 @@ fun LandscapeEditLayout(
                 when (state.editCategory) {
                     EditCategory.MEDIA -> MediaCategoryDeck(viewModel = viewModel, state = state)
                     EditCategory.TONE -> ToneCategoryDeck(viewModel = viewModel, state = state)
+                    EditCategory.CURVE -> ToneCurveDeck(viewModel = viewModel, state = state)
                     EditCategory.COLOR -> ColorCategoryDeck(viewModel = viewModel, state = state)
                     EditCategory.DETAIL -> DetailCategoryDeck(viewModel = viewModel, state = state)
                     EditCategory.OPTICS -> OpticsCategoryDeck(viewModel = viewModel, state = state)
