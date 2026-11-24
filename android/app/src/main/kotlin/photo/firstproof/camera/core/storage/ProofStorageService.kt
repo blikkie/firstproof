@@ -181,8 +181,8 @@ class ProofStorageService(
                         asShotTint = edits.tint
                     )
                     writeXmp(xmpFile.absolutePath, xmpRecord)
-                } catch (t: Throwable) {
-                    Log.w("ProofStorageService", "writeXmp fallback: ${t.message}")
+                } catch (e: Exception) {
+                    Log.w("ProofStorageService", "writeXmp fallback: ${e.message}")
                     writeXmlSidecarFallback(xmpFile, companionEdits, location)
                 }
 
@@ -270,12 +270,12 @@ class ProofStorageService(
                             val err = results.firstOrNull()?.errorMessage ?: "unknown"
                             Log.w("ProofStorageService", "exportBatchPhotos failed for $stem: $err")
                         }
-                    } catch (t: Throwable) {
-                        Log.w("ProofStorageService", "export companion JPEG error: ${t.message}", t)
+                    } catch (e: Exception) {
+                        Log.w("ProofStorageService", "export companion JPEG error: ${e.message}", e)
                     }
                 }
-            } catch (t: Throwable) {
-                Log.e("ProofStorageService", "Failed background companion render for $stem", t)
+            } catch (e: Exception) {
+                Log.e("ProofStorageService", "Failed background companion render for $stem", e)
             } finally {
                 if (!mediaScanned && format == CaptureFormat.RAW_AND_PROOF_JPEG) {
                     try {
@@ -322,7 +322,9 @@ class ProofStorageService(
  </rdf:RDF>
 </x:xmpmeta>"""
             file.writeText(xml)
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Log.w("ProofStorageService", "Failed writing fallback XMP sidecar: ${e.message}")
+        }
     }
 
     private fun scanAndTag(paths: Array<String>, mimeTypes: Array<String>, dateTakenMillis: Long) {

@@ -65,7 +65,11 @@ android {
         val activeLib = candidates.first()
         val newestRustMtime = rustSrcDirs
           .filter { dir -> dir.exists() }
-          .flatMap { dir -> dir.walkTopDown().filter { f -> f.isFile && f.extension == "rs" }.toList() }
+          .flatMap { dir ->
+            dir.walkTopDown()
+              .filter { f -> f.isFile && f.extension == "rs" && !f.path.contains("/bin/") && !f.path.contains("\\bin\\") }
+              .toList()
+          }
           .maxOfOrNull { f -> f.lastModified() } ?: 0L
         if (newestRustMtime > activeLib.lastModified()) {
           throw org.gradle.api.GradleException(

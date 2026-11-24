@@ -168,8 +168,8 @@ class ProofShareService(private val context: Context) {
                             flipVertical = decoded.flipVertical
                         )
                     }
-                } catch (t: Throwable) {
-                    Log.w(TAG, "Failed resolving EXIF orientation for share: ${t.message}")
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed resolving EXIF orientation for share: ${e.message}")
                 }
             }
 
@@ -209,8 +209,8 @@ class ProofShareService(private val context: Context) {
                 Log.e(TAG, "Archival proof export failed for ${item.stem}: ${firstResult?.errorMessage ?: "unknown error"}")
                 null
             }
-        } catch (t: Throwable) {
-            Log.e(TAG, "Export failed with exception: ${t.message}", t)
+        } catch (e: Exception) {
+            Log.e(TAG, "Export failed with exception: ${e.message}", e)
             null
         }
     }

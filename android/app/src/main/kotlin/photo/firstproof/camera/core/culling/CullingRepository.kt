@@ -80,8 +80,8 @@ class CullingRepository(private val storageDir: File) {
                     rating = record.rating ?: 0
                     status = record.status
                 }
-            } catch (t: Throwable) {
-                Log.w(TAG, "Failed to read XMP for ${dngFile.name}: ${t.message}")
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to read XMP for ${dngFile.name}: ${e.message}")
             }
         }
 
@@ -133,8 +133,8 @@ class CullingRepository(private val storageDir: File) {
         if (!item.xmpFile.exists()) return null
         return try {
             readXmp(item.xmpFile.absolutePath)
-        } catch (t: Throwable) {
-            Log.w(TAG, "Failed reading XMP for ${item.stem}: ${t.message}")
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed reading XMP for ${item.stem}: ${e.message}")
             null
         }
     }
@@ -146,8 +146,8 @@ class CullingRepository(private val storageDir: File) {
         if (!item.dngFile.exists()) return null
         return try {
             uniffi.firstproof_core.extractMetadata(item.dngFile.absolutePath)
-        } catch (t: Throwable) {
-            Log.w(TAG, "Failed reading EXIF for ${item.stem}: ${t.message}")
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed reading EXIF for ${item.stem}: ${e.message}")
             null
         }
     }
@@ -202,8 +202,8 @@ class CullingRepository(private val storageDir: File) {
                     asShotTemp = wb.temperature
                     asShotTint = wb.tint
                 }
-            } catch (t: Throwable) {
-                Log.w(TAG, "Error extracting as-shot WB for ${item.stem}: ${t.message}")
+            } catch (e: Exception) {
+                Log.w(TAG, "Error extracting as-shot WB for ${item.stem}: ${e.message}")
             }
 
             try {
@@ -214,8 +214,8 @@ class CullingRepository(private val storageDir: File) {
                     exifFlipH = decoded.flipHorizontal
                     exifFlipV = decoded.flipVertical
                 }
-            } catch (t: Throwable) {
-                Log.w(TAG, "Error decoding EXIF orientation for ${item.stem}: ${t.message}")
+            } catch (e: Exception) {
+                Log.w(TAG, "Error decoding EXIF orientation for ${item.stem}: ${e.message}")
             }
         }
 
@@ -234,8 +234,8 @@ class CullingRepository(private val storageDir: File) {
             try {
                 val existing = readXmp(item.xmpFile.absolutePath)
                 if (existing != null) return existing
-            } catch (t: Throwable) {
-                Log.w(TAG, "Error reading existing XMP, generating fallback: ${t.message}")
+            } catch (e: Exception) {
+                Log.w(TAG, "Error reading existing XMP, generating fallback: ${e.message}")
             }
         }
 
@@ -261,8 +261,8 @@ class CullingRepository(private val storageDir: File) {
     private fun writeRecord(xmpFile: File, record: XmpDataRecord): Boolean {
         return try {
             writeXmp(xmpFile.absolutePath, record)
-        } catch (t: Throwable) {
-            Log.e(TAG, "Failed writing XMP to ${xmpFile.absolutePath}: ${t.message}", t)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed writing XMP to ${xmpFile.absolutePath}: ${e.message}", e)
             false
         }
     }

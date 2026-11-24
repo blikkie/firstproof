@@ -211,7 +211,8 @@ private fun loadThumbnailBitmap(item: CullingItem): android.graphics.Bitmap? {
             exifOrientation = try {
                 android.media.ExifInterface(jpegFile.absolutePath)
                     .getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)
-            } catch (_: Throwable) {
+            } catch (e: Exception) {
+                android.util.Log.w("FilmstripBar", "Failed reading JPEG EXIF orientation: ${e.message}")
                 android.media.ExifInterface.ORIENTATION_NORMAL
             }
         } else if (item.dngFile.exists()) {
@@ -223,7 +224,8 @@ private fun loadThumbnailBitmap(item: CullingItem): android.graphics.Bitmap? {
                     val stream = java.io.ByteArrayInputStream(previewBytes)
                     android.media.ExifInterface(stream)
                         .getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_UNDEFINED)
-                } catch (_: Throwable) {
+                } catch (e: Exception) {
+                    android.util.Log.w("FilmstripBar", "Failed reading preview EXIF orientation: ${e.message}")
                     android.media.ExifInterface.ORIENTATION_UNDEFINED
                 }
                 if (exifOrientation == android.media.ExifInterface.ORIENTATION_UNDEFINED ||
@@ -231,7 +233,8 @@ private fun loadThumbnailBitmap(item: CullingItem): android.graphics.Bitmap? {
                     try {
                         val dngMeta = uniffi.firstproof_core.extractMetadata(item.dngFile.absolutePath)
                         exifOrientation = dngMeta?.orientation?.toInt() ?: android.media.ExifInterface.ORIENTATION_NORMAL
-                    } catch (_: Throwable) {
+                    } catch (e: Exception) {
+                        android.util.Log.w("FilmstripBar", "Failed extracting DNG metadata orientation: ${e.message}")
                         exifOrientation = android.media.ExifInterface.ORIENTATION_NORMAL
                     }
                 }

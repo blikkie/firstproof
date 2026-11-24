@@ -413,22 +413,10 @@ def check_kotlin_file_size_budget():
 
 
 def check_kotlin_ffi_swallowing():
-    """Prevent new catch (Throwable) or empty catch blocks in Android Kotlin code (ratchet toward 0 in Increment 3)."""
+    """Forbid broad catch (Throwable) or empty catch blocks in Android Kotlin code."""
     kotlin_root = ROOT_DIR / "android" / "app" / "src" / "main" / "kotlin"
     if not kotlin_root.exists():
         return []
-
-    # Downward-only ratchet for pre-existing occurrences (eliminated in Increment 3 of android_harness_and_modularity.md)
-    legacy_counts = {
-        "MainScreenViewModel.kt": 6,
-        "FilmstripBar.kt": 3,
-        "CameraService.kt": 5,
-        "CullingRepository.kt": 7,
-        "DarkroomPreviewRenderer.kt": 3,
-        "ProofStorageService.kt": 4,
-        "LocationService.kt": 1,
-        "ProofShareService.kt": 2,
-    }
 
     throwable_pat = re.compile(r"catch\s*\([^)]*:\s*Throwable\s*\)")
     empty_catch_pat = re.compile(r"catch\s*\([^)]*\)\s*\{\s*\}")
@@ -438,18 +426,13 @@ def check_kotlin_ffi_swallowing():
         text = path.read_text(encoding="utf-8")
         if "AUTO-GENERATED" in text[:400]:
             continue
-        hits = []
         for idx, line in enumerate(text.splitlines(), start=1):
             if "// allow-throwable" in line:
                 continue
             if throwable_pat.search(line) or empty_catch_pat.search(line):
-                hits.append((idx, line.strip()))
-
-        allowed = legacy_counts.get(path.name, 0)
-        if len(hits) > allowed:
-            violations.append(
-                f"{path.relative_to(ROOT_DIR)} has {len(hits)} broad catch(Throwable)/empty-catch blocks (ratchet limit: {allowed}); latest at line {hits[-1][0]}: {hits[-1][1]}"
-            )
+                violations.append(
+                    f"{path.relative_to(ROOT_DIR)}:{idx} -> Broad catch(Throwable) or empty catch masks JNA/FFI errors: {line.strip()}"
+                )
 
     return violations
 

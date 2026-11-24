@@ -388,14 +388,14 @@ class CameraService(
             backgroundThread?.join()
             backgroundThread = null
             backgroundHandler = null
-        } catch (_: InterruptedException) {}
+        } catch (e: InterruptedException) { Thread.currentThread().interrupt(); Log.w("CameraService", "Interrupted joining camera thread: ${e.message}") }
 
         analysisHandlerThread?.quitSafely()
         try {
             analysisHandlerThread?.join()
             analysisHandlerThread = null
             analysisHandler = null
-        } catch (_: InterruptedException) {}
+        } catch (e: InterruptedException) { Thread.currentThread().interrupt(); Log.w("CameraService", "Interrupted joining analysis thread: ${e.message}") }
     }
 
     /**
@@ -432,7 +432,7 @@ class CameraService(
                     val pMaxMap = pChars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION)
                     val pMaxRaw = pMaxMap?.getOutputSizes(ImageFormat.RAW_SENSOR)?.map { "${it.width}x${it.height}" }
                     Log.i("CameraService", "Physical '$pId': rawSizes=$pRaw, maxRawSizes=$pMaxRaw, caps=${pCaps.toList()}")
-                } catch (_: Exception) {}
+                } catch (e: Exception) { Log.w("CameraService", "Failed inspecting physical camera '$pId': ${e.message}") }
             }
 
             if (facing == CameraCharacteristics.LENS_FACING_BACK && hasRaw && primaryRear == null) {
@@ -1024,14 +1024,14 @@ class CameraService(
                 .addOnCompleteListener {
                     try {
                         image.close()
-                    } catch (_: Exception) {}
+                    } catch (e: Exception) { Log.w("CameraService", "Failed closing analysis image: ${e.message}") }
                     isAnalyzing.set(false)
                 }
         } catch (e: Exception) {
             Log.e("CameraService", "Error dispatching image to ML Kit", e)
             try {
                 image.close()
-            } catch (_: Exception) {}
+            } catch (closeErr: Exception) { Log.w("CameraService", "Failed closing analysis image after error: ${closeErr.message}") }
             isAnalyzing.set(false)
         }
     }

@@ -292,10 +292,8 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
             val exif = cullingRepository.readExifMetadata(item)
 
             val orientationDecoded = exif?.orientation?.let {
-                try {
-                    uniffi.firstproof_core.decodeExifOrientation(it)
-                } catch (t: Throwable) {
-                    null
+                try { uniffi.firstproof_core.decodeExifOrientation(it) } catch (e: Exception) {
+                    Log.w("MainScreenViewModel", "Failed decoding EXIF orientation for ${item.stem}: ${e.message}"); null
                 }
             }
             val exifRotation = orientationDecoded?.rotation ?: 0
@@ -303,10 +301,8 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
             val exifFlipV = orientationDecoded?.flipVertical ?: false
 
             val asShotWb = if (item.dngFile.exists()) {
-                try {
-                    uniffi.firstproof_core.getAsShotWhiteBalance(item.dngFile.absolutePath)
-                } catch (t: Throwable) {
-                    null
+                try { uniffi.firstproof_core.getAsShotWhiteBalance(item.dngFile.absolutePath) } catch (e: Exception) {
+                    Log.w("MainScreenViewModel", "Failed extracting as-shot WB for ${item.stem}: ${e.message}"); null
                 }
             } else null
 
@@ -323,10 +319,8 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                     true
                 } else {
                     val normalized = saved.copy(rotation = 0)
-                    try {
-                        uniffi.firstproof_core.editsHasModifications(normalized, asShotTemp, asShotTint)
-                    } catch (t: Throwable) {
-                        true
+                    try { uniffi.firstproof_core.editsHasModifications(normalized, asShotTemp, asShotTint) } catch (e: Exception) {
+                        Log.w("MainScreenViewModel", "Failed checking editsHasModifications for ${item.stem}: ${e.message}"); true
                     }
                 }
 
@@ -516,13 +510,13 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                         }
                     }
                 }
-            } catch (t: Throwable) {
-                Log.e("MainScreenViewModel", "Share proof failed: ${t.message}", t)
+            } catch (e: Exception) {
+                Log.e("MainScreenViewModel", "Share proof failed: ${e.message}", e)
                 withContext(Dispatchers.Main) {
                     _uiState.update {
                         it.copy(
                             isSharingProof = false,
-                            exportErrorMessage = t.message ?: "Export failed."
+                            exportErrorMessage = e.message ?: "Export failed."
                         )
                     }
                 }
@@ -778,8 +772,8 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
-            } catch (t: Throwable) {
-                Log.w("MainScreenViewModel", "Auto Tone failed for ${item.stem}: ${t.message}")
+            } catch (e: Exception) {
+                Log.w("MainScreenViewModel", "Auto Tone failed for ${item.stem}: ${e.message}")
                 null
             }
             withContext(Dispatchers.Main) {
@@ -819,8 +813,8 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
-            } catch (t: Throwable) {
-                Log.w("MainScreenViewModel", "Auto WB failed for ${item.stem}: ${t.message}")
+            } catch (e: Exception) {
+                Log.w("MainScreenViewModel", "Auto WB failed for ${item.stem}: ${e.message}")
                 null
             }
             withContext(Dispatchers.Main) {

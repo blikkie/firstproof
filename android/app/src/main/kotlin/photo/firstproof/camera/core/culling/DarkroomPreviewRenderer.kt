@@ -43,7 +43,8 @@ object DarkroomPreviewRenderer {
     ): Bitmap? = withContext(Dispatchers.IO) {
         val signature = try {
             editsCacheSignature(edits)
-        } catch (t: Throwable) {
+        } catch (e: Exception) {
+            Log.w(TAG, "editsCacheSignature failed, falling back to hashCode: ${e.message}")
             edits.hashCode().toString()
         }
 
@@ -66,8 +67,8 @@ object DarkroomPreviewRenderer {
                     memoryCache.put(cacheKey, bitmap)
                     return@withContext bitmap
                 }
-            } catch (t: Throwable) {
-                Log.w(TAG, "Failed decoding cached preview: ${t.message}")
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed decoding cached preview: ${e.message}")
             }
         }
 
@@ -93,8 +94,8 @@ object DarkroomPreviewRenderer {
                 demosaicQuality = DemosaicQuality.STANDARD,
                 renderTier = RenderTier.VIEWPORT
             )
-        } catch (t: Throwable) {
-            Log.e(TAG, "exportPhoto failed for ${item.stem}: ${t.message}", t)
+        } catch (e: Exception) {
+            Log.e(TAG, "exportPhoto failed for ${item.stem}: ${e.message}", e)
             false
         }
 

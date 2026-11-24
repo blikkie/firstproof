@@ -73,7 +73,9 @@ class LocationService(private val context: Context) {
     fun stopListening() {
         try {
             locationManager?.removeUpdates(locationListener)
-        } catch (_: SecurityException) {}
+        } catch (e: SecurityException) {
+            android.util.Log.w("LocationService", "Missing location permission while stopping updates: ${e.message}")
+        }
     }
 
     /**
