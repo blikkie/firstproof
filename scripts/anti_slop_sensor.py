@@ -314,8 +314,144 @@ def check_edit_settings_parity():
                             f"EditSettings.{r_field} ({c_field}) is missing from DefaultEditSettings.kt in android"
                         )
 
+        # 5. DarkroomUniformPacker.kt parity against WebGLRenderer.ts GPU uniform fields
+        web_renderer_ts = ROOT_DIR / "web" / "src" / "WebGLRenderer.ts"
+        android_packer_kt = (
+            ROOT_DIR
+            / "android"
+            / "app"
+            / "src"
+            / "main"
+            / "kotlin"
+            / "photo"
+            / "firstproof"
+            / "camera"
+            / "core"
+            / "darkroom"
+            / "DarkroomUniformPacker.kt"
+        )
+        if web_renderer_ts.exists() and android_packer_kt.exists():
+            web_renderer_content = web_renderer_ts.read_text(encoding="utf-8")
+            packer_content = android_packer_kt.read_text(encoding="utf-8")
+            web_edit_fields = set(re.findall(r"\bedits\.([a-z0-9_]+)\b", web_renderer_content))
+            # Curves are uploaded via LUT textures (hasMasterCurve/hasRgbCurves), not packed directly in UBO
+            web_edit_fields.discard("curves")
+            for w_field in sorted(web_edit_fields):
+                c_field = to_camel(w_field)
+                if f"edits.{c_field}" not in packer_content:
+                    violations.append(
+                        f"WebGLRenderer uniform field edits.{w_field} (edits.{c_field}) is missing from DarkroomUniformPacker.kt"
+                    )
+
     except Exception as e:
         violations.append(f"Failed to check EditSettings parity: {e}")
+
+    return violations
+
+
+def check_token_defense_coverage():
+    """Ensure every generated UniFFI binding and Naga shader is blocked in .agents/hooks/pre_tool_view_file.py."""
+    hook_path = ROOT_DIR / ".agents" / "hooks" / "pre_tool_view_file.py"
+    if not hook_path.exists():
+        return ["Missing .agents/hooks/pre_tool_view_file.py token-defense hook"]
+
+    hook_content = hook_path.read_text(encoding="utf-8")
+    violations = []
+
+    required_generated = [
+        ROOT_DIR / "FirstProofBridge" / "Sources" / "FirstProofBridge" / "firstproof_core.swift",
+        ROOT_DIR / "FirstProofBridge" / "Sources" / "FirstProofBridge" / "firstproof_engine.swift",
+        ROOT_DIR / "android" / "app" / "src" / "main" / "java" / "uniffi" / "firstproof_core" / "firstproof_core.kt",
+        ROOT_DIR / "android" / "app" / "src" / "main" / "java" / "uniffi" / "firstproof_engine" / "firstproof_engine.kt",
+        ROOT_DIR / "android" / "app" / "src" / "main" / "assets" / "shaders" / "darkroom.frag.glsl",
+        ROOT_DIR / "android" / "app" / "src" / "main" / "assets" / "shaders" / "viewfinder.frag.glsl",
+        ROOT_DIR / "android" / "app" / "src" / "main" / "kotlin" / "photo" / "firstproof" / "camera" / "core" / "viewfinder" / "ViewfinderShader.kt",
+        ROOT_DIR / "web" / "src" / "shaders" / "GeneratedGLSL.ts",
+        ROOT_DIR / "web" / "src" / "shaders" / "CanonicalWGSL.ts",
+    ]
+    for path in required_generated:
+        if path.exists():
+            # Only require ViewfinderShader.kt to be blocked while it still embeds >300 lines of generated GLSL
+            if path.name == "ViewfinderShader.kt" and len(path.read_text(encoding="utf-8").splitlines()) <= 300:
+                continue
+            if f'"{path.name}"' not in hook_content and f"'{path.name}'" not in hook_content:
+                violations.append(
+                    f"Generated file {path.relative_to(ROOT_DIR)} is NOT blocked in .agents/hooks/pre_tool_view_file.py"
+                )
+
+    return violations
+
+
+def check_kotlin_file_size_budget():
+    """Enforce 550-line modularity ceiling on hand-written Android Kotlin files with downward-only ratchet for legacy monoliths."""
+    kotlin_root = ROOT_DIR / "android" / "app" / "src" / "main" / "kotlin"
+    if not kotlin_root.exists():
+        return []
+
+    max_lines = 550
+    # Downward-only ratchet for pre-existing oversized files (shrink and remove per docs/specs/android_harness_and_modularity.md)
+    legacy_ratchet = {
+        "CameraService.kt": 2088,
+        "MainScreenViewModel.kt": 1328,
+        "EditModalSheets.kt": 786,
+        "EditDecks.kt": 785,
+        "DarkroomGlRenderer.kt": 726,
+        "DarkroomCanvas.kt": 594,
+    }
+
+    violations = []
+    for path in kotlin_root.rglob("*.kt"):
+        text = path.read_text(encoding="utf-8")
+        if "AUTO-GENERATED" in text[:400]:
+            continue
+        line_count = len(text.splitlines())
+        limit = legacy_ratchet.get(path.name, max_lines)
+        if line_count > limit:
+            violations.append(
+                f"{path.relative_to(ROOT_DIR)} has {line_count} lines (limit: {limit}). Split into focused modules."
+            )
+
+    return violations
+
+
+def check_kotlin_ffi_swallowing():
+    """Prevent new catch (Throwable) or empty catch blocks in Android Kotlin code (ratchet toward 0 in Increment 3)."""
+    kotlin_root = ROOT_DIR / "android" / "app" / "src" / "main" / "kotlin"
+    if not kotlin_root.exists():
+        return []
+
+    # Downward-only ratchet for pre-existing occurrences (eliminated in Increment 3 of android_harness_and_modularity.md)
+    legacy_counts = {
+        "MainScreenViewModel.kt": 6,
+        "FilmstripBar.kt": 3,
+        "CameraService.kt": 5,
+        "CullingRepository.kt": 7,
+        "DarkroomPreviewRenderer.kt": 3,
+        "ProofStorageService.kt": 4,
+        "LocationService.kt": 1,
+        "ProofShareService.kt": 2,
+    }
+
+    throwable_pat = re.compile(r"catch\s*\([^)]*:\s*Throwable\s*\)")
+    empty_catch_pat = re.compile(r"catch\s*\([^)]*\)\s*\{\s*\}")
+
+    violations = []
+    for path in kotlin_root.rglob("*.kt"):
+        text = path.read_text(encoding="utf-8")
+        if "AUTO-GENERATED" in text[:400]:
+            continue
+        hits = []
+        for idx, line in enumerate(text.splitlines(), start=1):
+            if "// allow-throwable" in line:
+                continue
+            if throwable_pat.search(line) or empty_catch_pat.search(line):
+                hits.append((idx, line.strip()))
+
+        allowed = legacy_counts.get(path.name, 0)
+        if len(hits) > allowed:
+            violations.append(
+                f"{path.relative_to(ROOT_DIR)} has {len(hits)} broad catch(Throwable)/empty-catch blocks (ratchet limit: {allowed}); latest at line {hits[-1][0]}: {hits[-1][1]}"
+            )
 
     return violations
 
@@ -419,6 +555,18 @@ def main():
     xmp_violations = check_xmp_sidecar_parity()
     if xmp_violations:
         all_violations.extend(["[XMP Sidecar EditSettings Parity Violations]", *xmp_violations])
+
+    token_defense_violations = check_token_defense_coverage()
+    if token_defense_violations:
+        all_violations.extend(["[Token-Defense Coverage Violations]", *token_defense_violations])
+
+    kotlin_size_violations = check_kotlin_file_size_budget()
+    if kotlin_size_violations:
+        all_violations.extend(["[Kotlin File-Size Modularity Violations]", *kotlin_size_violations])
+
+    kotlin_ffi_violations = check_kotlin_ffi_swallowing()
+    if kotlin_ffi_violations:
+        all_violations.extend(["[Kotlin FFI Error-Swallowing Violations]", *kotlin_ffi_violations])
 
     if all_violations:
         print("❌ Architectural Anti-Slop & Invariant Sensor FAILED:")

@@ -29,8 +29,9 @@
     - Rust: `cargo test -p <crate> --test <test_name>`
     - Web: `npx --prefix web vitest run <path>`
     - Swift: incremental `swift build` or `swift test`
+    - Android: `android/gradlew -p android testDebugUnitTest --tests "<TestClass>"` (run with `BypassSandbox: true` because `JAVA_HOME`, `sdk.dir`, and `~/.gradle` live outside the workspace sandbox; invoke `android/gradlew -p android` directly without `cd &&` or subshells so prefix-matching approval works; run `cargo build -p firstproof-core` first when Rust FFI code changed)
   - *Outer Loop (Pre-Commit Full Gate Only)*: Run `./scripts/check.sh` strictly **once**, immediately before presenting the educational commit tour.
-- **Anti-Hedge & Zero-Shim Invariant**: Never add defensive shims (`typeof x === 'function'`, `fn?: ...`) or semantic fallbacks for first-party internal crates (`firstproof-wasm`, `firstproof-core`, UniFFI bridge). Statically import and invoke directly. Never swallow Rust UniFFI errors with `try? FirstProof...`—propagate or handle via `do-catch`.
+- **Anti-Hedge & Zero-Shim Invariant**: Never add defensive shims (`typeof x === 'function'`, `fn?: ...`) or semantic fallbacks for first-party internal crates (`firstproof-wasm`, `firstproof-core`, UniFFI bridge). Statically import and invoke directly. Never swallow Rust UniFFI errors with `try? FirstProof...` (Swift) or `catch (t: Throwable)` / empty `catch` blocks (Kotlin)—propagate or handle specific recoverable exceptions explicitly.
 - **Pre-Commit Code Review Subagent & Roadmap Gate**: Before presenting an educational commit tour, archive all completed stories from `docs/roadmap/backlog.md` into `docs/roadmap/completed.md`, update `docs/roadmap/execution_checklist.md`, and execute the `firstproof-code-review` skill to evaluate the clean working tree against the 7 core review pillars.
 
 ---
@@ -39,8 +40,9 @@
 - **Universal Parity Invariant**: Every feature, slider, toggle, metadata field, or workflow touched must be implemented across all supported targets:
   - macOS Native: SwiftUI / Metal (`FirstProofApp`)
   - Web Darkroom: WebGL / TypeScript (`web/`)
+  - Android Native: Jetpack Compose / OpenGL ES 3.0 (`android/`)
   - Rust Core / WASM: `firstproof-core`, `firstproof-engine`, `firstproof-wasm`
-- **Shared Rust Primitives**: Common RAW decoding, Bayer binning, tone curve evaluation, and color math must live in `firstproof-engine` rather than being reimplemented in Swift or TypeScript.
+- **Shared Rust Primitives**: Common RAW decoding, Bayer binning, tone curve evaluation, and color math must live in `firstproof-engine` rather than being reimplemented in Swift, Kotlin, or TypeScript.
 - **Canonical WGSL Shaders**: Viewport shaders are authored once in WGSL (`firstproof-engine/shaders/`) and transpiled to MSL, GLSL, and WebGPU via Naga (`cargo run -p firstproof-core --bin firstproof-cli -- shaders`).
 - **Post-Public Enum Immutability**: Never renumber or delete existing serialized enum discriminants or ID slots in domain models. Retired entries must be marked `Reserved` or alias to neutral defaults.
 - **Native Platform Citizen**: Respect host OS idioms:
@@ -62,7 +64,7 @@
 
 ## 6. Token Efficiency & Reactive Execution
 - **Strict Zero-Polling Invariant**: When a long command is launched via `run_command` in the background, **never call `schedule` or `manage_task(status)` in a loop**. Simply inform the user and stop calling tools. The harness will automatically wake the agent when the task terminates.
-- **Token Defense for Generated Files**: Never read `firstproof_core.swift` or `firstproof_engine.swift` (enforced by `.agents/hooks.json`). Inspect `firstproof-core/src/lib.rs` or `firstproof-engine/src/lib.rs` for signatures.
+- **Token Defense for Generated Files**: Never read generated UniFFI bindings (`firstproof_core.swift`, `firstproof_engine.swift`, `firstproof_core.kt`, `firstproof_engine.kt`) or generated Naga shaders (`darkroom.frag.glsl`, `viewfinder.frag.glsl`, `ViewfinderShader.kt`, `GeneratedGLSL.ts`, `CanonicalWGSL.ts`)—enforced by `.agents/hooks.json`. Inspect `firstproof-core/src/lib.rs`, `firstproof-engine/src/lib.rs`, or `firstproof-engine/shaders/*.wgsl` instead. Never search inside `android/app/build/`.
 - **Slices for Large Files**: Always provide `StartLine` and `EndLine` (target 80–120 lines per slice) when reading files over 300 lines.
 - **Targeted Searches**: Always scope `grep_search` with specific `Includes` and `SearchPath` rather than searching the workspace root.
 - **Backlog Focus**: When inspecting `docs/roadmap/backlog.md`, read only the top 25 lines (`StartLine: 1, EndLine: 25`). Archive completed tasks to `docs/roadmap/completed.md`.

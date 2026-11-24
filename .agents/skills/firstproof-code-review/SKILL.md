@@ -47,7 +47,7 @@ Verify that all concurrent tracks succeed:
   - `npm --prefix web run typecheck` (`tsc --noEmit`) exits 0.
   - `npm --prefix web test` (Vitest) passes all behavioral tests.
 - **Swift Testing**: `swift test --package-path FirstProofApp` passes cleanly in-process (macOS).
-- **Android Unit Testing**: `(cd android && ./gradlew testDebugUnitTest)` passes cleanly.
+- **Android Unit Testing**: `android/gradlew -p android testDebugUnitTest` passes cleanly.
 
 ---
 
@@ -58,7 +58,7 @@ Inspect every modified and newly added line in `git diff` for digital slop and s
    - First-party code must be statically imported and directly invoked.
 2. **Zero Semantic Fallbacks & Swallowed Errors**:
    - Forbid falling back to low-res/binned buffers when full linear is requested.
-   - Forbid swallowing Rust UniFFI errors in Swift with `try? FirstProof...`—all errors must be propagated or handled via explicit `do-catch`.
+   - Forbid swallowing Rust UniFFI errors in Swift with `try? FirstProof...` or in Kotlin with `catch (...: Throwable)` / empty `catch` blocks—all errors must be propagated or handled via explicit recoverable exception types.
    - Forbid empty JavaScript/TypeScript `catch {}` blocks.
 3. **Anti-Plastic & Color Science Invariants**:
    - Forbid synthetic AI pixel generation, sky replacements, or hallucinatory filters.
@@ -97,7 +97,7 @@ The subagent must verify cross-platform completeness:
 | Layer | macOS Native (`FirstProofApp`) | Web Darkroom (`web/`) | Android Native (`android/`) | Rust Engine / CLI (`firstproof-core`) |
 | :--- | :--- | :--- | :--- | :--- |
 | **Domain Models & Settings** | UniFFI `EditSettings` / `FirstProofBridge` | `EditSettingsPayload` in `firstproof-wasm` | UniFFI `EditSettings` & `DefaultEditSettings.kt` | `EditSettings` in `firstproof-engine` |
-| **GPU Viewport Shaders** | `Shaders.metal` & `MetalCanvasView` | `GeneratedGLSL.ts` & `WebGLRenderer` | `ViewfinderShader.kt` & `AgxViewfinderRenderer` | `darkroom.wgsl`, `viewfinder.wgsl` & Naga |
+| **GPU Viewport Shaders** | `Shaders.metal` & `MetalCanvasView` | `GeneratedGLSL.ts` & `WebGLRenderer` | `darkroom.frag.glsl`, `DarkroomGlRenderer`, `DarkroomUniformPacker`, `ViewfinderShader` | `darkroom.wgsl`, `viewfinder.wgsl` & Naga |
 | **Inspector & Camera Controls** | SwiftUI Inspector Workspace View | `index.html` & `InspectorSyncController` | Jetpack Compose `MainScreen` & Tactile Decks | Serialization & XMP sidecar persistence |
 | **Optical / Calibration** | `FirstProofLensfun` bundle resolution | `WasmBridge.resolveLensCoefficients` | `DeviceSensorGeometry` & `PrimeLens` | `LensfunDatabase` in `firstproof-engine` |
 | **Export Parity** | `export.rs` / `encoders.rs` | `WasmBridge.exportRawFromScratchpad` | `ProofStorageService` & Pure Raw DNG | CLI headless export / ICC injection |

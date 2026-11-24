@@ -19,14 +19,25 @@ def main():
     args = tool_call.get("args", {})
     abs_path = args.get("AbsolutePath", "") or args.get("Path", "")
 
-    # Rule: Token Defense for massive generated UniFFI bindings
-    if any(abs_path.endswith(f) or f in abs_path for f in ["firstproof_core.swift", "firstproof_engine.swift"]):
+    # Rule: Token Defense for massive generated UniFFI bindings & Naga shaders
+    blocked_generated = (
+        "firstproof_core.swift",
+        "firstproof_engine.swift",
+        "firstproof_core.kt",
+        "firstproof_engine.kt",
+        "darkroom.frag.glsl",
+        "viewfinder.frag.glsl",
+        "ViewfinderShader.kt",
+        "GeneratedGLSL.ts",
+        "CanonicalWGSL.ts",
+    )
+    if any(abs_path.endswith(f) or f"/{f}" in abs_path for f in blocked_generated):
         response = {
             "decision": "deny",
             "reason": (
-                f"Token Defense Guardrail: '{abs_path}' is a generated UniFFI "
-                "bridge file that will exhaust context tokens. To inspect exported FFI signatures or models, "
-                "inspect 'firstproof-core/src/lib.rs', 'firstproof-engine/src/lib.rs', or specific Rust sub-modules directly."
+                f"Token Defense Guardrail: '{abs_path}' is a generated UniFFI binding or Naga shader "
+                "that will exhaust context tokens. Inspect the canonical source of truth instead: "
+                "'firstproof-core/src/lib.rs', 'firstproof-engine/src/lib.rs', or 'firstproof-engine/shaders/*.wgsl'."
             )
         }
         print(json.dumps(response))

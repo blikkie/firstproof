@@ -1,11 +1,22 @@
-.PHONY: all check check-all build-core build-bridge build-wasm build-web clean clean-android clean-web test test-swift test-all run bundle build-cli package-dmg package-cli package harvest-hardware venv build-android-core build-android test-android
+.PHONY: all check check-all build-core build-bridge build-wasm build-web clean clean-android clean-web test test-swift test-all run bundle build-cli package-dmg package-cli package harvest-hardware venv build-android-bridge build-android-core build-android test-android
 
 ARCH := $(shell uname -m)
+UNAME_S := $(shell uname -s)
 VERSION ?= 0.8.1
-ifeq ($(ARCH),arm64)
-	RUST_TARGET := aarch64-apple-darwin
+ifeq ($(UNAME_S),Darwin)
+	HOST_DYLIB_EXT := dylib
+	ifeq ($(ARCH),arm64)
+		RUST_TARGET := aarch64-apple-darwin
+	else
+		RUST_TARGET := x86_64-apple-darwin
+	endif
 else
-	RUST_TARGET := x86_64-apple-darwin
+	HOST_DYLIB_EXT := so
+	ifeq ($(ARCH),aarch64)
+		RUST_TARGET := aarch64-unknown-linux-gnu
+	else
+		RUST_TARGET := x86_64-unknown-linux-gnu
+	endif
 endif
 
 all: build-bridge
@@ -112,6 +123,15 @@ build-wasm:
 build-web: build-wasm
 	cd web && npm run build
 
+build-android-bridge:
+	cargo build -p firstproof-core
+	cargo run --manifest-path firstproof-core/Cargo.toml --features uniffi/cli --bin uniffi-bindgen -- generate \
+		--library target/debug/libfirstproof_core.$(HOST_DYLIB_EXT) \
+		--language kotlin \
+		--out-dir android/app/src/main/java \
+		--no-format \
+		--metadata-no-deps
+
 build-android-core:
 	mkdir -p android/app/src/main/jniLibs
 	cargo ndk -t arm64-v8a -t x86_64 -o android/app/src/main/jniLibs build --release -p firstproof-core
@@ -120,10 +140,10 @@ build-android-core:
 	fi
 
 build-android: build-android-core
-	cd android && ./gradlew assembleDebug
+	android/gradlew -p android assembleDebug
 
 test-android:
-	cd android && ./gradlew testDebugUnitTest
+	android/gradlew -p android testDebugUnitTest
 
 test-parity:
 	GIT_CONFIG_GLOBAL=/dev/null cargo test -p firstproof-core --test dual_engine_synthetic_parity -- --nocapture

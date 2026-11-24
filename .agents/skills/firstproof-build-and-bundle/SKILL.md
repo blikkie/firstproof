@@ -11,7 +11,8 @@ This skill documents the build pipeline, FFI bridge generation, and application 
 ## Build Tools & Sandbox Rules
 
 - `swift build` and `make bundle` invoke the Darwin linker (`ld`) and system headers. They require running with `BypassSandbox: true`.
-- Pure Rust commands (`cargo check`, `cargo test`) can execute in standard sandboxed mode (`BypassSandbox: false`).
+- `android/gradlew` requires `BypassSandbox: true` because `JAVA_HOME`, `sdk.dir` (`android/local.properties`), and `~/.gradle` live outside the workspace sandbox. Always invoke `android/gradlew -p android ...` directly (never wrap in `cd android &&` or a subshell) so command prefix-matching auto-approval works.
+- Pure Rust commands (`cargo check`, `cargo test`) and Web commands (`npx --prefix web vitest run`) execute in standard sandboxed mode (`BypassSandbox: false`).
 
 ---
 
@@ -97,3 +98,20 @@ open dist/FirstProof.app
 ```bash
 ./dist/FirstProof.app/Contents/MacOS/FirstProofApp
 ```
+
+---
+
+## 5. Android Build, Bridge & Targeted JVM Tests
+
+- **Regenerate Kotlin UniFFI bindings + host `.so`**:
+  ```bash
+  make build-android-bridge
+  ```
+- **Targeted JVM unit test (Fast Inner Loop)** *(run with `BypassSandbox: true`; run `cargo build -p firstproof-core` first if Rust FFI changed)*:
+  ```bash
+  android/gradlew -p android testDebugUnitTest --tests "photo.firstproof.camera.core.darkroom.DarkroomGlUniformPackerTest"
+  ```
+- **Full Android Debug APK + JNI `.so` build**:
+  ```bash
+  make build-android
+  ```

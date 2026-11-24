@@ -6,7 +6,7 @@ description: >-
 
 # Subsystem Parity & Reference Deconstruction Protocol
 
-Whenever implementing, porting, or refactoring a subsystem in a secondary target (`web/`, `firstproof-wasm/`, Linux, CLI) where a primary reference implementation exists in `FirstProofApp/` (macOS Swift/Metal) or `firstproof-core/` (Rust):
+Whenever implementing, porting, or refactoring a subsystem in a secondary target (`web/`, `android/`, `firstproof-wasm/`, Linux, CLI) where a primary reference implementation exists in `FirstProofApp/` (macOS Swift/Metal) or `firstproof-core/` (Rust):
 
 **NEVER design or write the target subsystem from first principles or generic web/platform heuristics.**
 Every edge case (orientation, display vs sensor space, full-bleed zoom, stationary HUD anchoring, gesture hit testing) has already been solved in the native app. Designing from scratch inevitably causes regressions that re-discover solved problems one symptom at a time.

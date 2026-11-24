@@ -49,20 +49,30 @@ Whenever adding a new image adjustment (e.g., Tone Curves, Color Grading, Optics
 
 ---
 
-## Layer 3: Regenerate UniFFI Bridge
+## Layer 3: Regenerate UniFFI Bridges (macOS Swift & Android Kotlin)
 
-Run:
+For macOS Swift bindings:
 ```bash
-make bundle
+make build-bridge
 ```
-Or manually run the UniFFI code generator:
+For Android Kotlin bindings (and host `.so` for JVM JNA tests):
 ```bash
-cargo run --manifest-path firstproof-core/Cargo.toml --target aarch64-apple-darwin \
-  --features uniffi/cli --bin uniffi-bindgen -- generate \
-  --library target/aarch64-apple-darwin/release/libfirstproof_core.dylib \
-  --language swift \
-  --out-dir FirstProofBridge/Sources/FirstProofBridge/
+make build-android-bridge
 ```
+*(Never read the generated `firstproof_core.swift`, `firstproof_engine.swift`, `firstproof_core.kt`, or `firstproof_engine.kt` files—inspect `firstproof-core/src/lib.rs` and `firstproof-engine/src/lib.rs` directly.)*
+
+## Layer 3b: Android Uniform Packer, ViewModel & Compose Decks
+
+1. In `android/app/src/main/kotlin/photo/firstproof/camera/core/darkroom/DarkroomUniformPacker.kt`:
+   Pack `edits.myParameter` at the exact `std140` byte offset matching `firstproof-engine/shaders/types.wgsl` and `web/src/WebGLRenderer.ts`.
+2. Regenerate canonical shaders (`make shaders`) so `android/app/src/main/assets/shaders/darkroom.frag.glsl` stays bit-for-bit synchronized.
+3. In `android/app/src/main/kotlin/photo/firstproof/camera/core/capture/DefaultEditSettings.kt`:
+   Ensure defaults remain delegated to `defaultEditSettings()` (or include the new field).
+4. Wire the Compose control in `android/app/src/main/kotlin/photo/firstproof/camera/ui/edit/decks/` and `MainScreenViewModel.kt`.
+5. Run targeted Android verification (with `BypassSandbox: true`):
+   ```bash
+   android/gradlew -p android testDebugUnitTest --tests "photo.firstproof.camera.core.darkroom.DarkroomGlUniformPackerTest"
+   ```
 
 ---
 
