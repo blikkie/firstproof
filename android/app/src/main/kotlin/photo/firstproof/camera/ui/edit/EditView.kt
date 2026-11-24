@@ -25,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -65,7 +64,6 @@ fun PortraitEditLayout(
     viewModel: MainScreenViewModel,
     state: AppUiState
 ) {
-    val context = LocalContext.current
     val currentItem = state.selectedCullingItem
     val items = state.cullingItems
     val currentIndex = if (currentItem != null) items.indexOfFirst { it.stem == currentItem.stem } else -1
@@ -106,7 +104,7 @@ fun PortraitEditLayout(
                 }
 
                 TextButton(
-                    onClick = { viewModel.shareCurrentProof(context) },
+                    onClick = { viewModel.setExportSheetOpen(true) },
                     enabled = currentItem != null && !state.isSharingProof
                 ) {
                     Text(
@@ -205,7 +203,6 @@ fun LandscapeEditLayout(
     viewModel: MainScreenViewModel,
     state: AppUiState
 ) {
-    val context = LocalContext.current
     val currentItem = state.selectedCullingItem
     val items = state.cullingItems
     val currentIndex = if (currentItem != null) items.indexOfFirst { it.stem == currentItem.stem } else -1
@@ -251,7 +248,7 @@ fun LandscapeEditLayout(
                     }
 
                     TextButton(
-                        onClick = { viewModel.shareCurrentProof(context) },
+                        onClick = { viewModel.setExportSheetOpen(true) },
                         enabled = currentItem != null && !state.isSharingProof
                     ) {
                         Text(

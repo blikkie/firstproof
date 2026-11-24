@@ -2,6 +2,7 @@ package photo.firstproof.camera.ui.main
 
 import android.app.Application
 import android.content.Context
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +19,7 @@ import photo.firstproof.camera.core.capture.DefaultEditSettings
 import photo.firstproof.camera.core.culling.CullingItem
 import photo.firstproof.camera.core.culling.CullingRepository
 import photo.firstproof.camera.core.location.LocationService
+import photo.firstproof.camera.core.share.ExportShareOptions
 import photo.firstproof.camera.core.share.ProofShareService
 import photo.firstproof.camera.core.storage.ProofStorageService
 import uniffi.firstproof_core.ImageMetadata
@@ -96,6 +98,9 @@ data class AppUiState(
     val isLoupeZoomActive: Boolean = false,
     val isZoneSystemExpanded: Boolean = true,
     val isQuickSettingsOpen: Boolean = false,
+    val isExportSheetOpen: Boolean = false,
+    val exportOptions: ExportShareOptions = ExportShareOptions(),
+    val exportErrorMessage: String? = null,
     val isSharingProof: Boolean = false
 ) {
     val activeEmulsion: EmulsionArchetype get() = activeEdits.emulsionArchetype
@@ -354,25 +359,57 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    fun shareCurrentProof(context: Context) {
+    fun setExportSheetOpen(isOpen: Boolean) {
+        _uiState.update { it.copy(isExportSheetOpen = isOpen, exportErrorMessage = null) }
+    }
+
+    fun updateExportOptions(options: ExportShareOptions) {
+        val clamped = options.copy(jpegQuality = options.jpegQuality.coerceIn(50, 100))
+        _uiState.update { it.copy(exportOptions = clamped, exportErrorMessage = null) }
+    }
+
+    fun shareCurrentProof(
+        context: Context,
+        options: ExportShareOptions = _uiState.value.exportOptions
+    ) {
         val current = _uiState.value.selectedCullingItem ?: return
         if (_uiState.value.isSharingProof) return
         val edits = _uiState.value.activeEdits
+        val effectiveOptions = options.copy(jpegQuality = options.jpegQuality.coerceIn(50, 100))
 
-        _uiState.update { it.copy(isSharingProof = true) }
+        _uiState.update { it.copy(isSharingProof = true, exportErrorMessage = null) }
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val chooserIntent = shareService.createShareChooserIntent(current, edits)
+                val chooserIntent = shareService.createShareChooserIntent(current, edits, effectiveOptions)
                 withContext(Dispatchers.Main) {
-                    _uiState.update { it.copy(isSharingProof = false) }
                     if (chooserIntent != null) {
+                        _uiState.update {
+                            it.copy(
+                                isSharingProof = false,
+                                isExportSheetOpen = false,
+                                exportErrorMessage = null
+                            )
+                        }
                         chooserIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                         context.startActivity(chooserIntent)
+                    } else {
+                        _uiState.update {
+                            it.copy(
+                                isSharingProof = false,
+                                exportErrorMessage = "Could not render archival proof for sharing."
+                            )
+                        }
                     }
                 }
             } catch (t: Throwable) {
+                Log.e("MainScreenViewModel", "Share proof failed: ${t.message}", t)
                 withContext(Dispatchers.Main) {
-                    _uiState.update { it.copy(isSharingProof = false) }
+                    _uiState.update {
+                        it.copy(
+                            isSharingProof = false,
+                            exportErrorMessage = t.message ?: "Export failed."
+                        )
+                    }
                 }
             }
         }

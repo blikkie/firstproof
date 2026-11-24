@@ -2,10 +2,16 @@ package photo.firstproof.camera.ui.main
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import photo.firstproof.camera.core.share.ExportDimension
+import photo.firstproof.camera.core.share.ExportFormat
+import photo.firstproof.camera.core.share.ExportShareOptions
 import photo.firstproof.camera.core.storage.ProofStorageService
+import uniffi.firstproof_engine.DemosaicQuality
 import uniffi.firstproof_engine.EmulsionArchetype
+import uniffi.firstproof_engine.ExportColorSpace
 import uniffi.firstproof_engine.PrintMediaMode
 import uniffi.firstproof_engine.RemjetBackingMode
 
@@ -377,5 +383,37 @@ class MainScreenViewModelTest {
         )
         assertEquals(EmulsionArchetype.NONE, edited.cameraPresets.emulsionArchetype)
         assertEquals(EmulsionArchetype.MOBBERLEY_SILVER400, edited.activeEmulsion)
+    }
+
+    @Test
+    fun testExportShareSheetDefaultsAndOptionsTransitions() {
+        val state = AppUiState()
+        assertFalse(state.isExportSheetOpen)
+        assertFalse(state.isSharingProof)
+        assertNull(state.exportErrorMessage)
+        assertEquals(ExportShareOptions(), state.exportOptions)
+        assertEquals(ExportFormat.JPEG, state.exportOptions.format)
+        assertEquals(90, state.exportOptions.jpegQuality)
+        assertEquals(ExportColorSpace.SRGB, state.exportOptions.colorSpace)
+        assertEquals(ExportDimension.ORIGINAL, state.exportOptions.dimension)
+        assertEquals(DemosaicQuality.STANDARD, state.exportOptions.demosaicQuality)
+
+        val updatedOptions = state.exportOptions.copy(
+            format = ExportFormat.TIFF,
+            colorSpace = ExportColorSpace.DISPLAY_P3,
+            dimension = ExportDimension.UHD_3840,
+            demosaicQuality = DemosaicQuality.ARCHIVAL
+        )
+        val openedState = state.copy(
+            isExportSheetOpen = true,
+            exportOptions = updatedOptions,
+            exportErrorMessage = "Sample error"
+        )
+        assertTrue(openedState.isExportSheetOpen)
+        assertEquals(ExportFormat.TIFF, openedState.exportOptions.format)
+        assertEquals(ExportColorSpace.DISPLAY_P3, openedState.exportOptions.colorSpace)
+        assertEquals(3840u, openedState.exportOptions.dimension.maxPixels)
+        assertEquals(DemosaicQuality.ARCHIVAL, openedState.exportOptions.demosaicQuality)
+        assertEquals("Sample error", openedState.exportErrorMessage)
     }
 }

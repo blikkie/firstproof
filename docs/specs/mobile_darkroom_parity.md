@@ -71,7 +71,7 @@ The initial Android Milestone 5 mobile darkroom landed filmstrip culling, `.xmp`
 - `[x]` **Increment 0**: Decouple Camera Shooting Presets from Darkroom Photo Edits *(Fixes upside-down portrait captures & edit leakage)*
 - `[x]` **Increment 1**: Canonical `darkroom.wgsl` Asset Pipeline for Android *(Restores ADR-0003)*
 - `[x]` **Increment 2**: Linear Rec.2020 `RGBA16F` GPU Renderer & Binned RAW Intake *(Fixes Exposure, Push/Pull, Tone, Color, Emulsion, and Print sliders at 60 FPS)*
-- `[ ]` **Increment 3**: Honest Export & Instant Share Sheet Parity *(Fixes stale `COVER.jpg` shares; adds format/quality sheet)*
+- `[x]` **Increment 3**: Honest Export & Instant Share Sheet Parity *(Fixes stale `COVER.jpg` shares; adds format/quality sheet)*
 - `[ ]` **Increment 4**: Develop, Emulsion, Print & Detail Inspector Controls Parity *(WB presets, Auto WB/Tone, Split Toning, Original Peek, Reset, 12 stocks, Grain, Enlarger Filters, Detail)*
 - `[ ]` **Increment 5**: Interactive Tone Curves & Live Sensitometric EV Histogram *(4-channel curve LUTs & EV histogram with Clipping Zebra overlay)*
 - `[ ]` **Increment 6**: Interactive Crop, Straighten & Rotate/Flip Overlay *(90 deg CCW/CW, H/V flip, stationary display-space crop overlay)*
@@ -130,7 +130,7 @@ The initial Android Milestone 5 mobile darkroom landed filmstrip culling, `.xmp`
   - Unit tests verifying 368-byte UBO offsets/packing and `calculateQuadUVs` across 0/90/180/270 deg + H/V flips.
   - Live test on Pixel 11 Pro confirming real-time 60 FPS GPU updates across **Exposure, Push/Pull Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Temperature, Tint, Vibrance, Saturation, Film Stocks, and Print Media**.
 
-### Increment 3 — Honest Export & Instant Share Sheet Parity
+### Increment 3 — Honest Export & Instant Share Sheet Parity *(Completed)*
 - **Goal**: Guarantee exported and shared JPEGs/TIFFs faithfully reflect active darkroom edits and support Web Darkroom export controls.
 - **Files**:
   - `android/app/src/main/kotlin/photo/firstproof/camera/core/share/ProofShareService.kt`

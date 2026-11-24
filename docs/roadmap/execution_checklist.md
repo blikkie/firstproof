@@ -106,7 +106,7 @@
     - `[ ]` 21.7 Milestone 5: Integrated Mobile Darkroom, Filmstrip Culling & Instant Archival Share (P1)
         - `[x]` 21.7.1 Tactile contact sheet filmstrip review with single-gesture star ratings (`1`..`5`) and pick/reject flags (`P`/`X`)
         - `[x]` 21.7.2 Real-time `.xmp` sidecar synchronization and persistent culling state in `DCIM/Camera/`
-        - `[ ]` 21.7.3 Archival proof export & Android OS Share Sheet (`Intent.ACTION_SEND`) honoring active darkroom edits (tracked in `docs/specs/mobile_darkroom_parity.md`, Increment 3)
+        - `[x]` 21.7.3 Archival proof export & Android OS Share Sheet (`Intent.ACTION_SEND`) honoring active darkroom edits (tracked in `docs/specs/mobile_darkroom_parity.md`, Increment 3)
         - `[ ]` 21.7.4 Full Mobile Darkroom Parity (canonical `darkroom.wgsl`, Linear Rec.2020 `RGBA16F` binned RAW intake, full inspector, curves, histogram, crop, Lensfun — tracked incrementally in `docs/specs/mobile_darkroom_parity.md`, Increments 0–7)
         - `[x]` 21.7.5 Read-only optical EXIF & editable IPTC metadata deck (`MetadataCategoryDeck`) with live `.xmp` sidecar persistence
     - `[ ]` 21.8 Milestone 6: Local Peer-to-Peer Wi-Fi Sync Bridge & Desktop Companion (P2)
