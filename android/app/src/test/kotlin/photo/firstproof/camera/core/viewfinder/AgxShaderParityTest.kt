@@ -81,10 +81,10 @@ class AgxShaderParityTest {
             fs.contains("15.4567") || fs.contains("40.0279") || fs.contains("31.8707")
         )
 
-        // AgX inset matrix coefficients
+        // AgX inset matrix coefficients (Canonical Rec.2020 AgX Log inset)
         assertTrue(
             "Fragment shader must include AgX inset matrix coefficients",
-            fs.contains("1.40969") || fs.contains("0.77151")
+            fs.contains("0.85662") || fs.contains("0.76124")
         )
 
         // AgX outset matrix coefficients

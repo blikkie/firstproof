@@ -119,13 +119,17 @@ struct GeometryCoordinates {
 const mat3x3 LINEAR_SRGB_TO_REC2020_ = mat3x3(vec3(0.6274041, 0.0690972, 0.0163914), vec3(0.3292821, 0.9195411, 0.0880133), vec3(0.0433138, 0.0113617, 0.8955953));
 const mat3x3 REC2020_TO_LINEAR_SRGB = mat3x3(vec3(1.660491, -0.1245505, -0.0181508), vec3(-0.5876411, 1.1328999, -0.1005789), vec3(-0.0728499, -0.0083494, 1.1187297));
 const mat3x3 LINEAR_SRGB_TO_DISPLAY_P3_ = mat3x3(vec3(0.8224621, 0.0331941, 0.0170827), vec3(0.177538, 0.9668058, 0.0723974), vec3(0.0, 0.0, 0.9105199));
-const mat3x3 AGX_INSET_MATRIX = mat3x3(vec3(1.4096986, 0.13136263, 0.16151477), vec3(-0.4004796, 0.77151406, -0.06034984), vec3(-0.009218898, 0.09712328, 0.89883506));
+const mat3x3 AGX_INSET_MATRIX = mat3x3(vec3(0.8566272, 0.13731897, 0.11189821), vec3(0.09512124, 0.761242, 0.07679942), vec3(0.04825161, 0.10143904, 0.81130236));
 const mat3x3 AGX_OUTSET_MATRIX = mat3x3(vec3(1.1271005, -0.1413298, -0.1413298), vec3(-0.1106066, 1.1578237, -0.1106066), vec3(-0.0164939, -0.0164939, 1.2519364));
 const float AGX_MIN_EV = -10.0;
 const float AGX_MAX_EV = 6.5;
 const float AGX_EV_RANGE = 16.5;
 const float AGX_GAMMA = 2.2;
 const float AGX_MID_GRAY_NORM = 0.6060606;
+const float AGX_CUSP_BRILLIANCE_STRENGTH = 3.0;
+const float AGX_CUSP_SHOULDER_MIDPOINT = 0.6;
+const float AGX_VIVID_CONTRAST_POWER = 1.3;
+const float AGX_VIVID_SATURATION = 1.35;
 const vec2 DCP_KNOTS_STANDARD[7] = vec2[7](vec2(0.0, 0.0), vec2(0.02, 0.008), vec2(0.05, 0.028), vec2(0.18, 0.19), vec2(0.5, 0.54), vec2(0.8, 0.84), vec2(1.0, 1.0));
 const float DCP_TANGENTS_STANDARD[7] = float[7](0.4, 0.5333, 0.9564, 1.17, 1.0469, 0.9, 0.8);
 const vec2 DCP_KNOTS_PORTRAIT[7] = vec2[7](vec2(0.0, 0.0), vec2(0.02, 0.01), vec2(0.05, 0.035), vec2(0.18, 0.185), vec2(0.5, 0.51), vec2(0.8, 0.82), vec2(1.0, 1.0));
@@ -240,9 +244,9 @@ GeometryCoordinates transformGeometryChannels(vec2 uv, ShaderUniforms uniforms) 
                             if ((uniforms.distortionModel == 1)) {
                                 float a = uniforms.k1_;
                                 float b = uniforms.k2_;
-                                float c_9 = uniforms.k3_;
-                                float d = (1.0 - ((a + b) + c_9));
-                                r_corr = ((((a * (r2_ * r2_)) + (b * (r2_ * rad))) + (c_9 * r2_)) + (d * rad));
+                                float c_10 = uniforms.k3_;
+                                float d = (1.0 - ((a + b) + c_10));
+                                r_corr = ((((a * (r2_ * r2_)) + (b * (r2_ * rad))) + (c_10 * r2_)) + (d * rad));
                             }
                         }
                         vec2 _e178 = g;
@@ -287,9 +291,9 @@ GeometryCoordinates transformGeometryChannels(vec2 uv, ShaderUniforms uniforms) 
                 if ((uniforms.distortionModel == 1)) {
                     float a_1 = uniforms.k1_;
                     float b_1 = uniforms.k2_;
-                    float c_10 = uniforms.k3_;
-                    float d_1 = (1.0 - ((a_1 + b_1) + c_10));
-                    r_corr_1 = ((((a_1 * (r2_1 * r2_1)) + (b_1 * (r2_1 * r_1))) + (c_10 * r2_1)) + (d_1 * r_1));
+                    float c_11 = uniforms.k3_;
+                    float d_1 = (1.0 - ((a_1 + b_1) + c_11));
+                    r_corr_1 = ((((a_1 * (r2_1 * r2_1)) + (b_1 * (r2_1 * r_1))) + (c_11 * r2_1)) + (d_1 * r_1));
                 }
             }
             vec2 _e279 = geom;
@@ -631,7 +635,7 @@ float agxApplyCurveChannel(float x_1) {
     return clamp(curved, 0.0, 1.0);
 }
 
-vec3 agxToneMap(vec3 rec2020_color, float contrast_gain) {
+vec3 agxBaseRec2020Display(vec3 rec2020_color, float contrast_gain) {
     vec3 cComp = vec3(0.0);
     vec3 norm = vec3(0.0);
     float minC = min(rec2020_color.x, min(rec2020_color.y, rec2020_color.z));
@@ -655,18 +659,45 @@ vec3 agxToneMap(vec3 rec2020_color, float contrast_gain) {
     float _e59 = norm.z;
     float _e60 = agxApplyCurveChannel(_e59);
     vec3 curved_1 = vec3(_e54, _e57, _e60);
-    vec3 linearized = pow(max(curved_1, vec3(0.0)), vec3(2.2));
-    return max((AGX_OUTSET_MATRIX * linearized), vec3(0.0));
+    return max((AGX_OUTSET_MATRIX * curved_1), vec3(0.0));
 }
 
-vec3 agxToneMapVivid(vec3 rec2020_color_1, float contrast_gain_1) {
-    float punchyContrast = (contrast_gain_1 * 1.35);
-    vec3 _e4 = agxToneMap(rec2020_color_1, punchyContrast);
-    float lum = (((0.2126 * _e4.x) + (0.7152 * _e4.y)) + (0.0722 * _e4.z));
-    float t = clamp(((lum - 0.65) / 0.35), 0.0, 1.0);
-    float h_2 = ((t * t) * (3.0 - (2.0 * t)));
-    float sat = (1.25 - (0.25 * h_2));
-    return clamp(vec3((lum + (sat * (_e4.x - lum))), (lum + (sat * (_e4.y - lum))), (lum + (sat * (_e4.z - lum)))), vec3(0.0), vec3(1.0));
+vec3 agxToneMap(vec3 rec2020_color_1, float contrast_gain_1) {
+    vec3 _e2 = agxBaseRec2020Display(rec2020_color_1, contrast_gain_1);
+    vec3 rec2020Lin = pow(_e2, vec3(2.2));
+    return clamp((REC2020_TO_LINEAR_SRGB * rec2020Lin), vec3(0.0), vec3(1.0));
+}
+
+vec3 agxApplyPowerOdds(vec3 c_8, float power) {
+    vec3 xc_1 = clamp(c_8, vec3(0.0), vec3(1.0));
+    vec3 xp = pow(xc_1, vec3(power));
+    vec3 omp = pow((vec3(1.0) - xc_1), vec3(power));
+    return (xp / max((xp + omp), vec3(1e-12)));
+}
+
+vec3 agxToneMapVivid(vec3 rec2020_color_2, float contrast_gain_2) {
+    vec3 cComp_1 = vec3(0.0);
+    float minC_1 = min(rec2020_color_2.x, min(rec2020_color_2.y, rec2020_color_2.z));
+    cComp_1 = rec2020_color_2;
+    if ((minC_1 < 0.0)) {
+        cComp_1 = (rec2020_color_2 - vec3(minC_1));
+    }
+    vec3 _e13 = cComp_1;
+    vec3 srgbEst = max((REC2020_TO_LINEAR_SRGB * _e13), vec3(0.0));
+    float mSrgb = max(srgbEst.x, max(srgbEst.y, srgbEst.z));
+    vec3 _e23 = cComp_1;
+    float yRec = dot(_e23, vec3(0.2627, 0.678, 0.0593));
+    float cuspDeficit = clamp((1.0 - (yRec / max(mSrgb, 1e-6))), 0.0, 1.0);
+    float cuspGate = (mSrgb / (mSrgb + AGX_CUSP_SHOULDER_MIDPOINT));
+    float brillianceGain = exp(((-3.0 * ((cuspDeficit * cuspDeficit) * cuspDeficit)) * cuspGate));
+    vec3 _e46 = cComp_1;
+    vec3 _e48 = agxBaseRec2020Display((_e46 * brillianceGain), contrast_gain_2);
+    vec3 baseDisp = clamp(_e48, vec3(0.0), vec3(1.0));
+    vec3 _e55 = agxApplyPowerOdds(baseDisp, AGX_VIVID_CONTRAST_POWER);
+    float luma = dot(_e55, vec3(0.2627, 0.678, 0.0593));
+    vec3 cdlSat = max((vec3(luma) + (AGX_VIVID_SATURATION * (_e55 - vec3(luma)))), vec3(0.0));
+    vec3 rec2020Lin_1 = pow(cdlSat, vec3(2.2));
+    return clamp((REC2020_TO_LINEAR_SRGB * rec2020Lin_1), vec3(0.0), vec3(1.0));
 }
 
 vec3 applyBilateralToneRecovery(vec3 color_3, float y_c_3, float y_neighbors_1[16], float highlights, float shadows, float whites, float blacks) {
@@ -845,7 +876,7 @@ vec3 applyColorAdjustments(vec3 rgb_1, float vibrance, float saturation, float d
     bool local_80 = false;
     bool local_81 = false;
     bool local_82 = false;
-    vec3 c_8 = vec3(0.0);
+    vec3 c_9 = vec3(0.0);
     float skinProtect = 1.0;
     float vibGain = 0.0;
     if ((vibrance == 0.0)) {
@@ -869,34 +900,34 @@ vec3 applyColorAdjustments(vec3 rgb_1, float vibrance, float saturation, float d
     if (_e24) {
         return rgb_1;
     }
-    c_8 = max(rgb_1, vec3(0.0));
-    float _e30 = c_8.x;
-    float _e34 = c_8.y;
-    float _e39 = c_8.z;
-    float lum_1 = (((0.2627 * _e30) + (0.678 * _e34)) + (0.0593 * _e39));
+    c_9 = max(rgb_1, vec3(0.0));
+    float _e30 = c_9.x;
+    float _e34 = c_9.y;
+    float _e39 = c_9.z;
+    float lum = (((0.2627 * _e30) + (0.678 * _e34)) + (0.0593 * _e39));
     if ((saturation != 0.0)) {
         float satGain = max((1.0 + (saturation / 100.0)), 0.0);
-        vec3 _e52 = c_8;
-        c_8 = (vec3(lum_1) + ((_e52 - vec3(lum_1)) * satGain));
+        vec3 _e52 = c_9;
+        c_9 = (vec3(lum) + ((_e52 - vec3(lum)) * satGain));
     }
     if ((vibrance != 0.0)) {
-        float _e60 = c_8.x;
-        float _e62 = c_8.y;
-        float _e65 = c_8.z;
+        float _e60 = c_9.x;
+        float _e62 = c_9.y;
+        float _e65 = c_9.z;
         float maxC = max(max(_e60, _e62), _e65);
-        float _e68 = c_8.x;
-        float _e70 = c_8.y;
-        float _e73 = c_8.z;
-        float minC_1 = min(min(_e68, _e70), _e73);
-        float chroma = (maxC - minC_1);
-        float _e79 = c_8.x;
-        float _e81 = c_8.y;
-        float _e84 = c_8.z;
+        float _e68 = c_9.x;
+        float _e70 = c_9.y;
+        float _e73 = c_9.z;
+        float minC_2 = min(min(_e68, _e70), _e73);
+        float chroma = (maxC - minC_2);
+        float _e79 = c_9.x;
+        float _e81 = c_9.y;
+        float _e84 = c_9.z;
         float sum = ((_e79 + _e81) + _e84);
         if ((sum > 1e-5)) {
-            float _e89 = c_8.x;
+            float _e89 = c_9.x;
             float rN = (_e89 / sum);
-            float _e92 = c_8.y;
+            float _e92 = c_9.y;
             float gN = (_e92 / sum);
             float bN = ((1.0 - rN) - gN);
             float deltaCross = ((gN + (0.35 * rN)) - 0.478);
@@ -917,50 +948,50 @@ vec3 applyColorAdjustments(vec3 rgb_1, float vibrance, float saturation, float d
         }
         vibGain = ((vibrance / 100.0) * 0.6);
         if ((vibrance > 0.0)) {
-            float normChroma = clamp((chroma / max(lum_1, 0.0001)), 0.0, 1.0);
+            float normChroma = clamp((chroma / max(lum, 0.0001)), 0.0, 1.0);
             float _e193 = skinProtect;
             vibGain = ((((vibrance / 100.0) * (1.0 - normChroma)) * 0.8) * _e193);
         }
-        vec3 _e195 = c_8;
-        vec3 _e196 = c_8;
+        vec3 _e195 = c_9;
+        vec3 _e196 = c_9;
         float _e199 = vibGain;
-        c_8 = (_e195 + ((_e196 - vec3(lum_1)) * _e199));
+        c_9 = (_e195 + ((_e196 - vec3(lum)) * _e199));
     }
     if ((deepBlue != 0.0)) {
-        float _e205 = c_8.x;
-        float _e207 = c_8.y;
+        float _e205 = c_9.x;
+        float _e207 = c_9.y;
         float maxWarm = max(_e205, _e207);
-        float _e210 = c_8.z;
+        float _e210 = c_9.z;
         float skySignal = max((_e210 - maxWarm), 0.0);
         if ((skySignal > 0.0)) {
             float x_3 = (deepBlue / 100.0);
             float factor = (sign(x_3) * pow(abs(x_3), 1.6));
-            float _e225 = c_8.x;
-            c_8.x = (_e225 - ((factor * skySignal) * 0.28));
-            float _e232 = c_8.y;
-            c_8.y = (_e232 - ((factor * skySignal) * 0.18));
-            float _e239 = c_8.z;
-            c_8.z = (_e239 - ((factor * skySignal) * 0.15));
+            float _e225 = c_9.x;
+            c_9.x = (_e225 - ((factor * skySignal) * 0.28));
+            float _e232 = c_9.y;
+            c_9.y = (_e232 - ((factor * skySignal) * 0.18));
+            float _e239 = c_9.z;
+            c_9.z = (_e239 - ((factor * skySignal) * 0.15));
         }
     }
     if ((foliage != 0.0)) {
-        float _e247 = c_8.x;
-        float _e249 = c_8.z;
+        float _e247 = c_9.x;
+        float _e249 = c_9.z;
         float maxRb = max(_e247, _e249);
-        float _e252 = c_8.y;
+        float _e252 = c_9.y;
         float greenSignal = max((_e252 - maxRb), 0.0);
         if ((greenSignal > 0.0)) {
             float x_4 = (foliage / 100.0);
             float factor_1 = (sign(x_4) * pow(abs(x_4), 1.6));
-            float _e267 = c_8.x;
-            c_8.x = (_e267 - ((factor_1 * greenSignal) * 0.3));
-            float _e274 = c_8.z;
-            c_8.z = (_e274 - ((factor_1 * greenSignal) * 0.15));
-            float _e281 = c_8.y;
-            c_8.y = (_e281 + ((factor_1 * greenSignal) * 0.1));
+            float _e267 = c_9.x;
+            c_9.x = (_e267 - ((factor_1 * greenSignal) * 0.3));
+            float _e274 = c_9.z;
+            c_9.z = (_e274 - ((factor_1 * greenSignal) * 0.15));
+            float _e281 = c_9.y;
+            c_9.y = (_e281 + ((factor_1 * greenSignal) * 0.1));
         }
     }
-    vec3 _e286 = c_8;
+    vec3 _e286 = c_9;
     return max(_e286, vec3(0.0));
 }
 
@@ -978,17 +1009,17 @@ vec3 applySplitToning(vec3 rgb_2, float shadowHue, float shadowSat, float highli
     if (_e13) {
         return rgb_2;
     }
-    float lum_2 = (((0.2627 * rgb_2.x) + (0.678 * rgb_2.y)) + (0.0593 * rgb_2.z));
-    float yClamp = clamp(lum_2, 0.0, 1.0);
-    float t_1 = clamp((0.5 - ((balance / 100.0) * 0.25)), 0.1, 0.9);
+    float lum_1 = (((0.2627 * rgb_2.x) + (0.678 * rgb_2.y)) + (0.0593 * rgb_2.z));
+    float yClamp = clamp(lum_1, 0.0, 1.0);
+    float t = clamp((0.5 - ((balance / 100.0) * 0.25)), 0.1, 0.9);
     if ((shadowSat > 0.0)) {
-        local_84 = (yClamp < t_1);
+        local_84 = (yClamp < t);
     } else {
         local_84 = false;
     }
     bool _e46 = local_84;
     if (_e46) {
-        float u_s = ((t_1 - yClamp) / t_1);
+        float u_s = ((t - yClamp) / t);
         float w_s = (((u_s * u_s) * (3.0 - (2.0 * u_s))) * (shadowSat / 100.0));
         vec3 _e61 = hsv2rgb(vec3(shadowHue, 1.0, 1.0));
         float tLum = (((0.2627 * _e61.x) + (0.678 * _e61.y)) + (0.0593 * _e61.z));
@@ -996,13 +1027,13 @@ vec3 applySplitToning(vec3 rgb_2, float shadowHue, float shadowSat, float highli
         delta = (_e73 + (vec3(w_s) * (_e61 - vec3(tLum))));
     }
     if ((highlightSat > 0.0)) {
-        local_85 = (yClamp > t_1);
+        local_85 = (yClamp > t);
     } else {
         local_85 = false;
     }
     bool _e85 = local_85;
     if (_e85) {
-        float u_h = ((yClamp - t_1) / (1.0 - t_1));
+        float u_h = ((yClamp - t) / (1.0 - t));
         float w_h = (((u_h * u_h) * (3.0 - (2.0 * u_h))) * (highlightSat / 100.0));
         vec3 _e102 = hsv2rgb(vec3(highlightHue, 1.0, 1.0));
         float tLum_1 = (((0.2627 * _e102.x) + (0.678 * _e102.y)) + (0.0593 * _e102.z));
@@ -1031,8 +1062,8 @@ vec3 applyBaseWarmth(vec3 rgb_3, float warmth) {
     if ((abs(warmth) < 0.001)) {
         return rgb_3;
     }
-    float lum_3 = (((0.2627 * rgb_3.x) + (0.678 * rgb_3.y)) + (0.0593 * rgb_3.z));
-    float highlightWeight = clamp(pow(lum_3, 0.6), 0.0, 1.0);
+    float lum_2 = (((0.2627 * rgb_3.x) + (0.678 * rgb_3.y)) + (0.0593 * rgb_3.z));
+    float highlightWeight = clamp(pow(lum_2, 0.6), 0.0, 1.0);
     float factor_2 = ((warmth / 100.0) * highlightWeight);
     if ((factor_2 > 0.0)) {
         mult = vec3(1.0, (1.0 - (factor_2 * 0.013849)), (1.0 - (factor_2 * 0.051111)));
@@ -1081,12 +1112,12 @@ vec3 applyPrintMedia(vec3 rgb_4, int mediaMode, int filterMode_1, float paperGra
         float gP = (_e17 - ((((0.045 * depth) * uG) * uG) * (3.0 - (2.0 * uG))));
         float uB = clamp(((_e19 - 0.7) / 0.3), 0.0, 1.0);
         float bP = (_e19 - ((((0.045 * depth) * uB) * uB) * (3.0 - (2.0 * uB))));
-        float lum_4 = (((0.2627 * rP) + (0.678 * gP)) + (0.0593 * bP));
+        float lum_3 = (((0.2627 * rP) + (0.678 * gP)) + (0.0593 * bP));
         float satScale = (0.7 + (0.35 * depth));
-        rOut = clamp((lum_4 + ((rP - lum_4) * satScale)), 0.0, 1.0);
-        gOut = clamp((lum_4 + ((gP - lum_4) * satScale)), 0.0, 1.0);
-        bOut = clamp((lum_4 + ((bP - lum_4) * satScale)), 0.0, 1.0);
-        float dyeDensity = ((0.04 * max((1.0 - lum_4), 0.0)) * depth);
+        rOut = clamp((lum_3 + ((rP - lum_3) * satScale)), 0.0, 1.0);
+        gOut = clamp((lum_3 + ((gP - lum_3) * satScale)), 0.0, 1.0);
+        bOut = clamp((lum_3 + ((bP - lum_3) * satScale)), 0.0, 1.0);
+        float dyeDensity = ((0.04 * max((1.0 - lum_3), 0.0)) * depth);
         float _e111 = rOut;
         rOut = clamp((_e111 * (1.0 - (dyeDensity * 0.4))), 0.0, 1.0);
         float _e120 = gOut;
@@ -1106,11 +1137,11 @@ vec3 applyPrintMedia(vec3 rgb_4, int mediaMode, int filterMode_1, float paperGra
             float rP_1 = pow(_e145, shadowPow);
             float gP_1 = pow(_e147, shadowPow);
             float bP_1 = pow(_e149, shadowPow);
-            float lum_5 = (((0.2627 * rP_1) + (0.678 * gP_1)) + (0.0593 * bP_1));
+            float lum_4 = (((0.2627 * rP_1) + (0.678 * gP_1)) + (0.0593 * bP_1));
             float azoSat = (0.8 + (0.3 * depth));
-            float rOut_1 = clamp((lum_5 + ((rP_1 - lum_5) * azoSat)), 0.0, 1.0);
-            float gOut_1 = clamp((lum_5 + ((gP_1 - lum_5) * azoSat)), 0.0, 1.0);
-            float bOut_1 = clamp((lum_5 + ((bP_1 - lum_5) * azoSat)), 0.0, 1.0);
+            float rOut_1 = clamp((lum_4 + ((rP_1 - lum_4) * azoSat)), 0.0, 1.0);
+            float gOut_1 = clamp((lum_4 + ((gP_1 - lum_4) * azoSat)), 0.0, 1.0);
+            float bOut_1 = clamp((lum_4 + ((bP_1 - lum_4) * azoSat)), 0.0, 1.0);
             return vec3(rOut_1, gOut_1, bOut_1);
         } else {
             if ((mediaMode == 3)) {
@@ -1165,8 +1196,8 @@ vec3 applyPrintMedia(vec3 rgb_4, int mediaMode, int filterMode_1, float paperGra
                                 vec3 _e341 = getEnlargerFilterWeights(filterMode_1);
                                 float rawLum_4 = clamp(dot(rgb_4, _e341), 0.0, 1.0);
                                 float _e346 = applyPaperGrade(rawLum_4, paperGrade);
-                                float c_11 = clamp(_e346, 0.0, 1.0);
-                                float sLum = clamp(((c_11 + (((0.22 * c_11) * (1.0 - c_11)) * ((2.0 * c_11) - 1.0))) + ((0.14 * c_11) * (1.0 - c_11))), 0.0, 1.0);
+                                float c_12 = clamp(_e346, 0.0, 1.0);
+                                float sLum = clamp(((c_12 + (((0.22 * c_12) * (1.0 - c_12)) * ((2.0 * c_12) - 1.0))) + ((0.14 * c_12) * (1.0 - c_12))), 0.0, 1.0);
                                 float ferro = pow(sLum, (1.0 + (0.15 * depth)));
                                 float silver = clamp(((ferro * depth) + (_e346 * (1.0 - depth))), 0.0, 1.0);
                                 return vec3(silver);
@@ -1213,8 +1244,8 @@ vec3 applyDirChemicalCoupling(vec3 rgb_5, float c_rg, float c_rb, float c_gr, fl
 }
 
 float applyEmulsionSCurve(float x_2, float alpha, float beta) {
-    float c_12 = clamp(x_2, 0.0, 1.0);
-    float poly = ((c_12 + (((alpha * c_12) * (1.0 - c_12)) * ((2.0 * c_12) - 1.0))) + ((beta * c_12) * (1.0 - c_12)));
+    float c_13 = clamp(x_2, 0.0, 1.0);
+    float poly = ((c_13 + (((alpha * c_13) * (1.0 - c_13)) * ((2.0 * c_13) - 1.0))) + ((beta * c_13) * (1.0 - c_13)));
     return clamp(poly, 0.0, 1.0);
 }
 
@@ -1814,9 +1845,9 @@ void main() {
     if (_e561) {
         float _e564 = _group_0_binding_0_fs.aspectRatio;
         float A_1 = max(_e564, 0.01);
-        float xc_1 = (((uv_2.x - 0.5) * 2.0) * A_1);
+        float xc_2 = (((uv_2.x - 0.5) * 2.0) * A_1);
         float yc = ((uv_2.y - 0.5) * 2.0);
-        float r2_3 = (((xc_1 * xc_1) + (yc * yc)) / ((A_1 * A_1) + 1.0));
+        float r2_3 = (((xc_2 * xc_2) + (yc * yc)) / ((A_1 * A_1) + 1.0));
         float r4_1 = (r2_3 * r2_3);
         float r6_ = (r4_1 * r2_3);
         float r8_ = (r4_1 * r4_1);
@@ -2497,9 +2528,9 @@ void main() {
             if ((peakC > 1.0)) {
                 float desatThreshold = (1.0 + ((headroom - 1.0) * 0.8));
                 if ((peakC > desatThreshold)) {
-                    float t_2 = ((peakC - desatThreshold) / max((headroom - desatThreshold), 0.0001));
+                    float t_1 = ((peakC - desatThreshold) / max((headroom - desatThreshold), 0.0001));
                     vec3 _e2132 = finalColor;
-                    finalColor = mix(_e2132, vec3(peakC), clamp((t_2 * 0.4), 0.0, 0.4));
+                    finalColor = mix(_e2132, vec3(peakC), clamp((t_1 * 0.4), 0.0, 0.4));
                 }
             }
         }

@@ -90,7 +90,7 @@ fn agxApplyCurveChannel(x: f32) -> f32 {
     return clamp(curved, 0.0, 1.0);
 }
 
-fn agxToneMap(rec2020_color: vec3<f32>, contrast_gain: f32) -> vec3<f32> {
+fn agxBaseRec2020Display(rec2020_color: vec3<f32>, contrast_gain: f32) -> vec3<f32> {
     let minC = min(rec2020_color.r, min(rec2020_color.g, rec2020_color.b));
     var cComp = rec2020_color;
     if (minC < 0.0) {
@@ -112,25 +112,44 @@ fn agxToneMap(rec2020_color: vec3<f32>, contrast_gain: f32) -> vec3<f32> {
         agxApplyCurveChannel(norm.b)
     );
     
-    let linearized = pow(max(curved, vec3<f32>(0.0)), vec3<f32>(AGX_GAMMA));
-    return max(AGX_OUTSET_MATRIX * linearized, vec3<f32>(0.0));
+    return max(AGX_OUTSET_MATRIX * curved, vec3<f32>(0.0));
+}
+
+fn agxToneMap(rec2020_color: vec3<f32>, contrast_gain: f32) -> vec3<f32> {
+    let baseDisp = agxBaseRec2020Display(rec2020_color, contrast_gain);
+    let rec2020Lin = pow(baseDisp, vec3<f32>(AGX_GAMMA));
+    return clamp(REC2020_TO_LINEAR_SRGB * rec2020Lin, vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
+fn agxApplyPowerOdds(c: vec3<f32>, power: f32) -> vec3<f32> {
+    let xc = clamp(c, vec3<f32>(0.0), vec3<f32>(1.0));
+    let xp = pow(xc, vec3<f32>(power));
+    let omp = pow(vec3<f32>(1.0) - xc, vec3<f32>(power));
+    return xp / max(xp + omp, vec3<f32>(1e-12));
 }
 
 fn agxToneMapVivid(rec2020_color: vec3<f32>, contrast_gain: f32) -> vec3<f32> {
-    let punchyContrast = contrast_gain * 1.35;
-    let base = agxToneMap(rec2020_color, punchyContrast);
+    let minC = min(rec2020_color.r, min(rec2020_color.g, rec2020_color.b));
+    var cComp = rec2020_color;
+    if (minC < 0.0) {
+        cComp = rec2020_color - vec3<f32>(minC);
+    }
 
-    let lum = 0.2126 * base.r + 0.7152 * base.g + 0.0722 * base.b;
-    let t = clamp((lum - 0.65) / 0.35, 0.0, 1.0);
-    let h = t * t * (3.0 - 2.0 * t);
-    let baseSat = 1.25 - 0.25 * h;
-    let sat = baseSat;
+    // Pre-Tonescale Subtractive Cusp Brilliance (Beer-Lambert pigment density toward sRGB gamut cusp)
+    let srgbEst = max(REC2020_TO_LINEAR_SRGB * cComp, vec3<f32>(0.0));
+    let mSrgb = max(srgbEst.r, max(srgbEst.g, srgbEst.b));
+    let yRec = dot(cComp, vec3<f32>(0.2627, 0.6780, 0.0593));
+    let cuspDeficit = clamp(1.0 - yRec / max(mSrgb, 1e-6), 0.0, 1.0);
+    let cuspGate = mSrgb / (mSrgb + AGX_CUSP_SHOULDER_MIDPOINT);
+    let brillianceGain = exp(-AGX_CUSP_BRILLIANCE_STRENGTH * (cuspDeficit * cuspDeficit * cuspDeficit) * cuspGate);
 
-    return clamp(vec3<f32>(
-        lum + sat * (base.r - lum),
-        lum + sat * (base.g - lum),
-        lum + sat * (base.b - lum)
-    ), vec3<f32>(0.0), vec3<f32>(1.0));
+    let baseDisp = clamp(agxBaseRec2020Display(cComp * brillianceGain, contrast_gain), vec3<f32>(0.0), vec3<f32>(1.0));
+    // Zone-V-anchored C^inf power-odds S-contrast: preserves f(0)=0, f(0.5)=0.5 (Zone V 0.18 -> ~128/255), f(1)=1
+    let cdlContrast = agxApplyPowerOdds(baseDisp, AGX_VIVID_CONTRAST_POWER);
+    let luma = dot(cdlContrast, vec3<f32>(0.2627, 0.6780, 0.0593));
+    let cdlSat = max(vec3<f32>(luma) + AGX_VIVID_SATURATION * (cdlContrast - vec3<f32>(luma)), vec3<f32>(0.0));
+    let rec2020Lin = pow(cdlSat, vec3<f32>(AGX_GAMMA));
+    return clamp(REC2020_TO_LINEAR_SRGB * rec2020Lin, vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
 // MARK: - Advanced Bilateral Base/Detail Tone Recovery

@@ -21,4 +21,5 @@ This directory documents the foundational architectural decisions for First Proo
 | [0003](0003-canonical-wgsl-naga-transpilation.md) | Canonical WGSL Naga Transpilation | Accepted | 2026-04-10 | Shaders, macOS Metal, WebGL | Author shaders once in WGSL; transpile to MSL and GLSL via Rust Naga CLI. |
 | [0004](0004-dual-domain-performance-asymmetry.md) | Dual-Domain Performance Asymmetry | Accepted | 2026-03-20 | Viewport, Engine, Export | 2×2 Bayer box binning for 60 FPS viewport; full float CPU demosaicing for print export. |
 | [0005](0005-xmp-sidecars-archival-truth-sqlite-ephemeral-index.md) | XMP Sidecars as Archival Truth | Accepted | 2026-03-25 | Metadata, Storage, Database | Standard `.xmp` files are durable truth; SQLite / localStorage are ephemeral indexes. |
+| [0006](0006-canonical-rec2020-agx-and-subtractive-cusp-brilliance.md) | Canonical Rec.2020 AgX & Cusp Brilliance | Accepted | 2026-11-26 | Color Science, Engine, Shaders | Fixes Rec.2020 AgX inset/outset order and adds monotonic pre-tonescale subtractive cusp brilliance. |
 

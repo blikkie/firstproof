@@ -21,9 +21,9 @@ const LINEAR_SRGB_TO_DISPLAY_P3 = mat3x3<f32>(
 
 // MARK: - AgX Filmic Tone Mapping Engine Constants & Operators
 const AGX_INSET_MATRIX = mat3x3<f32>(
-    vec3<f32>( 1.4096986,   0.13136263,  0.16151477),
-    vec3<f32>(-0.4004796,   0.77151406, -0.06034984),
-    vec3<f32>(-0.009218898, 0.09712328,  0.89883506)
+    vec3<f32>(0.8566272,  0.13731897, 0.11189821),
+    vec3<f32>(0.09512124, 0.761242,   0.07679942),
+    vec3<f32>(0.04825161, 0.10143904, 0.81130237)
 );
 
 const AGX_OUTSET_MATRIX = mat3x3<f32>(
@@ -37,6 +37,10 @@ const AGX_MAX_EV: f32 = 6.5;
 const AGX_EV_RANGE: f32 = 16.5;
 const AGX_GAMMA: f32 = 2.2;
 const AGX_MID_GRAY_NORM: f32 = 0.6060606;
+const AGX_CUSP_BRILLIANCE_STRENGTH: f32 = 3.0;
+const AGX_CUSP_SHOULDER_MIDPOINT: f32 = 0.60;
+const AGX_VIVID_CONTRAST_POWER: f32 = 1.30;
+const AGX_VIVID_SATURATION: f32 = 1.35;
 
 // MARK: - Calibrated Camera-Matching Monotonic Cubic Hermite Tone Curves (Fritsch-Carlson C^1)
 const DCP_KNOTS_STANDARD = array<vec2<f32>, 7>(

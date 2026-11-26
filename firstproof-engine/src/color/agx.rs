@@ -4,39 +4,31 @@
 //! Wide-Gamut (Linear Rec.2020) color rendering.
 //!
 //! AgX replaces naive per-channel digital clipping with photographic color reproduction:
-//! 1. **Gamut Inset Matrix**: Pre-conditions wide-gamut linear primaries into an inset
+//! 1. **Gamut Inset Matrix**: Pre-conditions Linear Rec.2020 primaries into the AgX inset
 //!    working gamut to prevent out-of-gamut clipping and Abney effect hue shifts.
 //! 2. **Log2 Exposure Normalization**: Normalizes dynamic range across 16.5 stops
 //!    (-10.0 EV to +6.5 EV relative to 18% middle gray).
-//! 3. **Sigmoidal Contrast Curve**: Smooth 6th-order rational polynomial S-curve with
+//! 3. **Sigmoidal Contrast Curve**: Smooth 6th-order polynomial S-curve with
 //!    midtone pivot contrast adjustment.
-//! 4. **Gamut Outset Matrix**: Maps curved filmic signals back into display sRGB space.
-//! 5. **Linearization**: Linearizes display signals with a standard 2.2 power function
-//!    so the downstream pipeline remains strictly linear float until final display/encode.
+//! 4. **Gamut Outset Matrix**: Restores chromaticity in ~2.2-gamma AgX Base Rec.2020 space
+//!    (with optional ASC-CDL Punchy power/saturation look for `AgxVivid`).
+//! 5. **Linearization & Terminal Gamut Mapping**: Applies 2.2 power decoding in Rec.2020
+//!    followed by `REC2020_TO_LINEAR_SRGB` so downstream stages receive calibrated Linear sRGB.
 
-use super::{Color3, Matrix3x3};
+use super::{Color3, Matrix3x3, REC2020_TO_LINEAR_SRGB};
 
-/// Reference AgX Inset Matrix for Linear sRGB / Rec.709 input (Troy Sobotka reference calibration).
-pub const AGX_INSET_SRGB_MATRIX: Matrix3x3 = Matrix3x3([
+/// Canonical AgX Inset Matrix for Wide-Gamut Linear Rec.2020 scene-referred colors
+/// (Troy Sobotka / Blender 4.0 OpenColorIO `AgX Log` specification, row-major order).
+pub const AGX_INSET_REC2020_MATRIX: Matrix3x3 = Matrix3x3([
     [0.8566272,  0.09512124, 0.04825161],
     [0.13731897, 0.761242,   0.10143904],
     [0.11189821, 0.07679942, 0.81130237],
 ]);
 
-/// Direct AgX Inset Matrix for Wide-Gamut Linear Rec.2020 scene-referred colors.
-/// Pre-multiplied as AGX_INSET_SRGB * REC2020_TO_LINEAR_SRGB so wide-gamut scene photons
-/// map accurately into AgX log working space in a single transform without gamut loss.
-pub const AGX_INSET_REC2020_MATRIX: Matrix3x3 = Matrix3x3([
-    [ 1.4096986,  -0.4004796,  -0.009218898],
-    [ 0.13136263,  0.77151406,  0.09712328],
-    [ 0.16151477, -0.06034984,  0.89883506],
-]);
-
 /// Default AgX Inset Matrix mapping Wide-Gamut Linear Rec.2020 into AgX Inset space.
 pub const AGX_INSET_MATRIX: Matrix3x3 = AGX_INSET_REC2020_MATRIX;
 
-/// AgX Outset Matrix (transforms AgX Curved Space -> Display sRGB).
-/// Inverse of AgX outset space (row-major order).
+/// Canonical AgX Outset Matrix (transforms curved ~2.2-gamma AgX space -> AgX Base Rec.2020, row-major order).
 pub const AGX_OUTSET_MATRIX: Matrix3x3 = Matrix3x3([
     [ 1.1271005, -0.1106066, -0.0164939],
     [-0.1413298,  1.1578237, -0.0164939],
@@ -57,6 +49,18 @@ pub const AGX_GAMMA: f32 = 2.2;
 
 /// Middle gray normalized point in log2 space: (log2(1.0) - AGX_MIN_EV) / AGX_EV_RANGE = 10.0 / 16.5
 pub const AGX_MID_GRAY_NORM: f32 = 0.6060606;
+
+/// Subtractive cusp brilliance optical density strength (`k < 4.0` guarantees strict radial monotonicity).
+pub const AGX_CUSP_BRILLIANCE_STRENGTH: f32 = 3.0;
+
+/// Michaelis-Menten sRGB highlight shoulder onset midpoint for cusp brilliance.
+pub const AGX_CUSP_SHOULDER_MIDPOINT: f32 = 0.60;
+
+/// Zone-V-anchored power-odds S-contrast exponent in `AgX Base` display space (`f(0)=0, f(0.5)=0.5, f(1)=1`).
+pub const AGX_VIVID_CONTRAST_POWER: f32 = 1.30;
+
+/// Wide-gamut chroma factor in `AgX Base` Rec.2020 space for `AgxVivid`.
+pub const AGX_VIVID_SATURATION: f32 = 1.35;
 
 /// Compresses out-of-gamut scene values to prevent negative numbers before log-encoding.
 #[inline(always)]
@@ -86,41 +90,32 @@ pub fn agx_contrast_approx(x: f32) -> f32 {
     agx_apply_curve_channel(x)
 }
 
-/// Applies the AgX filmic tone mapping operator to a Linear Rec.2020 color vector.
-///
-/// Returns a display-referred sRGB color vector (values in range [0.0, 1.0]), ready for
-/// direct Metal viewport display or direct 8-bit quantization upon export.
-pub fn agx_tone_map(c: Color3, contrast_gain: f32) -> Color3 {
-    // 1. Gamut compression (prevents negative values)
+/// Evaluates canonical AgX Base in ~2.2-gamma display-encoded Rec.2020 space
+/// (Inset -> Log2 -> Contrast Pivot -> 6th-order Sigmoid -> Outset).
+#[inline(always)]
+fn agx_base_rec2020_display(c: Color3, contrast_gain: f32) -> Color3 {
     let compressed = agx_compress_gamut(c);
-
-    // 2. Inset Gamut Transform (Rec.2020 -> AgX Inset)
     let inset = AGX_INSET_MATRIX.multiply_vector(compressed);
 
-    // 3. Middle-gray (0.18) relative log2 normalization & Sigmoidal Transfer
     let process_channel = |v: f32| -> f32 {
         let x_rel = (v / 0.18).max(1e-6);
         let log_encoded = (x_rel.log2() - AGX_MIN_EV) / AGX_EV_RANGE;
         let mut norm = log_encoded.clamp(0.0, 1.0);
-        
-        // Midtone-anchored contrast adjustment
+
         if (contrast_gain - 1.0).abs() > 0.001 {
             norm = (AGX_MID_GRAY_NORM + (norm - AGX_MID_GRAY_NORM) * contrast_gain).clamp(0.0, 1.0);
         }
-        
-        let curved = agx_apply_curve_channel(norm);
-        curved.max(0.0).powf(AGX_GAMMA)
+
+        agx_apply_curve_channel(norm)
     };
 
-    let linearized = Color3::new(
+    let curved = Color3::new(
         process_channel(inset.r()),
         process_channel(inset.g()),
         process_channel(inset.b()),
     );
 
-    // 4. Outset Gamut Transform (AgX Curved -> Linear sRGB)
-    let outset = AGX_OUTSET_MATRIX.multiply_vector(linearized);
-
+    let outset = AGX_OUTSET_MATRIX.multiply_vector(curved);
     Color3::new(
         outset.r().max(0.0),
         outset.g().max(0.0),
@@ -128,34 +123,72 @@ pub fn agx_tone_map(c: Color3, contrast_gain: f32) -> Color3 {
     )
 }
 
-/// Applies the AgX Vivid (Filmic Punchy) tone mapping operator.
+/// Applies the canonical AgX Base filmic tone mapping operator to a Linear Rec.2020 color vector.
 ///
-/// Implements Troy Sobotka's official AgX Punchy look (reference ASC-CDL specification):
-/// 1. Evaluates AgX filmic tone curve with 1.15x contrast gain.
-/// 2. Applies continuous wide-gamut linear saturation (s = 1.20) in the outset space:
-///    C_vivid = Y + 1.20 * (C - Y)
-///    where Y = 0.2126 R + 0.7152 G + 0.0722 B.
+/// Returns a Linear sRGB color vector (values in range [0.0, 1.0]), ready for
+/// downstream display encoding or 8-bit quantization upon export.
+pub fn agx_tone_map(c: Color3, contrast_gain: f32) -> Color3 {
+    let base_disp = agx_base_rec2020_display(c, contrast_gain);
+    let rec2020_lin = Color3::new(
+        base_disp.r().powf(AGX_GAMMA),
+        base_disp.g().powf(AGX_GAMMA),
+        base_disp.b().powf(AGX_GAMMA),
+    );
+    REC2020_TO_LINEAR_SRGB
+        .multiply_vector(rec2020_lin)
+        .clamp(0.0, 1.0)
+}
+
+#[inline(always)]
+pub fn agx_apply_power_odds_channel(x: f32, power: f32) -> f32 {
+    let xc = x.clamp(0.0, 1.0);
+    let xp = xc.powf(power);
+    let omp = (1.0 - xc).powf(power);
+    xp / (xp + omp).max(1e-12)
+}
+
+/// Applies the First Proof AgX Vivid (Photographic Filmic Punchy) tone mapping operator.
 ///
-/// This eliminates all non-linear HSV singularities, hue-angle twisting, circular threshold jumps,
-/// and shadow noise amplification, preserving smooth, continuous skin tones and noise-safe shadows.
+/// Combines two first-principles color-science stages:
+/// 1. **Pre-Tonescale Subtractive Cusp Brilliance** (Jed Smith `OpenDRT` / Beer-Lambert dye density):
+///    Measures each color's display gamut cusp deficit `d = 1 - Y / M_srgb` purely from ITU-R
+///    photopic luminance weights, applying a strictly monotonic (`f'(M) > 0` for all `k < 4`)
+///    Michaelis-Menten shoulder density `exp(-3.0 * d^3 * M_srgb / (M_srgb + 0.60))` so sunlit
+///    low-cusp primaries (vermilion reds, deep blues) retain subtractive pigment density instead
+///    of bleaching to pastel pink, while neutrals (`d = 0`), yellows, foliage, and skin tones
+///    remain untouched.
+/// 2. **Canonical AgX Base + Zone-V-Anchored Punchy**: Applies a $C^\infty$ symmetric power-odds
+///    S-contrast (`x^p / (x^p + (1 - x)^p)`, `p = 1.30`) that strictly anchors `{0.0, 0.5, 1.0}`
+///    (preserving Ansel Adams Zone V `0.18 -> ~0.216` linear / `128/255` sRGB), followed by
+///    Rec.2020 chroma (`sat = 1.35`), 2.2 linearization, and `REC2020_TO_LINEAR_SRGB`.
 pub fn agx_tone_map_vivid(c: Color3, contrast_gain: f32) -> Color3 {
-    let punchy_contrast = contrast_gain * 1.35;
-    let base = agx_tone_map(c, punchy_contrast);
+    let c_comp = agx_compress_gamut(c);
+    let srgb_est = REC2020_TO_LINEAR_SRGB.multiply_vector(c_comp);
+    let m_srgb = srgb_est.r().max(srgb_est.g()).max(srgb_est.b()).max(0.0);
+    let y_rec = 0.2627 * c_comp.r() + 0.6780 * c_comp.g() + 0.0593 * c_comp.b();
+    let d = (1.0 - y_rec / m_srgb.max(1e-6)).clamp(0.0, 1.0);
+    let gate = m_srgb / (m_srgb + AGX_CUSP_SHOULDER_MIDPOINT);
+    let brilliance_gain = (-AGX_CUSP_BRILLIANCE_STRENGTH * (d * d * d) * gate).exp();
+    let c_sub = c_comp.scale(brilliance_gain);
 
-    let lum = 0.2126 * base.r() + 0.7152 * base.g() + 0.0722 * base.b();
-    let sat = if lum > 0.65 {
-        let t = ((lum - 0.65) / 0.35).min(1.0);
-        let h = t * t * (3.0 - 2.0 * t);
-        1.25 - 0.25 * h
-    } else {
-        1.25
-    };
+    let base_disp = agx_base_rec2020_display(c_sub, contrast_gain).clamp(0.0, 1.0);
+    let pr = agx_apply_power_odds_channel(base_disp.r(), AGX_VIVID_CONTRAST_POWER);
+    let pg = agx_apply_power_odds_channel(base_disp.g(), AGX_VIVID_CONTRAST_POWER);
+    let pb = agx_apply_power_odds_channel(base_disp.b(), AGX_VIVID_CONTRAST_POWER);
 
-    Color3::new(
-        (lum + sat * (base.r() - lum)).clamp(0.0, 1.0),
-        (lum + sat * (base.g() - lum)).clamp(0.0, 1.0),
-        (lum + sat * (base.b() - lum)).clamp(0.0, 1.0),
-    )
+    let luma = 0.2627 * pr + 0.6780 * pg + 0.0593 * pb;
+    let sr = (luma + AGX_VIVID_SATURATION * (pr - luma)).max(0.0);
+    let sg = (luma + AGX_VIVID_SATURATION * (pg - luma)).max(0.0);
+    let sb = (luma + AGX_VIVID_SATURATION * (pb - luma)).max(0.0);
+
+    let rec2020_lin = Color3::new(
+        sr.powf(AGX_GAMMA),
+        sg.powf(AGX_GAMMA),
+        sb.powf(AGX_GAMMA),
+    );
+    REC2020_TO_LINEAR_SRGB
+        .multiply_vector(rec2020_lin)
+        .clamp(0.0, 1.0)
 }
 
 #[cfg(test)]
@@ -201,11 +234,12 @@ mod tests {
 
     #[test]
     fn test_agx_vivid_punchy_and_neutral_purity() {
-        // 1. Neutral gray purity
+        // 1. Neutral gray purity & Zone V calibration (~0.216 linear -> 128/255 sRGB)
         let gray = Color3::new(0.18, 0.18, 0.18);
         let out_vivid = agx_tone_map_vivid(gray, 1.0);
         assert!((out_vivid.r() - out_vivid.g()).abs() < 1e-4);
         assert!((out_vivid.g() - out_vivid.b()).abs() < 1e-4);
+        assert!((out_vivid.r() - 0.2162).abs() < 0.005, "AgX Vivid broke Zone V mid-gray level: {}", out_vivid.r());
 
         // 2. Specular highlight roll-off
         let specular = Color3::new(16.0, 16.0, 16.0);
@@ -217,5 +251,15 @@ mod tests {
         let out_sky = agx_tone_map_vivid(sky, 1.0);
         let (h_sky, _, _) = crate::color::rgb_to_hsv(out_sky.r(), out_sky.g(), out_sky.b());
         assert!((200.0..=225.0).contains(&h_sky), "AgX Vivid sky blue hue did not shift to azure: {}", h_sky);
+
+        // 4. Sunlit vermilion red (+2.5 EV above 0.18 mid-gray) retains rich red chroma rather than washing chalky white
+        let vermilion_srgb = Color3::new(1.0, 0.08, 0.04);
+        let vermilion_rec = crate::color::LINEAR_SRGB_TO_REC2020.multiply_vector(vermilion_srgb);
+        let y_rec = 0.2627 * vermilion_rec.r() + 0.6780 * vermilion_rec.g() + 0.0593 * vermilion_rec.b();
+        let sunlit_scale = (0.18 * 2.0f32.powf(2.5)) / y_rec;
+        let sunlit_vermilion = vermilion_rec.scale(sunlit_scale);
+        let out_red = agx_tone_map_vivid(sunlit_vermilion, 1.0);
+        assert!(out_red.r() > 0.95, "Sunlit vermilion red channel too dark: {}", out_red.r());
+        assert!(out_red.g() < 0.35 && out_red.b() < 0.22, "Sunlit vermilion washed out to chalky pink: {:?}", out_red);
     }
 }

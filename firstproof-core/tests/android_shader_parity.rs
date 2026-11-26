@@ -11,9 +11,7 @@ use firstproof_core::color::agx::{
 use firstproof_core::color::ciede2000::{ciede2000, linear_srgb_to_lab};
 use firstproof_core::color::Color3;
 
-/// Simulates the exact single-precision OpenGL ES 3.0 fragment shader math
-/// implemented in `ViewfinderShader.kt` (`agxToneMap` in GLSL).
-fn gles30_shader_agx_sim(rec2020_r: f32, rec2020_g: f32, rec2020_b: f32, contrast_gain: f32) -> (f32, f32, f32) {
+fn gles30_shader_agx_base_disp_sim(rec2020_r: f32, rec2020_g: f32, rec2020_b: f32, contrast_gain: f32) -> (f32, f32, f32) {
     let min_c = rec2020_r.min(rec2020_g).min(rec2020_b);
     let (c_r, c_g, c_b) = if min_c < 0.0 {
         (rec2020_r - min_c, rec2020_g - min_c, rec2020_b - min_c)
@@ -21,10 +19,10 @@ fn gles30_shader_agx_sim(rec2020_r: f32, rec2020_g: f32, rec2020_b: f32, contras
         (rec2020_r, rec2020_g, rec2020_b)
     };
 
-    // AGX_INSET_MATRIX (in column vectors)
-    let in_r = 1.4096986 * c_r - 0.4004796 * c_g - 0.009218898 * c_b;
-    let in_g = 0.13136263 * c_r + 0.77151406 * c_g + 0.09712328 * c_b;
-    let in_b = 0.16151477 * c_r - 0.06034984 * c_g + 0.89883506 * c_b;
+    // Canonical Rec.2020 AGX_INSET_MATRIX
+    let in_r = 0.8566272 * c_r + 0.09512124 * c_g + 0.04825161 * c_b;
+    let in_g = 0.13731897 * c_r + 0.761242 * c_g + 0.10143904 * c_b;
+    let in_b = 0.11189821 * c_r + 0.07679942 * c_g + 0.81130237 * c_b;
 
     let process = |v: f32| -> f32 {
         let x_rel = (v / 0.18).max(1e-6);
@@ -33,15 +31,14 @@ fn gles30_shader_agx_sim(rec2020_r: f32, rec2020_g: f32, rec2020_b: f32, contras
         if (contrast_gain - 1.0).abs() > 0.001 {
             norm = (AGX_MID_GRAY_NORM + (norm - AGX_MID_GRAY_NORM) * contrast_gain).clamp(0.0, 1.0);
         }
-        let curved = agx_apply_curve_channel(norm);
-        curved.max(0.0).powf(AGX_GAMMA)
+        agx_apply_curve_channel(norm)
     };
 
     let cr = process(in_r);
     let cg = process(in_g);
     let cb = process(in_b);
 
-    // AGX_OUTSET_MATRIX (in column vectors)
+    // AGX_OUTSET_MATRIX in ~2.2-gamma AgX Base Rec.2020 space
     let out_r = (1.1271005 * cr - 0.1106066 * cg - 0.0164939 * cb).max(0.0);
     let out_g = (-0.1413298 * cr + 1.1578237 * cg - 0.0164939 * cb).max(0.0);
     let out_b = (-0.1413298 * cr - 0.1106066 * cg + 1.2519364 * cb).max(0.0);
@@ -49,18 +46,54 @@ fn gles30_shader_agx_sim(rec2020_r: f32, rec2020_g: f32, rec2020_b: f32, contras
     (out_r, out_g, out_b)
 }
 
-fn gles30_shader_agx_vivid_sim(rec2020_r: f32, rec2020_g: f32, rec2020_b: f32, contrast_gain: f32) -> (f32, f32, f32) {
-    let punchy_contrast = contrast_gain * 1.35;
-    let (br, bg, bb) = gles30_shader_agx_sim(rec2020_r, rec2020_g, rec2020_b, punchy_contrast);
-    let lum = 0.2126 * br + 0.7152 * bg + 0.0722 * bb;
-    let t = ((lum - 0.65) / 0.35).clamp(0.0, 1.0);
-    let h = t * t * (3.0 - 2.0 * t);
-    let base_sat = 1.25 - 0.25 * h;
-    let sat = base_sat;
+/// Simulates the exact single-precision OpenGL ES 3.0 fragment shader math
+/// implemented in `ViewfinderShader.kt` (`agxToneMap` in GLSL).
+fn gles30_shader_agx_sim(rec2020_r: f32, rec2020_g: f32, rec2020_b: f32, contrast_gain: f32) -> (f32, f32, f32) {
+    let (dr, dg, db) = gles30_shader_agx_base_disp_sim(rec2020_r, rec2020_g, rec2020_b, contrast_gain);
+    let lr = dr.powf(AGX_GAMMA);
+    let lg = dg.powf(AGX_GAMMA);
+    let lb = db.powf(AGX_GAMMA);
+
     (
-        (lum + sat * (br - lum)).clamp(0.0, 1.0),
-        (lum + sat * (bg - lum)).clamp(0.0, 1.0),
-        (lum + sat * (bb - lum)).clamp(0.0, 1.0),
+        (1.660491 * lr - 0.5876411 * lg - 0.0728499 * lb).clamp(0.0, 1.0),
+        (-0.1245505 * lr + 1.1328999 * lg - 0.0083494 * lb).clamp(0.0, 1.0),
+        (-0.0181508 * lr - 0.1005789 * lg + 1.1187297 * lb).clamp(0.0, 1.0),
+    )
+}
+
+fn gles30_shader_agx_vivid_sim(rec2020_r: f32, rec2020_g: f32, rec2020_b: f32, contrast_gain: f32) -> (f32, f32, f32) {
+    let min_c = rec2020_r.min(rec2020_g).min(rec2020_b);
+    let (c_r, c_g, c_b) = if min_c < 0.0 {
+        (rec2020_r - min_c, rec2020_g - min_c, rec2020_b - min_c)
+    } else {
+        (rec2020_r, rec2020_g, rec2020_b)
+    };
+    let srgb_r_est = (1.660491 * c_r - 0.5876411 * c_g - 0.0728499 * c_b).max(0.0);
+    let srgb_g_est = (-0.1245505 * c_r + 1.1328999 * c_g - 0.0083494 * c_b).max(0.0);
+    let srgb_b_est = (-0.0181508 * c_r - 0.1005789 * c_g + 1.1187297 * c_b).max(0.0);
+    let m_srgb = srgb_r_est.max(srgb_g_est).max(srgb_b_est);
+    let y_rec = 0.2627 * c_r + 0.6780 * c_g + 0.0593 * c_b;
+    let d = (1.0 - y_rec / m_srgb.max(1e-6)).clamp(0.0, 1.0);
+    let gate = m_srgb / (m_srgb + firstproof_core::color::agx::AGX_CUSP_SHOULDER_MIDPOINT);
+    let bgain = (-firstproof_core::color::agx::AGX_CUSP_BRILLIANCE_STRENGTH * (d * d * d) * gate).exp();
+
+    let (dr, dg, db) = gles30_shader_agx_base_disp_sim(c_r * bgain, c_g * bgain, c_b * bgain, contrast_gain);
+    let pr = firstproof_core::color::agx::agx_apply_power_odds_channel(dr, firstproof_core::color::agx::AGX_VIVID_CONTRAST_POWER);
+    let pg = firstproof_core::color::agx::agx_apply_power_odds_channel(dg, firstproof_core::color::agx::AGX_VIVID_CONTRAST_POWER);
+    let pb = firstproof_core::color::agx::agx_apply_power_odds_channel(db, firstproof_core::color::agx::AGX_VIVID_CONTRAST_POWER);
+    let luma = 0.2627 * pr + 0.6780 * pg + 0.0593 * pb;
+    let sat = firstproof_core::color::agx::AGX_VIVID_SATURATION;
+    let sr = (luma + sat * (pr - luma)).max(0.0);
+    let sg = (luma + sat * (pg - luma)).max(0.0);
+    let sb = (luma + sat * (pb - luma)).max(0.0);
+    let lr = sr.powf(AGX_GAMMA);
+    let lg = sg.powf(AGX_GAMMA);
+    let lb = sb.powf(AGX_GAMMA);
+
+    (
+        (1.660491 * lr - 0.5876411 * lg - 0.0728499 * lb).clamp(0.0, 1.0),
+        (-0.1245505 * lr + 1.1328999 * lg - 0.0083494 * lb).clamp(0.0, 1.0),
+        (-0.0181508 * lr - 0.1005789 * lg + 1.1187297 * lb).clamp(0.0, 1.0),
     )
 }
 
