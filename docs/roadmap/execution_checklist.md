@@ -80,14 +80,14 @@
 - `[x]` 18. Epic 11: Apple EDR & Ultra HDR Gain Map Pipeline (P1)
     - `[x]` 18.1 16-bit float Metal canvas layer (`.rgba16Float`) for 1,600-nit Liquid Retina XDR displays
     - `[x]` 18.2 ISO 21496-1 gain map JPEG export and Google Pixel gain map ingestion
-- `[ ]` 19. Epic 12: WebAssembly & WebGL Interactive Darkroom Engine (P0 / P1 - Pulled Forward)
+- `[x]` 19. Epic 12: WebAssembly & WebGL Interactive Darkroom Engine (P0 / P1 - Pulled Forward)
     - `[x]` 19.1 `firstproof-wasm` crate scaffolding (`wasm-bindgen`, `wasm-pack`, memory pool)
     - `[x]` 19.2 Pre-allocated linear memory scratchpad buffer & Web Worker zero-copy transfer
-    - `[ ]` 19.3 WebGL 2 develop shader pipeline (GLSL 3.00 ES port of `ColorScience.metal` & `Shaders.metal`)
-    - `[ ]` 19.4 Local folder intake (`window.showDirectoryPicker()` & `<input type="file" webkitdirectory>`)
-    - `[ ]` 19.5 In-memory filmstrip, star rating badges, and direct `.xmp` sidecar synchronization
-    - `[ ]` 19.6 Static web UI & marketing landing page deployment (`web/` via GitHub Actions on GitHub Pages)
-    - `[ ]` 19.7 Direct open-access web distribution (zero email collection, zero tracking cookies) & GitHub Pages launch
+    - `[x]` 19.3 WebGL 2 develop shader pipeline (GLSL 3.00 ES port of `ColorScience.metal` & `Shaders.metal`)
+    - `[x]` 19.4 Local folder intake (`window.showDirectoryPicker()` & `<input type="file" webkitdirectory>`)
+    - `[x]` 19.5 In-memory filmstrip, star rating badges, and direct `.xmp` sidecar synchronization
+    - `[x]` 19.6 Static web UI & marketing landing page deployment (`web/` via GitHub Actions on GitHub Pages)
+    - `[x]` 19.7 Direct open-access web distribution (zero email collection, zero tracking cookies) & GitHub Pages launch
 - `[ ]` 20. Epic 13: macOS Desktop Release Packaging & Notarization (Deferred / Standalone Initiative)
     - `[ ]` 20.1 Compile `libfirstproof_core.a` static archive with release optimization flags
     - `[ ]` 20.2 Generate Swift bridge bindings via `uniffi-bindgen`
@@ -103,6 +103,14 @@
     - `[x]` 21.5 Architectural Refactoring & Subsystem Modularization (Decompose `MainScreen.kt` and `CameraService.kt` into `core/exposure/`, `core/focus/`, `core/sensor/`, `ui/common/`, `ui/camera/`, `ui/camera/pro/`, and `ui/edit/`)
     - `[x]` 21.6 Milestone 4: Sensitometric Metering & Ansel Adams Zone System Assistant (Highlight-Weighted ETTR, Bayer histogram anchor, live Zone System bar)
     - `[x]` 21.6.1 Floating Viewfinder HUD & Tactile Ergonomics (Full-width 3:4 preview invariant, collapsible Ansel Adams Zone System bar, compact film memo tab, and Quick Settings sheet)
-    - `[ ]` 21.7 Milestone 5: Integrated Filmstrip Culling, Instant Archival Share & P2P Sync
-    - `[ ]` 21.8 Foldable Ergonomics & Waist-Level TLR Flex Mode (Post-v1 / Exploratory)
+    - `[ ]` 21.7 Milestone 5: Integrated Mobile Darkroom, Filmstrip Culling & Instant Archival Share (P1)
+        - `[x]` 21.7.1 Tactile contact sheet filmstrip review with single-gesture star ratings (`1`..`5`) and pick/reject flags (`P`/`X`)
+        - `[x]` 21.7.2 Real-time `.xmp` sidecar synchronization and persistent culling state in `DCIM/Camera/`
+        - `[ ]` 21.7.3 Archival proof export & Android OS Share Sheet (`Intent.ACTION_SEND`) honoring active darkroom edits (tracked in `docs/specs/mobile_darkroom_parity.md`, Increment 3)
+        - `[ ]` 21.7.4 Full Mobile Darkroom Parity (canonical `darkroom.wgsl`, Linear Rec.2020 `RGBA16F` binned RAW intake, full inspector, curves, histogram, crop, Lensfun — tracked incrementally in `docs/specs/mobile_darkroom_parity.md`, Increments 0–7)
+        - `[x]` 21.7.5 Read-only optical EXIF & editable IPTC metadata deck (`MetadataCategoryDeck`) with live `.xmp` sidecar persistence
+    - `[ ]` 21.8 Milestone 6: Local Peer-to-Peer Wi-Fi Sync Bridge & Desktop Companion (P2)
+        - `[ ]` 21.8.1 Ephemeral QR code cryptographic pairing (Ed25519 / mTLS) and local network discovery (`_firstproof._tcp`)
+        - `[ ]` 21.8.2 Bidirectional differential sync of master RAW captures (`.dng`) and non-destructive `.xmp` culling state
+    - `[ ]` 21.9 Foldable Ergonomics & Waist-Level TLR Flex Mode (Post-v1 / Exploratory)
 

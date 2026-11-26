@@ -982,8 +982,9 @@ vec3 applyRecordingEmulsion(vec3 rgb_6, int archetype, float pushPullEv, int fil
 void main() {
     VertexOutput in_ = VertexOutput(gl_FragCoord, _vs2fs_location0);
     vec2 uv = vec2(0.0);
-    vec3 linearOut = vec3(0.0);
     vec3 displaySrgb = vec3(0.0);
+    vec3 contrasted = vec3(0.0);
+    vec3 linearOut = vec3(0.0);
     bool local = false;
     uv = in_.texCoord;
     float _e5 = _group_0_binding_0_fs.loupeZoom;
@@ -1003,61 +1004,73 @@ void main() {
     }
     vec2 _e48 = uv;
     vec4 cameraSample = texture(uTexture, vec2(_e48));
-    vec3 _e51 = srgbGammaToLinear3_(cameraSample.xyz);
-    float _e54 = _group_0_binding_0_fs.exposureEv;
-    vec3 linearSrgb = (_e51 * exp2(_e54));
-    vec3 rec2020_ = (LINEAR_SRGB_TO_REC2020_ * linearSrgb);
-    int _e61 = _group_0_binding_0_fs.emulsion;
-    float _e64 = _group_0_binding_0_fs.pushPullEv;
-    int _e67 = _group_0_binding_0_fs.enlargerFilter;
-    vec3 _e68 = applyRecordingEmulsion(rec2020_, _e61, _e64, _e67);
-    int _e72 = _group_0_binding_0_fs.agxMode;
-    if ((_e72 == 1)) {
-        float _e77 = _group_0_binding_0_fs.contrastGain;
-        vec3 _e78 = agxToneMap(_e68, _e77);
-        linearOut = _e78;
-    } else {
-        int _e81 = _group_0_binding_0_fs.agxMode;
-        if ((_e81 == 2)) {
-            float _e86 = _group_0_binding_0_fs.contrastGain;
-            vec3 _e87 = agxToneMapVivid(_e68, _e86);
-            linearOut = _e87;
+    int _e53 = _group_0_binding_0_fs.agxMode;
+    if ((_e53 == 0)) {
+        vec3 _e57 = srgbGammaToLinear3_(cameraSample.xyz);
+        float _e60 = _group_0_binding_0_fs.exposureEv;
+        vec3 linearSrgb = (_e57 * exp2(_e60));
+        contrasted = linearSrgb;
+        float _e66 = _group_0_binding_0_fs.contrastGain;
+        if ((abs((_e66 - 1.0)) > 0.001)) {
+            float _e77 = _group_0_binding_0_fs.contrastGain;
+            contrasted = clamp((((linearSrgb - vec3(0.18)) * _e77) + vec3(0.18)), vec3(0.0), vec3(1.0));
         } else {
-            vec3 clamped = clamp(_e68, vec3(0.0), vec3(1.0));
-            linearOut = (REC2020_TO_LINEAR_SRGB * clamped);
+            contrasted = clamp(linearSrgb, vec3(0.0), vec3(1.0));
         }
+        vec3 _e92 = contrasted;
+        vec3 _e93 = linearToSrgbGamma3_(_e92);
+        displaySrgb = _e93;
+    } else {
+        vec3 _e95 = srgbGammaToLinear3_(cameraSample.xyz);
+        float _e98 = _group_0_binding_0_fs.exposureEv;
+        vec3 linearSrgb_1 = (_e95 * exp2(_e98));
+        vec3 rec2020_ = (LINEAR_SRGB_TO_REC2020_ * linearSrgb_1);
+        int _e105 = _group_0_binding_0_fs.emulsion;
+        float _e108 = _group_0_binding_0_fs.pushPullEv;
+        int _e111 = _group_0_binding_0_fs.enlargerFilter;
+        vec3 _e112 = applyRecordingEmulsion(rec2020_, _e105, _e108, _e111);
+        int _e116 = _group_0_binding_0_fs.agxMode;
+        if ((_e116 == 1)) {
+            float _e121 = _group_0_binding_0_fs.contrastGain;
+            vec3 _e122 = agxToneMap(_e112, _e121);
+            linearOut = _e122;
+        } else {
+            float _e125 = _group_0_binding_0_fs.contrastGain;
+            vec3 _e126 = agxToneMapVivid(_e112, _e125);
+            linearOut = _e126;
+        }
+        vec3 _e127 = linearOut;
+        int _e130 = _group_0_binding_0_fs.printMedia;
+        int _e133 = _group_0_binding_0_fs.enlargerFilter;
+        float _e136 = _group_0_binding_0_fs.paperGrade;
+        float _e139 = _group_0_binding_0_fs.processDepth;
+        vec3 _e140 = applyPrintMedia(_e127, _e130, _e133, _e136, _e139);
+        vec3 _e141 = linearToSrgbGamma3_(_e140);
+        displaySrgb = _e141;
     }
-    vec3 _e95 = linearOut;
-    int _e98 = _group_0_binding_0_fs.printMedia;
-    int _e101 = _group_0_binding_0_fs.enlargerFilter;
-    float _e104 = _group_0_binding_0_fs.paperGrade;
-    float _e107 = _group_0_binding_0_fs.processDepth;
-    vec3 _e108 = applyPrintMedia(_e95, _e98, _e101, _e104, _e107);
-    vec3 _e109 = linearToSrgbGamma3_(_e108);
-    displaySrgb = _e109;
-    float _e113 = _group_0_binding_0_fs.loupeZoom;
-    bool isLoupeActive = (_e113 > 1.001);
-    float _e118 = _group_0_binding_0_fs.focusPeaking;
-    if ((_e118 > 0.001)) {
+    float _e144 = _group_0_binding_0_fs.loupeZoom;
+    bool isLoupeActive = (_e144 > 1.001);
+    float _e149 = _group_0_binding_0_fs.focusPeaking;
+    if ((_e149 > 0.001)) {
         local = !(isLoupeActive);
     } else {
         local = false;
     }
-    bool _e125 = local;
-    if (_e125) {
+    bool _e156 = local;
+    if (_e156) {
         vec2 step_ = vec2(0.0009259, 0.0006944);
-        vec2 _e131 = uv;
-        vec4 _e136 = texture(uTexture, vec2((_e131 - vec2(step_.x, 0.0))));
-        vec3 s_l = _e136.xyz;
-        vec2 _e140 = uv;
-        vec4 _e145 = texture(uTexture, vec2((_e140 + vec2(step_.x, 0.0))));
-        vec3 s_r = _e145.xyz;
-        vec2 _e149 = uv;
-        vec4 _e154 = texture(uTexture, vec2((_e149 - vec2(0.0, step_.y))));
-        vec3 s_b = _e154.xyz;
-        vec2 _e158 = uv;
-        vec4 _e163 = texture(uTexture, vec2((_e158 + vec2(0.0, step_.y))));
-        vec3 s_t = _e163.xyz;
+        vec2 _e162 = uv;
+        vec4 _e167 = texture(uTexture, vec2((_e162 - vec2(step_.x, 0.0))));
+        vec3 s_l = _e167.xyz;
+        vec2 _e171 = uv;
+        vec4 _e176 = texture(uTexture, vec2((_e171 + vec2(step_.x, 0.0))));
+        vec3 s_r = _e176.xyz;
+        vec2 _e180 = uv;
+        vec4 _e185 = texture(uTexture, vec2((_e180 - vec2(0.0, step_.y))));
+        vec3 s_b = _e185.xyz;
+        vec2 _e189 = uv;
+        vec4 _e194 = texture(uTexture, vec2((_e189 + vec2(0.0, step_.y))));
+        vec3 s_t = _e194.xyz;
         float y_c_1 = dot(cameraSample.xyz, vec3(0.299, 0.587, 0.114));
         float y_l = dot(s_l, vec3(0.299, 0.587, 0.114));
         float y_r = dot(s_r, vec3(0.299, 0.587, 0.114));
@@ -1065,15 +1078,15 @@ void main() {
         float y_t = dot(s_t, vec3(0.299, 0.587, 0.114));
         float laplacian = abs(((4.0 * y_c_1) - (((y_l + y_r) + y_b) + y_t)));
         if ((laplacian > 0.18)) {
-            float _e208 = _group_0_binding_0_fs.focusPeaking;
-            float peakAlpha = (clamp(((laplacian - 0.18) * 4.0), 0.0, 0.6) * _e208);
+            float _e239 = _group_0_binding_0_fs.focusPeaking;
+            float peakAlpha = (clamp(((laplacian - 0.18) * 4.0), 0.0, 0.6) * _e239);
             vec3 amberPeak = vec3(1.0, 0.702, 0.0);
-            vec3 _e214 = displaySrgb;
-            displaySrgb = mix(_e214, amberPeak, peakAlpha);
+            vec3 _e245 = displaySrgb;
+            displaySrgb = mix(_e245, amberPeak, peakAlpha);
         }
     }
-    vec3 _e216 = displaySrgb;
-    _fs2p_location0 = vec4(clamp(_e216, vec3(0.0), vec3(1.0)), 1.0);
+    vec3 _e247 = displaySrgb;
+    _fs2p_location0 = vec4(clamp(_e247, vec3(0.0), vec3(1.0)), 1.0);
     return;
 }"""
 

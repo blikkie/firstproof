@@ -41,7 +41,10 @@ android {
   testOptions {
     unitTests.isReturnDefaultValues = true
     unitTests.all {
-      it.systemProperty("jna.library.path", "${rootProject.projectDir.parentFile}/target/debug:${rootProject.projectDir.parentFile}/target/release")
+      val searchPath = "${rootProject.projectDir.parentFile}/target/debug:${rootProject.projectDir.parentFile}/target/release"
+      it.systemProperty("jna.library.path", searchPath)
+      it.systemProperty("java.library.path", searchPath)
+      it.environment("LD_LIBRARY_PATH", searchPath)
     }
   }
 }

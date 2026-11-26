@@ -47,6 +47,10 @@ class MainScreenViewModelTest {
 
         state = state.copy(editCategory = EditCategory.TONE)
         assertEquals(EditCategory.TONE, state.editCategory)
+
+        state = state.copy(editCategory = EditCategory.META)
+        assertEquals(EditCategory.META, state.editCategory)
+        assertEquals("Meta", state.editCategory.label)
     }
 
     @Test

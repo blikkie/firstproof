@@ -13,3 +13,8 @@ val SurfaceDark = Color(0xFF1E1E1E)
 val AccentAmber = Color(0xFFFFB300)
 val TextPrimary = Color(0xFFEEEEEE)
 val TextSecondary = Color(0xFFAAAAAA)
+
+// Culling triage status colors
+val PickGreen = Color(0xFF81C784)
+val RejectRed = Color(0xFFE57373)
+

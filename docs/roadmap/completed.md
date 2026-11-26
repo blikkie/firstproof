@@ -70,6 +70,10 @@ This archive tracks completed stories and features moved from the active backlog
 ---
 
 ## 3. Darkroom & Develop Adjustments
+- **Physical Evaluation of Delivered Printique 4×6" Luster Proof Matrix**:
+  - Validated physical archival test prints across 11 recording emulsions and 7 fine-art print media archetypes under calibrated D50 and D65 gallery lighting conditions.
+  - Confirmed real-world maximum optical density ($D_{\max}$), deep shadow black anchoring without digital floor lifting ($f(0.0) \equiv 0.0$), highlight roll-off, and paper substrate white point rendering.
+  - Confirmed physical fidelity of isotropic 8-tap discrete Laplacian grain stencils and micro-crystal dye clouds on real luster photographic paper without artificial clumping or digital noise artifacts.
 - **Story 6.4: White Balance Picker**: 5×5 neighborhood sampling in Metal canvas viewport, Planckian Kelvin / Tint computation, and XMP persistence.
 - **Conservative Auto-Leveling**: Scene exposure offset anchoring optical midtones at 18% reflectance based on middle-luminance percentiles.
 - **Sub-millisecond Thumbnail Invalidation**: Viewport snapshots captured into `ThumbnailCache` without re-triggering disk demosaicing.
@@ -753,6 +757,14 @@ This archive tracks completed stories and features moved from the active backlog
     - Default `EditSettings` Factory: Exported `default_edit_settings() -> EditSettings` from Rust via UniFFI (`EditSettings::default()`), eliminating 75 lines of handwritten Kotlin constructor boilerplate in `DefaultEditSettings.kt` and rectifying a subtle drift bug (`vignettingCorrectionEnabled` default aligned to `false` across macOS, Web Darkroom, and Rust).
     - Emulsion Archetype & Print Media String Tables: Implemented canonical display name functions in `firstproof-engine/src/modes.rs` (`display_name`, `full_display_name`, `short_display_name`) and exported them via UniFFI, deduplicating `MediaPresets.kt`.
     - Anti-Slop & JVM Test Parity: Updated `anti_slop_sensor.py` to recognize canonical UniFFI delegation; configured host JNA linking in `build.gradle.kts` for JUnit test execution; added comprehensive unit tests in `MediaPresetsTest.kt`.
+
+- **Milestone 5 Foundation: Filmstrip Culling, XMP Sidecar Sync, Metadata Deck & Share Scaffolding**:
+  - *Thumb-Zone Contact Sheet Filmstrip (`FilmstripBar.kt`)*: Fluid horizontal carousel of preview thumbnails with micro-badge status indicators (★ `1`..`5` rating pips in amber, `P` in green, `X` in red) and auto-centering on active selection.
+  - *Tactile One-Handed Culling Bar (`CullingActionBar.kt`)*: Direct single-tap star ratings (`1`..`5`) and pick/reject flag toggles (`PICK`, `REJECT`) with mechanical haptic feedback detents and optimistic UI response.
+  - *Non-Destructive Sidecar Synchronization (`CullingRepository.kt`)*: Automatic discovery of archival `.dng` captures in storage; persists ratings and pick/reject status directly to `.xmp` sidecars via UniFFI `writeXmp` while preserving immutable raw Bayer sensor bytes. Omit empty `<xmp:Rating>` tags when clearing ratings to adhere strictly to Adobe/IPTC standards.
+  - *Initial GLES 3.0 Darkroom Canvas & FileProvider Share Scaffolding (`AgxDarkroomSurfaceView.kt`, `DarkroomGlRenderer.kt`, `ProofShareService.kt`)*: Established the Android OpenGL ES 3.0 surface host with pinch-to-zoom / double-tap loupe gestures, auto-persisting `.xmp` edit debouncing (`MainScreenViewModel.kt`), and `FileProvider` Share Sheet integration (`content://photo.firstproof.camera.fileprovider`). Full canonical `darkroom.wgsl`, Linear Rec.2020 `RGBA16F` binned RAW intake, edit-aware archival export, and inspector parity are tracked incrementally in [mobile_darkroom_parity.md](../specs/mobile_darkroom_parity.md).
+  - *Optical EXIF & Archival IPTC Metadata Deck (`MetadataCategoryDeck.kt`)*: Dedicated `EditCategory.META` tab presenting read-only optical/sensor capture recipe (Camera model, lens, shutter speed, aperture, ISO, focal length, capture timestamp, RAW file size, GPS coordinates) and editable archival IPTC fields (Title, Description/Caption, Creator/Photographer, Copyright Notice, comma-delimited Keywords) with non-destructive persistence to XMP sidecars.
+
 
 
 

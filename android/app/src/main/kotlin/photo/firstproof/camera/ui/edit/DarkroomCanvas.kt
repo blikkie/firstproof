@@ -1,0 +1,371 @@
+package photo.firstproof.camera.ui.edit
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import photo.firstproof.camera.core.culling.CullingItem
+import photo.firstproof.camera.core.culling.DarkroomPreviewRenderer
+import photo.firstproof.camera.core.darkroom.AgxDarkroomSurfaceView
+import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.PickGreen
+import photo.firstproof.camera.ui.common.RejectRed
+import photo.firstproof.camera.ui.common.TextSecondary
+import uniffi.firstproof_core.extractPreview
+import uniffi.firstproof_engine.EditSettings
+import java.io.File
+
+/**
+ * 60 FPS OpenGL ES 3.0 darkroom preview canvas evaluating First Proof's canonical
+ * WGSL pipeline directly on the mobile GPU in real time.
+ *
+ * Parallel implementation of macOS Swift MetalCanvasView (MTKView) and Web Darkroom WebGLRenderer,
+ * providing sub-millisecond exposure, contrast, tone recovery, emulsion archetypes, and AgX
+ * filmic tone mapping feedback as sliders are scrubbed.
+ */
+@Composable
+fun DarkroomCanvas(
+    item: CullingItem?,
+    activeEdits: EditSettings,
+    onNavigateNext: () -> Unit,
+    onNavigatePrevious: () -> Unit,
+    onQuickPick: () -> Unit,
+    onQuickReject: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+
+    var scale by remember { mutableFloatStateOf(1.0f) }
+    var panOffset by remember { mutableStateOf(Offset.Zero) }
+    var surfaceView by remember { mutableStateOf<AgxDarkroomSurfaceView?>(null) }
+    var currentBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var isBitmapLoaded by remember { mutableStateOf(false) }
+
+    // Reset zoom and load photo texture whenever active capture changes
+    LaunchedEffect(item?.stem) {
+        scale = 1.0f
+        panOffset = Offset.Zero
+        isBitmapLoaded = false
+        surfaceView?.updateTransform(1.0f, 0f, 0f)
+
+        if (item != null) {
+            val bmp = withContext(Dispatchers.IO) {
+                loadCanvasBitmap(item)
+            }
+            currentBitmap = bmp
+            if (bmp != null) {
+                surfaceView?.loadBitmap(bmp)
+                surfaceView?.updateEdits(activeEdits)
+                isBitmapLoaded = true
+            }
+        } else {
+            currentBitmap = null
+        }
+    }
+
+    val context = LocalContext.current
+
+    // Re-render preview texture when emulsion archetype or print media changes away from as-shot
+    var lastRenderedEmulsion by remember(item?.stem) { mutableStateOf(activeEdits.emulsionArchetype) }
+    var lastRenderedPrintMedia by remember(item?.stem) { mutableStateOf(activeEdits.printMedia) }
+
+    LaunchedEffect(item?.stem, activeEdits.emulsionArchetype, activeEdits.printMedia) {
+        if (item != null && item.dngFile.exists()) {
+            if (activeEdits.emulsionArchetype != lastRenderedEmulsion || activeEdits.printMedia != lastRenderedPrintMedia) {
+                lastRenderedEmulsion = activeEdits.emulsionArchetype
+                lastRenderedPrintMedia = activeEdits.printMedia
+                val bmp = withContext(Dispatchers.IO) {
+                    DarkroomPreviewRenderer.renderPreview(context.cacheDir, item, activeEdits)
+                }
+                if (bmp != null) {
+                    currentBitmap = bmp
+                    surfaceView?.loadBitmap(bmp)
+                    surfaceView?.updateEdits(activeEdits)
+                }
+            }
+        }
+    }
+
+    // Ensure bitmap and edits are synced when surfaceView becomes available
+    LaunchedEffect(surfaceView, currentBitmap) {
+        val sv = surfaceView
+        val bmp = currentBitmap
+        if (sv != null && bmp != null) {
+            sv.loadBitmap(bmp)
+            sv.updateEdits(activeEdits)
+            sv.updateTransform(scale, panOffset.x, panOffset.y)
+            isBitmapLoaded = true
+        }
+    }
+
+    // Real-time GPU uniform updates on any slider or emulsion archetype change
+    LaunchedEffect(activeEdits) {
+        surfaceView?.updateEdits(activeEdits)
+    }
+
+    // Update GPU geometry transform on pinch/zoom/pan
+    LaunchedEffect(scale, panOffset) {
+        surfaceView?.updateTransform(scale, panOffset.x, panOffset.y)
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .pointerInput(item?.stem) {
+                detectTransformGestures { _, pan, zoom, _ ->
+                    val newScale = (scale * zoom).coerceIn(1.0f, 6.0f)
+                    scale = newScale
+                    if (newScale > 1.0f) {
+                        panOffset = Offset(
+                            x = panOffset.x + pan.x,
+                            y = panOffset.y + pan.y
+                        )
+                    } else {
+                        panOffset = Offset.Zero
+                    }
+                    surfaceView?.updateTransform(scale, panOffset.x, panOffset.y)
+                }
+            }
+            .pointerInput(item?.stem) {
+                detectTapGestures(
+                    onDoubleTap = { tapOffset ->
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (scale > 1.2f) {
+                            scale = 1.0f
+                            panOffset = Offset.Zero
+                        } else {
+                            scale = 2.5f
+                            // Center zoom on double-tap coordinate relative to center
+                            panOffset = Offset(
+                                x = (size.width / 2f - tapOffset.x) * 1.5f,
+                                y = (size.height / 2f - tapOffset.y) * 1.5f
+                            )
+                        }
+                        surfaceView?.updateTransform(scale, panOffset.x, panOffset.y)
+                    }
+                )
+            }
+            .pointerInput(item?.stem) {
+                // Swipe triage detector active when at 1.0x nominal scale
+                var totalDragX = 0f
+                var totalDragY = 0f
+                detectDragGestures(
+                    onDragStart = {
+                        totalDragX = 0f
+                        totalDragY = 0f
+                    },
+                    onDrag = { change, dragAmount ->
+                        if (scale <= 1.05f) {
+                            change.consume()
+                            totalDragX += dragAmount.x
+                            totalDragY += dragAmount.y
+                        }
+                    },
+                    onDragEnd = {
+                        if (scale <= 1.05f) {
+                            val threshold = 90f
+                            if (kotlin.math.abs(totalDragX) > kotlin.math.abs(totalDragY)) {
+                                if (totalDragX < -threshold) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onNavigateNext()
+                                } else if (totalDragX > threshold) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onNavigatePrevious()
+                                }
+                            } else {
+                                if (totalDragY < -threshold) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onQuickPick()
+                                } else if (totalDragY > threshold) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onQuickReject()
+                                }
+                            }
+                        }
+                    }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        if (item == null) {
+            Text(
+                text = "NO CAPTURE LOADED",
+                color = TextSecondary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace
+            )
+        } else {
+            // Real-time 60 FPS OpenGL ES 3.0 Canvas
+            AndroidView(
+                factory = { ctx ->
+                    AgxDarkroomSurfaceView(ctx).also { view ->
+                        surfaceView = view
+                        currentBitmap?.let { bmp -> view.loadBitmap(bmp) }
+                        view.updateEdits(activeEdits)
+                        view.updateTransform(scale, panOffset.x, panOffset.y)
+                    }
+                },
+                update = { view ->
+                    surfaceView = view
+                    view.updateEdits(activeEdits)
+                    view.updateTransform(scale, panOffset.x, panOffset.y)
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+
+            // Loading state banner while first texture decodes
+            if (!isBitmapLoaded) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = item.displayName,
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Text(
+                        text = "LOADING OPTICAL PREVIEW...",
+                        color = AccentAmber,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+            }
+        }
+
+        // Loupe Zoom Indicator Badge
+        AnimatedVisibility(
+            visible = scale > 1.2f,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color.Black.copy(alpha = 0.75f))
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = "100% LOUPE",
+                    color = AccentAmber,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+
+        // Triage Status Flash Badge (Top Right)
+        if (item != null && (item.isPick || item.isReject)) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(12.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (item.isPick) PickGreen.copy(alpha = 0.85f) else RejectRed.copy(alpha = 0.85f))
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = if (item.isPick) "PICKED (P)" else "REJECTED (X)",
+                    color = Color.Black,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Loads a texture bitmap from the companion JPEG or embedded RAW preview.
+ * Retries for up to 1.5s if companion JPEG is still being finalized by background export.
+ */
+private suspend fun loadCanvasBitmap(item: CullingItem): Bitmap? {
+    return try {
+        for (retry in 0..10) {
+            val jpegFile = item.companionJpegFile
+            if (jpegFile != null && jpegFile.exists() && jpegFile.length() > 0) {
+                val bmp = decodeSampledBitmapFromFile(jpegFile, 2048, 2048)
+                if (bmp != null) return bmp
+            } else if (item.dngFile.exists()) {
+                val previewBytes = extractPreview(item.dngFile.absolutePath)
+                if (previewBytes != null && previewBytes.isNotEmpty()) {
+                    val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
+                    val bmp = BitmapFactory.decodeByteArray(previewBytes, 0, previewBytes.size, opts)
+                    if (bmp != null) return bmp
+                }
+            }
+            if (retry < 10) {
+                delay(150)
+            }
+        }
+        null
+    } catch (e: Exception) {
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        null
+    }
+}
+
+private fun decodeSampledBitmapFromFile(file: File, reqWidth: Int, reqHeight: Int): Bitmap? {
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.absolutePath, options)
+
+    var inSampleSize = 1
+    val height = options.outHeight
+    val width = options.outWidth
+
+    if (height > reqHeight || width > reqWidth) {
+        val halfHeight = height / 2
+        val halfWidth = width / 2
+        while ((halfHeight / inSampleSize) >= reqHeight && (halfWidth / inSampleSize) >= reqWidth) {
+            inSampleSize *= 2
+        }
+    }
+
+    val decodeOpts = BitmapFactory.Options().apply {
+        this.inSampleSize = inSampleSize
+    }
+    return BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
+}

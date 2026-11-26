@@ -7,23 +7,13 @@ This document strictly tracks pending and deferred features calibrated against o
 ---
 
 ## 🚀 Immediate Next Up
-1. **Android Camera App: Subsystem Modularization & Architectural Refactoring**:
-   - Decompose monolithic god classes ([`MainScreen.kt`](file:///home/remco/src/firstproof/android/app/src/main/kotlin/photo/firstproof/camera/ui/main/MainScreen.kt) 1,934 lines and [`CameraService.kt`](file:///home/remco/src/firstproof/android/app/src/main/kotlin/photo/firstproof/camera/core/capture/CameraService.kt) 2,056 lines) into cohesive, single-responsibility subsystems.
-   - Core extraction:
-     - `core/exposure/`: `ColorTemperature.kt` (Mired conversions & Planckian gains), `ExposureModeSolver.kt` (AUTO/S/Sv/M priority resolution), `ExposureLadders.kt` (Shutter & ISO sequences).
-     - `core/focus/`: `FocusCalculator.kt` (Diopter inverse distance formatting & optics).
-     - `core/sensor/`: `PrimeLensCalculator.kt` (Prime crop geometry) & `SensorResolutionInfo.kt`.
-     - `core/capture/`: Lean `CameraService.kt` (Camera2 session lifecycle) and `CapturePipeline.kt` (DNG & preview extraction).
-   - UI extraction:
-     - `ui/common/`: `ThemeColors.kt`, `SliderRow.kt`, `TemperatureSliderRow.kt`.
-     - `ui/camera/`: `CameraScreen.kt`, `CameraHeaderBar.kt`, `FocusAndFaceOverlay.kt`, `TactileShutterButton.kt`.
-     - `ui/camera/pro/`: `ProControlDeck.kt`, `ProDialComponents.kt`, `EvControlDeck.kt`, `ShutterControlDeck.kt`, `IsoControlDeck.kt`, `FocusControlDeck.kt`, `WbControlDeck.kt`.
-     - `ui/edit/`: `EditScreen.kt`, category decks (`ToneCategoryDeck.kt`, `ColorCategoryDeck.kt`, `OpticsCategoryDeck.kt`, `CropCategoryDeck.kt`), and bottom sheets (`FilmStockBottomSheet.kt`, `PrintMediaBottomSheet.kt`).
-2. **Milestone 5: Integrated Filmstrip Culling, Instant Archival Share & P2P Sync**:
-   - Tactile review contact sheet filmstrip with single-gesture star ratings (`1`..`5`) and pick/reject flags (`P`/`X`) syncing to `.xmp` sidecars.
-   - Sub-600ms flagship NEON instant proof export and Android OS Share Sheet invocation (`Intent.ACTION_SEND`).
-   - Local P2P Wi-Fi Sync Bridge via ephemeral QR code pairing with First Proof desktop.
-3. **Story 5.1: First Proof Local Peer-to-Peer Sync Bridge & Cloud Liberation** (Post-v1)
+1. **Mobile Darkroom Parity (Increments 0–7)**:
+   - See [mobile_darkroom_parity.md](../specs/mobile_darkroom_parity.md) for the step-by-step incremental plan decoupling camera presets from darkroom state, restoring canonical `darkroom.wgsl` + Linear Rec.2020 `RGBA16F` binned RAW intake, and bringing full Web/macOS darkroom parity to Android.
+2. **Milestone 6: Local Peer-to-Peer Wi-Fi Sync Bridge & Desktop Pairing**:
+   - Ephemeral QR code pairing with First Proof macOS desktop (Ed25519 / mTLS) and mDNS/NSD discovery (`_firstproof._tcp`).
+   - Bidirectional differential sync of master RAW captures and `.xmp` culling state over local Wi-Fi without cloud intermediaries.
+3. **macOS Desktop Release Packaging & Notarization** (Epic 13 in `execution_checklist.md`).
+4. **Story 5.1: First Proof Local Peer-to-Peer Sync Bridge & Cloud Liberation** (Post-v1).
 
 ---
 
@@ -110,22 +100,22 @@ This document strictly tracks pending and deferred features calibrated against o
 ### 5.6 Epic: First Proof Android Camera App — Pure Optical Capture & Tactile Darkroom
 *Brings the quiet presence, tactile pleasure, and deliberate pace of manual camera craft to mobile devices: "Pure capture. Honest color. Zero digital plastic."*
 
-> **Completed Milestones**: Milestones 1, 2, 3, and 4 (Low-Level Sensor Interop & Pure RAW Capture, Real-Time AgX Filmic Viewfinder & Photochemical Chemistry, Tactile Rangefinder UI & Pro Controls, and Sensitometric Metering & Ansel Adams Zone System Assistant) have been completed, verified on device, and archived to [completed.md](completed.md#8-android-camera-app--pure-optical-capture--tactile-viewfinder).
+> **Completed Milestones**: Milestones 1, 2, 3, 4, and Milestone 5 Foundation (Low-Level Sensor Interop & Pure RAW Capture, Real-Time AgX Filmic Viewfinder & Photochemical Chemistry, Tactile Rangefinder UI & Pro Controls, Sensitometric Metering & Ansel Adams Zone System Assistant, and Filmstrip Culling, XMP Persistence, Metadata Deck & Share Scaffolding) have been archived to [completed.md](completed.md#8-android-camera-app--pure-optical-capture--tactile-viewfinder).
 
 #### Active Architectural Milestones & Increments
 
-- **Milestone 5: Integrated Filmstrip Culling, Instant Archival Share & P2P Sync**
-  - **Tactile Review Filmstrip**: Bottom pull-up contact sheet with single-gesture star ratings (`1`..`5`) and pick/reject flags (`P`/`X`), persisting directly into standard `.xmp` sidecars (`photo.dng.xmp`) in shared storage.
-  - **Flagship NEON Instant Export**: Renders full-resolution Bayer RAW $\to$ Linear Rec.2020 $\to$ AgX into archival wide-gamut sRGB or Display P3 JPEG in $< 600\text{ms}$ using NEON SIMD routines, popping the native Android OS Share Sheet (`Intent.ACTION_SEND`) in a single tap.
-  - **Local P2P Wi-Fi Sync Bridge**: Cryptographic mTLS pairing with First Proof desktop via ephemeral QR code for zero-cloud, line-speed wireless library ingest.
+- **Milestone 5 Parity Completion (P1 — Active Spec)**:
+  - Tracked increment by increment in [mobile_darkroom_parity.md](../specs/mobile_darkroom_parity.md) (Increments 0–7): Camera/Darkroom state isolation, canonical `darkroom.wgsl` asset pipeline, Linear Rec.2020 `RGBA16F` binned RAW intake, edit-aware archival share/export, full inspector parity, interactive curves & EV histogram, stationary touch crop overlay, and Lensfun optical corrections.
+
+- **Milestone 6: Local Peer-to-Peer Wi-Fi Sync Bridge & Desktop Companion (P2)**
+  - **Cryptographic Device Pairing**: Desktop generates ephemeral QR code encoding local Ed25519 public key and connection parameters. Mobile pairs via mutual TLS (mTLS) with public key pinning.
+  - **Local Network Discovery**: Discovery via mDNS / NSD (`_firstproof._tcp`) without cloud servers or relay accounts.
+  - **Bidirectional Differential Sync**: Line-speed wireless sync of master `.dng` captures and non-destructive `.xmp` culling state directly into First Proof desktop catalogs.
 
 #### Test & Verification Strategy (The Computational Sensor Protocol)
 *In accordance with First Proof's Harness Engineering invariant ("Agent = Model + Harness"): quality is enforced by deterministic computational sensors, not prompt self-critique.*
 
-- **Milestone 5 Test Harness (Filmstrip Culling, Instant Export & P2P Sync)**:
-  - **Sidecar Non-Destructive Invariant**: Apply ratings and flags in the review filmstrip:
-    - Assert `photo.dng` SHA-256 remains strictly bit-identical (immutable master).
-    - Assert `photo.dng.xmp` is updated with valid `xmp:Rating` and `pm:EmulsionArchetype` tags readable by desktop First Proof.
+- **Milestone 6 Test Harness (mTLS P2P Handshake & Differential Sync)**:
   - **mTLS P2P Handshake Integration Test**: Local loopback test establishing TLS connection between mobile client and mock desktop server using Ed25519 keypinning and verifying bidirectional file sync.
 
 ---

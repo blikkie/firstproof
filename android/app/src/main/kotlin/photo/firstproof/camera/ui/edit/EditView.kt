@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -33,11 +34,10 @@ import photo.firstproof.camera.ui.common.AccentAmber
 import photo.firstproof.camera.ui.common.DarkBackground
 import photo.firstproof.camera.ui.common.SurfaceDark
 import photo.firstproof.camera.ui.common.TextSecondary
-import photo.firstproof.camera.ui.common.getEmulsionDisplayName
-import photo.firstproof.camera.ui.common.getPrintMediaDisplayName
 import photo.firstproof.camera.ui.edit.decks.ColorCategoryDeck
 import photo.firstproof.camera.ui.edit.decks.CropCategoryDeck
 import photo.firstproof.camera.ui.edit.decks.FilmCategoryDeck
+import photo.firstproof.camera.ui.edit.decks.MetadataCategoryDeck
 import photo.firstproof.camera.ui.edit.decks.OpticsCategoryDeck
 import photo.firstproof.camera.ui.edit.decks.PrintCategoryDeck
 import photo.firstproof.camera.ui.edit.decks.ToneCategoryDeck
@@ -66,6 +66,12 @@ fun PortraitEditLayout(
     viewModel: MainScreenViewModel,
     state: AppUiState
 ) {
+    val context = LocalContext.current
+    val currentItem = state.selectedCullingItem
+    val items = state.cullingItems
+    val currentIndex = if (currentItem != null) items.indexOfFirst { it.stem == currentItem.stem } else -1
+    val indexLabel = if (items.isNotEmpty() && currentIndex >= 0) " [${currentIndex + 1}/${items.size}]" else ""
+
     Column(modifier = Modifier.fillMaxSize()) {
         // Top Inspector Header
         Row(
@@ -73,53 +79,69 @@ fun PortraitEditLayout(
                 .fillMaxWidth()
                 .background(SurfaceDark)
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "DARKROOM INSPECTOR",
-                color = AccentAmber,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace
-            )
-            TextButton(onClick = { viewModel.setAppMode(AppMode.CAMERA) }) {
-                Text("CAMERA", color = Color.White, fontFamily = FontFamily.Monospace)
-            }
-        }
-
-        // Top 52% Photo Canvas
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.52f)
-                .background(Color.Black),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = state.lastCapture?.let { it.dngFile.name } ?: "NO CAPTURE LOADED",
-                    color = Color.White,
-                    fontSize = 14.sp,
+                    text = "DARKROOM$indexLabel",
+                    color = AccentAmber,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Active Emulsion: ${getEmulsionDisplayName(state.activeEmulsion, state.remjetBacking)}",
-                    color = AccentAmber,
-                    fontSize = 12.sp,
-                    fontFamily = FontFamily.Monospace
-                )
-                Text(
-                    text = "Print Substrate: ${getPrintMediaDisplayName(state.activePrintMedia)}",
-                    color = TextSecondary,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace
-                )
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    onClick = { viewModel.shareCurrentProof(context) },
+                    enabled = currentItem != null
+                ) {
+                    Text(
+                        text = "SHARE",
+                        color = if (currentItem != null) AccentAmber else TextSecondary,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+
+                TextButton(onClick = { viewModel.setAppMode(AppMode.CAMERA) }) {
+                    Text("CAMERA", color = Color.White, fontFamily = FontFamily.Monospace)
+                }
             }
         }
+
+        // Top 46% Interactive Darkroom Canvas
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.46f)
+                .background(Color.Black)
+        ) {
+            DarkroomCanvas(
+                item = currentItem,
+                activeEdits = state.activeEdits,
+                onNavigateNext = { viewModel.selectNextCullingItem() },
+                onNavigatePrevious = { viewModel.selectPreviousCullingItem() },
+                onQuickPick = { viewModel.setCullingStatus("PICK") },
+                onQuickReject = { viewModel.setCullingStatus("REJECT") }
+            )
+        }
+
+        // Tactile Culling Action Bar (Pick / Reject & 1..5 Stars)
+        CullingActionBar(
+            item = currentItem,
+            onSetRating = { rating -> viewModel.setCullingRating(rating) },
+            onSetStatus = { status -> viewModel.setCullingStatus(status) }
+        )
+
+        // Contact Sheet Filmstrip Bar
+        FilmstripBar(
+            items = items,
+            selectedItem = currentItem,
+            onSelectItem = { item -> viewModel.selectCullingItem(item) }
+        )
 
         // Categorized Tool Ribbon
         Row(
@@ -127,22 +149,22 @@ fun PortraitEditLayout(
                 .fillMaxWidth()
                 .background(SurfaceDark)
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .padding(horizontal = 8.dp, vertical = 4.dp)
         ) {
             EditCategory.entries.forEach { cat ->
                 val isSelected = state.editCategory == cat
                 Text(
                     text = cat.label,
                     color = if (isSelected) AccentAmber else TextSecondary,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                     fontFamily = FontFamily.Monospace,
                     modifier = Modifier
-                        .padding(horizontal = 6.dp)
+                        .padding(horizontal = 4.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .background(if (isSelected) Color(0xFF2C2C2C) else Color.Transparent)
                         .clickable { viewModel.setEditCategory(cat) }
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
                 )
             }
         }
@@ -153,7 +175,7 @@ fun PortraitEditLayout(
                 .fillMaxWidth()
                 .weight(1f)
                 .background(DarkBackground)
-                .padding(16.dp)
+                .padding(12.dp)
         ) {
             when (state.editCategory) {
                 EditCategory.FILM -> FilmCategoryDeck(viewModel = viewModel, state = state)
@@ -162,6 +184,7 @@ fun PortraitEditLayout(
                 EditCategory.COLOR -> ColorCategoryDeck(viewModel = viewModel, state = state)
                 EditCategory.OPTICS -> OpticsCategoryDeck(viewModel = viewModel, state = state)
                 EditCategory.CROP -> CropCategoryDeck(viewModel = viewModel, state = state)
+                EditCategory.META -> MetadataCategoryDeck(viewModel = viewModel, state = state)
             }
         }
     }
@@ -172,11 +195,17 @@ fun LandscapeEditLayout(
     viewModel: MainScreenViewModel,
     state: AppUiState
 ) {
+    val context = LocalContext.current
+    val currentItem = state.selectedCullingItem
+    val items = state.cullingItems
+    val currentIndex = if (currentItem != null) items.indexOfFirst { it.stem == currentItem.stem } else -1
+    val indexLabel = if (items.isNotEmpty() && currentIndex >= 0) " [${currentIndex + 1}/${items.size}]" else ""
+
     Row(modifier = Modifier.fillMaxSize()) {
-        // Left 50% Photo Canvas
+        // Left 55% Photo Canvas & Culling Controls
         Column(
             modifier = Modifier
-                .weight(1f)
+                .weight(1.1f)
                 .fillMaxHeight()
                 .background(Color.Black)
         ) {
@@ -185,57 +214,70 @@ fun LandscapeEditLayout(
                     .fillMaxWidth()
                     .background(SurfaceDark)
                     .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "DARKROOM INSPECTOR",
+                    text = "DARKROOM$indexLabel",
                     color = AccentAmber,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace
                 )
-                TextButton(onClick = { viewModel.setAppMode(AppMode.CAMERA) }) {
-                    Text("CAMERA", color = Color.White, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = { viewModel.shareCurrentProof(context) },
+                        enabled = currentItem != null
+                    ) {
+                        Text(
+                            text = "SHARE",
+                            color = if (currentItem != null) AccentAmber else TextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+
+                    TextButton(onClick = { viewModel.setAppMode(AppMode.CAMERA) }) {
+                        Text("CAMERA", color = Color.White, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                    }
                 }
             }
 
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
+                    .weight(1f)
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = state.lastCapture?.let { it.dngFile.name } ?: "NO CAPTURE LOADED",
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Emulsion: ${getEmulsionDisplayName(state.activeEmulsion, state.remjetBacking)}",
-                        color = AccentAmber,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace
-                    )
-                    Text(
-                        text = "Print: ${getPrintMediaDisplayName(state.activePrintMedia)}",
-                        color = TextSecondary,
-                        fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
+                DarkroomCanvas(
+                    item = currentItem,
+                    activeEdits = state.activeEdits,
+                    onNavigateNext = { viewModel.selectNextCullingItem() },
+                    onNavigatePrevious = { viewModel.selectPreviousCullingItem() },
+                    onQuickPick = { viewModel.setCullingStatus("PICK") },
+                    onQuickReject = { viewModel.setCullingStatus("REJECT") }
+                )
             }
+
+            CullingActionBar(
+                item = currentItem,
+                onSetRating = { rating -> viewModel.setCullingRating(rating) },
+                onSetStatus = { status -> viewModel.setCullingStatus(status) }
+            )
+
+            FilmstripBar(
+                items = items,
+                selectedItem = currentItem,
+                onSelectItem = { item -> viewModel.selectCullingItem(item) }
+            )
         }
 
-        // Right 50% Controls
+        // Right 45% Controls
         Column(
             modifier = Modifier
-                .weight(1f)
+                .weight(0.9f)
                 .fillMaxHeight()
                 .background(DarkBackground)
                 .navigationBarsPadding()
@@ -245,7 +287,7 @@ fun LandscapeEditLayout(
                     .fillMaxWidth()
                     .background(SurfaceDark)
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
             ) {
                 EditCategory.entries.forEach { cat ->
                     val isSelected = state.editCategory == cat
@@ -269,7 +311,7 @@ fun LandscapeEditLayout(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(14.dp)
+                    .padding(12.dp)
             ) {
                 when (state.editCategory) {
                     EditCategory.FILM -> FilmCategoryDeck(viewModel = viewModel, state = state)
@@ -278,6 +320,7 @@ fun LandscapeEditLayout(
                     EditCategory.COLOR -> ColorCategoryDeck(viewModel = viewModel, state = state)
                     EditCategory.OPTICS -> OpticsCategoryDeck(viewModel = viewModel, state = state)
                     EditCategory.CROP -> CropCategoryDeck(viewModel = viewModel, state = state)
+                    EditCategory.META -> MetadataCategoryDeck(viewModel = viewModel, state = state)
                 }
             }
         }

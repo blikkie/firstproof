@@ -1,0 +1,66 @@
+package photo.firstproof.camera.core.darkroom
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.opengl.GLSurfaceView
+import android.util.AttributeSet
+import uniffi.firstproof_engine.EditSettings
+
+/**
+ * 60 FPS OpenGL ES 3.0 SurfaceView host for First Proof's interactive darkroom canvas.
+ *
+ * Parallel implementation of macOS Swift MetalCanvasView (MTKView) and Web Darkroom WebGLRenderer,
+ * evaluating exposure, contrast, tone curves, emulsion archetypes, print substrates, and AgX
+ * filmic tone mapping directly on the GPU in real time.
+ */
+class AgxDarkroomSurfaceView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null
+) : GLSurfaceView(context, attrs) {
+
+    val renderer = DarkroomGlRenderer()
+
+    init {
+        setEGLContextClientVersion(3)
+        renderer.viewCallback = this
+        setRenderer(renderer)
+        renderMode = RENDERMODE_WHEN_DIRTY
+    }
+
+    /**
+     * Uploads a new photo bitmap into the GPU texture cache.
+     */
+    fun loadBitmap(bitmap: Bitmap) {
+        renderer.loadBitmap(bitmap)
+    }
+
+    /**
+     * Updates active develop adjustments (Exposure, Contrast, Highlights, Shadows,
+     * Emulsion Archetypes, Print Media, etc.), triggering an immediate sub-millisecond GPU redraw.
+     */
+    fun updateEdits(edits: EditSettings) {
+        renderer.updateEdits(edits)
+    }
+
+    /**
+     * Updates interactive pinch-to-zoom and pan offsets in GPU display coordinates.
+     */
+    fun updateTransform(zoom: Float, offsetX: Float, offsetY: Float) {
+        renderer.updateTransform(zoom = zoom, offsetX = offsetX, offsetY = offsetY)
+    }
+
+    /**
+     * Sets whether the user is holding original peek.
+     */
+    fun setShowOriginal(showOriginal: Boolean) {
+        renderer.isShowingOriginal = showOriginal
+        requestRender()
+    }
+
+    override fun onDetachedFromWindow() {
+        queueEvent {
+            renderer.release()
+        }
+        super.onDetachedFromWindow()
+    }
+}

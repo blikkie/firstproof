@@ -1,0 +1,217 @@
+package photo.firstproof.camera.core.culling
+
+import android.util.Log
+import photo.firstproof.camera.core.capture.DefaultEditSettings
+import uniffi.firstproof_core.XmpDataRecord
+import uniffi.firstproof_core.readXmp
+import uniffi.firstproof_core.writeXmp
+import java.io.File
+
+/**
+ * CullingRepository manages discovery and non-destructive triage of photographic captures.
+ *
+ * Invariant: Star ratings (`1`..`5`) and pick/reject status flags (`P`/`X`) are written
+ * strictly to canonical `.xmp` sidecars next to master `.dng` files, preserving the
+ * immutable raw sensor bytes.
+ */
+class CullingRepository(private val storageDir: File) {
+
+    companion object {
+        private const val TAG = "CullingRepository"
+    }
+
+    /**
+     * Scans [storageDir] for all DNG capture masters, resolves their companion proof JPEGs
+     * and XMP sidecars, reads their culling ratings and status, and returns them sorted
+     * newest first.
+     */
+    fun loadCaptures(): List<CullingItem> {
+        if (!storageDir.exists() || !storageDir.isDirectory) {
+            return emptyList()
+        }
+
+        val dngFiles = storageDir.listFiles { file ->
+            file.isFile && (file.name.endsWith(".dng", ignoreCase = true))
+        } ?: return emptyList()
+
+        return dngFiles
+            .map { dngFile -> resolveCullingItem(dngFile) }
+            .sortedByDescending { it.timestamp }
+    }
+
+    /**
+     * Resolves a [CullingItem] from a given master DNG file.
+     */
+    fun resolveCullingItem(dngFile: File): CullingItem {
+        val fileName = dngFile.name
+        val stem = when {
+            fileName.endsWith(".RAW-02.ORIGINAL.dng", ignoreCase = true) ->
+                fileName.substring(0, fileName.length - ".RAW-02.ORIGINAL.dng".length)
+            fileName.endsWith(".dng", ignoreCase = true) ->
+                fileName.substring(0, fileName.length - ".dng".length)
+            else -> fileName
+        }
+
+        // Companion JPEG resolution
+        val companionCoverJpg = File(storageDir, "$stem.RAW-01.COVER.jpg")
+        val fallbackJpg = File(storageDir, "$stem.jpg")
+        val companionJpeg = when {
+            companionCoverJpg.exists() && companionCoverJpg.length() > 0 -> companionCoverJpg
+            fallbackJpg.exists() && fallbackJpg.length() > 0 -> fallbackJpg
+            else -> null
+        }
+
+        // Sidecar resolution: prefer <dngFile.name>.xmp, then <stem>.xmp
+        val dngXmp = File(storageDir, "${dngFile.name}.xmp")
+        val stemXmp = File(storageDir, "$stem.xmp")
+        val xmpFile = if (dngXmp.exists()) dngXmp else if (stemXmp.exists()) stemXmp else dngXmp
+
+        var rating = 0
+        var status = "NONE"
+
+        if (xmpFile.exists()) {
+            try {
+                val record = readXmp(xmpFile.absolutePath)
+                if (record != null) {
+                    rating = record.rating ?: 0
+                    status = record.status
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "Failed to read XMP for ${dngFile.name}: ${t.message}")
+            }
+        }
+
+        return CullingItem(
+            stem = stem,
+            dngFile = dngFile,
+            companionJpegFile = companionJpeg,
+            xmpFile = xmpFile,
+            rating = rating,
+            status = status,
+            timestamp = dngFile.lastModified()
+        )
+    }
+
+    /**
+     * Updates the star rating (`0`..`5`) for [item], serializing it immediately to [item.xmpFile].
+     * Passing `0` clears the rating.
+     */
+    fun updateRating(item: CullingItem, newRating: Int): CullingItem {
+        val clampedRating = newRating.coerceIn(0, 5)
+        val existingRecord = readOrCreateRecord(item)
+        val updatedRecord = existingRecord.copy(rating = if (clampedRating > 0) clampedRating else null)
+
+        writeRecord(item.xmpFile, updatedRecord)
+        return item.copy(rating = clampedRating)
+    }
+
+    /**
+     * Updates the pick/reject triage status for [item], serializing it immediately to [item.xmpFile].
+     * Standard status strings: `"PICK"`, `"REJECT"`, `"NONE"`.
+     */
+    fun updateStatus(item: CullingItem, newStatus: String): CullingItem {
+        val canonicalStatus = when (newStatus.uppercase()) {
+            "PICK", "P" -> "PICK"
+            "REJECT", "X" -> "REJECT"
+            else -> "NONE"
+        }
+        val existingRecord = readOrCreateRecord(item)
+        val updatedRecord = existingRecord.copy(status = canonicalStatus)
+
+        writeRecord(item.xmpFile, updatedRecord)
+        return item.copy(status = canonicalStatus)
+    }
+
+    /**
+     * Reads the current canonical XMP data record for [item] if present on disk.
+     */
+    fun readXmpRecord(item: CullingItem): XmpDataRecord? {
+        if (!item.xmpFile.exists()) return null
+        return try {
+            readXmp(item.xmpFile.absolutePath)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Failed reading XMP for ${item.stem}: ${t.message}")
+            null
+        }
+    }
+
+    /**
+     * Extracts optical and sensor capture EXIF metadata from the master DNG file.
+     */
+    fun readExifMetadata(item: CullingItem): uniffi.firstproof_core.ImageMetadata? {
+        if (!item.dngFile.exists()) return null
+        return try {
+            uniffi.firstproof_core.extractMetadata(item.dngFile.absolutePath)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Failed reading EXIF for ${item.stem}: ${t.message}")
+            null
+        }
+    }
+
+    /**
+     * Persists updated develop adjustments to the photo's companion XMP sidecar.
+     */
+    fun updateEdits(item: CullingItem, newEdits: uniffi.firstproof_engine.EditSettings): Boolean {
+        val existingRecord = readOrCreateRecord(item)
+        val updatedRecord = existingRecord.copy(edits = newEdits)
+        return writeRecord(item.xmpFile, updatedRecord)
+    }
+
+    /**
+     * Updates IPTC / XMP metadata fields (Title, Description, Creator, Copyright, Keywords)
+     * non-destructively to the photo's companion sidecar.
+     */
+    fun updateMetadata(
+        item: CullingItem,
+        title: String?,
+        description: String?,
+        creator: String?,
+        copyright: String?,
+        keywords: List<String>
+    ): Boolean {
+        val existingRecord = readOrCreateRecord(item)
+        val updatedRecord = existingRecord.copy(
+            title = title,
+            description = description,
+            creator = creator,
+            copyright = copyright,
+            keywords = keywords
+        )
+        return writeRecord(item.xmpFile, updatedRecord)
+    }
+
+    private fun readOrCreateRecord(item: CullingItem): XmpDataRecord {
+        if (item.xmpFile.exists()) {
+            try {
+                val existing = readXmp(item.xmpFile.absolutePath)
+                if (existing != null) return existing
+            } catch (t: Throwable) {
+                Log.w(TAG, "Error reading existing XMP, generating fallback: ${t.message}")
+            }
+        }
+
+        return XmpDataRecord(
+            rating = if (item.rating in 1..5) item.rating else null,
+            status = item.status,
+            title = null,
+            description = "First Proof Archival Master",
+            creator = null,
+            copyright = null,
+            keywords = listOf("FirstProof"),
+            latitude = null,
+            longitude = null,
+            edits = DefaultEditSettings.create(),
+            asShotTemperature = 5500.0f,
+            asShotTint = 0.0f
+        )
+    }
+
+    private fun writeRecord(xmpFile: File, record: XmpDataRecord): Boolean {
+        return try {
+            writeXmp(xmpFile.absolutePath, record)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed writing XMP to ${xmpFile.absolutePath}: ${t.message}", t)
+            false
+        }
+    }
+}

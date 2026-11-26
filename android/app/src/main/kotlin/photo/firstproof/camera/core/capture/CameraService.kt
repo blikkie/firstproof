@@ -1957,12 +1957,12 @@ class CameraService(
                                 lastCapturedStem = result.stem
                             )
                             isCapturing.set(false)
-                            onComplete?.invoke(result)
                         },
                         onComplete = { result ->
                             _uiState.value = _uiState.value.copy(
                                 lastCapturedStem = result.stem
                             )
+                            onComplete?.invoke(result)
                         }
                     )
                 }

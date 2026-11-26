@@ -72,6 +72,9 @@ class ProofStorageService(
         cameraDir
     }
 
+    fun getStorageDirectory(): File = storageDir
+
+
     /**
      * Saves a captured RAW_SENSOR image as a pure archival DNG 1.4 master,
      * serializes a companion XMP sidecar, and asynchronously renders a finished
