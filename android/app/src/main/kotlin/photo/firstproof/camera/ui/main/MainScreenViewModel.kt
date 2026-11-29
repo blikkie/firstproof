@@ -27,6 +27,7 @@ import photo.firstproof.camera.core.storage.ProofStorageService
 import photo.firstproof.camera.core.darkroom.ToneCurveChannel
 import uniffi.firstproof_core.AutoAdjustments
 import uniffi.firstproof_core.RawPreviewRecord
+import uniffi.firstproof_engine.CropAspectRatioPreset
 import uniffi.firstproof_engine.EditSettings
 import uniffi.firstproof_engine.EmulsionArchetype
 import uniffi.firstproof_engine.RemjetBackingMode
@@ -64,6 +65,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     private var pendingCaptureStem: String? = null
     private var loadedItemStem: String? = null
+    private var lastNonCropCategory: EditCategory = EditCategory.TONE
 
     fun isCameraMode(): Boolean = _uiState.value.appMode == AppMode.CAMERA
 
@@ -108,14 +110,34 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     fun onRawPreviewLoaded(stem: String, record: RawPreviewRecord?) {
         activeRawPreview = if (record != null && stem.isNotEmpty()) stem to record else null
         if (record != null && stem.isNotEmpty()) {
+            if (_uiState.value.selectedCullingItem?.stem == stem) {
+                _uiState.update {
+                    it.copy(
+                        activeImageWidth = record.width.toInt(),
+                        activeImageHeight = record.height.toInt()
+                    )
+                }
+            }
             if (_uiState.value.selectedCullingItem?.stem == stem && loadedItemStem == stem) {
                 scheduleHistogramUpdate(immediate = true)
             }
         } else {
             histogramDebounceJob?.cancel()
             if (_uiState.value.selectedCullingItem?.stem == stem || stem.isEmpty()) {
-                _uiState.update { it.copy(histogramRecord = null) }
+                _uiState.update {
+                    it.copy(
+                        histogramRecord = null,
+                        activeImageWidth = 0,
+                        activeImageHeight = 0
+                    )
+                }
             }
+        }
+    }
+
+    fun onImageDimensionsLoaded(stem: String, width: Int, height: Int) {
+        if (stem.isNotEmpty() && width > 0 && height > 0 && _uiState.value.selectedCullingItem?.stem == stem) {
+            _uiState.update { it.copy(activeImageWidth = width, activeImageHeight = height) }
         }
     }
 
@@ -212,10 +234,14 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                 val isPristineDefault = saved == DefaultEditSettings.create()
                 val hasModifications = if (isPristineDefault) {
                     false
-                } else if (saved.rotation != exifRotation) {
+                } else if (
+                    saved.rotation != exifRotation ||
+                    saved.flipHorizontal != exifFlipH ||
+                    saved.flipVertical != exifFlipV
+                ) {
                     true
                 } else {
-                    val normalized = saved.copy(rotation = 0)
+                    val normalized = saved.copy(rotation = 0, flipHorizontal = false, flipVertical = false)
                     try { uniffi.firstproof_core.editsHasModifications(normalized, asShotTemp, asShotTint) } catch (e: Exception) {
                         Log.w("MainScreenViewModel", "Failed checking editsHasModifications for ${item.stem}: ${e.message}"); true
                     }
@@ -254,7 +280,8 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                             isComputingAutoTone = false,
                             isComputingAutoWb = false,
                             activeMetadata = xmpRecord,
-                            activeExif = exif
+                            activeExif = exif,
+                            cropAspectPreset = CropAspectRatioPreset.ORIGINAL
                         )
                     }
                     if (activeRawPreview?.first == item.stem) {
@@ -307,7 +334,10 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update {
             it.copy(
                 selectedCullingItem = item,
-                histogramRecord = if (prevItem?.stem != item.stem) null else it.histogramRecord
+                histogramRecord = if (prevItem?.stem != item.stem) null else it.histogramRecord,
+                cropAspectPreset = CropAspectRatioPreset.ORIGINAL,
+                activeImageWidth = if (prevItem?.stem != item.stem) 0 else it.activeImageWidth,
+                activeImageHeight = if (prevItem?.stem != item.stem) 0 else it.activeImageHeight
             )
         }
         loadItemData(item)
@@ -422,7 +452,19 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun setEditCategory(category: EditCategory) {
-        _uiState.value = _uiState.value.copy(editCategory = category)
+        val wasCrop = _uiState.value.editCategory == EditCategory.CROP
+        if (category != EditCategory.CROP) {
+            lastNonCropCategory = category
+        }
+        _uiState.update { it.copy(editCategory = category) }
+        if (wasCrop && category != EditCategory.CROP) {
+            scheduleAutoPersistEdits()
+            scheduleHistogramUpdate(immediate = true)
+        }
+    }
+
+    fun exitCropMode() {
+        setEditCategory(lastNonCropCategory)
     }
 
     /**
@@ -445,7 +487,8 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                             darkroomAsShotTemperature = asShotTemp,
                             darkroomAsShotTint = asShotTint,
                             isComputingAutoTone = false,
-                            isComputingAutoWb = false
+                            isComputingAutoWb = false,
+                            cropAspectPreset = CropAspectRatioPreset.ORIGINAL
                         )
                     }
                     scheduleHistogramUpdate(immediate = true)

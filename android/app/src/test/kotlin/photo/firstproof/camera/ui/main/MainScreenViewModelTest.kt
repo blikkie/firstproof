@@ -650,5 +650,9 @@ class MainScreenViewModelTest {
         )
         assertFalse(toggledState.isHistogramExpanded)
         assertTrue(toggledState.isClippingOverlayActive)
+        assertFalse(toggledState.isCropModeActive)
+
+        val cropState = toggledState.copy(editCategory = EditCategory.CROP)
+        assertTrue(cropState.isCropModeActive)
     }
 }

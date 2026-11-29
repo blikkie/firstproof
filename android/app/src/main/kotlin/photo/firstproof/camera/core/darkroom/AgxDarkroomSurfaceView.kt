@@ -77,6 +77,13 @@ class AgxDarkroomSurfaceView @JvmOverloads constructor(
         renderer.setClippingOverlayActive(active)
     }
 
+    /**
+     * Enables or disables interactive crop framing mode on the GPU viewport.
+     */
+    fun setCropModeActive(active: Boolean) {
+        renderer.setCropModeActive(active)
+    }
+
     override fun onDetachedFromWindow() {
         queueEvent {
             renderer.release()

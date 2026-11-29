@@ -103,6 +103,7 @@ class DarkroomGlRenderer(internal val context: Context) : GLSurfaceView.Renderer
     @Volatile
     internal var needsUniformUpdate = true
     internal var clippingOverlayActive = false
+    internal var cropModeActive = false
     internal var lastEvaluatedCurves: ToneCurvesRecord? = null
     internal var currentMasterLutBytes: ByteArray? = null
     internal var currentRgbLutBytes: ByteArray? = null
@@ -392,6 +393,7 @@ class DarkroomGlRenderer(internal val context: Context) : GLSurfaceView.Renderer
         val shouldUpdateUniforms: Boolean
         val showOriginal: Boolean
         val clippingActive: Boolean
+        val cropActive: Boolean
         val masterCurveActive: Boolean
         val rgbCurvesActive: Boolean
         val shouldUploadCurves: Boolean
@@ -402,6 +404,7 @@ class DarkroomGlRenderer(internal val context: Context) : GLSurfaceView.Renderer
             shouldUpdateUniforms = needsUniformUpdate
             showOriginal = isShowingOriginal
             clippingActive = clippingOverlayActive
+            cropActive = cropModeActive
             masterCurveActive = hasMasterCurve
             rgbCurvesActive = hasRgbCurves
             shouldUploadCurves = needsCurveLutUpload
@@ -423,6 +426,7 @@ class DarkroomGlRenderer(internal val context: Context) : GLSurfaceView.Renderer
                     edits = active,
                     showOriginal = showOriginal,
                     clippingActive = clippingActive,
+                    cropModeActive = cropActive,
                     hasMasterCurve = masterCurveActive,
                     hasRgbCurves = rgbCurvesActive
                 )
@@ -460,7 +464,7 @@ class DarkroomGlRenderer(internal val context: Context) : GLSurfaceView.Renderer
             cropTop = edits?.cropTop ?: 0.0f,
             cropRight = edits?.cropRight ?: 1.0f,
             cropBottom = edits?.cropBottom ?: 1.0f,
-            cropModeActive = false
+            cropModeActive = cropActive
         )
 
         // Clamp pan offsets so photo quad does not pan completely off-screen in NDC coordinates

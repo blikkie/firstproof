@@ -17,6 +17,12 @@ data class QuadUVs(
 object DarkroomGeometry {
 
     /**
+     * Scales down the uncropped preview inside Crop mode so edge/corner handles never clip
+     * against the viewport border and stay clear of system edge-back gestures.
+     */
+    const val CROP_MODE_FIT_MARGIN_SCALE = 0.90f
+
+    /**
      * Calculates UV texture coordinates for the 4 quad vertices
      * (Top-Left, Top-Right, Bottom-Left, Bottom-Right) matching
      * Swift MetalRenderer.calculateQuadUVs and WebGLRenderer.
@@ -128,6 +134,7 @@ object DarkroomGeometry {
             fitScaleX = 1.0f
             fitScaleY = (viewW / imgAspect) / viewH
         }
-        return Pair(fitScaleX, fitScaleY)
+        val marginScale = if (cropModeActive) CROP_MODE_FIT_MARGIN_SCALE else 1.0f
+        return Pair(fitScaleX * marginScale, fitScaleY * marginScale)
     }
 }

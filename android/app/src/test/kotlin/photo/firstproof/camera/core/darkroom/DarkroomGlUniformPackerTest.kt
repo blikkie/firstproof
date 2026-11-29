@@ -186,4 +186,68 @@ class DarkroomGlUniformPackerTest {
         val expectedScaleXWide = (1440f * (4000f / 3000f)) / 2560f // 1920 / 2560 = 0.75
         assertEquals(expectedScaleXWide, scaleXWide, 0.0001f)
     }
+
+    @Test
+    fun testCropModeUniformPackingAndFitScale() {
+        val buffer = ByteBuffer.allocateDirect(DarkroomShader.SHADER_UNIFORM_SIZE_BYTES)
+            .order(ByteOrder.LITTLE_ENDIAN)
+
+        val edits = DefaultEditSettings.create().copy(
+            cropLeft = 0.2f,
+            cropTop = 0.1f,
+            cropRight = 0.7f,
+            cropBottom = 0.9f,
+            cropAngle = 5.0f,
+            cropConstrain = false,
+            rotation = 90
+        )
+
+        DarkroomUniformPacker.pack(
+            buffer = buffer,
+            edits = edits,
+            texWidth = 4080,
+            texHeight = 3072,
+            cropModeActive = true
+        )
+
+        assertEquals((5.0 * Math.PI / 180.0).toFloat(), buffer.getFloat(48), 0.0001f)   // field 12: straightenAngle
+        assertEquals(0.2f, buffer.getFloat(120), 0.0001f)                               // field 30: cropLeft
+        assertEquals(0.1f, buffer.getFloat(124), 0.0001f)                               // field 31: cropTop
+        assertEquals(0.7f, buffer.getFloat(128), 0.0001f)                               // field 32: cropRight
+        assertEquals(0.9f, buffer.getFloat(132), 0.0001f)                               // field 33: cropBottom
+        assertEquals(0, buffer.getInt(144))                                             // field 36: cropConstrain
+        assertEquals(1, buffer.getInt(148))                                             // field 37: cropModeActive
+
+        // When cropModeActive = true, fit scale reflects full uncropped rotated frame (3072x4080 -> 0.7529 aspect)
+        val (cropModeScaleX, cropModeScaleY) = DarkroomGeometry.computeFitScale(
+            viewWidth = 1080,
+            viewHeight = 1200,
+            texWidth = 4080,
+            texHeight = 3072,
+            rotation = 90,
+            cropLeft = 0.2f,
+            cropTop = 0.1f,
+            cropRight = 0.7f,
+            cropBottom = 0.9f,
+            cropModeActive = true
+        )
+        assertEquals(DarkroomGeometry.CROP_MODE_FIT_MARGIN_SCALE, cropModeScaleY, 0.0001f)
+        assertTrue("Full uncropped rotated image fits vertically within crop margin", cropModeScaleX < DarkroomGeometry.CROP_MODE_FIT_MARGIN_SCALE)
+
+        // When cropModeActive = false, fit scale adapts to the cropped box (effectiveW = 2040, effectiveH = 2457.6 -> rot90 display 2457.6x2040 landscape)
+        val (finalScaleX, finalScaleY) = DarkroomGeometry.computeFitScale(
+            viewWidth = 1080,
+            viewHeight = 1200,
+            texWidth = 4080,
+            texHeight = 3072,
+            rotation = 90,
+            cropLeft = 0.2f,
+            cropTop = 0.1f,
+            cropRight = 0.7f,
+            cropBottom = 0.9f,
+            cropModeActive = false
+        )
+        assertEquals(1.0f, finalScaleX, 0.0001f)
+        assertTrue("Cropped landscape frame fits horizontally in 1080x1200", finalScaleY < 1.0f)
+    }
 }

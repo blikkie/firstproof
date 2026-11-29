@@ -107,6 +107,19 @@ fun DarkroomGlRenderer.setClippingOverlayActive(active: Boolean) {
 }
 
 /**
+ * Enables or disables interactive full-frame crop preview mode (`cropModeActive`),
+ * keeping the uncropped photo visible inside the viewport while crop bounds are edited.
+ */
+fun DarkroomGlRenderer.setCropModeActive(active: Boolean) {
+    synchronized(lock) {
+        if (cropModeActive == active) return
+        cropModeActive = active
+        needsUniformUpdate = true
+    }
+    viewCallback?.requestRender()
+}
+
+/**
  * Updates interactive zoom and pan transforms.
  */
 fun DarkroomGlRenderer.updateTransform(zoom: Float, pan: android.opengl.Matrix? = null, offsetX: Float = 0f, offsetY: Float = 0f) {
@@ -170,6 +183,7 @@ internal fun DarkroomGlRenderer.packUniforms(
     edits: EditSettings,
     showOriginal: Boolean,
     clippingActive: Boolean,
+    cropModeActive: Boolean,
     hasMasterCurve: Boolean,
     hasRgbCurves: Boolean
 ) {
@@ -181,6 +195,7 @@ internal fun DarkroomGlRenderer.packUniforms(
         isOriginal = showOriginal,
         isLinearRaw = isLinearRaw,
         isIntermediate = false,
+        cropModeActive = cropModeActive,
         hasMasterCurve = hasMasterCurve,
         hasRgbCurves = hasRgbCurves,
         clippingOverlayActive = clippingActive,

@@ -7,6 +7,7 @@ import photo.firstproof.camera.core.share.ExportShareOptions
 import photo.firstproof.camera.core.storage.ProofStorageService
 import uniffi.firstproof_core.ImageMetadata
 import uniffi.firstproof_core.XmpDataRecord
+import uniffi.firstproof_engine.CropAspectRatioPreset
 import uniffi.firstproof_engine.EditSettings
 import uniffi.firstproof_engine.EmulsionArchetype
 import uniffi.firstproof_engine.EvHistogramRecord
@@ -94,10 +95,14 @@ data class AppUiState(
     val isSharingProof: Boolean = false,
     val histogramRecord: EvHistogramRecord? = null,
     val isHistogramExpanded: Boolean = true,
-    val isClippingOverlayActive: Boolean = false
+    val isClippingOverlayActive: Boolean = false,
+    val cropAspectPreset: CropAspectRatioPreset = CropAspectRatioPreset.ORIGINAL,
+    val activeImageWidth: Int = 0,
+    val activeImageHeight: Int = 0
 ) {
     val activeEmulsion: EmulsionArchetype get() = activeEdits.emulsionArchetype
     val remjetBacking: RemjetBackingMode get() = activeEdits.remjetBacking
     val activePrintMedia: PrintMediaMode get() = activeEdits.printMedia
     val pushPullEv: Float get() = activeEdits.emulsionExposure
+    val isCropModeActive: Boolean get() = editCategory == EditCategory.CROP
 }

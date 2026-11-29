@@ -74,7 +74,7 @@ The initial Android Milestone 5 mobile darkroom landed filmstrip culling, `.xmp`
 - `[x]` **Increment 3**: Honest Export & Instant Share Sheet Parity *(Fixes stale `COVER.jpg` shares; adds format/quality sheet)*
 - `[x]` **Increment 4**: Develop, Emulsion, Print & Detail Inspector Controls Parity *(WB presets, Auto WB/Tone, Split Toning, Original Peek, Reset, 12 stocks, Grain, Enlarger Filters, Detail)*
 - `[x]` **Increment 5**: Interactive Tone Curves & Live Sensitometric EV Histogram *(4-channel curve LUTs & EV histogram with Clipping Zebra overlay)*
-- `[ ]` **Increment 6**: Interactive Crop, Straighten & Rotate/Flip Overlay *(90 deg CCW/CW, H/V flip, stationary display-space crop overlay)*
+- `[x]` **Increment 6**: Interactive Crop, Straighten & Rotate/Flip Overlay *(90 deg CCW/CW, H/V flip, stationary display-space crop overlay)*
 - `[ ]` **Increment 7**: Optical Lens Corrections (Lensfun) & Filmstrip/Metadata Polish *(Bundled Lensfun, thumbnail invalidation/badges, remove Pixel fallback strings)*
 
 ---
@@ -176,19 +176,33 @@ The initial Android Milestone 5 mobile darkroom landed filmstrip culling, `.xmp`
   - Unit tests verifying curve LUT packing and histogram debounce updates.
   - Live test on Pixel 11 Pro verifying smooth touch curve point add/drag/reset and highlight/shadow clipping zebras.
 
-### Increment 6 — Interactive Crop, Straighten & Rotate/Flip Overlay
+### Increment 6 — Interactive Crop, Straighten & Rotate/Flip Overlay *(Completed)*
 - **Goal**: Match desktop and Web geometric framing controls on touchscreens using stationary full-canvas hit testing.
 - **Files**:
+  - `android/app/src/main/kotlin/photo/firstproof/camera/core/darkroom/CropOverlayMath.kt` *(new)*
+  - `android/app/src/main/kotlin/photo/firstproof/camera/core/darkroom/DarkroomGeometry.kt`
+  - `android/app/src/main/kotlin/photo/firstproof/camera/core/darkroom/AgxDarkroomSurfaceView.kt`
+  - `android/app/src/main/kotlin/photo/firstproof/camera/core/darkroom/DarkroomGlRenderer.kt`
+  - `android/app/src/main/kotlin/photo/firstproof/camera/core/darkroom/DarkroomGlRendererOps.kt`
   - `android/app/src/main/kotlin/photo/firstproof/camera/ui/edit/CropOverlay.kt` *(new)*
+  - `android/app/src/main/kotlin/photo/firstproof/camera/ui/edit/DarkroomCanvasBadges.kt` *(new)*
   - `android/app/src/main/kotlin/photo/firstproof/camera/ui/edit/DarkroomCanvas.kt`
-  - `android/app/src/main/kotlin/photo/firstproof/camera/ui/edit/decks/EditDecks.kt`
+  - `android/app/src/main/kotlin/photo/firstproof/camera/ui/edit/EditView.kt`
+  - `android/app/src/main/kotlin/photo/firstproof/camera/ui/edit/decks/CropCategoryDeck.kt`
+  - `android/app/src/main/kotlin/photo/firstproof/camera/ui/main/AppUiState.kt`
+  - `android/app/src/main/kotlin/photo/firstproof/camera/ui/main/DarkroomEditsReducer.kt`
   - `android/app/src/main/kotlin/photo/firstproof/camera/ui/main/MainScreenViewModel.kt`
+  - `android/app/src/main/kotlin/photo/firstproof/camera/ui/main/MainScreenViewModelDarkroom.kt`
+  - `android/app/src/test/kotlin/photo/firstproof/camera/core/darkroom/CropOverlayMathTest.kt` *(new)*
+  - `android/app/src/test/kotlin/photo/firstproof/camera/core/darkroom/DarkroomGlUniformPackerTest.kt`
+  - `android/app/src/test/kotlin/photo/firstproof/camera/ui/main/DarkroomEditsReducerTest.kt`
+  - `android/app/src/test/kotlin/photo/firstproof/camera/ui/main/MainScreenViewModelTest.kt`
 - **Changes**:
-  - Implement 90 deg CCW/CW rotate buttons and Horizontal/Vertical flip toggles.
-  - Build `CropOverlay.kt` following [viewport_geometry_and_gestures.md](viewport_geometry_and_gestures.md) and `.agents/skills/firstproof-subsystem-parity/SKILL.md`: stationary full-canvas touch container, decorative corner L-brackets & edge capsules, 55% dark scrim, rule-of-thirds grid, `-45..+45 deg` straighten slider, and aspect ratio presets with automatic portrait inversion via UniFFI `calculateTargetCropRatio()`.
+  - Implement 90° CCW/CW rotate buttons, Horizontal/Vertical flip toggles, aspect ratio presets (`Orig`, `Free`, `1:1`, `4:3`/`3:4`, `3:2`/`2:3`, `16:9`/`9:16`) with automatic portrait inversion via UniFFI `calculateTargetCropRatio()`, `Flip Aspect`, `-45°..+45°` straighten slider, Constrain Crop toggle, `RESET`, and `DONE`.
+  - Build `CropOverlay.kt` + `CropOverlayMath.kt` following [viewport_geometry_and_gestures.md](viewport_geometry_and_gestures.md) and `.agents/skills/firstproof-subsystem-parity/SKILL.md`: stationary full-canvas touch container with `systemGestureExclusion`, 0.90x crop-mode viewport fit inset, sensor↔display UV transform across all rotations/flips, decorative corner L-brackets & edge capsules, 55% dark scrim, rule-of-thirds dashed grid, outside-crop straighten rotation with floating angle HUD, and `cropModeActive` GPU uniform propagation.
 - **Verification**:
-  - Unit tests for display-space aspect clamping and portrait inversion (`3:2 -> 2:3`).
-  - Live touch-drag test on both portrait and landscape DNG captures on Pixel 11 Pro.
+  - Unit tests for display-space aspect clamping, sensor↔display projection across all 16 rotation/flip combinations, and portrait inversion (`3:2 -> 2:3`).
+  - Live touch-drag verification on both portrait (`rotation = 90`) and landscape (`rotation = 0`) DNG captures on Pixel 11 Pro (`66270DLKX005FF`).
 
 ### Increment 7 — Optical Lens Corrections (Lensfun) & Filmstrip/Metadata Polish
 - **Goal**: Wire hardware-accurate Lensfun calibration and resolve remaining filmstrip/metadata parity gaps.

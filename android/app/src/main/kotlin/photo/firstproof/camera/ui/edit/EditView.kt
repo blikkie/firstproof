@@ -270,11 +270,17 @@ private fun DarkroomCanvasHost(
         item = state.selectedCullingItem,
         activeEdits = state.activeEdits,
         isClippingOverlayActive = state.isClippingOverlayActive,
+        isCropModeActive = state.isCropModeActive,
+        cropAspectPreset = state.cropAspectPreset,
+        onCropChange = { viewModel.updateCropRect(it, persistImmediately = false) },
+        onStraightenChange = { viewModel.updateStraightenAngle(it, persistImmediately = false) },
+        onCropGestureEnd = { viewModel.commitCropGesture() },
         onNavigateNext = { viewModel.selectNextCullingItem() },
         onNavigatePrevious = { viewModel.selectPreviousCullingItem() },
         onQuickPick = { viewModel.setCullingStatus("PICK") },
         onQuickReject = { viewModel.setCullingStatus("REJECT") },
-        onRawPreviewLoaded = { stem, record -> viewModel.onRawPreviewLoaded(stem, record) }
+        onRawPreviewLoaded = { stem, record -> viewModel.onRawPreviewLoaded(stem, record) },
+        onImageDimensionsLoaded = { stem, width, height -> viewModel.onImageDimensionsLoaded(stem, width, height) }
     )
 }
 

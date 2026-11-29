@@ -1,6 +1,8 @@
 package photo.firstproof.camera.ui.main
 
 import photo.firstproof.camera.core.capture.DefaultEditSettings
+import photo.firstproof.camera.core.darkroom.CropOverlayMath
+import photo.firstproof.camera.core.darkroom.NormalizedCropRect
 import photo.firstproof.camera.core.darkroom.ToneCurveChannel
 import photo.firstproof.camera.core.darkroom.ToneCurveLutPacker
 import photo.firstproof.camera.ui.common.getCalibratedGrainDefaults
@@ -9,6 +11,7 @@ import uniffi.firstproof_core.RawPreviewRecord
 import uniffi.firstproof_core.computeEvHistogram
 import uniffi.firstproof_core.computeEvHistogramActive
 import uniffi.firstproof_core.getWhiteBalancePresetValues
+import uniffi.firstproof_engine.CropAspectRatioPreset
 import uniffi.firstproof_engine.EditSettings
 import uniffi.firstproof_engine.EmulsionArchetype
 import uniffi.firstproof_engine.EmulsionFormat
@@ -143,6 +146,106 @@ object DarkroomEditsReducer {
 
         fun resetAllToneCurvesOnEdits(edits: EditSettings): EditSettings {
             return edits.copy(`curves` = DefaultEditSettings.createDefaultToneCurves())
+        }
+
+        fun applyCropRectToEdits(edits: EditSettings, sensorCrop: NormalizedCropRect): EditSettings {
+            val left = sensorCrop.left.coerceIn(0.0f, 1.0f - CropOverlayMath.MIN_CROP_SIZE)
+            val top = sensorCrop.top.coerceIn(0.0f, 1.0f - CropOverlayMath.MIN_CROP_SIZE)
+            val right = sensorCrop.right.coerceIn(left + CropOverlayMath.MIN_CROP_SIZE, 1.0f)
+            val bottom = sensorCrop.bottom.coerceIn(top + CropOverlayMath.MIN_CROP_SIZE, 1.0f)
+            return edits.copy(
+                `cropLeft` = left,
+                `cropTop` = top,
+                `cropRight` = right,
+                `cropBottom` = bottom
+            )
+        }
+
+        fun applyStraightenAngleToEdits(edits: EditSettings, angleDegrees: Float): EditSettings {
+            return edits.copy(`cropAngle` = angleDegrees.coerceIn(-45.0f, 45.0f))
+        }
+
+        fun toggleCropConstrainOnEdits(edits: EditSettings): EditSettings {
+            return edits.copy(`cropConstrain` = !edits.cropConstrain)
+        }
+
+        fun rotateClockwiseOnEdits(edits: EditSettings): EditSettings {
+            val next = ((edits.rotation + 90) % 360 + 360) % 360
+            return edits.copy(`rotation` = next)
+        }
+
+        fun rotateCounterClockwiseOnEdits(edits: EditSettings): EditSettings {
+            val next = ((edits.rotation + 270) % 360 + 360) % 360
+            return edits.copy(`rotation` = next)
+        }
+
+        fun toggleFlipHorizontalOnEdits(edits: EditSettings): EditSettings {
+            return edits.copy(`flipHorizontal` = !edits.flipHorizontal)
+        }
+
+        fun toggleFlipVerticalOnEdits(edits: EditSettings): EditSettings {
+            return edits.copy(`flipVertical` = !edits.flipVertical)
+        }
+
+        fun applyCropAspectPresetToEdits(
+            edits: EditSettings,
+            preset: CropAspectRatioPreset,
+            texWidth: Int,
+            texHeight: Int
+        ): EditSettings {
+            if (preset == CropAspectRatioPreset.FREEFORM) return edits
+            val displayAspect = CropOverlayMath.displayAspectRatio(texWidth, texHeight, edits.rotation)
+            val sensorCrop = NormalizedCropRect(edits.cropLeft, edits.cropTop, edits.cropRight, edits.cropBottom)
+            val displayCrop = CropOverlayMath.sensorToDisplay(
+                sensorCrop,
+                edits.rotation,
+                edits.flipHorizontal,
+                edits.flipVertical
+            )
+            val targetRatio = CropOverlayMath.resolveTargetDisplayRatio(preset, displayCrop, displayAspect)
+                ?: return edits
+            val fittedDisplay = CropOverlayMath.fitDisplayCropToAspect(displayCrop, targetRatio, displayAspect)
+            val updatedSensor = CropOverlayMath.displayToSensor(
+                fittedDisplay,
+                edits.rotation,
+                edits.flipHorizontal,
+                edits.flipVertical
+            )
+            return applyCropRectToEdits(edits, updatedSensor)
+        }
+
+        fun flipCropOrientationOnEdits(
+            edits: EditSettings,
+            texWidth: Int,
+            texHeight: Int
+        ): EditSettings {
+            val displayAspect = CropOverlayMath.displayAspectRatio(texWidth, texHeight, edits.rotation)
+            val sensorCrop = NormalizedCropRect(edits.cropLeft, edits.cropTop, edits.cropRight, edits.cropBottom)
+            val displayCrop = CropOverlayMath.sensorToDisplay(
+                sensorCrop,
+                edits.rotation,
+                edits.flipHorizontal,
+                edits.flipVertical
+            )
+            val flippedDisplay = CropOverlayMath.flipDisplayCropOrientation(displayCrop, displayAspect)
+            val updatedSensor = CropOverlayMath.displayToSensor(
+                flippedDisplay,
+                edits.rotation,
+                edits.flipHorizontal,
+                edits.flipVertical
+            )
+            return applyCropRectToEdits(edits, updatedSensor)
+        }
+
+        fun resetCropAndGeometryOnEdits(edits: EditSettings): EditSettings {
+            return edits.copy(
+                `cropLeft` = 0.0f,
+                `cropTop` = 0.0f,
+                `cropRight` = 1.0f,
+                `cropBottom` = 1.0f,
+                `cropAngle` = 0.0f,
+                `cropConstrain` = true
+            )
         }
 
         fun computeHistogramForEdits(

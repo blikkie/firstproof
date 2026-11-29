@@ -6,10 +6,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import photo.firstproof.camera.core.darkroom.NormalizedCropRect
 import uniffi.firstproof_core.computeAutoAdjustments
 import uniffi.firstproof_core.computeAutoAdjustmentsFromBuffer
 import uniffi.firstproof_core.computeAutoWhiteBalance
 import uniffi.firstproof_core.computeAutoWhiteBalanceFromBuffer
+import uniffi.firstproof_engine.CropAspectRatioPreset
 import uniffi.firstproof_engine.EmulsionArchetype
 import uniffi.firstproof_engine.EmulsionFormat
 import uniffi.firstproof_engine.EnlargerFilterMode
@@ -351,6 +353,111 @@ fun MainScreenViewModel.toggleVignettingCorrection() {
 }
 
 fun MainScreenViewModel.toggleLensCorrection() = toggleDistortionCorrection()
+
+private fun MainScreenViewModel.resolveActiveImageDimensions(): Pair<Int, Int> {
+    val state = _uiState.value
+    if (state.activeImageWidth > 0 && state.activeImageHeight > 0) {
+        return state.activeImageWidth to state.activeImageHeight
+    }
+    val raw = activeRawPreview?.takeIf { it.first == state.selectedCullingItem?.stem }?.second
+    if (raw != null && raw.width > 0u && raw.height > 0u) {
+        return raw.width.toInt() to raw.height.toInt()
+    }
+    return 4000 to 3000
+}
+
+fun MainScreenViewModel.updateCropRect(sensorCrop: NormalizedCropRect, persistImmediately: Boolean = false) {
+    _uiState.update {
+        it.copy(activeEdits = DarkroomEditsReducer.applyCropRectToEdits(it.activeEdits, sensorCrop))
+    }
+    if (persistImmediately) {
+        scheduleAutoPersistEdits()
+        scheduleHistogramUpdate()
+    }
+}
+
+fun MainScreenViewModel.updateStraightenAngle(angleDegrees: Float, persistImmediately: Boolean = true) {
+    _uiState.update {
+        it.copy(activeEdits = DarkroomEditsReducer.applyStraightenAngleToEdits(it.activeEdits, angleDegrees))
+    }
+    if (persistImmediately) {
+        scheduleAutoPersistEdits()
+    }
+}
+
+fun MainScreenViewModel.commitCropGesture() {
+    scheduleAutoPersistEdits()
+    scheduleHistogramUpdate()
+}
+
+fun MainScreenViewModel.selectCropAspectPreset(preset: CropAspectRatioPreset) {
+    val (texW, texH) = resolveActiveImageDimensions()
+    _uiState.update { current ->
+        current.copy(
+            cropAspectPreset = preset,
+            activeEdits = DarkroomEditsReducer.applyCropAspectPresetToEdits(current.activeEdits, preset, texW, texH)
+        )
+    }
+    scheduleAutoPersistEdits()
+    scheduleHistogramUpdate()
+}
+
+fun MainScreenViewModel.flipCropOrientation() {
+    val (texW, texH) = resolveActiveImageDimensions()
+    _uiState.update { current ->
+        current.copy(
+            activeEdits = DarkroomEditsReducer.flipCropOrientationOnEdits(current.activeEdits, texW, texH)
+        )
+    }
+    scheduleAutoPersistEdits()
+    scheduleHistogramUpdate()
+}
+
+fun MainScreenViewModel.toggleCropConstrain() {
+    _uiState.update {
+        it.copy(activeEdits = DarkroomEditsReducer.toggleCropConstrainOnEdits(it.activeEdits))
+    }
+    scheduleAutoPersistEdits()
+}
+
+fun MainScreenViewModel.rotateClockwise() {
+    _uiState.update {
+        it.copy(activeEdits = DarkroomEditsReducer.rotateClockwiseOnEdits(it.activeEdits))
+    }
+    scheduleAutoPersistEdits()
+}
+
+fun MainScreenViewModel.rotateCounterClockwise() {
+    _uiState.update {
+        it.copy(activeEdits = DarkroomEditsReducer.rotateCounterClockwiseOnEdits(it.activeEdits))
+    }
+    scheduleAutoPersistEdits()
+}
+
+fun MainScreenViewModel.toggleFlipHorizontal() {
+    _uiState.update {
+        it.copy(activeEdits = DarkroomEditsReducer.toggleFlipHorizontalOnEdits(it.activeEdits))
+    }
+    scheduleAutoPersistEdits()
+}
+
+fun MainScreenViewModel.toggleFlipVertical() {
+    _uiState.update {
+        it.copy(activeEdits = DarkroomEditsReducer.toggleFlipVerticalOnEdits(it.activeEdits))
+    }
+    scheduleAutoPersistEdits()
+}
+
+fun MainScreenViewModel.resetCropAndGeometry() {
+    _uiState.update { current ->
+        current.copy(
+            cropAspectPreset = CropAspectRatioPreset.ORIGINAL,
+            activeEdits = DarkroomEditsReducer.resetCropAndGeometryOnEdits(current.activeEdits)
+        )
+    }
+    scheduleAutoPersistEdits()
+    scheduleHistogramUpdate(immediate = true)
+}
 
 fun MainScreenViewModel.updateMetadata(
     title: String?,

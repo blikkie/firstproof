@@ -5,9 +5,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import photo.firstproof.camera.core.capture.DefaultEditSettings
+import photo.firstproof.camera.core.darkroom.CropOverlayMath
+import photo.firstproof.camera.core.darkroom.NormalizedCropRect
 import photo.firstproof.camera.core.darkroom.ToneCurveChannel
 import photo.firstproof.camera.core.darkroom.ToneCurveLutPacker
 import uniffi.firstproof_core.AutoAdjustments
+import uniffi.firstproof_engine.CropAspectRatioPreset
 import uniffi.firstproof_engine.EmulsionArchetype
 import uniffi.firstproof_engine.EmulsionFormat
 import uniffi.firstproof_engine.EmulsionGrainMode
@@ -151,5 +154,74 @@ class DarkroomEditsReducerTest {
 
         val allReset = DarkroomEditsReducer.resetAllToneCurvesOnEdits(masterReset)
         assertEquals(2, allReset.curves.red.size)
+    }
+
+    @Test
+    fun testCropRotateFlipAndAspectReducersPreserveInvariantOrientation() {
+        val base = DefaultEditSettings.create()
+
+        // 90-degree CW/CCW rotation wraparound & H/V flip toggles
+        val r90 = DarkroomEditsReducer.rotateClockwiseOnEdits(base)
+        val r180 = DarkroomEditsReducer.rotateClockwiseOnEdits(r90)
+        val r90Again = DarkroomEditsReducer.rotateCounterClockwiseOnEdits(r180)
+        val r270 = DarkroomEditsReducer.rotateCounterClockwiseOnEdits(base)
+        assertEquals(90, r90.rotation)
+        assertEquals(180, r180.rotation)
+        assertEquals(90, r90Again.rotation)
+        assertEquals(270, r270.rotation)
+
+        val flipped = DarkroomEditsReducer.toggleFlipVerticalOnEdits(
+            DarkroomEditsReducer.toggleFlipHorizontalOnEdits(r90)
+        )
+        assertTrue(flipped.flipHorizontal)
+        assertTrue(flipped.flipVertical)
+
+        // Straighten angle clamping & constrain toggle
+        val straightened = DarkroomEditsReducer.applyStraightenAngleToEdits(flipped, 60.0f)
+        assertEquals(45.0f, straightened.cropAngle, 0.0001f)
+        val negStraightened = DarkroomEditsReducer.applyStraightenAngleToEdits(straightened, -80.0f)
+        assertEquals(-45.0f, negStraightened.cropAngle, 0.0001f)
+        val unconstr = DarkroomEditsReducer.toggleCropConstrainOnEdits(negStraightened)
+        assertFalse(unconstr.cropConstrain)
+
+        // Aspect preset on portrait rotated DNG (4080x3072 @ rotation=90 -> portrait display)
+        val portrait = DarkroomEditsReducer.applyCropAspectPresetToEdits(
+            r90,
+            CropAspectRatioPreset.THREE_TWO,
+            texWidth = 4080,
+            texHeight = 3072
+        )
+        val displayAspect = CropOverlayMath.displayAspectRatio(4080, 3072, portrait.rotation)
+        val displayRect = CropOverlayMath.sensorToDisplay(
+            NormalizedCropRect(portrait.cropLeft, portrait.cropTop, portrait.cropRight, portrait.cropBottom),
+            portrait.rotation,
+            portrait.flipHorizontal,
+            portrait.flipVertical
+        )
+        assertEquals(2.0f / 3.0f, (displayRect.width * displayAspect) / displayRect.height, 0.002f)
+
+        // Flip crop orientation inverts 2:3 -> 3:2 while keeping bounds inside [0, 1]
+        val flippedAspect = DarkroomEditsReducer.flipCropOrientationOnEdits(portrait, 4080, 3072)
+        val flippedDisplay = CropOverlayMath.sensorToDisplay(
+            NormalizedCropRect(flippedAspect.cropLeft, flippedAspect.cropTop, flippedAspect.cropRight, flippedAspect.cropBottom),
+            flippedAspect.rotation,
+            flippedAspect.flipHorizontal,
+            flippedAspect.flipVertical
+        )
+        assertEquals(3.0f / 2.0f, (flippedDisplay.width * displayAspect) / flippedDisplay.height, 0.002f)
+
+        // Reset crop & geometry restores full-frame crop + 0 straighten + constrain=true while keeping rotation & flips
+        val resetGeom = DarkroomEditsReducer.resetCropAndGeometryOnEdits(
+            flipped.copy(cropLeft = 0.2f, cropTop = 0.2f, cropRight = 0.8f, cropBottom = 0.8f, cropAngle = 4.5f, cropConstrain = false)
+        )
+        assertEquals(0.0f, resetGeom.cropLeft, 0.0001f)
+        assertEquals(0.0f, resetGeom.cropTop, 0.0001f)
+        assertEquals(1.0f, resetGeom.cropRight, 0.0001f)
+        assertEquals(1.0f, resetGeom.cropBottom, 0.0001f)
+        assertEquals(0.0f, resetGeom.cropAngle, 0.0001f)
+        assertTrue(resetGeom.cropConstrain)
+        assertEquals(90, resetGeom.rotation)
+        assertTrue(resetGeom.flipHorizontal)
+        assertTrue(resetGeom.flipVertical)
     }
 }
