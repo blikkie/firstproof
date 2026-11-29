@@ -11,7 +11,7 @@ import type {
   LensCorrectionCoefficients,
 } from './WasmBridge';
 
-const VERTEX_SHADER_SRC = `#version 300 es
+export const WEBGL_VERTEX_SHADER_SRC = `#version 300 es
 in vec2 a_position;
 in vec2 a_texCoord;
 
@@ -19,6 +19,7 @@ uniform vec2 u_fitScale;
 uniform float u_zoomScale;
 uniform vec2 u_panOffset;
 uniform vec2 u_flip;
+uniform int u_rotation;
 
 smooth out vec2 _vs2fs_location0;
 
@@ -28,9 +29,42 @@ void main() {
     vec2 uv = a_texCoord;
     if (u_flip.x > 0.5) { uv.x = 1.0 - uv.x; }
     if (u_flip.y > 0.5) { uv.y = 1.0 - uv.y; }
+    if (u_rotation == 90) {
+        uv = vec2(uv.y, 1.0 - uv.x);
+    } else if (u_rotation == 180) {
+        uv = vec2(1.0 - uv.x, 1.0 - uv.y);
+    } else if (u_rotation == 270) {
+        uv = vec2(1.0 - uv.y, uv.x);
+    }
     _vs2fs_location0 = uv;
 }
 `;
+
+/**
+ * Pure reference equivalent of the WebGL vertex shader UV rotation & flip transform,
+ * matching macOS MetalRenderer.calculateQuadUVs and Android DarkroomGeometry.calculateQuadUVs.
+ */
+export function transformQuadUV(
+  u: number,
+  v: number,
+  rotationDegrees: number,
+  flipHorizontal: boolean = false,
+  flipVertical: boolean = false,
+): { u: number; v: number } {
+  let uvX = flipHorizontal ? 1.0 - u : u;
+  let uvY = flipVertical ? 1.0 - v : v;
+  const rot = ((rotationDegrees % 360) + 360) % 360;
+  if (rot === 90) {
+    return { u: uvY, v: 1.0 - uvX };
+  }
+  if (rot === 180) {
+    uvX = 1.0 - uvX;
+    uvY = 1.0 - uvY;
+  } else if (rot === 270) {
+    return { u: 1.0 - uvY, v: uvX };
+  }
+  return { u: uvX, v: uvY };
+}
 
 const EMULSION_MAP: Record<string, number> = {
   None: 0,
@@ -171,7 +205,10 @@ export class WebGLRenderer {
   }
 
   private initProgram(): WebGLProgram {
-    const vert = this.createShader(this.gl.VERTEX_SHADER, VERTEX_SHADER_SRC);
+    const vert = this.createShader(
+      this.gl.VERTEX_SHADER,
+      WEBGL_VERTEX_SHADER_SRC,
+    );
     const frag = this.createShader(
       this.gl.FRAGMENT_SHADER,
       FRAGMENT_SHADER_SRC,
@@ -238,6 +275,7 @@ export class WebGLRenderer {
     this.uLocs.u_zoomScale = this.gl.getUniformLocation(prog, 'u_zoomScale');
     this.uLocs.u_panOffset = this.gl.getUniformLocation(prog, 'u_panOffset');
     this.uLocs.u_flip = this.gl.getUniformLocation(prog, 'u_flip');
+    this.uLocs.u_rotation = this.gl.getUniformLocation(prog, 'u_rotation');
 
     return prog;
   }
@@ -639,6 +677,8 @@ export class WebGLRenderer {
       ? {
           ...edits,
           rotation: 0,
+          flip_horizontal: false,
+          flip_vertical: false,
           crop_left: 0.0,
           crop_top: 0.0,
           crop_right: 1.0,
@@ -648,8 +688,10 @@ export class WebGLRenderer {
         }
       : edits;
 
+    const normRotation = (((effectiveEdits.rotation ?? 0) % 360) + 360) % 360;
+
     const { fitScaleX, fitScaleY } = this.computeFitScale(
-      effectiveEdits.rotation ?? 0,
+      normRotation,
       {
         left: effectiveEdits.crop_left ?? 0.0,
         top: effectiveEdits.crop_top ?? 0.0,
@@ -668,6 +710,7 @@ export class WebGLRenderer {
       effectiveEdits.flip_horizontal ? 1.0 : 0.0,
       effectiveEdits.flip_vertical ? 1.0 : 0.0,
     );
+    gl.uniform1i(this.uLocs.u_rotation, normRotation);
 
     if (this.texture) {
       gl.activeTexture(gl.TEXTURE0);
@@ -789,7 +832,7 @@ export class WebGLRenderer {
     f[64] = edits.print_base_warmth ?? 0.0;
     f[65] = edits.print_process_depth ?? 100.0;
     i[66] = halationMode;
-    i[67] = (((effectiveEdits.rotation ?? 0) % 360) + 360) % 360;
+    i[67] = normRotation;
     f[68] = this.asShotTemperature;
     f[69] = this.asShotTint;
     const hasTca = lc?.has_tca ?? false;
