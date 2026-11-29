@@ -20,6 +20,14 @@ fi
 if command -v fnm >/dev/null 2>&1; then
     eval "$(fnm --fnm-dir "${FNM_DIR:-$HOME/.local/share/fnm}" env --shell bash 2>/dev/null || true)"
 fi
+if ! command -v npm >/dev/null 2>&1; then
+    for fnm_bin in "${FNM_DIR:-$HOME/.local/share/fnm}/aliases/default/bin" "$HOME/Library/Application Support/fnm/aliases/default/bin"; do
+        if [[ -x "$fnm_bin/npm" ]]; then
+            export PATH="$fnm_bin:$PATH"
+            break
+        fi
+    done
+fi
 
 PYTHON="python3"
 if [[ -f "$ROOT_DIR/.venv/bin/python3" ]]; then

@@ -1,4 +1,4 @@
-.PHONY: all check check-all build-core build-bridge build-wasm build-web clean clean-android clean-web test test-swift test-all run bundle build-cli package-dmg package-cli package harvest-hardware venv build-android-bridge build-android-core build-android test-android
+.PHONY: all check check-all anti-slop build-core build-bridge build-app build-wasm build-web-app build-web dev-web lint-web test-web clean clean-android clean-web test test-swift test-all test-parity test-calibration run bundle build-cli package-dmg package-cli package harvest-hardware venv setup-hooks build-android-bridge build-android-core build-android install-android run-android test-android
 
 ARCH := $(shell uname -m)
 UNAME_S := $(shell uname -s)
@@ -19,6 +19,23 @@ else
 	endif
 endif
 
+PYTHON := $(if $(wildcard .venv/bin/python3),.venv/bin/python3,python3)
+
+FNM_BIN := $(shell if ! command -v npm >/dev/null 2>&1; then \
+	for d in "$${FNM_DIR:-$$HOME/.local/share/fnm}/aliases/default/bin" "$$HOME/Library/Application Support/fnm/aliases/default/bin"; do \
+		if [ -x "$$d/npm" ]; then printf '%s' "$$d"; break; fi; \
+	done; \
+fi)
+ifneq ($(FNM_BIN),)
+export PATH := $(FNM_BIN):$(PATH)
+endif
+
+ADB ?= $(shell command -v adb 2>/dev/null || { \
+	for d in "$${ANDROID_HOME:-}" "$${ANDROID_SDK_ROOT:-}" "$$HOME/Android/Sdk" "$$HOME/Library/Android/sdk"; do \
+		if [ -n "$$d" ] && [ -x "$$d/platform-tools/adb" ]; then printf '%s' "$$d/platform-tools/adb"; break; fi; \
+	done; \
+})
+
 all: build-bridge
 
 check:
@@ -26,6 +43,9 @@ check:
 
 check-all:
 	./scripts/check.sh --all
+
+anti-slop:
+	$(PYTHON) scripts/anti_slop_sensor.py
 
 shaders:
 	cargo run -p firstproof-core --bin firstproof-cli -- shaders
@@ -120,8 +140,20 @@ build-wasm:
 	cd firstproof-wasm && wasm-pack build --target web --out-dir pkg
 	cd firstproof-wasm && wasm-pack build --target nodejs --out-dir pkg-node
 
-build-web: build-wasm
-	cd web && npm run build
+build-web-app:
+	npm --prefix web run build
+
+build-web: build-wasm build-web-app
+
+dev-web:
+	npm --prefix web run dev
+
+lint-web:
+	npm --prefix web run lint
+	npm --prefix web run typecheck
+
+test-web:
+	npm --prefix web test $(if $(TEST),-- $(TEST),)
 
 build-android-bridge:
 	cargo build -p firstproof-core
@@ -142,8 +174,15 @@ build-android-core:
 build-android: build-android-core
 	android/gradlew -p android assembleDebug
 
+install-android:
+	android/gradlew -p android installDebug
+
+run-android: install-android
+	@if [ -z "$(ADB)" ]; then echo "Error: adb not found on PATH or in ANDROID_HOME/ANDROID_SDK_ROOT/Android Sdk"; exit 1; fi
+	$(ADB) $(if $(SERIAL),-s $(SERIAL),) shell am start -n photo.firstproof.camera/.MainActivity
+
 test-android:
-	android/gradlew -p android testDebugUnitTest
+	android/gradlew -p android testDebugUnitTest $(foreach t,$(TESTS),--tests "$(t)")
 
 test-parity:
 	GIT_CONFIG_GLOBAL=/dev/null cargo test -p firstproof-core --test dual_engine_synthetic_parity -- --nocapture
