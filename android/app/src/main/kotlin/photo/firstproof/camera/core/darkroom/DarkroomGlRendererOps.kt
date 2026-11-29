@@ -14,13 +14,12 @@ import uniffi.firstproof_engine.EditSettings
  */
 fun DarkroomGlRenderer.loadRawPreview(record: RawPreviewRecord) {
     synchronized(lock) {
-        if (currentLoadedRecord === record && pendingImage == null && hasUploadedTexture) {
+        if (currentLoadedRecord === record) {
             return
         }
         pendingImage = PendingImage.Raw(record)
         currentLoadedRecord = record
         currentLoadedBitmap = null
-        hasUploadedTexture = false
     }
     viewCallback?.requestRender()
 }
@@ -30,13 +29,12 @@ fun DarkroomGlRenderer.loadRawPreview(record: RawPreviewRecord) {
  */
 fun DarkroomGlRenderer.loadBitmap(bitmap: Bitmap) {
     synchronized(lock) {
-        if (currentLoadedBitmap === bitmap && pendingImage == null && hasUploadedTexture) {
+        if (currentLoadedBitmap === bitmap) {
             return
         }
         pendingImage = PendingImage.Srgb(bitmap)
         currentLoadedBitmap = bitmap
         currentLoadedRecord = null
-        hasUploadedTexture = false
     }
     viewCallback?.requestRender()
 }

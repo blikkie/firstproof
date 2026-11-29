@@ -358,8 +358,8 @@ class DarkroomGlRenderer(internal val context: Context) : GLSurfaceView.Renderer
                     GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
                     GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
                     GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
-                    hasUploadedTexture = true
                     synchronized(lock) {
+                        hasUploadedTexture = true
                         needsUniformUpdate = true
                     }
                 }
@@ -379,8 +379,8 @@ class DarkroomGlRenderer(internal val context: Context) : GLSurfaceView.Renderer
                         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
                         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
                         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
-                        hasUploadedTexture = true
                         synchronized(lock) {
+                            hasUploadedTexture = true
                             needsUniformUpdate = true
                         }
                     }
@@ -388,7 +388,8 @@ class DarkroomGlRenderer(internal val context: Context) : GLSurfaceView.Renderer
             }
         }
 
-        if (!hasUploadedTexture) {
+        val textureReady = synchronized(lock) { hasUploadedTexture }
+        if (!textureReady) {
             return
         }
 

@@ -2,11 +2,6 @@ package photo.firstproof.camera.ui.edit
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,12 +20,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -43,11 +37,14 @@ import kotlinx.coroutines.withContext
 import photo.firstproof.camera.core.capture.DefaultEditSettings
 import photo.firstproof.camera.core.culling.CullingItem
 import photo.firstproof.camera.core.darkroom.AgxDarkroomSurfaceView
+import photo.firstproof.camera.core.darkroom.DarkroomGeometry
+import photo.firstproof.camera.core.darkroom.DarkroomViewportZoom
 import photo.firstproof.camera.core.darkroom.NormalizedCropRect
 import photo.firstproof.camera.ui.common.AccentAmber
 import photo.firstproof.camera.ui.common.TextSecondary
 import uniffi.firstproof_core.LensCorrectionCoefficientsRecord
 import uniffi.firstproof_core.clearActiveHistogramRawBuffer
+import uniffi.firstproof_core.decodeRawPreview
 import uniffi.firstproof_core.decodeRawPreviewBinned
 import uniffi.firstproof_core.RawPreviewRecord
 import uniffi.firstproof_engine.CropAspectRatioPreset
@@ -75,8 +72,6 @@ fun DarkroomCanvas(
     onCropGestureEnd: () -> Unit = {},
     onNavigateNext: () -> Unit,
     onNavigatePrevious: () -> Unit,
-    onQuickPick: () -> Unit,
-    onQuickReject: () -> Unit,
     onRawPreviewLoaded: (stem: String, record: RawPreviewRecord?) -> Unit = { _, _ -> },
     onImageDimensionsLoaded: (stem: String, width: Int, height: Int) -> Unit = { _, _, _ -> },
     onThumbnailCaptured: (stem: String, bitmap: Bitmap) -> Unit = { _, _ -> },
@@ -90,6 +85,9 @@ fun DarkroomCanvas(
     var surfaceView by remember { mutableStateOf<AgxDarkroomSurfaceView?>(null) }
     var currentRecord by remember { mutableStateOf<RawPreviewRecord?>(null) }
     var currentBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var isBinnedRaw by remember { mutableStateOf(false) }
+    var fullResLoadedStem by remember { mutableStateOf<String?>(null) }
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var isTextureLoaded by remember { mutableStateOf(false) }
     var isPeekingOriginal by remember { mutableStateOf(false) }
 
@@ -100,6 +98,25 @@ fun DarkroomCanvas(
     val latestLensCoefficients by rememberUpdatedState(
         if (isEditsSynced) lensCoefficients else null
     )
+    val texW = currentRecord?.width?.toInt() ?: currentBitmap?.width ?: 0
+    val texH = currentRecord?.height?.toInt() ?: currentBitmap?.height ?: 0
+    val fullImgW = if (isBinnedRaw) texW * 2 else texW
+    val fullImgH = if (isBinnedRaw) texH * 2 else texH
+    val fitScale = DarkroomGeometry.computeFitScale(
+        canvasSize.width, canvasSize.height, texW, texH, latestEdits.rotation,
+        latestEdits.cropLeft, latestEdits.cropTop, latestEdits.cropRight, latestEdits.cropBottom, isCropModeActive
+    )
+    val zoomScale100 = DarkroomViewportZoom.computeZoomScale100(
+        canvasSize.width, canvasSize.height, fullImgW, fullImgH, latestEdits.rotation,
+        latestEdits.cropLeft, latestEdits.cropTop, latestEdits.cropRight, latestEdits.cropBottom, isCropModeActive
+    )
+    val latestFitScale by rememberUpdatedState(fitScale)
+    val latestZoomScale100 by rememberUpdatedState(zoomScale100)
+    val latestMaxZoom by rememberUpdatedState(DarkroomViewportZoom.computeMaxZoomScale(zoomScale100))
+    val latestScale by rememberUpdatedState(scale)
+    val latestIsTextureLoaded by rememberUpdatedState(isTextureLoaded)
+    val latestNavigateNext by rememberUpdatedState(onNavigateNext)
+    val latestNavigatePrevious by rememberUpdatedState(onNavigatePrevious)
 
     // Ensure Original Peek and Rust histogram RAW buffer never leak across composition disposal
     DisposableEffect(Unit) {
@@ -130,6 +147,8 @@ fun DarkroomCanvas(
         panOffset = Offset.Zero
         isTextureLoaded = false
         isPeekingOriginal = false
+        isBinnedRaw = false
+        fullResLoadedStem = null
         currentRecord = null
         currentBitmap = null
         surfaceView?.setShowOriginal(false)
@@ -145,6 +164,7 @@ fun DarkroomCanvas(
                     if (rawRecord != null) {
                         withContext(Dispatchers.Main) {
                             currentRecord = rawRecord
+                            isBinnedRaw = true
                             currentBitmap = null
                             surfaceView?.loadRawPreview(rawRecord)
                             surfaceView?.setLensCoefficients(latestLensCoefficients)
@@ -248,6 +268,28 @@ fun DarkroomCanvas(
         surfaceView?.updateTransform(scale, panOffset.x, panOffset.y)
     }
 
+    // Lazy full-resolution RAW upgrade when inspecting >= 2.0x without impacting 10-15ms culling
+    val wantsFullRes = isTextureLoaded && !isCropModeActive && scale >= DarkroomViewportZoom.FULL_RES_UPGRADE_THRESHOLD
+    LaunchedEffect(item?.stem, wantsFullRes) {
+        val currentItem = item ?: return@LaunchedEffect
+        val binned = currentRecord ?: return@LaunchedEffect
+        if (!wantsFullRes || !isBinnedRaw || fullResLoadedStem == currentItem.stem || !currentItem.dngFile.exists()) {
+            return@LaunchedEffect
+        }
+        delay(150L)
+        val full = withContext(Dispatchers.IO) {
+            decodeRawPreview(currentItem.dngFile.absolutePath, DarkroomViewportZoom.FULL_RES_MAX_DIMENSION)
+        } ?: return@LaunchedEffect
+        val upgraded = full.copy(
+            asShotTemperature = binned.asShotTemperature,
+            asShotTint = binned.asShotTint,
+            orientation = binned.orientation
+        )
+        currentRecord = upgraded
+        isBinnedRaw = false
+        fullResLoadedStem = currentItem.stem
+    }
+
     // Sync press-and-hold Original Peek state with GPU renderer
     LaunchedEffect(isPeekingOriginal, isTextureLoaded) {
         if (isTextureLoaded) {
@@ -292,125 +334,40 @@ fun DarkroomCanvas(
             val navigationGestures = if (isCropModeActive) {
                 Modifier
             } else {
-                Modifier
-                    .pointerInput(item.stem, isTextureLoaded) {
-                        if (!isTextureLoaded) return@pointerInput
-                        // Stationary long-press-and-hold Original Peek (>=250ms); aborts on pinch, pan/swipe, or early lift
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = true)
-                            val aborted = withTimeoutOrNull(250L) {
-                                while (true) {
-                                    val event = awaitPointerEvent(PointerEventPass.Main)
-                                    val pressedCount = event.changes.count { it.pressed }
-                                    if (pressedCount != 1) {
-                                        return@withTimeoutOrNull true
-                                    }
-                                    val moveDist = (event.changes.first().position - down.position).getDistance()
-                                    if (moveDist > viewConfiguration.touchSlop) {
-                                        return@withTimeoutOrNull true
-                                    }
-                                }
-                                @Suppress("UNREACHABLE_CODE")
-                                false
-                            } ?: false
-
-                            if (!aborted) {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                isPeekingOriginal = true
-                                try {
-                                    do {
-                                        val event = awaitPointerEvent(PointerEventPass.Main)
-                                        event.changes.forEach { it.consume() }
-                                    } while (event.changes.any { it.pressed })
-                                } finally {
-                                    isPeekingOriginal = false
-                                }
-                            } else {
-                                while (currentEvent.changes.any { it.pressed }) {
-                                    awaitPointerEvent(PointerEventPass.Main)
-                                }
-                            }
-                        }
-                    }
-                    .pointerInput(item.stem) {
-                        detectTransformGestures { _, pan, zoom, _ ->
-                            val newScale = (scale * zoom).coerceIn(1.0f, 6.0f)
-                            scale = newScale
-                            if (newScale > 1.0f) {
-                                panOffset = Offset(
-                                    x = panOffset.x + pan.x,
-                                    y = panOffset.y + pan.y
-                                )
-                            } else {
-                                panOffset = Offset.Zero
-                            }
-                            surfaceView?.updateTransform(scale, panOffset.x, panOffset.y)
-                        }
-                    }
-                    .pointerInput(item.stem) {
-                        detectTapGestures(
-                            onDoubleTap = { tapOffset ->
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                if (scale > 1.2f) {
-                                    scale = 1.0f
-                                    panOffset = Offset.Zero
-                                } else {
-                                    scale = 2.5f
-                                    panOffset = Offset(
-                                        x = (size.width / 2f - tapOffset.x) * 1.5f,
-                                        y = (size.height / 2f - tapOffset.y) * 1.5f
-                                    )
-                                }
-                                surfaceView?.updateTransform(scale, panOffset.x, panOffset.y)
-                            }
+                Modifier.darkroomCanvasGestures(
+                    itemStem = item.stem,
+                    getIsTextureLoaded = { latestIsTextureLoaded },
+                    getScale = { latestScale },
+                    onTransform = { centroid, pan, zoom, size ->
+                        val updated = DarkroomViewportZoom.applyPinchTransform(
+                            scale, panOffset.x, panOffset.y, centroid.x, centroid.y, pan.x, pan.y,
+                            zoom, size.width, size.height, latestFitScale.first, latestFitScale.second, latestMaxZoom
                         )
-                    }
-                    .pointerInput(item.stem) {
-                        // Swipe triage detector active when at 1.0x nominal scale
-                        var totalDragX = 0f
-                        var totalDragY = 0f
-                        detectDragGestures(
-                            onDragStart = {
-                                totalDragX = 0f
-                                totalDragY = 0f
-                            },
-                            onDrag = { change, dragAmount ->
-                                if (scale <= 1.05f) {
-                                    change.consume()
-                                    totalDragX += dragAmount.x
-                                    totalDragY += dragAmount.y
-                                }
-                            },
-                            onDragEnd = {
-                                if (scale <= 1.05f) {
-                                    val threshold = 90f
-                                    if (kotlin.math.abs(totalDragX) > kotlin.math.abs(totalDragY)) {
-                                        if (totalDragX < -threshold) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onNavigateNext()
-                                        } else if (totalDragX > threshold) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onNavigatePrevious()
-                                        }
-                                    } else {
-                                        if (totalDragY < -threshold) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            onQuickPick()
-                                        } else if (totalDragY > threshold) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            onQuickReject()
-                                        }
-                                    }
-                                }
-                            }
+                        scale = updated.scale
+                        panOffset = Offset(updated.panX, updated.panY)
+                        surfaceView?.updateTransform(scale, panOffset.x, panOffset.y)
+                    },
+                    onDoubleTap = { tapOffset, size ->
+                        val updated = DarkroomViewportZoom.applyDoubleTapZoom(
+                            scale, tapOffset.x, tapOffset.y, size.width, size.height,
+                            latestFitScale.first, latestFitScale.second, latestZoomScale100, latestMaxZoom
                         )
-                    }
+                        scale = updated.scale
+                        panOffset = Offset(updated.panX, updated.panY)
+                        surfaceView?.updateTransform(scale, panOffset.x, panOffset.y)
+                    },
+                    onPeekingOriginalChange = { isPeekingOriginal = it },
+                    onNavigateNext = { latestNavigateNext() },
+                    onNavigatePrevious = { latestNavigatePrevious() },
+                    onHaptic = { type -> haptic.performHapticFeedback(type) }
+                )
             }
 
             // Interactive gesture + GL canvas layer
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .onSizeChanged { canvasSize = it }
                     .then(navigationGestures),
                 contentAlignment = Alignment.Center
             ) {
@@ -444,8 +401,6 @@ fun DarkroomCanvas(
 
                 // Stationary Crop & Straighten Overlay
                 if (isCropModeActive && isTextureLoaded) {
-                    val texW = currentRecord?.width?.toInt() ?: currentBitmap?.width ?: 0
-                    val texH = currentRecord?.height?.toInt() ?: currentBitmap?.height ?: 0
                     CropOverlay(
                         itemStem = item.stem,
                         activeEdits = activeEdits,
@@ -488,7 +443,12 @@ fun DarkroomCanvas(
             isPeekingOriginal = isPeekingOriginal,
             isClippingOverlayActive = isClippingOverlayActive,
             isCropModeActive = isCropModeActive,
-            onPeekingOriginalChange = { isPeekingOriginal = it }
+            onPeekingOriginalChange = { isPeekingOriginal = it },
+            onResetZoom = {
+                scale = 1.0f
+                panOffset = Offset.Zero
+                surfaceView?.updateTransform(1.0f, 0f, 0f)
+            }
         )
     }
 }

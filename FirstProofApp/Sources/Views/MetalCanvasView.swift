@@ -327,7 +327,8 @@ public struct MetalCanvasView: NSViewRepresentable {
         
         func handlePinch(scaleMultiplier: Float) {
             guard let renderer = renderer, let view = nsView, let vm = viewModel else { return }
-            let newScale = max(1.0, min(16.0, renderer.zoomScale * scaleMultiplier))
+            let maxZoom = max(16.0, renderer.zoomScale100 * 8.0)
+            let newScale = max(1.0, min(maxZoom, renderer.zoomScale * scaleMultiplier))
             renderer.zoomScale = newScale
             if newScale <= 1.05 {
                 renderer.panOffset = .zero

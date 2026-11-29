@@ -342,7 +342,7 @@ export class CanvasViewportController {
 
     const oldScale = this.zoomScale;
     const target100 = this.getZoomScale100();
-    const maxScale = Math.max(4.0, target100 * 2.5);
+    const maxScale = Math.max(16.0, target100 * 8.0);
     const newScale = Math.min(Math.max(oldScale * zoomFactor, 1.0), maxScale);
 
     if (Math.abs(newScale - oldScale) < 0.001) return;

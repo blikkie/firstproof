@@ -718,7 +718,8 @@ extension AppViewModel {
     }
     
     public func applyZoomScale(_ scale: Float) {
-        zoomScale = min(max(scale, 0.5), 10.0)
+        let maxZoom = max(16.0, zoomScale100 * 8.0)
+        zoomScale = min(max(scale, 0.5), maxZoom)
         if zoomScale <= 1.05 {
             panOffset = .zero
         }

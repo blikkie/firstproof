@@ -281,8 +281,6 @@ private fun DarkroomCanvasHost(
         onCropGestureEnd = { viewModel.commitCropGesture() },
         onNavigateNext = { viewModel.selectNextCullingItem() },
         onNavigatePrevious = { viewModel.selectPreviousCullingItem() },
-        onQuickPick = { viewModel.setCullingStatus("PICK") },
-        onQuickReject = { viewModel.setCullingStatus("REJECT") },
         onRawPreviewLoaded = { stem, record -> viewModel.onRawPreviewLoaded(stem, record) },
         onImageDimensionsLoaded = { stem, width, height -> viewModel.onImageDimensionsLoaded(stem, width, height) },
         onThumbnailCaptured = { stem, bmp -> viewModel.onThumbnailSnapshotCaptured(stem, bmp) }

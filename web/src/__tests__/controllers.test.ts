@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CanvasViewportController } from '../controllers/CanvasViewportController';
 import { ComparisonSliderController } from '../controllers/ComparisonSliderController';
 import {
   type InspectorDelegate,
@@ -792,6 +793,72 @@ describe('Controller & First-Responder Architecture', () => {
       expect(
         document.getElementById('lens-telemetry-vignetting')?.textContent,
       ).toBe('Vignetting: Calibrated');
+    });
+  });
+
+  describe('CanvasViewportController Deep Pinch Zoom', () => {
+    it('allows wheel/pinch zoom beyond 6x up to max(16.0, target100 * 8.0)', () => {
+      const canvas = document.createElement('canvas');
+      const wrapper = document.createElement('div');
+      const zoomBadge = document.createElement('div');
+      wrapper.appendChild(canvas);
+      document.body.appendChild(wrapper);
+      document.body.appendChild(zoomBadge);
+
+      Object.defineProperty(wrapper, 'clientWidth', { value: 800 });
+      Object.defineProperty(wrapper, 'clientHeight', { value: 600 });
+      wrapper.getBoundingClientRect = () =>
+        ({
+          left: 0,
+          top: 0,
+          right: 800,
+          bottom: 600,
+          width: 800,
+          height: 600,
+          x: 0,
+          y: 0,
+          toJSON: () => {},
+        }) as DOMRect;
+
+      const onRender = vi.fn();
+      const controller = new CanvasViewportController(
+        canvas,
+        wrapper,
+        zoomBadge,
+        {
+          onRender,
+          isCropActive: () => false,
+          getEdits: () => getDefaultEdits(true),
+          getImageDimensions: () => ({
+            width: 2000,
+            height: 1500,
+            rawWidth: 4000,
+            rawHeight: 3000,
+          }),
+        },
+      );
+      controller.bind();
+
+      // target100 = 4000 / 800 = 5.0 -> maxScale = max(16.0, 5.0 * 8.0) = 40.0
+      for (let i = 0; i < 6; i++) {
+        const wheelEvt = new WheelEvent('wheel', {
+          bubbles: true,
+          cancelable: true,
+        });
+        Object.defineProperties(wheelEvt, {
+          ctrlKey: { value: true },
+          deltaY: { value: -100 },
+          clientX: { value: 400 },
+          clientY: { value: 300 },
+        });
+        wrapper.dispatchEvent(wheelEvt);
+      }
+
+      expect(controller.getZoom()).toBeGreaterThan(16.0);
+      expect(controller.getZoom()).toBeLessThanOrEqual(40.0);
+      expect(onRender).toHaveBeenCalled();
+
+      controller.unbind();
     });
   });
 });

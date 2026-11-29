@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import photo.firstproof.camera.core.culling.CullingItem
+import photo.firstproof.camera.core.darkroom.DarkroomViewportZoom
 import photo.firstproof.camera.ui.common.AccentAmber
 import photo.firstproof.camera.ui.common.PickGreen
 import photo.firstproof.camera.ui.common.RejectRed
@@ -43,13 +45,14 @@ internal fun BoxScope.DarkroomCanvasOverlays(
     isPeekingOriginal: Boolean,
     isClippingOverlayActive: Boolean,
     isCropModeActive: Boolean,
-    onPeekingOriginalChange: (Boolean) -> Unit
+    onPeekingOriginalChange: (Boolean) -> Unit,
+    onResetZoom: () -> Unit = {}
 ) {
     val haptic = LocalHapticFeedback.current
 
     // Loupe Zoom Indicator Badge
     AnimatedVisibility(
-        visible = scale > 1.2f && !isCropModeActive,
+        visible = scale > 1.05f && !isCropModeActive,
         enter = fadeIn(),
         exit = fadeOut(),
         modifier = Modifier
@@ -60,10 +63,11 @@ internal fun BoxScope.DarkroomCanvasOverlays(
             modifier = Modifier
                 .clip(RoundedCornerShape(4.dp))
                 .background(Color.Black.copy(alpha = 0.75f))
+                .clickable { onResetZoom() }
                 .padding(horizontal = 8.dp, vertical = 4.dp)
         ) {
             Text(
-                text = "100% LOUPE",
+                text = DarkroomViewportZoom.formatZoomBadge(scale),
                 color = AccentAmber,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
