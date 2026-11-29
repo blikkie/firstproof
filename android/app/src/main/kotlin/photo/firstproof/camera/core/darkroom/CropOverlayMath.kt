@@ -302,6 +302,7 @@ object CropOverlayMath {
                     bottom = (yCenter + newH * 0.5f).coerceIn(0.0f, 1.0f)
                 )
             }
+
             CropDragHandle.LEFT -> {
                 val maxW = maxOf(0.01f, minOf(start.right, 2.0f * minOf(yCenter, 1.0f - yCenter) * normRatio))
                 val newW = (w0 - deltaU).coerceIn(minOf(MIN_CROP_SIZE, maxW), maxW)
@@ -313,6 +314,7 @@ object CropOverlayMath {
                     bottom = (yCenter + newH * 0.5f).coerceIn(0.0f, 1.0f)
                 )
             }
+
             CropDragHandle.BOTTOM -> {
                 val maxH = maxOf(0.01f, minOf(1.0f - start.top, 2.0f * minOf(xCenter, 1.0f - xCenter) / normRatio))
                 val newH = (h0 + deltaV).coerceIn(minOf(MIN_CROP_SIZE, maxH), maxH)
@@ -324,6 +326,7 @@ object CropOverlayMath {
                     bottom = (start.top + newH).coerceIn(0.0f, 1.0f)
                 )
             }
+
             CropDragHandle.TOP -> {
                 val maxH = maxOf(0.01f, minOf(start.bottom, 2.0f * minOf(xCenter, 1.0f - xCenter) / normRatio))
                 val newH = (h0 - deltaV).coerceIn(minOf(MIN_CROP_SIZE, maxH), maxH)
@@ -335,6 +338,7 @@ object CropOverlayMath {
                     bottom = start.bottom
                 )
             }
+
             CropDragHandle.BOTTOM_RIGHT -> {
                 val delta = (deltaU + deltaV * normRatio) * 0.5f
                 val maxW = maxOf(0.01f, minOf(1.0f - start.left, (1.0f - start.top) * normRatio))
@@ -347,6 +351,7 @@ object CropOverlayMath {
                     bottom = (start.top + newH).coerceIn(0.0f, 1.0f)
                 )
             }
+
             CropDragHandle.TOP_RIGHT -> {
                 val delta = (deltaU - deltaV * normRatio) * 0.5f
                 val maxW = maxOf(0.01f, minOf(1.0f - start.left, start.bottom * normRatio))
@@ -359,6 +364,7 @@ object CropOverlayMath {
                     bottom = start.bottom
                 )
             }
+
             CropDragHandle.BOTTOM_LEFT -> {
                 val delta = (-deltaU + deltaV * normRatio) * 0.5f
                 val maxW = maxOf(0.01f, minOf(start.right, (1.0f - start.top) * normRatio))
@@ -371,6 +377,7 @@ object CropOverlayMath {
                     bottom = (start.top + newH).coerceIn(0.0f, 1.0f)
                 )
             }
+
             CropDragHandle.TOP_LEFT -> {
                 val delta = (-deltaU - deltaV * normRatio) * 0.5f
                 val maxW = maxOf(0.01f, minOf(start.right, start.bottom * normRatio))
@@ -383,6 +390,7 @@ object CropOverlayMath {
                     bottom = start.bottom
                 )
             }
+
             else -> start
         }
     }
@@ -396,31 +404,39 @@ object CropOverlayMath {
         CropDragHandle.TOP -> start.copy(
             top = (start.top + deltaV).coerceIn(0.0f, start.bottom - MIN_CROP_SIZE)
         )
+
         CropDragHandle.BOTTOM -> start.copy(
             bottom = (start.bottom + deltaV).coerceIn(start.top + MIN_CROP_SIZE, 1.0f)
         )
+
         CropDragHandle.LEFT -> start.copy(
             left = (start.left + deltaU).coerceIn(0.0f, start.right - MIN_CROP_SIZE)
         )
+
         CropDragHandle.RIGHT -> start.copy(
             right = (start.right + deltaU).coerceIn(start.left + MIN_CROP_SIZE, 1.0f)
         )
+
         CropDragHandle.TOP_LEFT -> start.copy(
             left = (start.left + deltaU).coerceIn(0.0f, start.right - MIN_CROP_SIZE),
             top = (start.top + deltaV).coerceIn(0.0f, start.bottom - MIN_CROP_SIZE)
         )
+
         CropDragHandle.TOP_RIGHT -> start.copy(
             right = (start.right + deltaU).coerceIn(start.left + MIN_CROP_SIZE, 1.0f),
             top = (start.top + deltaV).coerceIn(0.0f, start.bottom - MIN_CROP_SIZE)
         )
+
         CropDragHandle.BOTTOM_LEFT -> start.copy(
             left = (start.left + deltaU).coerceIn(0.0f, start.right - MIN_CROP_SIZE),
             bottom = (start.bottom + deltaV).coerceIn(start.top + MIN_CROP_SIZE, 1.0f)
         )
+
         CropDragHandle.BOTTOM_RIGHT -> start.copy(
             right = (start.right + deltaU).coerceIn(start.left + MIN_CROP_SIZE, 1.0f),
             bottom = (start.bottom + deltaV).coerceIn(start.top + MIN_CROP_SIZE, 1.0f)
         )
+
         else -> start
     }
 
