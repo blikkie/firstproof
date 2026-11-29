@@ -655,4 +655,32 @@ class MainScreenViewModelTest {
         val cropState = toggledState.copy(editCategory = EditCategory.CROP)
         assertTrue(cropState.isCropModeActive)
     }
+
+    @Test
+    fun testShareLaunchActionResolvesKeyguardAndContextTask() {
+        assertEquals(
+            ShareLaunchAction.DISMISS_KEYGUARD_THEN_START,
+            resolveShareLaunchAction(hasActivity = true, isActivityAlive = true, isKeyguardLocked = true)
+        )
+        assertEquals(
+            ShareLaunchAction.START_IN_ACTIVITY_TASK,
+            resolveShareLaunchAction(hasActivity = true, isActivityAlive = true, isKeyguardLocked = false)
+        )
+        assertEquals(
+            ShareLaunchAction.ABORT_DEAD_ACTIVITY,
+            resolveShareLaunchAction(hasActivity = true, isActivityAlive = false, isKeyguardLocked = false)
+        )
+        assertEquals(
+            ShareLaunchAction.ABORT_DEAD_ACTIVITY,
+            resolveShareLaunchAction(hasActivity = true, isActivityAlive = false, isKeyguardLocked = true)
+        )
+        assertEquals(
+            ShareLaunchAction.START_NEW_TASK,
+            resolveShareLaunchAction(hasActivity = false, isActivityAlive = false, isKeyguardLocked = false)
+        )
+        assertEquals(
+            ShareLaunchAction.REQUIRE_UNLOCK,
+            resolveShareLaunchAction(hasActivity = false, isActivityAlive = false, isKeyguardLocked = true)
+        )
+    }
 }

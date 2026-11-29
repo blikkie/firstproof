@@ -1,7 +1,12 @@
 package photo.firstproof.camera.ui.main
 
+import android.app.Activity
 import android.app.Application
+import android.app.KeyguardManager
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.graphics.Bitmap
 import android.util.Log
 import androidx.lifecycle.viewModelScope
@@ -97,38 +102,132 @@ fun MainScreenViewModel.shareCurrentProof(
 
     _uiState.update { it.copy(isSharingProof = true, exportErrorMessage = null) }
     viewModelScope.launch(Dispatchers.IO) {
-        try {
-            val chooserIntent = shareService.createShareChooserIntent(current, edits, effectiveOptions, lensCoeffs)
-            withContext(Dispatchers.Main) {
-                if (chooserIntent != null) {
-                    _uiState.update {
-                        it.copy(
-                            isSharingProof = false,
-                            isExportSheetOpen = false,
-                            exportErrorMessage = null
-                        )
-                    }
-                    chooserIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    context.startActivity(chooserIntent)
-                } else {
-                    _uiState.update {
-                        it.copy(
-                            isSharingProof = false,
-                            exportErrorMessage = "Could not render archival proof for sharing."
-                        )
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            Log.e("MainScreenViewModel", "Share proof failed: ${e.message}", e)
-            withContext(Dispatchers.Main) {
+        val chooserIntent = shareService.createShareChooserIntent(current, edits, effectiveOptions, lensCoeffs)
+        withContext(Dispatchers.Main) {
+            if (chooserIntent != null) {
+                launchShareChooser(context, chooserIntent)
+            } else {
                 _uiState.update {
                     it.copy(
                         isSharingProof = false,
-                        exportErrorMessage = e.message ?: "Export failed."
+                        exportErrorMessage = "Could not render archival proof for sharing."
                     )
                 }
             }
+        }
+    }
+}
+
+internal enum class ShareLaunchAction {
+    DISMISS_KEYGUARD_THEN_START,
+    START_IN_ACTIVITY_TASK,
+    START_NEW_TASK,
+    REQUIRE_UNLOCK,
+    ABORT_DEAD_ACTIVITY
+}
+
+internal fun resolveShareLaunchAction(
+    hasActivity: Boolean,
+    isActivityAlive: Boolean,
+    isKeyguardLocked: Boolean
+): ShareLaunchAction {
+    return when {
+        hasActivity && !isActivityAlive -> ShareLaunchAction.ABORT_DEAD_ACTIVITY
+        hasActivity && isKeyguardLocked -> ShareLaunchAction.DISMISS_KEYGUARD_THEN_START
+        hasActivity -> ShareLaunchAction.START_IN_ACTIVITY_TASK
+        isKeyguardLocked -> ShareLaunchAction.REQUIRE_UNLOCK
+        else -> ShareLaunchAction.START_NEW_TASK
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> {
+        val base = baseContext
+        if (base == null || base === this) null else base.findActivity()
+    }
+    else -> null
+}
+
+private fun MainScreenViewModel.launchShareChooser(context: Context, chooserIntent: Intent) {
+    val activity = context.findActivity()
+    val hasActivity = activity != null
+    val isActivityAlive = activity != null && !activity.isFinishing && !activity.isDestroyed
+    val keyguardManager = context.getSystemService(KeyguardManager::class.java)
+    val isLocked = keyguardManager?.isKeyguardLocked == true
+
+    fun startChooserNow(starter: () -> Unit) {
+        try {
+            starter()
+            _uiState.update {
+                it.copy(
+                    isSharingProof = false,
+                    isExportSheetOpen = false,
+                    exportErrorMessage = null
+                )
+            }
+        } catch (e: ActivityNotFoundException) {
+            Log.e("MainScreenViewModel", "No activity found to handle share chooser: ${e.message}", e)
+            _uiState.update {
+                it.copy(
+                    isSharingProof = false,
+                    exportErrorMessage = "No share handler available on this device."
+                )
+            }
+        }
+    }
+
+    when (resolveShareLaunchAction(hasActivity = hasActivity, isActivityAlive = isActivityAlive, isKeyguardLocked = isLocked)) {
+        ShareLaunchAction.ABORT_DEAD_ACTIVITY -> {
+            _uiState.update { it.copy(isSharingProof = false) }
+        }
+        ShareLaunchAction.REQUIRE_UNLOCK -> {
+            _uiState.update {
+                it.copy(
+                    isSharingProof = false,
+                    exportErrorMessage = "Unlock device to share archival proof."
+                )
+            }
+        }
+        ShareLaunchAction.START_IN_ACTIVITY_TASK -> {
+            startChooserNow { activity!!.startActivity(chooserIntent) }
+        }
+        ShareLaunchAction.START_NEW_TASK -> {
+            chooserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startChooserNow { context.applicationContext.startActivity(chooserIntent) }
+        }
+        ShareLaunchAction.DISMISS_KEYGUARD_THEN_START -> {
+            val activeActivity = activity!!
+            keyguardManager!!.requestDismissKeyguard(
+                activeActivity,
+                object : KeyguardManager.KeyguardDismissCallback() {
+                    override fun onDismissSucceeded() {
+                        if (activeActivity.isFinishing || activeActivity.isDestroyed) {
+                            _uiState.update { it.copy(isSharingProof = false) }
+                            return
+                        }
+                        startChooserNow { activeActivity.startActivity(chooserIntent) }
+                    }
+
+                    override fun onDismissCancelled() {
+                        _uiState.update {
+                            it.copy(
+                                isSharingProof = false,
+                                exportErrorMessage = "Unlock device to share archival proof."
+                            )
+                        }
+                    }
+
+                    override fun onDismissError() {
+                        _uiState.update {
+                            it.copy(
+                                isSharingProof = false,
+                                exportErrorMessage = "Could not unlock device to open share sheet."
+                            )
+                        }
+                    }
+                }
+            )
         }
     }
 }
