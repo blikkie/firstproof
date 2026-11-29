@@ -7,13 +7,11 @@ This document strictly tracks pending and deferred features calibrated against o
 ---
 
 ## 🚀 Immediate Next Up
-1. **Mobile Darkroom Parity (Increments 0–7)**:
-   - See [mobile_darkroom_parity.md](../specs/mobile_darkroom_parity.md) for the step-by-step incremental plan decoupling camera presets from darkroom state, restoring canonical `darkroom.wgsl` + Linear Rec.2020 `RGBA16F` binned RAW intake, and bringing full Web/macOS darkroom parity to Android.
-2. **Milestone 6: Local Peer-to-Peer Wi-Fi Sync Bridge & Desktop Pairing**:
+1. **Milestone 6: Local Peer-to-Peer Wi-Fi Sync Bridge & Desktop Pairing**:
    - Ephemeral QR code pairing with First Proof macOS desktop (Ed25519 / mTLS) and mDNS/NSD discovery (`_firstproof._tcp`).
    - Bidirectional differential sync of master RAW captures and `.xmp` culling state over local Wi-Fi without cloud intermediaries.
-3. **macOS Desktop Release Packaging & Notarization** (Epic 13 in `execution_checklist.md`).
-4. **Story 5.1: First Proof Local Peer-to-Peer Sync Bridge & Cloud Liberation** (Post-v1).
+2. **macOS Desktop Release Packaging & Notarization** (Epic 13 in `execution_checklist.md`).
+3. **Story 5.1: First Proof Local Peer-to-Peer Sync Bridge & Cloud Liberation** (Post-v1).
 
 ---
 
@@ -100,12 +98,9 @@ This document strictly tracks pending and deferred features calibrated against o
 ### 5.6 Epic: First Proof Android Camera App — Pure Optical Capture & Tactile Darkroom
 *Brings the quiet presence, tactile pleasure, and deliberate pace of manual camera craft to mobile devices: "Pure capture. Honest color. Zero digital plastic."*
 
-> **Completed Milestones**: Milestones 1, 2, 3, 4, and Milestone 5 Foundation (Low-Level Sensor Interop & Pure RAW Capture, Real-Time AgX Filmic Viewfinder & Photochemical Chemistry, Tactile Rangefinder UI & Pro Controls, Sensitometric Metering & Ansel Adams Zone System Assistant, and Filmstrip Culling, XMP Persistence, Metadata Deck & Share Scaffolding) have been archived to [completed.md](completed.md#8-android-camera-app--pure-optical-capture--tactile-viewfinder).
+> **Completed Milestones**: Milestones 1–5 (Low-Level Sensor Interop & Pure RAW Capture, Real-Time AgX Filmic Viewfinder & Photochemical Chemistry, Tactile Rangefinder UI & Pro Controls, Sensitometric Metering & Ansel Adams Zone System Assistant, and Integrated Mobile Darkroom Parity Increments 0–7) have been archived to [completed.md](completed.md#8-android-camera-app--pure-optical-capture--tactile-viewfinder).
 
 #### Active Architectural Milestones & Increments
-
-- **Milestone 5 Parity Completion (P1 — Active Spec)**:
-  - Tracked increment by increment in [mobile_darkroom_parity.md](../specs/mobile_darkroom_parity.md) (Increments 0–7): Camera/Darkroom state isolation, canonical `darkroom.wgsl` asset pipeline, Linear Rec.2020 `RGBA16F` binned RAW intake, edit-aware archival share/export, full inspector parity, interactive curves & EV histogram, stationary touch crop overlay, and Lensfun optical corrections.
 
 - **Milestone 6: Local Peer-to-Peer Wi-Fi Sync Bridge & Desktop Companion (P2)**
   - **Cryptographic Device Pairing**: Desktop generates ephemeral QR code encoding local Ed25519 public key and connection parameters. Mobile pairs via mutual TLS (mTLS) with public key pinning.

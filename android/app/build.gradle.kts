@@ -32,6 +32,12 @@ android {
     shaders = false
   }
 
+  sourceSets {
+    getByName("main") {
+      assets.srcDir(rootProject.projectDir.parentFile.resolve("assets/lensfun"))
+    }
+  }
+
   packaging {
     resources {
       excludes += "/META-INF/{AL2.0,LGPL2.1}"

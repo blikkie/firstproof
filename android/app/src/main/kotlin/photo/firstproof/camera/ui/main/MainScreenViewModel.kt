@@ -20,11 +20,12 @@ import photo.firstproof.camera.core.capture.CameraService
 import photo.firstproof.camera.core.capture.DefaultEditSettings
 import photo.firstproof.camera.core.culling.CullingItem
 import photo.firstproof.camera.core.culling.CullingRepository
+import photo.firstproof.camera.core.darkroom.LensfunCalibrationService
+import photo.firstproof.camera.core.darkroom.ToneCurveChannel
 import photo.firstproof.camera.core.location.LocationService
 import photo.firstproof.camera.core.share.ExportShareOptions
 import photo.firstproof.camera.core.share.ProofShareService
 import photo.firstproof.camera.core.storage.ProofStorageService
-import photo.firstproof.camera.core.darkroom.ToneCurveChannel
 import uniffi.firstproof_core.AutoAdjustments
 import uniffi.firstproof_core.RawPreviewRecord
 import uniffi.firstproof_engine.CropAspectRatioPreset
@@ -42,6 +43,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     val cameraService = CameraService(application, locationService, storageService)
     val cullingRepository = CullingRepository(storageService.getStorageDirectory())
     val shareService = ProofShareService(application)
+    val lensfunService = LensfunCalibrationService(application)
 
     internal val _uiState = MutableStateFlow(AppUiState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
@@ -163,11 +165,12 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         if (loadedItemStem != item.stem) return
         val cached = activeRawPreview?.takeIf { it.first == item.stem }?.second
         val edits = state.activeEdits
+        val lensCoeffs = state.activeLensCoefficients
         histogramDebounceJob = viewModelScope.launch(Dispatchers.Default) {
             if (!immediate) {
                 delay(debounceMs)
             }
-            val record = DarkroomEditsReducer.computeHistogramForEdits(edits, cached)
+            val record = DarkroomEditsReducer.computeHistogramForEdits(edits, cached, lensCoeffs)
             withContext(Dispatchers.Main) {
                 val currentState = _uiState.value
                 if (currentState.selectedCullingItem?.stem == item.stem && currentState.isHistogramExpanded) {
@@ -196,9 +199,11 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         persistEditsJob?.cancel()
         val item = _uiState.value.selectedCullingItem ?: return
         val edits = _uiState.value.activeEdits
+        syncActiveItemEditedState(item.stem, edits)
         persistEditsJob = viewModelScope.launch(Dispatchers.IO) {
             delay(400)
             cullingRepository.updateEdits(item, edits)
+            persistCachedThumbnailToDisk(item.stem, edits)
         }
     }
 
@@ -209,6 +214,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         loadDataJob = viewModelScope.launch(Dispatchers.IO) {
             val xmpRecord = cullingRepository.readXmpRecord(item)
             val exif = cullingRepository.readExifMetadata(item)
+            val lensCoeffs = lensfunService.resolveCoefficients(exif)
 
             val orientationDecoded = exif?.orientation?.let {
                 try { uniffi.firstproof_core.decodeExifOrientation(it) } catch (e: Exception) {
@@ -228,25 +234,17 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
             val asShotTemp = asShotWb?.temperature ?: (xmpRecord?.asShotTemperature ?: 5500.0f)
             val asShotTint = asShotWb?.tint ?: (xmpRecord?.asShotTint ?: 0.0f)
 
+            var hasModifications = false
             val edits: EditSettings = if (xmpRecord != null) {
                 val saved = xmpRecord.edits
-                // Check whether sidecar contains untouched default develop settings
-                val isPristineDefault = saved == DefaultEditSettings.create()
-                val hasModifications = if (isPristineDefault) {
-                    false
-                } else if (
-                    saved.rotation != exifRotation ||
-                    saved.flipHorizontal != exifFlipH ||
-                    saved.flipVertical != exifFlipV
-                ) {
-                    true
-                } else {
-                    val normalized = saved.copy(rotation = 0, flipHorizontal = false, flipVertical = false)
-                    try { uniffi.firstproof_core.editsHasModifications(normalized, asShotTemp, asShotTint) } catch (e: Exception) {
-                        Log.w("MainScreenViewModel", "Failed checking editsHasModifications for ${item.stem}: ${e.message}"); true
-                    }
-                }
-
+                hasModifications = DarkroomEditsReducer.computeHasEdits(
+                    edits = saved,
+                    asShotTemp = asShotTemp,
+                    asShotTint = asShotTint,
+                    exifRotation = exifRotation,
+                    exifFlipH = exifFlipH,
+                    exifFlipV = exifFlipV
+                )
                 if (!hasModifications) {
                     // Sidecar has no custom develop modifications: adopt camera as-shot WB and EXIF orientation
                     saved.copy(
@@ -268,12 +266,22 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                     tint = asShotTint
                 )
             }
+            val editSig = if (hasModifications) safeEditsSignature(edits) else null
 
             withContext(Dispatchers.Main) {
                 if (_uiState.value.selectedCullingItem?.stem == item.stem) {
                     loadedItemStem = item.stem
                     _uiState.update { current ->
+                        val updatedSelected = current.selectedCullingItem?.let {
+                            if (it.stem == item.stem) it.copy(hasEdits = hasModifications, editsSignature = editSig) else it
+                        }
+                        val updatedList = current.cullingItems.map {
+                            if (it.stem == item.stem) it.copy(hasEdits = hasModifications, editsSignature = editSig) else it
+                        }
                         current.copy(
+                            cullingItems = updatedList,
+                            selectedCullingItem = updatedSelected,
+                            loadedEditsStem = item.stem,
                             activeEdits = edits,
                             darkroomAsShotTemperature = asShotTemp,
                             darkroomAsShotTint = asShotTint,
@@ -281,6 +289,10 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                             isComputingAutoWb = false,
                             activeMetadata = xmpRecord,
                             activeExif = exif,
+                            activeLensCoefficients = lensCoeffs,
+                            activeExifRotation = exifRotation,
+                            activeExifFlipH = exifFlipH,
+                            activeExifFlipV = exifFlipV,
                             cropAspectPreset = CropAspectRatioPreset.ORIGINAL
                         )
                     }
@@ -328,16 +340,22 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
             val editsToSave = _uiState.value.activeEdits
             viewModelScope.launch(Dispatchers.IO) {
                 cullingRepository.updateEdits(prevItem, editsToSave)
+                persistCachedThumbnailToDisk(prevItem.stem, editsToSave)
             }
         }
 
+        val stemChanged = prevItem?.stem != item.stem
         _uiState.update {
             it.copy(
                 selectedCullingItem = item,
-                histogramRecord = if (prevItem?.stem != item.stem) null else it.histogramRecord,
+                loadedEditsStem = if (stemChanged) null else it.loadedEditsStem,
+                activeLensCoefficients = if (stemChanged) null else it.activeLensCoefficients,
+                activeExif = if (stemChanged) null else it.activeExif,
+                activeMetadata = if (stemChanged) null else it.activeMetadata,
+                histogramRecord = if (stemChanged) null else it.histogramRecord,
                 cropAspectPreset = CropAspectRatioPreset.ORIGINAL,
-                activeImageWidth = if (prevItem?.stem != item.stem) 0 else it.activeImageWidth,
-                activeImageHeight = if (prevItem?.stem != item.stem) 0 else it.activeImageHeight
+                activeImageWidth = if (stemChanged) 0 else it.activeImageWidth,
+                activeImageHeight = if (stemChanged) 0 else it.activeImageHeight
             )
         }
         loadItemData(item)
@@ -395,62 +413,6 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    fun setExportSheetOpen(isOpen: Boolean) {
-        _uiState.update { it.copy(isExportSheetOpen = isOpen, exportErrorMessage = null) }
-    }
-
-    fun updateExportOptions(options: ExportShareOptions) {
-        val clamped = options.copy(jpegQuality = options.jpegQuality.coerceIn(50, 100))
-        _uiState.update { it.copy(exportOptions = clamped, exportErrorMessage = null) }
-    }
-
-    fun shareCurrentProof(
-        context: Context,
-        options: ExportShareOptions = _uiState.value.exportOptions
-    ) {
-        val current = _uiState.value.selectedCullingItem ?: return
-        if (_uiState.value.isSharingProof) return
-        val edits = _uiState.value.activeEdits
-        val effectiveOptions = options.copy(jpegQuality = options.jpegQuality.coerceIn(50, 100))
-
-        _uiState.update { it.copy(isSharingProof = true, exportErrorMessage = null) }
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val chooserIntent = shareService.createShareChooserIntent(current, edits, effectiveOptions)
-                withContext(Dispatchers.Main) {
-                    if (chooserIntent != null) {
-                        _uiState.update {
-                            it.copy(
-                                isSharingProof = false,
-                                isExportSheetOpen = false,
-                                exportErrorMessage = null
-                            )
-                        }
-                        chooserIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                        context.startActivity(chooserIntent)
-                    } else {
-                        _uiState.update {
-                            it.copy(
-                                isSharingProof = false,
-                                exportErrorMessage = "Could not render archival proof for sharing."
-                            )
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e("MainScreenViewModel", "Share proof failed: ${e.message}", e)
-                withContext(Dispatchers.Main) {
-                    _uiState.update {
-                        it.copy(
-                            isSharingProof = false,
-                            exportErrorMessage = e.message ?: "Export failed."
-                        )
-                    }
-                }
-            }
-        }
-    }
-
     fun setEditCategory(category: EditCategory) {
         val wasCrop = _uiState.value.editCategory == EditCategory.CROP
         if (category != EditCategory.CROP) {
@@ -465,37 +427,6 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     fun exitCropMode() {
         setEditCategory(lastNonCropCategory)
-    }
-
-    /**
-     * Resets all develop modifications for the active capture back to its as-shot baseline
-     * (EXIF orientation, camera as-shot white balance, 0.0 EV, no film/print emulation).
-     */
-    fun resetAllEdits() {
-        val item = _uiState.value.selectedCullingItem ?: return
-        persistEditsJob?.cancel()
-        autoToneJob?.cancel()
-        autoWbJob?.cancel()
-        viewModelScope.launch(Dispatchers.IO) {
-            val (baselineEdits, asShotWb) = cullingRepository.resolveBaselineEdits(item)
-            val (asShotTemp, asShotTint) = asShotWb
-            withContext(Dispatchers.Main) {
-                if (_uiState.value.selectedCullingItem?.stem == item.stem) {
-                    _uiState.update { current ->
-                        current.copy(
-                            activeEdits = baselineEdits,
-                            darkroomAsShotTemperature = asShotTemp,
-                            darkroomAsShotTint = asShotTint,
-                            isComputingAutoTone = false,
-                            isComputingAutoWb = false,
-                            cropAspectPreset = CropAspectRatioPreset.ORIGINAL
-                        )
-                    }
-                    scheduleHistogramUpdate(immediate = true)
-                }
-            }
-            cullingRepository.updateEdits(item, baselineEdits)
-        }
     }
 
 

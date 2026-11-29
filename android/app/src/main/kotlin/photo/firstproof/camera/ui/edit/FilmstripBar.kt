@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import photo.firstproof.camera.core.culling.CullingItem
+import photo.firstproof.camera.core.culling.FilmstripThumbnailCache
 import photo.firstproof.camera.ui.common.AccentAmber
 import photo.firstproof.camera.ui.common.DarkBackground
 import photo.firstproof.camera.ui.common.PickGreen
@@ -52,6 +54,7 @@ import java.io.File
 fun FilmstripBar(
     items: List<CullingItem>,
     selectedItem: CullingItem?,
+    thumbnailVersions: Map<String, Long> = emptyMap(),
     onSelectItem: (CullingItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -96,6 +99,7 @@ fun FilmstripBar(
                     FilmstripThumbnailCard(
                         item = item,
                         isSelected = isSelected,
+                        thumbnailVersion = thumbnailVersions[item.stem] ?: 0L,
                         onClick = { onSelectItem(item) }
                     )
                 }
@@ -108,11 +112,29 @@ fun FilmstripBar(
 fun FilmstripThumbnailCard(
     item: CullingItem,
     isSelected: Boolean,
+    thumbnailVersion: Long = 0L,
     onClick: () -> Unit
 ) {
-    val thumbnailBitmap by produceState<android.graphics.Bitmap?>(initialValue = null, key1 = item.stem) {
+    val context = LocalContext.current
+    val thumbnailBitmap by produceState<android.graphics.Bitmap?>(
+        initialValue = FilmstripThumbnailCache.getInMemory(item.stem),
+        key1 = item.stem,
+        key2 = thumbnailVersion,
+        key3 = item.editsSignature
+    ) {
+        val memCached = FilmstripThumbnailCache.getInMemory(item.stem)
+        if (memCached != null) {
+            value = memCached
+            return@produceState
+        }
         value = withContext(Dispatchers.IO) {
-            loadThumbnailBitmap(item)
+            val sig = item.editsSignature
+            if (sig != null) {
+                FilmstripThumbnailCache.loadFromDisk(context.cacheDir, item.stem, sig)
+                    ?: loadThumbnailBitmap(item)
+            } else {
+                loadThumbnailBitmap(item)
+            }
         }
     }
 
@@ -185,6 +207,26 @@ fun FilmstripThumbnailCard(
             ) {
                 Text(
                     text = "★${item.rating}",
+                    color = AccentAmber,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+
+        // Edited-State Micro-Badge (Bottom Right)
+        if (item.hasEdits) {
+            Box(
+                modifier = Modifier
+                    .padding(2.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(Color.Black.copy(alpha = 0.78f))
+                    .align(Alignment.BottomEnd)
+                    .padding(horizontal = 3.dp, vertical = 1.dp)
+            ) {
+                Text(
+                    text = "±",
                     color = AccentAmber,
                     fontSize = 8.sp,
                     fontWeight = FontWeight.Bold,

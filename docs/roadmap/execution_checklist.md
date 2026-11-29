@@ -103,11 +103,11 @@
     - `[x]` 21.5 Architectural Refactoring & Subsystem Modularization (Decompose `MainScreen.kt` and `CameraService.kt` into `core/exposure/`, `core/focus/`, `core/sensor/`, `ui/common/`, `ui/camera/`, `ui/camera/pro/`, and `ui/edit/`)
     - `[x]` 21.6 Milestone 4: Sensitometric Metering & Ansel Adams Zone System Assistant (Highlight-Weighted ETTR, Bayer histogram anchor, live Zone System bar)
     - `[x]` 21.6.1 Floating Viewfinder HUD & Tactile Ergonomics (Full-width 3:4 preview invariant, collapsible Ansel Adams Zone System bar, compact film memo tab, and Quick Settings sheet)
-    - `[ ]` 21.7 Milestone 5: Integrated Mobile Darkroom, Filmstrip Culling & Instant Archival Share (P1)
+    - `[x]` 21.7 Milestone 5: Integrated Mobile Darkroom, Filmstrip Culling & Instant Archival Share (P1)
         - `[x]` 21.7.1 Tactile contact sheet filmstrip review with single-gesture star ratings (`1`..`5`) and pick/reject flags (`P`/`X`)
         - `[x]` 21.7.2 Real-time `.xmp` sidecar synchronization and persistent culling state in `DCIM/Camera/`
         - `[x]` 21.7.3 Archival proof export & Android OS Share Sheet (`Intent.ACTION_SEND`) honoring active darkroom edits (tracked in `docs/specs/mobile_darkroom_parity.md`, Increment 3)
-        - `[ ]` 21.7.4 Full Mobile Darkroom Parity (canonical `darkroom.wgsl`, Linear Rec.2020 `RGBA16F` binned RAW intake, full inspector, curves, histogram, crop, Lensfun — tracked incrementally in `docs/specs/mobile_darkroom_parity.md`, Increments 0–7)
+        - `[x]` 21.7.4 Full Mobile Darkroom Parity (canonical `darkroom.wgsl`, Linear Rec.2020 `RGBA16F` binned RAW intake, full inspector, curves, histogram, crop, Lensfun — tracked incrementally in `docs/specs/mobile_darkroom_parity.md`, Increments 0–7)
         - `[x]` 21.7.5 Read-only optical EXIF & editable IPTC metadata deck (`MetadataCategoryDeck`) with live `.xmp` sidecar persistence
     - `[ ]` 21.8 Milestone 6: Local Peer-to-Peer Wi-Fi Sync Bridge & Desktop Companion (P2)
         - `[ ]` 21.8.1 Ephemeral QR code cryptographic pairing (Ed25519 / mTLS) and local network discovery (`_firstproof._tcp`)

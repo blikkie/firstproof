@@ -6,6 +6,7 @@ import photo.firstproof.camera.core.culling.CullingItem
 import photo.firstproof.camera.core.share.ExportShareOptions
 import photo.firstproof.camera.core.storage.ProofStorageService
 import uniffi.firstproof_core.ImageMetadata
+import uniffi.firstproof_core.LensCorrectionCoefficientsRecord
 import uniffi.firstproof_core.XmpDataRecord
 import uniffi.firstproof_engine.CropAspectRatioPreset
 import uniffi.firstproof_engine.EditSettings
@@ -80,8 +81,14 @@ data class AppUiState(
     val lastCapture: ProofStorageService.SaveResult? = null,
     val cullingItems: List<CullingItem> = emptyList(),
     val selectedCullingItem: CullingItem? = null,
+    val loadedEditsStem: String? = null,
     val activeMetadata: XmpDataRecord? = null,
     val activeExif: ImageMetadata? = null,
+    val activeLensCoefficients: LensCorrectionCoefficientsRecord? = null,
+    val activeExifRotation: Int = 0,
+    val activeExifFlipH: Boolean = false,
+    val activeExifFlipV: Boolean = false,
+    val thumbnailVersions: Map<String, Long> = emptyMap(),
     val statusMessage: String? = null,
     val isFilmDrawerOpen: Boolean = false,
     val isPrintDrawerOpen: Boolean = false,

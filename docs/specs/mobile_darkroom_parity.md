@@ -1,6 +1,6 @@
 # Tech Spec: Mobile Darkroom Feature Parity (Android <-> Web / macOS)
 
-## Status: Active Incremental Plan
+## Status: Completed (Increments 0–7)
 **Scope**: `android/`, `firstproof-engine/shaders/`, `firstproof-core/src/bin/cli.rs`
 **Related ADRs**:
 - [ADR-0002](../adr/0002-linear-rec2020-working-gamut-and-terminal-rgb-encoding.md) (Linear Rec.2020 Gamut & Terminal RGB)
@@ -75,7 +75,7 @@ The initial Android Milestone 5 mobile darkroom landed filmstrip culling, `.xmp`
 - `[x]` **Increment 4**: Develop, Emulsion, Print & Detail Inspector Controls Parity *(WB presets, Auto WB/Tone, Split Toning, Original Peek, Reset, 12 stocks, Grain, Enlarger Filters, Detail)*
 - `[x]` **Increment 5**: Interactive Tone Curves & Live Sensitometric EV Histogram *(4-channel curve LUTs & EV histogram with Clipping Zebra overlay)*
 - `[x]` **Increment 6**: Interactive Crop, Straighten & Rotate/Flip Overlay *(90 deg CCW/CW, H/V flip, stationary display-space crop overlay)*
-- `[ ]` **Increment 7**: Optical Lens Corrections (Lensfun) & Filmstrip/Metadata Polish *(Bundled Lensfun, thumbnail invalidation/badges, remove Pixel fallback strings)*
+- `[x]` **Increment 7**: Optical Lens Corrections (Lensfun) & Filmstrip/Metadata Polish *(Bundled Lensfun, thumbnail invalidation/badges, remove Pixel fallback strings)*
 
 ---
 
@@ -204,15 +204,40 @@ The initial Android Milestone 5 mobile darkroom landed filmstrip culling, `.xmp`
   - Unit tests for display-space aspect clamping, sensor↔display projection across all 16 rotation/flip combinations, and portrait inversion (`3:2 -> 2:3`).
   - Live touch-drag verification on both portrait (`rotation = 90`) and landscape (`rotation = 0`) DNG captures on Pixel 11 Pro (`66270DLKX005FF`).
 
-### Increment 7 — Optical Lens Corrections (Lensfun) & Filmstrip/Metadata Polish
+### Increment 7 — Optical Lens Corrections (Lensfun) & Filmstrip/Metadata Polish *(Completed)*
 - **Goal**: Wire hardware-accurate Lensfun calibration and resolve remaining filmstrip/metadata parity gaps.
 - **Files**:
-  - `android/app/src/main/assets/lensfun.json` *(or Gradle copy task from shared repo asset)*
-  - `android/app/src/main/kotlin/photo/firstproof/camera/ui/edit/decks/EditDecks.kt`
+  - `android/app/build.gradle.kts` *(packages `assets/lensfun/` including `lensfun.json` into APK assets)*
+  - `android/app/src/main/kotlin/photo/firstproof/camera/core/darkroom/LensfunCalibrationService.kt` *(new)*
+  - `android/app/src/main/kotlin/photo/firstproof/camera/core/darkroom/DarkroomUniformPacker.kt`
+  - `android/app/src/main/kotlin/photo/firstproof/camera/core/darkroom/DarkroomGlRenderer.kt`
+  - `android/app/src/main/kotlin/photo/firstproof/camera/core/darkroom/DarkroomGlRendererOps.kt`
+  - `android/app/src/main/kotlin/photo/firstproof/camera/core/darkroom/DarkroomThumbnailSnapshot.kt` *(new)*
+  - `android/app/src/main/kotlin/photo/firstproof/camera/core/darkroom/AgxDarkroomSurfaceView.kt`
+  - `android/app/src/main/kotlin/photo/firstproof/camera/core/culling/CullingItem.kt`
+  - `android/app/src/main/kotlin/photo/firstproof/camera/core/culling/CullingRepository.kt`
+  - `android/app/src/main/kotlin/photo/firstproof/camera/core/culling/FilmstripThumbnailCache.kt` *(new)*
+  - `android/app/src/main/kotlin/photo/firstproof/camera/core/share/ProofShareService.kt`
+  - `android/app/src/main/kotlin/photo/firstproof/camera/ui/main/AppUiState.kt`
+  - `android/app/src/main/kotlin/photo/firstproof/camera/ui/main/DarkroomEditsReducer.kt`
+  - `android/app/src/main/kotlin/photo/firstproof/camera/ui/main/MainScreenViewModel.kt`
+  - `android/app/src/main/kotlin/photo/firstproof/camera/ui/main/MainScreenViewModelDarkroom.kt`
+  - `android/app/src/main/kotlin/photo/firstproof/camera/ui/main/MainScreenViewModelPolish.kt` *(new)*
+  - `android/app/src/main/kotlin/photo/firstproof/camera/ui/edit/DarkroomCanvas.kt`
+  - `android/app/src/main/kotlin/photo/firstproof/camera/ui/edit/EditView.kt`
   - `android/app/src/main/kotlin/photo/firstproof/camera/ui/edit/FilmstripBar.kt`
+  - `android/app/src/main/kotlin/photo/firstproof/camera/ui/edit/decks/OpticsCategoryDeck.kt`
   - `android/app/src/main/kotlin/photo/firstproof/camera/ui/edit/decks/MetadataCategoryDeck.kt`
+  - `android/app/src/test/kotlin/photo/firstproof/camera/core/darkroom/DarkroomGlUniformPackerTest.kt`
+  - `android/app/src/test/kotlin/photo/firstproof/camera/core/darkroom/LensfunCalibrationAndSnapshotTest.kt` *(new)*
+  - `android/app/src/test/kotlin/photo/firstproof/camera/ui/main/DarkroomEditsReducerTest.kt`
+  - `android/app/src/test/kotlin/photo/firstproof/camera/ui/edit/decks/MetadataFormatterTest.kt` *(new)*
+  - `android/app/src/test/kotlin/photo/firstproof/camera/core/culling/CullingRepositoryTest.kt`
+  - `android/app/src/test/kotlin/photo/firstproof/camera/core/share/ProofShareServiceTest.kt`
 - **Changes**:
-  - Load bundled `lensfun.json` via UniFFI `FirstProofLensfun` to populate Distortion (`distortionModel`, `k1..k4`), TCA (`hasTca`, `tca*`), and Vignetting (`hasVignetting`, `vignettingK1..K4`) uniforms, plus add Longitudinal Defringe slider and calibration readout in Optics.
-  - Refresh filmstrip thumbnails after edits or rotation, render an edited-state indicator badge via UniFFI `editsHasModifications`, and replace hardcoded `"Pixel 11 Pro"` / `"6.9mm f/1.7"` fallback strings in `MetadataCategoryDeck.kt` with neutral `"Unknown Camera"` / `"—"` placeholders when EXIF fields are absent.
+  - Packaged `assets/lensfun/lensfun.json` via Gradle `sourceSets`, implemented `LensfunCalibrationService` backed by UniFFI `FirstProofLensfun`, and packed Distortion (`distortionModel`, `k1..k4`), TCA (`hasTca`, `tca*`), and Vignetting (`hasVignetting`, `vignettingK1..K4`) uniforms into GPU shaders, EV histogram telemetry, and archival shares.
+  - Updated `OpticsCategoryDeck.kt` to dim/disable uncalibrated Lensfun toggles cleanly (`N/A`), display Lensfun calibration telemetry, expose the Longitudinal Defringe (`0..100`) slider, and include Lensfun CC-BY-SA 3.0 attribution.
+  - Added offscreen GLES 3.0 FBO snapshotter (`DarkroomThumbnailSnapshot.kt`) and dual-tier `FilmstripThumbnailCache.kt` to update filmstrip thumbnails cleanly after edits settle, plus an edited-state indicator badge (`±`) derived from UniFFI `editsHasModifications`.
+  - Replaced hardcoded `"Pixel 11 Pro"` / `"6.9mm f/1.7"` fallback strings in `MetadataCategoryDeck.kt` with neutral `"Unknown Camera"` / `"—"` placeholders.
 - **Verification**:
   - Full `./scripts/check.sh`, `firstproof-code-review` subagent pass, and end-to-end live walkthrough on Pixel 11 Pro.

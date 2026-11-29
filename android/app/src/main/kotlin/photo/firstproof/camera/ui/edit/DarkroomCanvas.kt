@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,12 +38,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import photo.firstproof.camera.core.capture.DefaultEditSettings
 import photo.firstproof.camera.core.culling.CullingItem
 import photo.firstproof.camera.core.darkroom.AgxDarkroomSurfaceView
 import photo.firstproof.camera.core.darkroom.NormalizedCropRect
 import photo.firstproof.camera.ui.common.AccentAmber
 import photo.firstproof.camera.ui.common.TextSecondary
+import uniffi.firstproof_core.LensCorrectionCoefficientsRecord
 import uniffi.firstproof_core.clearActiveHistogramRawBuffer
 import uniffi.firstproof_core.decodeRawPreviewBinned
 import uniffi.firstproof_core.RawPreviewRecord
@@ -61,6 +65,8 @@ import uniffi.firstproof_engine.EditSettings
 fun DarkroomCanvas(
     item: CullingItem?,
     activeEdits: EditSettings,
+    loadedEditsStem: String? = null,
+    lensCoefficients: LensCorrectionCoefficientsRecord? = null,
     isClippingOverlayActive: Boolean = false,
     isCropModeActive: Boolean = false,
     cropAspectPreset: CropAspectRatioPreset = CropAspectRatioPreset.ORIGINAL,
@@ -73,6 +79,7 @@ fun DarkroomCanvas(
     onQuickReject: () -> Unit,
     onRawPreviewLoaded: (stem: String, record: RawPreviewRecord?) -> Unit = { _, _ -> },
     onImageDimensionsLoaded: (stem: String, width: Int, height: Int) -> Unit = { _, _, _ -> },
+    onThumbnailCaptured: (stem: String, bitmap: Bitmap) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
@@ -85,6 +92,14 @@ fun DarkroomCanvas(
     var currentBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isTextureLoaded by remember { mutableStateOf(false) }
     var isPeekingOriginal by remember { mutableStateOf(false) }
+
+    val isEditsSynced = item != null && loadedEditsStem == item.stem
+    val latestEdits by rememberUpdatedState(
+        if (isEditsSynced) activeEdits else DefaultEditSettings.create()
+    )
+    val latestLensCoefficients by rememberUpdatedState(
+        if (isEditsSynced) lensCoefficients else null
+    )
 
     // Ensure Original Peek and Rust histogram RAW buffer never leak across composition disposal
     DisposableEffect(Unit) {
@@ -132,7 +147,8 @@ fun DarkroomCanvas(
                             currentRecord = rawRecord
                             currentBitmap = null
                             surfaceView?.loadRawPreview(rawRecord)
-                            surfaceView?.updateEdits(activeEdits)
+                            surfaceView?.setLensCoefficients(latestLensCoefficients)
+                            surfaceView?.updateEdits(latestEdits)
                             surfaceView?.setShowOriginal(isPeekingOriginal)
                             surfaceView?.setClippingOverlayActive(isClippingOverlayActive)
                             surfaceView?.setCropModeActive(isCropModeActive)
@@ -151,7 +167,8 @@ fun DarkroomCanvas(
                     currentRecord = null
                     if (bmp != null) {
                         surfaceView?.loadBitmap(bmp)
-                        surfaceView?.updateEdits(activeEdits)
+                        surfaceView?.setLensCoefficients(latestLensCoefficients)
+                        surfaceView?.updateEdits(latestEdits)
                         surfaceView?.setShowOriginal(isPeekingOriginal)
                         surfaceView?.setClippingOverlayActive(isClippingOverlayActive)
                         surfaceView?.setCropModeActive(isCropModeActive)
@@ -178,7 +195,8 @@ fun DarkroomCanvas(
         if (sv != null) {
             if (rec != null) {
                 sv.loadRawPreview(rec)
-                sv.updateEdits(activeEdits)
+                sv.setLensCoefficients(latestLensCoefficients)
+                sv.updateEdits(latestEdits)
                 sv.setShowOriginal(isPeekingOriginal)
                 sv.setClippingOverlayActive(isClippingOverlayActive)
                 sv.setCropModeActive(isCropModeActive)
@@ -186,7 +204,8 @@ fun DarkroomCanvas(
                 isTextureLoaded = true
             } else if (bmp != null) {
                 sv.loadBitmap(bmp)
-                sv.updateEdits(activeEdits)
+                sv.setLensCoefficients(latestLensCoefficients)
+                sv.updateEdits(latestEdits)
                 sv.setShowOriginal(isPeekingOriginal)
                 sv.setClippingOverlayActive(isClippingOverlayActive)
                 sv.setCropModeActive(isCropModeActive)
@@ -196,10 +215,31 @@ fun DarkroomCanvas(
         }
     }
 
-    // Real-time GPU uniform updates on any slider or emulsion archetype change
-    LaunchedEffect(activeEdits, isTextureLoaded) {
-        if (isTextureLoaded) {
+    // Real-time GPU uniform updates on any slider, Lensfun profile, or emulsion archetype change
+    LaunchedEffect(activeEdits, lensCoefficients, loadedEditsStem, isTextureLoaded) {
+        if (isTextureLoaded && isEditsSynced) {
+            surfaceView?.setLensCoefficients(lensCoefficients)
             surfaceView?.updateEdits(activeEdits)
+        }
+    }
+
+    // Capture a <1ms GPU FBO snapshot for the filmstrip after edits settle
+    LaunchedEffect(
+        item?.stem,
+        activeEdits,
+        lensCoefficients,
+        loadedEditsStem,
+        isTextureLoaded,
+        isPeekingOriginal
+    ) {
+        val sv = surfaceView ?: return@LaunchedEffect
+        val currentItem = item ?: return@LaunchedEffect
+        if (!isTextureLoaded || isPeekingOriginal || loadedEditsStem != currentItem.stem) {
+            return@LaunchedEffect
+        }
+        delay(180L)
+        sv.requestThumbnailSnapshot(currentItem.stem) { stem, bmp ->
+            onThumbnailCaptured(stem, bmp)
         }
     }
 
@@ -381,7 +421,8 @@ fun DarkroomCanvas(
                             surfaceView = view
                             currentRecord?.let { rec -> view.loadRawPreview(rec) }
                                 ?: currentBitmap?.let { bmp -> view.loadBitmap(bmp) }
-                            view.updateEdits(activeEdits)
+                            view.setLensCoefficients(latestLensCoefficients)
+                            view.updateEdits(latestEdits)
                             view.setClippingOverlayActive(isClippingOverlayActive)
                             view.setCropModeActive(isCropModeActive)
                             view.updateTransform(scale, panOffset.x, panOffset.y)
@@ -389,7 +430,8 @@ fun DarkroomCanvas(
                     },
                     update = { view ->
                         surfaceView = view
-                        if (isTextureLoaded) {
+                        if (isTextureLoaded && isEditsSynced) {
+                            view.setLensCoefficients(lensCoefficients)
                             view.updateEdits(activeEdits)
                             view.setShowOriginal(isPeekingOriginal)
                             view.setClippingOverlayActive(isClippingOverlayActive)

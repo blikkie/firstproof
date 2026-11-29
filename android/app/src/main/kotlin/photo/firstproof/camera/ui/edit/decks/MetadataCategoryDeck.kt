@@ -39,6 +39,7 @@ import photo.firstproof.camera.ui.common.TextPrimary
 import photo.firstproof.camera.ui.common.TextSecondary
 import photo.firstproof.camera.ui.main.AppUiState
 import photo.firstproof.camera.ui.main.*
+import uniffi.firstproof_core.ImageMetadata
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -98,15 +99,9 @@ fun MetadataCategoryDeck(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            val cameraModel = exif?.cameraModel ?: "Pixel 11 Pro"
-            val lensInfo = exif?.lensModel ?: "Back Camera (6.9mm f/1.7)"
-            MetadataSpecRow("CAMERA", "$cameraModel ($lensInfo)")
-
-            val shutter = exif?.shutterSpeed ?: "1/125s"
-            val aperture = if (exif?.aperture != null) "f/${String.format(Locale.US, "%.1f", exif.aperture)}" else "f/1.7"
-            val iso = if (exif?.iso != null) "ISO ${exif.iso}" else "ISO 50"
-            val focal = if (exif?.focalLength != null) "${String.format(Locale.US, "%.1f", exif.focalLength)}mm" else "6.9mm"
-            MetadataSpecRow("RECIPE", "$shutter · $aperture · $iso · $focal")
+            MetadataSpecRow("CAMERA", formatCameraDisplay(exif))
+            MetadataSpecRow("LENS", formatLensDisplay(exif))
+            MetadataSpecRow("RECIPE", formatRecipeDisplay(exif))
 
             if (currentItem != null) {
                 val dateStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(currentItem.timestamp))
@@ -300,4 +295,20 @@ private fun MetadataSpecRow(label: String, value: String) {
             fontFamily = FontFamily.Monospace
         )
     }
+}
+
+internal fun formatCameraDisplay(exif: ImageMetadata?): String {
+    return exif?.cameraModel?.trim()?.takeIf { it.isNotEmpty() } ?: "Unknown Camera"
+}
+
+internal fun formatLensDisplay(exif: ImageMetadata?): String {
+    return exif?.lensModel?.trim()?.takeIf { it.isNotEmpty() } ?: "—"
+}
+
+internal fun formatRecipeDisplay(exif: ImageMetadata?): String {
+    val shutter = exif?.shutterSpeed?.trim()?.takeIf { it.isNotEmpty() } ?: "—"
+    val aperture = exif?.aperture?.let { "f/${String.format(Locale.US, "%.1f", it)}" } ?: "—"
+    val iso = exif?.iso?.let { "ISO $it" } ?: "—"
+    val focal = exif?.focalLength?.let { "${String.format(Locale.US, "%.1f", it)}mm" } ?: "—"
+    return "$shutter · $aperture · $iso · $focal"
 }

@@ -9,6 +9,7 @@ import androidx.core.content.FileProvider
 import photo.firstproof.camera.core.capture.DefaultEditSettings
 import photo.firstproof.camera.core.culling.CullingItem
 import uniffi.firstproof_core.BatchExportItemRecord
+import uniffi.firstproof_core.LensCorrectionCoefficientsRecord
 import uniffi.firstproof_core.exportBatchPhotos
 import uniffi.firstproof_core.readXmp
 import uniffi.firstproof_engine.DemosaicQuality
@@ -63,7 +64,11 @@ class ProofShareService(private val context: Context) {
          * Computes a deterministic short cache signature combining [edits] and [options].
          * Ignores JPEG quality differences when exporting lossless 16-bit TIFF.
          */
-        fun exportCacheSignature(edits: EditSettings, options: ExportShareOptions): String {
+        fun exportCacheSignature(
+            edits: EditSettings,
+            options: ExportShareOptions,
+            lensCoefficients: LensCorrectionCoefficientsRecord? = null
+        ): String {
             val effectiveQuality = if (options.format == ExportFormat.JPEG) {
                 options.jpegQuality.coerceIn(50, 100)
             } else {
@@ -75,15 +80,21 @@ class ProofShareService(private val context: Context) {
                 effectiveQuality.toString(),
                 options.colorSpace.name,
                 options.dimension.maxPixels?.toString() ?: "orig",
-                options.demosaicQuality.name
+                options.demosaicQuality.name,
+                lensCoefficients?.toString() ?: "none"
             ).joinToString("|")
             val digest = MessageDigest.getInstance("SHA-256")
                 .digest(payload.toByteArray(Charsets.UTF_8))
             return digest.take(6).joinToString("") { "%02x".format(it) }
         }
 
-        fun buildOutputFileName(stem: String, edits: EditSettings, options: ExportShareOptions): String {
-            val sig = exportCacheSignature(edits, options)
+        fun buildOutputFileName(
+            stem: String,
+            edits: EditSettings,
+            options: ExportShareOptions,
+            lensCoefficients: LensCorrectionCoefficientsRecord? = null
+        ): String {
+            val sig = exportCacheSignature(edits, options, lensCoefficients)
             return "${stem}_$sig.proof.${options.format.extension}"
         }
 
@@ -102,9 +113,10 @@ class ProofShareService(private val context: Context) {
     fun createShareChooserIntent(
         item: CullingItem,
         activeEdits: EditSettings? = null,
-        options: ExportShareOptions = ExportShareOptions()
+        options: ExportShareOptions = ExportShareOptions(),
+        lensCoefficients: LensCorrectionCoefficientsRecord? = null
     ): Intent? {
-        val proofFile = resolveOrRenderProof(item, activeEdits, options) ?: return null
+        val proofFile = resolveOrRenderProof(item, activeEdits, options, lensCoefficients) ?: return null
 
         val authority = "${context.packageName}.fileprovider"
         val contentUri: Uri = try {
@@ -134,7 +146,8 @@ class ProofShareService(private val context: Context) {
     fun resolveOrRenderProof(
         item: CullingItem,
         activeEdits: EditSettings? = null,
-        options: ExportShareOptions = ExportShareOptions()
+        options: ExportShareOptions = ExportShareOptions(),
+        lensCoefficients: LensCorrectionCoefficientsRecord? = null
     ): File? {
         if (!item.dngFile.exists() || item.dngFile.length() == 0L) {
             val existingJpeg = item.companionJpegFile
@@ -174,7 +187,7 @@ class ProofShareService(private val context: Context) {
             }
 
             val shareDir = File(context.cacheDir, "proof_shares").apply { if (!exists()) mkdirs() }
-            val targetFile = File(shareDir, buildOutputFileName(item.stem, edits, options))
+            val targetFile = File(shareDir, buildOutputFileName(item.stem, edits, options, lensCoefficients))
 
             if (targetFile.exists() && targetFile.length() > 0L) {
                 return targetFile
@@ -190,7 +203,7 @@ class ProofShareService(private val context: Context) {
                 inputPath = item.dngFile.absolutePath,
                 outputPath = targetFile.absolutePath,
                 edits = edits,
-                lensCoeffs = null,
+                lensCoeffs = lensCoefficients,
                 quality = options.jpegQuality.coerceIn(50, 100).toUInt(),
                 maxDimension = options.dimension.maxPixels,
                 colorSpace = options.colorSpace,

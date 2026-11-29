@@ -5,6 +5,7 @@ import photo.firstproof.camera.core.darkroom.DarkroomGlRenderer.PendingImage
 import android.graphics.Bitmap
 import android.opengl.GLES30
 import android.util.Log
+import uniffi.firstproof_core.LensCorrectionCoefficientsRecord
 import uniffi.firstproof_core.RawPreviewRecord
 import uniffi.firstproof_engine.EditSettings
 
@@ -50,6 +51,8 @@ fun DarkroomGlRenderer.clearTexture() {
         currentLoadedBitmap = null
         hasUploadedTexture = false
         currentEdits = null
+        currentLensCoefficients = null
+        pendingThumbnailRequest = null
         isShowingOriginal = false
         lastEvaluatedCurves = null
         currentMasterLutBytes = null
@@ -57,6 +60,18 @@ fun DarkroomGlRenderer.clearTexture() {
         hasMasterCurve = false
         hasRgbCurves = false
         needsCurveLutUpload = false
+        needsUniformUpdate = true
+    }
+    viewCallback?.requestRender()
+}
+
+/**
+ * Updates optical Lensfun calibration coefficients for distortion, TCA, and vignetting uniforms.
+ */
+fun DarkroomGlRenderer.setLensCoefficients(coeffs: LensCorrectionCoefficientsRecord?) {
+    synchronized(lock) {
+        if (currentLensCoefficients == coeffs) return
+        currentLensCoefficients = coeffs
         needsUniformUpdate = true
     }
     viewCallback?.requestRender()
@@ -185,7 +200,8 @@ internal fun DarkroomGlRenderer.packUniforms(
     clippingActive: Boolean,
     cropModeActive: Boolean,
     hasMasterCurve: Boolean,
-    hasRgbCurves: Boolean
+    hasRgbCurves: Boolean,
+    lensCoefficients: LensCorrectionCoefficientsRecord? = null
 ) {
     DarkroomUniformPacker.pack(
         buffer = uboBuffer,
@@ -200,7 +216,8 @@ internal fun DarkroomGlRenderer.packUniforms(
         hasRgbCurves = hasRgbCurves,
         clippingOverlayActive = clippingActive,
         asShotTemperature = asShotTemperature,
-        asShotTint = asShotTint
+        asShotTint = asShotTint,
+        lensCoefficients = lensCoefficients
     )
 }
 
@@ -212,6 +229,7 @@ internal fun DarkroomGlRenderer.checkGlError(op: String) {
 }
 
 fun DarkroomGlRenderer.release() {
+    thumbnailSnapshotter.release()
     val textures = intArrayOf(textureId, lut3dTex, curveMasterTex, curveRgbTex, gainMapTex, proofLutTex)
     GLES30.glDeleteTextures(textures.size, textures, 0)
     textureId = 0
@@ -228,5 +246,43 @@ fun DarkroomGlRenderer.release() {
     if (programId != 0) {
         GLES30.glDeleteProgram(programId)
         programId = 0
+    }
+}
+
+/**
+ * Queues a one-shot offscreen FBO thumbnail capture on the next rendered frame.
+ */
+fun DarkroomGlRenderer.requestThumbnailSnapshot(stem: String, onCaptured: (String, Bitmap) -> Unit) {
+    if (stem.isBlank()) return
+    synchronized(lock) {
+        pendingThumbnailRequest = stem to onCaptured
+    }
+    viewCallback?.requestRender()
+}
+
+internal fun DarkroomGlRenderer.capturePendingThumbnailIfRequested(
+    edits: EditSettings,
+    lensCoefficients: LensCorrectionCoefficientsRecord?,
+    hasMasterCurve: Boolean,
+    hasRgbCurves: Boolean
+) {
+    val request = synchronized(lock) {
+        val pending = pendingThumbnailRequest
+        pendingThumbnailRequest = null
+        pending
+    } ?: return
+
+    val bitmap = thumbnailSnapshotter.capture(
+        renderer = this,
+        edits = edits,
+        lensCoefficients = lensCoefficients,
+        hasMasterCurve = hasMasterCurve,
+        hasRgbCurves = hasRgbCurves
+    )
+    synchronized(lock) {
+        needsUniformUpdate = true
+    }
+    if (bitmap != null) {
+        request.second.invoke(request.first, bitmap)
     }
 }

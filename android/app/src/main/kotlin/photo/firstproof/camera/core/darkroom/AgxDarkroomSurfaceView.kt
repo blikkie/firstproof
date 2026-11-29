@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.opengl.GLSurfaceView
 import android.util.AttributeSet
+import uniffi.firstproof_core.LensCorrectionCoefficientsRecord
 import uniffi.firstproof_engine.EditSettings
 
 /**
@@ -54,6 +55,20 @@ class AgxDarkroomSurfaceView @JvmOverloads constructor(
      */
     fun updateEdits(edits: EditSettings) {
         renderer.updateEdits(edits)
+    }
+
+    /**
+     * Updates optical Lensfun calibration coefficients for distortion, TCA, and vignetting.
+     */
+    fun setLensCoefficients(coeffs: LensCorrectionCoefficientsRecord?) {
+        renderer.setLensCoefficients(coeffs)
+    }
+
+    /**
+     * Queues a one-shot offscreen FBO thumbnail snapshot on the next rendered frame.
+     */
+    fun requestThumbnailSnapshot(stem: String, onCaptured: (String, Bitmap) -> Unit) {
+        renderer.requestThumbnailSnapshot(stem, onCaptured)
     }
 
     /**

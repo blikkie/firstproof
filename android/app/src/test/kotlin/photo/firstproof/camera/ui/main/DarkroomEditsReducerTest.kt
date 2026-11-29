@@ -224,4 +224,68 @@ class DarkroomEditsReducerTest {
         assertTrue(resetGeom.flipHorizontal)
         assertTrue(resetGeom.flipVertical)
     }
+
+    @Test
+    fun testDefringeClampingAndComputeHasEdits() {
+        val base = DefaultEditSettings.create()
+        val defringedHigh = DarkroomEditsReducer.applyDefringeAmountToEdits(base, 140.0f)
+        val defringedLow = DarkroomEditsReducer.applyDefringeAmountToEdits(base, -10.0f)
+        assertEquals(100.0f, defringedHigh.defringeAmount, 0.0001f)
+        assertEquals(0.0f, defringedLow.defringeAmount, 0.0001f)
+
+        // Default edits matching EXIF orientation & as-shot WB should not be flagged as edited
+        assertFalse(
+            DarkroomEditsReducer.computeHasEdits(
+                edits = base,
+                asShotTemp = 5500.0f,
+                asShotTint = 0.0f,
+                exifRotation = 0,
+                exifFlipH = false,
+                exifFlipV = false
+            )
+        )
+        val asShotPortrait = base.copy(rotation = 90, temperature = 4800.0f, tint = -3.0f)
+        assertFalse(
+            DarkroomEditsReducer.computeHasEdits(
+                edits = asShotPortrait,
+                asShotTemp = 4800.0f,
+                asShotTint = -3.0f,
+                exifRotation = 90,
+                exifFlipH = false,
+                exifFlipV = false
+            )
+        )
+
+        // Changing develop sliders, defringe, or orientation relative to EXIF marks photo as edited
+        assertTrue(
+            DarkroomEditsReducer.computeHasEdits(
+                edits = asShotPortrait.copy(exposure = 0.35f),
+                asShotTemp = 4800.0f,
+                asShotTint = -3.0f,
+                exifRotation = 90,
+                exifFlipH = false,
+                exifFlipV = false
+            )
+        )
+        assertTrue(
+            DarkroomEditsReducer.computeHasEdits(
+                edits = DarkroomEditsReducer.applyDefringeAmountToEdits(asShotPortrait, 25.0f),
+                asShotTemp = 4800.0f,
+                asShotTint = -3.0f,
+                exifRotation = 90,
+                exifFlipH = false,
+                exifFlipV = false
+            )
+        )
+        assertTrue(
+            DarkroomEditsReducer.computeHasEdits(
+                edits = asShotPortrait.copy(rotation = 180),
+                asShotTemp = 4800.0f,
+                asShotTint = -3.0f,
+                exifRotation = 90,
+                exifFlipH = false,
+                exifFlipV = false
+            )
+        )
+    }
 }

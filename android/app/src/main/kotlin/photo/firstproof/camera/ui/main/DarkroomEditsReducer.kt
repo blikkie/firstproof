@@ -1,5 +1,6 @@
 package photo.firstproof.camera.ui.main
 
+import android.util.Log
 import photo.firstproof.camera.core.capture.DefaultEditSettings
 import photo.firstproof.camera.core.darkroom.CropOverlayMath
 import photo.firstproof.camera.core.darkroom.NormalizedCropRect
@@ -7,9 +8,11 @@ import photo.firstproof.camera.core.darkroom.ToneCurveChannel
 import photo.firstproof.camera.core.darkroom.ToneCurveLutPacker
 import photo.firstproof.camera.ui.common.getCalibratedGrainDefaults
 import uniffi.firstproof_core.AutoAdjustments
+import uniffi.firstproof_core.LensCorrectionCoefficientsRecord
 import uniffi.firstproof_core.RawPreviewRecord
 import uniffi.firstproof_core.computeEvHistogram
 import uniffi.firstproof_core.computeEvHistogramActive
+import uniffi.firstproof_core.editsHasModifications
 import uniffi.firstproof_core.getWhiteBalancePresetValues
 import uniffi.firstproof_engine.CropAspectRatioPreset
 import uniffi.firstproof_engine.EditSettings
@@ -248,10 +251,46 @@ object DarkroomEditsReducer {
             )
         }
 
+        fun applyDefringeAmountToEdits(edits: EditSettings, amount: Float): EditSettings {
+            return edits.copy(`defringeAmount` = amount.coerceIn(0.0f, 100.0f))
+        }
+
+        fun computeHasEdits(
+            edits: EditSettings,
+            asShotTemp: Float,
+            asShotTint: Float,
+            exifRotation: Int,
+            exifFlipH: Boolean,
+            exifFlipV: Boolean
+        ): Boolean {
+            if (edits == DefaultEditSettings.create()) {
+                return false
+            }
+            if (
+                edits.rotation != exifRotation ||
+                edits.flipHorizontal != exifFlipH ||
+                edits.flipVertical != exifFlipV
+            ) {
+                return true
+            }
+            val normalized = edits.copy(rotation = 0, flipHorizontal = false, flipVertical = false)
+            return try {
+                editsHasModifications(normalized, asShotTemp, asShotTint)
+            } catch (e: Exception) {
+                Log.w("DarkroomEditsReducer", "editsHasModifications failed: ${e.message}")
+                true
+            }
+        }
+
         fun computeHistogramForEdits(
             edits: EditSettings,
-            cachedRec: RawPreviewRecord? = null
+            cachedRec: RawPreviewRecord? = null,
+            lensCoefficients: LensCorrectionCoefficientsRecord? = null
         ): EvHistogramRecord? {
+            val hasVig = lensCoefficients?.hasVignetting == true
+            val vigK1 = if (hasVig) lensCoefficients.vignetting.getOrElse(0) { 0.0f } else 0.0f
+            val vigK2 = if (hasVig) lensCoefficients.vignetting.getOrElse(1) { 0.0f } else 0.0f
+            val vigK3 = if (hasVig) lensCoefficients.vignetting.getOrElse(2) { 0.0f } else 0.0f
             return computeEvHistogramActive(
                 exposure = edits.exposure,
                 contrast = edits.contrast,
@@ -266,9 +305,9 @@ object DarkroomEditsReducer {
                 lensCorrectionEnabled = edits.lensCorrectionEnabled,
                 tcaCorrectionEnabled = edits.tcaCorrectionEnabled,
                 vignettingCorrectionEnabled = edits.vignettingCorrectionEnabled,
-                vignettingK1 = 0.0f,
-                vignettingK2 = 0.0f,
-                vignettingK3 = 0.0f
+                vignettingK1 = vigK1,
+                vignettingK2 = vigK2,
+                vignettingK3 = vigK3
             ) ?: cachedRec?.let { rec ->
                 computeEvHistogram(
                     width = rec.width,
@@ -287,9 +326,9 @@ object DarkroomEditsReducer {
                     lensCorrectionEnabled = edits.lensCorrectionEnabled,
                     tcaCorrectionEnabled = edits.tcaCorrectionEnabled,
                     vignettingCorrectionEnabled = edits.vignettingCorrectionEnabled,
-                    vignettingK1 = 0.0f,
-                    vignettingK2 = 0.0f,
-                    vignettingK3 = 0.0f
+                    vignettingK1 = vigK1,
+                    vignettingK2 = vigK2,
+                    vignettingK3 = vigK3
                 )
             }
         }

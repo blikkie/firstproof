@@ -5,6 +5,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import photo.firstproof.camera.core.capture.DefaultEditSettings
+import uniffi.firstproof_core.LensCorrectionCoefficientsRecord
 import uniffi.firstproof_engine.DemosaicQuality
 import uniffi.firstproof_engine.EmulsionArchetype
 import uniffi.firstproof_engine.ExportColorSpace
@@ -40,6 +41,20 @@ class ProofShareServiceTest {
         assertNotEquals(baseSig, ProofShareService.exportCacheSignature(baseEdits, baseOptions.copy(dimension = ExportDimension.WEB_2048)))
         assertNotEquals(baseSig, ProofShareService.exportCacheSignature(baseEdits, baseOptions.copy(dimension = ExportDimension.UHD_3840)))
         assertNotEquals(baseSig, ProofShareService.exportCacheSignature(baseEdits, baseOptions.copy(demosaicQuality = DemosaicQuality.ARCHIVAL)))
+
+        val calibratedLens = LensCorrectionCoefficientsRecord(
+            distortion = listOf(0.01f, -0.02f, 0.0f, 0.0f),
+            tca = listOf(1.0f, 1.0f),
+            vignetting = listOf(-0.4f, 0.1f, 0.0f),
+            distortionModel = "poly3",
+            hasDistortion = true,
+            hasTca = false,
+            hasVignetting = true
+        )
+        assertNotEquals(
+            baseSig,
+            ProofShareService.exportCacheSignature(baseEdits, baseOptions, lensCoefficients = calibratedLens)
+        )
 
         // Lossless 16-bit TIFF ignores JPEG quality differences
         val tiff80 = ProofShareService.exportCacheSignature(

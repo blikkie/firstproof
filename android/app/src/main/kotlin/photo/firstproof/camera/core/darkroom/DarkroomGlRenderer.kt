@@ -6,6 +6,7 @@ import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
 import android.util.Log
+import uniffi.firstproof_core.LensCorrectionCoefficientsRecord
 import uniffi.firstproof_core.RawPreviewRecord
 import uniffi.firstproof_engine.EditSettings
 import uniffi.firstproof_engine.ToneCurvesRecord
@@ -94,12 +95,16 @@ class DarkroomGlRenderer(internal val context: Context) : GLSurfaceView.Renderer
     internal val curveRgbBuffer = ByteBuffer.allocateDirect(ToneCurveLutPacker.LUT_SIZE * 4)
         .order(ByteOrder.nativeOrder())
 
+    internal val thumbnailSnapshotter = DarkroomThumbnailSnapshot()
+    internal var pendingThumbnailRequest: Pair<String, (String, Bitmap) -> Unit>? = null
+
     internal val lock = Any()
     internal var pendingImage: PendingImage? = null
     internal var currentLoadedRecord: RawPreviewRecord? = null
     internal var currentLoadedBitmap: Bitmap? = null
     internal var hasUploadedTexture = false
     internal var currentEdits: EditSettings? = null
+    internal var currentLensCoefficients: LensCorrectionCoefficientsRecord? = null
     @Volatile
     internal var needsUniformUpdate = true
     internal var clippingOverlayActive = false
@@ -280,6 +285,7 @@ class DarkroomGlRenderer(internal val context: Context) : GLSurfaceView.Renderer
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
 
         // Reset texture upload tracking so context loss forces re-upload
+        thumbnailSnapshotter.resetForNewContext()
         synchronized(lock) {
             hasUploadedTexture = false
             if (currentLoadedRecord != null) {
@@ -390,6 +396,7 @@ class DarkroomGlRenderer(internal val context: Context) : GLSurfaceView.Renderer
 
         // Atomically snapshot edits, curve LUTs, dirty flags, and viewport overlay toggles together
         val edits: EditSettings?
+        val lensCoeffs: LensCorrectionCoefficientsRecord?
         val shouldUpdateUniforms: Boolean
         val showOriginal: Boolean
         val clippingActive: Boolean
@@ -401,6 +408,7 @@ class DarkroomGlRenderer(internal val context: Context) : GLSurfaceView.Renderer
         val rgbBytes: ByteArray?
         synchronized(lock) {
             edits = currentEdits
+            lensCoeffs = currentLensCoefficients
             shouldUpdateUniforms = needsUniformUpdate
             showOriginal = isShowingOriginal
             clippingActive = clippingOverlayActive
@@ -428,7 +436,8 @@ class DarkroomGlRenderer(internal val context: Context) : GLSurfaceView.Renderer
                     clippingActive = clippingActive,
                     cropModeActive = cropActive,
                     hasMasterCurve = masterCurveActive,
-                    hasRgbCurves = rgbCurvesActive
+                    hasRgbCurves = rgbCurvesActive,
+                    lensCoefficients = lensCoeffs
                 )
                 GLES30.glBufferSubData(GLES30.GL_UNIFORM_BUFFER, 0, DarkroomShader.SHADER_UNIFORM_SIZE_BYTES, uboBuffer)
             }
@@ -518,6 +527,13 @@ class DarkroomGlRenderer(internal val context: Context) : GLSurfaceView.Renderer
         GLES30.glDisableVertexAttribArray(1)
 
         checkGlError("glDrawArrays")
+
+        capturePendingThumbnailIfRequested(
+            edits = edits ?: photo.firstproof.camera.core.capture.DefaultEditSettings.create(),
+            lensCoefficients = lensCoeffs,
+            hasMasterCurve = masterCurveActive,
+            hasRgbCurves = rgbCurvesActive
+        )
     }
 
 }

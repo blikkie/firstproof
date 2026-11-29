@@ -2,6 +2,8 @@ package photo.firstproof.camera.core.culling
 
 import android.util.Log
 import photo.firstproof.camera.core.capture.DefaultEditSettings
+import photo.firstproof.camera.ui.main.DarkroomEditsReducer
+import photo.firstproof.camera.ui.main.safeEditsSignature
 import uniffi.firstproof_core.XmpDataRecord
 import uniffi.firstproof_core.readXmp
 import uniffi.firstproof_core.writeXmp
@@ -72,6 +74,8 @@ class CullingRepository(private val storageDir: File) {
 
         var rating = 0
         var status = "NONE"
+        var hasEdits = false
+        var editsSignature: String? = null
 
         if (xmpFile.exists()) {
             try {
@@ -79,6 +83,18 @@ class CullingRepository(private val storageDir: File) {
                 if (record != null) {
                     rating = record.rating ?: 0
                     status = record.status
+                    val baselineOrientation = resolveExifOrientationForEditsCheck(dngFile, record.edits)
+                    hasEdits = DarkroomEditsReducer.computeHasEdits(
+                        edits = record.edits,
+                        asShotTemp = record.asShotTemperature ?: 5500.0f,
+                        asShotTint = record.asShotTint ?: 0.0f,
+                        exifRotation = baselineOrientation.first,
+                        exifFlipH = baselineOrientation.second,
+                        exifFlipV = baselineOrientation.third
+                    )
+                    if (hasEdits) {
+                        editsSignature = safeEditsSignature(record.edits)
+                    }
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to read XMP for ${dngFile.name}: ${e.message}")
@@ -92,7 +108,9 @@ class CullingRepository(private val storageDir: File) {
             xmpFile = xmpFile,
             rating = rating,
             status = status,
-            timestamp = dngFile.lastModified()
+            timestamp = dngFile.lastModified(),
+            hasEdits = hasEdits,
+            editsSignature = editsSignature
         )
     }
 
@@ -256,6 +274,28 @@ class CullingRepository(private val storageDir: File) {
             asShotTemperature = asShotTemp,
             asShotTint = asShotTint
         )
+    }
+
+    private fun resolveExifOrientationForEditsCheck(
+        dngFile: File,
+        edits: uniffi.firstproof_engine.EditSettings
+    ): Triple<Int, Boolean, Boolean> {
+        if ((edits.rotation == 0 && !edits.flipHorizontal && !edits.flipVertical) || !dngFile.exists()) {
+            return Triple(0, false, false)
+        }
+        return try {
+            val exif = uniffi.firstproof_core.extractMetadata(dngFile.absolutePath)
+            val orientation = exif?.orientation
+            if (orientation != null) {
+                val decoded = uniffi.firstproof_core.decodeExifOrientation(orientation)
+                Triple(decoded.rotation, decoded.flipHorizontal, decoded.flipVertical)
+            } else {
+                Triple(0, false, false)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed resolving EXIF orientation for ${dngFile.name}: ${e.message}")
+            Triple(0, false, false)
+        }
     }
 
     private fun writeRecord(xmpFile: File, record: XmpDataRecord): Boolean {

@@ -13,7 +13,9 @@ data class CullingItem(
     val xmpFile: File,
     val rating: Int = 0,
     val status: String = "NONE",
-    val timestamp: Long = 0L
+    val timestamp: Long = 0L,
+    val hasEdits: Boolean = false,
+    val editsSignature: String? = null
 ) {
     val isPick: Boolean get() = status.equals("PICK", ignoreCase = true)
     val isReject: Boolean get() = status.equals("REJECT", ignoreCase = true)

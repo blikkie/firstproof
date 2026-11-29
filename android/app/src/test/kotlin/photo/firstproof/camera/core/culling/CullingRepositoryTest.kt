@@ -1,11 +1,14 @@
 package photo.firstproof.camera.core.culling
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import photo.firstproof.camera.core.capture.DefaultEditSettings
 import uniffi.firstproof_core.readXmp
 import java.io.File
 
@@ -119,5 +122,36 @@ class CullingRepositoryTest {
         assertEquals(false, edits.flipVertical)
         assertEquals(5500.0f, wb.first, 0.01f)
         assertEquals(0.0f, wb.second, 0.01f)
+    }
+
+    @Test
+    fun testHasEditsAndSignatureReflectXmpDevelopState() {
+        val root = tempFolder.root
+        val repo = CullingRepository(root)
+        val dng = File(root, "FP_test_edited_flag.dng").apply {
+            writeBytes(byteArrayOf(1, 2, 3))
+        }
+
+        // Unedited (no XMP yet)
+        val initial = repo.resolveCullingItem(dng)
+        assertFalse(initial.hasEdits)
+        assertNull(initial.editsSignature)
+
+        // Writing triage-only metadata keeps baseline develop settings -> hasEdits remains false
+        repo.updateRating(initial, 4)
+        val ratedOnly = repo.resolveCullingItem(dng)
+        assertFalse(ratedOnly.hasEdits)
+        assertNull(ratedOnly.editsSignature)
+
+        // Writing custom develop edits sets hasEdits = true and populates compact filename-safe editsSignature
+        val editedSettings = DefaultEditSettings.create().copy(exposure = 0.65f, defringeAmount = 30.0f)
+        assertTrue(repo.updateEdits(ratedOnly, editedSettings))
+        val edited = repo.resolveCullingItem(dng)
+        assertTrue(edited.hasEdits)
+        assertNotNull(edited.editsSignature)
+        assertEquals(16, edited.editsSignature!!.length)
+        assertTrue(edited.editsSignature!!.all { it in '0'..'9' || it in 'a'..'f' })
+        val cacheName = FilmstripThumbnailCache.buildCacheFileName(edited.stem, edited.editsSignature!!)
+        assertTrue("Cache filename must fit well under POSIX 255-byte limit", cacheName.length < 128)
     }
 }

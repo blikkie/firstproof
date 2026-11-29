@@ -1,5 +1,6 @@
 package photo.firstproof.camera.core.darkroom
 
+import uniffi.firstproof_core.LensCorrectionCoefficientsRecord
 import uniffi.firstproof_engine.EditSettings
 import uniffi.firstproof_engine.EmulsionArchetype
 import uniffi.firstproof_engine.RemjetBackingMode
@@ -29,9 +30,15 @@ object DarkroomUniformPacker {
         gamutWarningEnabled: Boolean = false,
         proofIntent: Int = 0,
         asShotTemperature: Float = 5500.0f,
-        asShotTint: Float = 0.0f
+        asShotTint: Float = 0.0f,
+        lensCoefficients: LensCorrectionCoefficientsRecord? = null
     ) {
         buffer.clear()
+
+        val lc = lensCoefficients
+        val hasDistortion = lc?.hasDistortion == true
+        val hasTca = lc?.hasTca == true
+        val hasVignetting = lc?.hasVignetting == true
 
         // 0..13: Basic tone & geometry
         buffer.putFloat(edits.exposure)                                          // 0: exposure
@@ -50,12 +57,13 @@ object DarkroomUniformPacker {
         buffer.putFloat(texWidth.toFloat() / maxOf(texHeight, 1).toFloat())     // 13: aspectRatio
 
         // 14..24: Lens distortion, original peek & linear intake
-        buffer.putInt(if (edits.lensCorrectionEnabled) 1 else 0)                 // 14: lensCorrectionEnabled
-        buffer.putInt(0)                                                         // 15: distortionModel (0 = Brown-Conrady, 1 = PTLens)
-        buffer.putFloat(0.0f)                                                    // 16: k1
-        buffer.putFloat(0.0f)                                                    // 17: k2
-        buffer.putFloat(0.0f)                                                    // 18: k3
-        buffer.putFloat(0.0f)                                                    // 19: k4
+        buffer.putInt(if (edits.lensCorrectionEnabled && hasDistortion) 1 else 0) // 14: lensCorrectionEnabled
+        val isPtLens = hasDistortion && lc.distortionModel.equals("ptlens", ignoreCase = true)
+        buffer.putInt(if (isPtLens) 1 else 0)                                    // 15: distortionModel (0 = Brown-Conrady, 1 = PTLens)
+        buffer.putFloat(if (hasDistortion) lc.distortion.getOrElse(0) { 0.0f } else 0.0f) // 16: k1
+        buffer.putFloat(if (hasDistortion) lc.distortion.getOrElse(1) { 0.0f } else 0.0f) // 17: k2
+        buffer.putFloat(if (hasDistortion) lc.distortion.getOrElse(2) { 0.0f } else 0.0f) // 18: k3
+        buffer.putFloat(if (hasDistortion) lc.distortion.getOrElse(3) { 0.0f } else 0.0f) // 19: k4
         buffer.putFloat(if (isOriginal) 1.0f else 0.0f)                          // 20: isOriginal
         buffer.putInt(if (isLinearRaw) 1 else 0)                                 // 21: isLinearRaw
         buffer.putInt(0)                                                         // 22: lutEnabled
@@ -121,24 +129,24 @@ object DarkroomUniformPacker {
         buffer.putFloat(asShotTint)                                              // 69: asShotTint
 
         // 70..83: Chromatic aberration (TCA), defringe & zebra
-        buffer.putInt(0)                                                         // 70: hasTca
-        buffer.putFloat(1.0f)                                                    // 71: tcaVr
-        buffer.putFloat(1.0f)                                                    // 72: tcaVb
-        buffer.putFloat(0.0f)                                                    // 73: tcaBr
-        buffer.putFloat(0.0f)                                                    // 74: tcaBb
-        buffer.putFloat(0.0f)                                                    // 75: tcaCr
-        buffer.putFloat(0.0f)                                                    // 76: tcaCb
+        buffer.putInt(if (hasTca) 1 else 0)                                      // 70: hasTca
+        buffer.putFloat(if (hasTca) lc.tca.getOrElse(0) { 1.0f } else 1.0f)    // 71: tcaVr
+        buffer.putFloat(if (hasTca) lc.tca.getOrElse(1) { 1.0f } else 1.0f)    // 72: tcaVb
+        buffer.putFloat(if (hasTca) lc.tca.getOrElse(2) { 0.0f } else 0.0f)    // 73: tcaBr
+        buffer.putFloat(if (hasTca) lc.tca.getOrElse(3) { 0.0f } else 0.0f)    // 74: tcaBb
+        buffer.putFloat(if (hasTca) lc.tca.getOrElse(4) { 0.0f } else 0.0f)    // 75: tcaCr
+        buffer.putFloat(if (hasTca) lc.tca.getOrElse(5) { 0.0f } else 0.0f)    // 76: tcaCb
         buffer.putFloat(edits.defringeAmount)                                    // 77: defringeAmount
         buffer.putInt(if (edits.tcaCorrectionEnabled) 1 else 0)                  // 78: tcaCorrectionEnabled
         buffer.putInt(if (clippingOverlayActive) 1 else 0)                       // 79: clippingOverlayActive
 
         // 80..85: Optical vignetting
         buffer.putInt(if (edits.vignettingCorrectionEnabled) 1 else 0)           // 80: vignettingCorrectionEnabled
-        buffer.putInt(0)                                                         // 81: hasVignetting
-        buffer.putFloat(0.0f)                                                    // 82: vignettingK1
-        buffer.putFloat(0.0f)                                                    // 83: vignettingK2
-        buffer.putFloat(0.0f)                                                    // 84: vignettingK3
-        buffer.putFloat(0.0f)                                                    // 85: vignettingK4
+        buffer.putInt(if (hasVignetting) 1 else 0)                               // 81: hasVignetting
+        buffer.putFloat(if (hasVignetting) lc.vignetting.getOrElse(0) { 0.0f } else 0.0f) // 82: vignettingK1
+        buffer.putFloat(if (hasVignetting) lc.vignetting.getOrElse(1) { 0.0f } else 0.0f) // 83: vignettingK2
+        buffer.putFloat(if (hasVignetting) lc.vignetting.getOrElse(2) { 0.0f } else 0.0f) // 84: vignettingK3
+        buffer.putFloat(if (hasVignetting) lc.vignetting.getOrElse(3) { 0.0f } else 0.0f) // 85: vignettingK4
 
         // 86..91: Soft proofing & std140 16-byte alignment pads
         buffer.putInt(if (softProofEnabled) 1 else 0)                            // 86: softProofEnabled

@@ -96,6 +96,7 @@ fun PortraitEditLayout(
         FilmstripBar(
             items = state.cullingItems,
             selectedItem = currentItem,
+            thumbnailVersions = state.thumbnailVersions,
             onSelectItem = { item -> viewModel.selectCullingItem(item) }
         )
 
@@ -158,6 +159,7 @@ fun LandscapeEditLayout(
             FilmstripBar(
                 items = state.cullingItems,
                 selectedItem = currentItem,
+                thumbnailVersions = state.thumbnailVersions,
                 onSelectItem = { item -> viewModel.selectCullingItem(item) }
             )
         }
@@ -269,6 +271,8 @@ private fun DarkroomCanvasHost(
     DarkroomCanvas(
         item = state.selectedCullingItem,
         activeEdits = state.activeEdits,
+        loadedEditsStem = state.loadedEditsStem,
+        lensCoefficients = state.activeLensCoefficients,
         isClippingOverlayActive = state.isClippingOverlayActive,
         isCropModeActive = state.isCropModeActive,
         cropAspectPreset = state.cropAspectPreset,
@@ -280,7 +284,8 @@ private fun DarkroomCanvasHost(
         onQuickPick = { viewModel.setCullingStatus("PICK") },
         onQuickReject = { viewModel.setCullingStatus("REJECT") },
         onRawPreviewLoaded = { stem, record -> viewModel.onRawPreviewLoaded(stem, record) },
-        onImageDimensionsLoaded = { stem, width, height -> viewModel.onImageDimensionsLoaded(stem, width, height) }
+        onImageDimensionsLoaded = { stem, width, height -> viewModel.onImageDimensionsLoaded(stem, width, height) },
+        onThumbnailCaptured = { stem, bmp -> viewModel.onThumbnailSnapshotCaptured(stem, bmp) }
     )
 }
 

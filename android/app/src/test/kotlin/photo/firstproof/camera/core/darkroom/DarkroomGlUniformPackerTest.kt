@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import photo.firstproof.camera.core.capture.DefaultEditSettings
+import uniffi.firstproof_core.LensCorrectionCoefficientsRecord
 import uniffi.firstproof_engine.EmulsionArchetype
 import uniffi.firstproof_engine.PrintMediaMode
 import java.nio.ByteBuffer
@@ -59,7 +60,7 @@ class DarkroomGlUniformPackerTest {
         assertEquals(6200.0f, buffer.getFloat(4), 0.0001f) // offset 4: temperature
         assertEquals(4.0f, buffer.getFloat(8), 0.0001f) // offset 8: tint
         assertEquals(20.0f, buffer.getFloat(12), 0.0001f) // offset 12: contrast
-        assertEquals(1, buffer.getInt(56)) // offset 56: lensCorrectionEnabled (field 14 * 4) -> 1
+        assertEquals(0, buffer.getInt(56)) // offset 56: lensCorrectionEnabled (0 without Lensfun coeffs)
         assertEquals(1, buffer.getInt(84)) // offset 84: isLinearRaw (field 21 * 4) -> 1 (true)
         assertEquals(EmulsionArchetype.ROCHESTER_PORTRAIT400.ordinal, buffer.getInt(192)) // offset 192: emulsionArchetype
         assertEquals(0.75f, buffer.getFloat(200), 0.0001f) // offset 200: emulsionExposure
@@ -70,6 +71,65 @@ class DarkroomGlUniformPackerTest {
         assertEquals(2.5f, buffer.getFloat(276), 0.0001f) // offset 276: asShotTint (field 69 * 4)
         assertEquals(1, buffer.getInt(312)) // offset 312: tcaCorrectionEnabled (field 78 * 4)
         assertEquals(0, buffer.getInt(320)) // offset 320: vignettingCorrectionEnabled (field 80 * 4)
+        assertEquals(0, buffer.getInt(280)) // offset 280: hasTca (field 70 * 4)
+        assertEquals(1.0f, buffer.getFloat(284), 0.0001f) // offset 284: tcaVr (field 71 * 4)
+        assertEquals(1.0f, buffer.getFloat(288), 0.0001f) // offset 288: tcaVb (field 72 * 4)
+        assertEquals(0, buffer.getInt(324)) // offset 324: hasVignetting (field 81 * 4)
+    }
+
+    @Test
+    fun testLensfunCalibrationUniformPacking() {
+        val buffer = ByteBuffer.allocateDirect(DarkroomShader.SHADER_UNIFORM_SIZE_BYTES)
+            .order(ByteOrder.LITTLE_ENDIAN)
+
+        val edits = DefaultEditSettings.create().copy(
+            lensCorrectionEnabled = true,
+            tcaCorrectionEnabled = true,
+            vignettingCorrectionEnabled = true,
+            defringeAmount = 42.5f
+        )
+
+        val ptlensCoeffs = LensCorrectionCoefficientsRecord(
+            distortion = listOf(0.012f, -0.034f, 0.005f, 1.0f),
+            tca = listOf(1.0004f, 0.9996f, 0.0001f, -0.0002f, 0.00003f, -0.00004f),
+            vignetting = listOf(-0.65f, 0.42f, -0.15f),
+            distortionModel = "ptlens",
+            hasDistortion = true,
+            hasTca = true,
+            hasVignetting = true
+        )
+
+        DarkroomUniformPacker.pack(
+            buffer = buffer,
+            edits = edits,
+            texWidth = 4000,
+            texHeight = 3000,
+            lensCoefficients = ptlensCoeffs
+        )
+
+        assertEquals(1, buffer.getInt(56)) // 14: lensCorrectionEnabled
+        assertEquals(1, buffer.getInt(60)) // 15: distortionModel = 1 (ptlens)
+        assertEquals(0.012f, buffer.getFloat(64), 0.0001f) // 16: k1
+        assertEquals(-0.034f, buffer.getFloat(68), 0.0001f) // 17: k2
+        assertEquals(0.005f, buffer.getFloat(72), 0.0001f) // 18: k3
+        assertEquals(1.0f, buffer.getFloat(76), 0.0001f) // 19: k4
+
+        assertEquals(1, buffer.getInt(280)) // 70: hasTca
+        assertEquals(1.0004f, buffer.getFloat(284), 0.0001f) // 71: tcaVr
+        assertEquals(0.9996f, buffer.getFloat(288), 0.0001f) // 72: tcaVb
+        assertEquals(0.0001f, buffer.getFloat(292), 0.0001f) // 73: tcaBr
+        assertEquals(-0.0002f, buffer.getFloat(296), 0.0001f) // 74: tcaBb
+        assertEquals(0.00003f, buffer.getFloat(300), 0.00001f) // 75: tcaCr
+        assertEquals(-0.00004f, buffer.getFloat(304), 0.00001f) // 76: tcaCb
+        assertEquals(42.5f, buffer.getFloat(308), 0.0001f) // 77: defringeAmount
+        assertEquals(1, buffer.getInt(312)) // 78: tcaCorrectionEnabled
+
+        assertEquals(1, buffer.getInt(320)) // 80: vignettingCorrectionEnabled
+        assertEquals(1, buffer.getInt(324)) // 81: hasVignetting
+        assertEquals(-0.65f, buffer.getFloat(328), 0.0001f) // 82: vignettingK1
+        assertEquals(0.42f, buffer.getFloat(332), 0.0001f) // 83: vignettingK2
+        assertEquals(-0.15f, buffer.getFloat(336), 0.0001f) // 84: vignettingK3
+        assertEquals(0.0f, buffer.getFloat(340), 0.0001f) // 85: vignettingK4
     }
 
     @Test

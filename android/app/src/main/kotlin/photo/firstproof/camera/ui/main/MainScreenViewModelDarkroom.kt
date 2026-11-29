@@ -354,6 +354,11 @@ fun MainScreenViewModel.toggleVignettingCorrection() {
 
 fun MainScreenViewModel.toggleLensCorrection() = toggleDistortionCorrection()
 
+fun MainScreenViewModel.updateDefringeAmount(amount: Float) {
+    _uiState.update { it.copy(activeEdits = DarkroomEditsReducer.applyDefringeAmountToEdits(it.activeEdits, amount)) }
+    scheduleAutoPersistEdits()
+}
+
 private fun MainScreenViewModel.resolveActiveImageDimensions(): Pair<Int, Int> {
     val state = _uiState.value
     if (state.activeImageWidth > 0 && state.activeImageHeight > 0) {
