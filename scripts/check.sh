@@ -35,12 +35,16 @@ if [[ -f "$ROOT_DIR/.venv/bin/python3" ]]; then
 fi
 
 MODE_ALL=0
+VERBOSE=0
 WASM_BUILD_FLAG="--dev"
 
 for arg in "$@"; do
     case "$arg" in
         -a|--all|--full)
             MODE_ALL=1
+            ;;
+        -v|--verbose)
+            VERBOSE=1
             ;;
         --release)
             WASM_BUILD_FLAG=""
@@ -50,6 +54,7 @@ for arg in "$@"; do
             echo ""
             echo "Options:"
             echo "  -a, --all, --full   Run exhaustive sensor verification across all tracks"
+            echo "  -v, --verbose       Print full logs even for passing tracks"
             echo "  --release           Run wasm-pack in release mode with wasm-opt (slower)"
             echo "  -h, --help          Show this help message"
             exit 0
@@ -66,228 +71,266 @@ echo "==> [1/4] Running Architectural Anti-Slop & Invariant Sensor..."
 "$PYTHON" scripts/anti_slop_sensor.py
 
 # Path-aware track selection
+RUN_RUST=0
+RUN_WASM=0
+RUN_WASM_WEB=0
+RUN_WEB=0
+RUN_SWIFT=0
+RUN_ANDROID=0
+RUN_BUILD=0
+
 if [[ "$MODE_ALL" -eq 1 ]]; then
     echo "ℹ️  Mode: Full exhaustive verification across all tracks (--all)"
     RUN_RUST=1
+    RUN_WASM=1
+    RUN_WASM_WEB=1
     RUN_WEB=1
     RUN_SWIFT=1
     RUN_ANDROID=1
     RUN_BUILD=1
 else
-    CHANGED_FILES=$( {
+    # Scope to pending working tree when dirty so unpushed commits don't pollute selective runs
+    WORKING_CHANGES=$( {
         git diff --name-only HEAD 2>/dev/null || true
-        git diff --name-only @{upstream}...HEAD 2>/dev/null || git diff --name-only HEAD~1..HEAD 2>/dev/null || true
-        git status --porcelain 2>/dev/null | awk '{print $2}' || true
+        git ls-files --others --exclude-standard 2>/dev/null || true
     } | sort -u | grep -v '^$' || true )
+
+    if [[ -n "$WORKING_CHANGES" ]]; then
+        CHANGED_FILES="$WORKING_CHANGES"
+    else
+        CHANGED_FILES=$( {
+            git diff --name-only '@{upstream}...HEAD' 2>/dev/null || git diff --name-only 'HEAD~1..HEAD' 2>/dev/null || true
+        } | sort -u | grep -v '^$' || true )
+    fi
 
     if [[ -z "$CHANGED_FILES" ]]; then
         echo "ℹ️  No changes detected; running full sensor suite across all tracks."
-        RUN_RUST=1
-        RUN_WEB=1
-        RUN_SWIFT=1
-        RUN_ANDROID=1
-        RUN_BUILD=1
+        RUN_RUST=1; RUN_WASM=1; RUN_WASM_WEB=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_BUILD=1
     else
-        RUN_RUST=0
-        RUN_WEB=0
-        RUN_SWIFT=0
-        RUN_ANDROID=0
-        RUN_BUILD=0
+        HAS_UNRECOGNIZED=0
 
         while IFS= read -r file; do
             [[ -z "$file" ]] && continue
-            # Root scripts, configs, or CI trigger all tracks
+            MATCHED=0
+
+            # Root scripts, CI, or Makefile trigger all tracks
             if [[ "$file" =~ ^scripts/ || "$file" =~ ^\.github/ || "$file" == "Makefile" || "$file" == ".pre-commit-config.yaml" ]]; then
-                RUN_RUST=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_BUILD=1
+                RUN_RUST=1; RUN_WASM=1; RUN_WASM_WEB=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_BUILD=1
+                MATCHED=1
             fi
-            # Shared shaders trigger all rendering tracks
+            # Shared shaders trigger all rendering and WASM tracks
             if [[ "$file" =~ shaders/ || "$file" =~ \.metal$ ]]; then
-                RUN_RUST=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_BUILD=1
+                RUN_RUST=1; RUN_WASM=1; RUN_WASM_WEB=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_BUILD=1
+                MATCHED=1
             fi
-            # Rust core, engine, CLI, or workspace configs (UniFFI affects Android & Swift)
-            if [[ "$file" =~ ^firstproof-core/ || "$file" =~ ^firstproof-engine/ || "$file" =~ ^firstproof-cli/ || "$file" =~ ^Cargo\.(toml|lock) || "$file" == "deny.toml" ]]; then
+            # Rust core, engine, CLI, or workspace configs (UniFFI/settings affect Swift & Android)
+            if [[ "$file" =~ ^firstproof-core/ || "$file" =~ ^firstproof-engine/ || "$file" =~ ^firstproof-cli/ || "$file" =~ ^Cargo\.(toml|lock)$ || "$file" == "deny.toml" ]]; then
                 RUN_RUST=1
-                if [[ "$file" =~ ^firstproof-core/src/uniffi/ || "$file" =~ ^firstproof-engine/src/settings\.rs ]]; then
+                MATCHED=1
+                if [[ "$file" =~ ^firstproof-engine/ ]]; then
+                    RUN_WASM=1
+                fi
+                if [[ "$file" =~ ^firstproof-core/src/(uniffi/|lib\.rs) || "$file" =~ ^firstproof-engine/src/settings\.rs ]]; then
                     RUN_SWIFT=1
                     RUN_ANDROID=1
                 fi
             fi
-            # WASM spans both Rust and Web domains
+            # WASM spans Rust, Node, Web WASM bundle, and Web tracks
             if [[ "$file" =~ ^firstproof-wasm/ ]]; then
-                RUN_RUST=1; RUN_WEB=1; RUN_BUILD=1
+                RUN_RUST=1; RUN_WASM=1; RUN_WASM_WEB=1; RUN_WEB=1; RUN_BUILD=1
+                MATCHED=1
             fi
-            # Web, TypeScript, and web components
+            # Web, TypeScript, and web UI
             if [[ "$file" =~ ^web/ ]]; then
                 RUN_WEB=1; RUN_BUILD=1
+                MATCHED=1
             fi
             # Swift, AppKit, macOS views, and UniFFI Swift bridge
-            if [[ "$file" =~ ^FirstProofApp/ || "$file" =~ ^FirstProofBridge/ || "$file" =~ ^firstproof-core/src/uniffi/ || "$file" == "Package.swift" ]]; then
+            if [[ "$file" =~ ^FirstProofApp/ || "$file" =~ ^FirstProofBridge/ || "$file" == "Package.swift" ]]; then
                 RUN_SWIFT=1
+                MATCHED=1
             fi
             # Android camera app, GLSL shaders, and Jetpack Compose UI
             if [[ "$file" =~ ^android/ ]]; then
                 RUN_ANDROID=1
+                MATCHED=1
             fi
             # MCP tools
             if [[ "$file" =~ ^tools/mcp/ ]]; then
                 RUN_RUST=1
+                MATCHED=1
+            fi
+            # Documentation and agent metadata (anti-slop only)
+            if [[ "$file" =~ ^docs/ || "$file" =~ ^\.agents/ || "$file" =~ \.md$ || "$file" == "LICENSE" ]]; then
+                MATCHED=1
+            fi
+
+            if [[ "$MATCHED" -eq 0 ]]; then
+                HAS_UNRECOGNIZED=1
             fi
         done <<< "$CHANGED_FILES"
 
-        # Safety fallback: if changed files did not match specific rules, run everything
-        if [[ "$RUN_RUST" -eq 0 && "$RUN_WEB" -eq 0 && "$RUN_SWIFT" -eq 0 && "$RUN_ANDROID" -eq 0 ]]; then
-            RUN_RUST=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_BUILD=1
+        # Safety fallback: unrecognized code/config files outside known rules trigger everything
+        if [[ "$HAS_UNRECOGNIZED" -eq 1 ]]; then
+            RUN_RUST=1; RUN_WASM=1; RUN_WASM_WEB=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_BUILD=1
         fi
 
-        echo "ℹ️  Path-aware selective verification:"
-        [[ "$RUN_RUST" -eq 1 ]]    && echo "    • Rust Track:    Active" || echo "    • Rust Track:    Skipped (no changes)"
-        [[ "$RUN_WEB" -eq 1 ]]     && echo "    • Web Track:     Active" || echo "    • Web Track:     Skipped (no changes)"
-        [[ "$RUN_SWIFT" -eq 1 ]]   && echo "    • Swift Track:   Active" || echo "    • Swift Track:   Skipped (no changes)"
-        [[ "$RUN_ANDROID" -eq 1 ]] && echo "    • Android Track: Active" || echo "    • Android Track: Skipped (no changes)"
+        if [[ "$RUN_RUST" -eq 0 && "$RUN_WEB" -eq 0 && "$RUN_SWIFT" -eq 0 && "$RUN_ANDROID" -eq 0 ]]; then
+            echo "ℹ️  Docs/metadata-only change detected; skipping toolchain tracks."
+        else
+            echo "ℹ️  Path-aware selective verification:"
+            [[ "$RUN_RUST" -eq 1 ]]    && echo "    • Rust Track:    Active" || echo "    • Rust Track:    Skipped (no changes)"
+            [[ "$RUN_WEB" -eq 1 ]]     && echo "    • Web Track:     Active" || echo "    • Web Track:     Skipped (no changes)"
+            [[ "$RUN_SWIFT" -eq 1 ]]   && echo "    • Swift Track:   Active" || echo "    • Swift Track:   Skipped (no changes)"
+            [[ "$RUN_ANDROID" -eq 1 ]] && echo "    • Android Track: Active" || echo "    • Android Track: Skipped (no changes)"
+        fi
     fi
 fi
 
 # Step 2: Concurrent Multi-Toolchain Execution (Rust, Web, Swift, Android)
-echo "==> [2/4] Running Concurrent Verification Tracks..."
-
-TMP_DIR="$(mktemp -d /tmp/firstproof_check_XXXXXX)"
-trap 'rm -rf "$TMP_DIR"' EXIT
-
 PID_RUST=""
 PID_WEB=""
 PID_SWIFT=""
 PID_ANDROID=""
 
-# --- Track A: Rust Core & Engine ---
-if [[ "$RUN_RUST" -eq 1 ]]; then
-    (
-        # Ensure XDG_DATA_HOME is writable in isolated or sandbox environments
-        if [[ ! -w "${XDG_DATA_HOME:-$HOME/.local/share}" ]]; then
-            export XDG_DATA_HOME="${TMP_DIR}/xdg_data"
-            mkdir -p "$XDG_DATA_HOME"
-        fi
-        if cargo deny --version >/dev/null 2>&1; then
-            echo "    [Rust] Running license compliance gate..."
-            cargo deny check licenses
-        fi
-        echo "    [Rust] Running workspace tests..."
-        cargo test --workspace --quiet
-        echo "    [Rust] Verifying canonical shader sync across Metal, WebGL, and WebGPU..."
-        cargo run -p firstproof-core --bin firstproof-cli -- shaders --check
-        echo "    [MCP] Running Model Context Protocol integration test..."
-        "$PYTHON" tools/mcp/test_mcp.py
-        echo "    [Rust] Running Clippy linter..."
-        cargo clippy --workspace --all-targets -- -D warnings
-        echo "    [Rust] Building & verifying WebAssembly..."
-        (cd firstproof-wasm && wasm-pack build ${WASM_BUILD_FLAG} --target web --out-dir pkg >/dev/null 2>&1)
-        (cd firstproof-wasm && wasm-pack build ${WASM_BUILD_FLAG} --target nodejs --out-dir pkg-node >/dev/null 2>&1)
-        if command -v node >/dev/null 2>&1; then
-            node firstproof-wasm/test_wasm.js >/dev/null
-        fi
-        echo "    ✅ [Rust Track] Passed cleanly"
-    ) > "$TMP_DIR/rust.log" 2>&1 &
-    PID_RUST=$!
-fi
+if [[ "$RUN_RUST" -eq 1 || "$RUN_WEB" -eq 1 || "$RUN_SWIFT" -eq 1 || "$RUN_ANDROID" -eq 1 ]]; then
+    echo "==> [2/4] Running Concurrent Verification Tracks..."
 
-# --- Track B: Web & TypeScript ---
-if [[ "$RUN_WEB" -eq 1 ]]; then
-    if ! command -v npm >/dev/null 2>&1; then
-        echo "⚠️  [Web Track] npm not found on this host; skipping Web track."
-    else
+    TMP_DIR="$(mktemp -d /tmp/firstproof_check_XXXXXX)"
+    trap 'rm -rf "$TMP_DIR"' EXIT
+
+    # --- Track A: Rust Core & Engine ---
+    if [[ "$RUN_RUST" -eq 1 ]]; then
         (
-            echo "    [Web] Running Biome linter..."
-            npm --prefix web run lint
-            echo "    [Web] Running TypeScript typecheck..."
-            npm --prefix web run typecheck
-            echo "    [Web] Running Vitest behavioral tests..."
-            npm --prefix web run test
-            echo "    ✅ [Web Track] Passed cleanly"
-        ) > "$TMP_DIR/web.log" 2>&1 &
-        PID_WEB=$!
-    fi
-fi
-
-# --- Track C: Darwin / macOS Swift Verification ---
-if [[ "$RUN_SWIFT" -eq 1 && "$(uname)" == "Darwin" ]]; then
-    (
-        echo "    [Swift] Running in-process Swift Testing unit suite..."
-        swift test --package-path FirstProofApp >/dev/null
-        echo "    ✅ [Swift Track] Passed cleanly"
-    ) > "$TMP_DIR/swift.log" 2>&1 &
-    PID_SWIFT=$!
-fi
-
-# --- Track D: Android Camera & Viewfinder ---
-if [[ "$RUN_ANDROID" -eq 1 ]]; then
-    if [[ -x "android/gradlew" ]]; then
-        (
-            # Resolve working JAVA_HOME if unset or pointing to invalid directory without bin/java
-            if [[ -z "$JAVA_HOME" || ! -x "$JAVA_HOME/bin/java" ]]; then
-                for jdk in "$HOME/.gradle/jdks"/* /usr/lib/jvm/*; do
-                    if [[ -x "$jdk/bin/java" ]]; then
-                        export JAVA_HOME="$jdk"
-                        break
-                    fi
-                done
+            T_START=$(date +%s)
+            # Ensure XDG_DATA_HOME is writable in isolated or sandbox environments
+            if [[ ! -w "${XDG_DATA_HOME:-$HOME/.local/share}" ]]; then
+                export XDG_DATA_HOME="${TMP_DIR}/xdg_data"
+                mkdir -p "$XDG_DATA_HOME"
             fi
-            echo "    [Android] Running Gradle unit tests..."
-            (cd android && ./gradlew testDebugUnitTest --quiet)
-            echo "    ✅ [Android Track] Passed cleanly"
-        ) > "$TMP_DIR/android.log" 2>&1 &
-        PID_ANDROID=$!
-    else
-        echo "⚠️  [Android Track] android/gradlew not found; skipping Android track."
+            if cargo deny --version >/dev/null 2>&1; then
+                echo "    [Rust] Running license compliance gate..."
+                cargo deny check licenses
+            fi
+            echo "    [Rust] Running workspace tests..."
+            cargo test --workspace --quiet
+            echo "    [Rust] Verifying canonical shader sync across Metal, WebGL, and WebGPU..."
+            cargo run -p firstproof-core --bin firstproof-cli -- shaders --check
+            echo "    [MCP] Running Model Context Protocol integration test..."
+            "$PYTHON" tools/mcp/test_mcp.py
+            echo "    [Rust] Running Clippy linter..."
+            cargo clippy --workspace --all-targets -- -D warnings
+            if [[ "$RUN_WASM" -eq 1 ]]; then
+                echo "    [Rust] Building & verifying Node WASM..."
+                (cd firstproof-wasm && wasm-pack build ${WASM_BUILD_FLAG} --target nodejs --out-dir pkg-node >/dev/null 2>&1)
+                if command -v node >/dev/null 2>&1; then
+                    node firstproof-wasm/test_wasm.js >/dev/null
+                fi
+            fi
+            if [[ "$RUN_WASM_WEB" -eq 1 ]]; then
+                echo "    [Rust] Building Web WASM bundle..."
+                (cd firstproof-wasm && wasm-pack build ${WASM_BUILD_FLAG} --target web --out-dir pkg >/dev/null 2>&1)
+            fi
+            echo "    ✅ [Rust Track] Passed cleanly"
+            echo $(( $(date +%s) - T_START )) > "$TMP_DIR/rust.time"
+        ) > "$TMP_DIR/rust.log" 2>&1 &
+        PID_RUST=$!
     fi
-fi
 
-# Wait and collect statuses
-FAILED=0
-
-if [[ -n "$PID_RUST" ]]; then
-    if ! wait "$PID_RUST"; then
-        echo "❌ [Rust Track] Failed! Log output:"
-        cat "$TMP_DIR/rust.log"
-        FAILED=1
-    else
-        cat "$TMP_DIR/rust.log"
+    # --- Track B: Web & TypeScript ---
+    if [[ "$RUN_WEB" -eq 1 ]]; then
+        if ! command -v npm >/dev/null 2>&1; then
+            echo "⚠️  [Web Track] npm not found on this host; skipping Web track."
+        else
+            (
+                T_START=$(date +%s)
+                echo "    [Web] Running Biome linter..."
+                npm --prefix web run lint
+                echo "    [Web] Running TypeScript typecheck..."
+                npm --prefix web run typecheck
+                echo "    [Web] Running Vitest behavioral tests..."
+                npm --prefix web run test
+                echo "    ✅ [Web Track] Passed cleanly"
+                echo $(( $(date +%s) - T_START )) > "$TMP_DIR/web.time"
+            ) > "$TMP_DIR/web.log" 2>&1 &
+            PID_WEB=$!
+        fi
     fi
-fi
 
-if [[ -n "$PID_WEB" ]]; then
-    if ! wait "$PID_WEB"; then
-        echo "❌ [Web Track] Failed! Log output:"
-        cat "$TMP_DIR/web.log"
-        FAILED=1
-    else
-        cat "$TMP_DIR/web.log"
+    # --- Track C: Darwin / macOS Swift Verification ---
+    if [[ "$RUN_SWIFT" -eq 1 && "$(uname)" == "Darwin" ]]; then
+        (
+            T_START=$(date +%s)
+            echo "    [Swift] Running in-process Swift Testing unit suite..."
+            swift test --package-path FirstProofApp >/dev/null
+            echo "    ✅ [Swift Track] Passed cleanly"
+            echo $(( $(date +%s) - T_START )) > "$TMP_DIR/swift.time"
+        ) > "$TMP_DIR/swift.log" 2>&1 &
+        PID_SWIFT=$!
     fi
-fi
 
-if [[ -n "$PID_SWIFT" ]]; then
-    if ! wait "$PID_SWIFT"; then
-        echo "❌ [Swift Track] Failed! Log output:"
-        cat "$TMP_DIR/swift.log"
-        FAILED=1
-    else
-        cat "$TMP_DIR/swift.log"
+    # --- Track D: Android Camera & Viewfinder ---
+    if [[ "$RUN_ANDROID" -eq 1 ]]; then
+        if [[ -x "android/gradlew" ]]; then
+            (
+                T_START=$(date +%s)
+                # Resolve working JAVA_HOME if unset or pointing to invalid directory without bin/java
+                if [[ -z "${JAVA_HOME:-}" || ! -x "${JAVA_HOME:-}/bin/java" ]]; then
+                    for jdk in "$HOME/.gradle/jdks"/* /usr/lib/jvm/*; do
+                        if [[ -x "$jdk/bin/java" ]]; then
+                            export JAVA_HOME="$jdk"
+                            break
+                        fi
+                    done
+                fi
+                echo "    [Android] Running Gradle unit tests..."
+                (cd android && ./gradlew testDebugUnitTest --quiet)
+                echo "    ✅ [Android Track] Passed cleanly"
+                echo $(( $(date +%s) - T_START )) > "$TMP_DIR/android.time"
+            ) > "$TMP_DIR/android.log" 2>&1 &
+            PID_ANDROID=$!
+        else
+            echo "⚠️  [Android Track] android/gradlew not found; skipping Android track."
+        fi
     fi
-fi
 
-if [[ -n "$PID_ANDROID" ]]; then
-    if ! wait "$PID_ANDROID"; then
-        echo "❌ [Android Track] Failed! Log output:"
-        cat "$TMP_DIR/android.log"
-        FAILED=1
-    else
-        cat "$TMP_DIR/android.log"
+    FAILED=0
+
+    collect_track() {
+        local pid="${1:-}"
+        local label="$2"
+        local log_file="$3"
+        local time_file="$4"
+        [[ -z "$pid" ]] && return 0
+
+        if ! wait "$pid"; then
+            echo "❌ [$label] Failed! Log output:"
+            cat "$log_file"
+            FAILED=1
+        elif [[ "$VERBOSE" -eq 1 ]]; then
+            cat "$log_file"
+        else
+            local elapsed="0"
+            if [[ -f "$time_file" ]]; then
+                elapsed="$(cat "$time_file")"
+            fi
+            echo "    ✅ [$label] Passed (${elapsed}s)"
+        fi
+    }
+
+    collect_track "${PID_RUST:-}"    "Rust Track"    "$TMP_DIR/rust.log"    "$TMP_DIR/rust.time"
+    collect_track "${PID_WEB:-}"     "Web Track"     "$TMP_DIR/web.log"     "$TMP_DIR/web.time"
+    collect_track "${PID_SWIFT:-}"   "Swift Track"   "$TMP_DIR/swift.log"   "$TMP_DIR/swift.time"
+    collect_track "${PID_ANDROID:-}" "Android Track" "$TMP_DIR/android.log" "$TMP_DIR/android.time"
+
+    if [[ "$FAILED" -ne 0 ]]; then
+        echo "========================================================"
+        echo "  ❌ Pre-Flight Verification Failed!"
+        echo "========================================================"
+        exit 1
     fi
-fi
-
-if [[ "$FAILED" -ne 0 ]]; then
-    echo "========================================================"
-    echo "  ❌ Pre-Flight Verification Failed!"
-    echo "========================================================"
-    exit 1
+else
+    echo "==> [2/4] Skipping toolchain tracks (no code changes)"
 fi
 
 # Step 3: Web Production Assets Build (reserved for exhaustive --all mode)
