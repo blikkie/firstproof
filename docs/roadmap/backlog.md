@@ -7,11 +7,16 @@ This document strictly tracks pending and deferred features calibrated against o
 ---
 
 ## 🚀 Immediate Next Up
-1. **Milestone 6: Local Peer-to-Peer Wi-Fi Sync Bridge & Desktop Pairing**:
+1. **Epic 15: Web Darkroom Mobile Ergonomics & Touch Parity** (`docs/specs/web_mobile_ergonomics.md`):
+   - **Increment 1**: Mobile vertical height budget (pinned capped-height canvas keeping portrait frames visible above controls, collapsible histogram & slim filmstrip, scrollable `.inspector-scroll`, slide-over metadata drawer).
+   - **Increment 2**: Compact mobile header (`⋯` overflow menu for secondary tools) & floating bottom-right canvas `ORIG` hold pill.
+   - **Increment 3**: Unified Touch Pointer Events across `CanvasViewportController`, `ToneCurveWidget`, `HistogramWidget`, and `touch-action: pan-y` range sliders.
+   - **Increment 4**: Landscape phone / compact tablet 2-column split and `viewport-fit=cover` safe-area insets.
+2. **Milestone 6: Local Peer-to-Peer Wi-Fi Sync Bridge & Desktop Pairing**:
    - Ephemeral QR code pairing with First Proof macOS desktop (Ed25519 / mTLS) and mDNS/NSD discovery (`_firstproof._tcp`).
    - Bidirectional differential sync of master RAW captures and `.xmp` culling state over local Wi-Fi without cloud intermediaries.
-2. **macOS Desktop Release Packaging & Notarization** (Epic 13 in `execution_checklist.md`).
-3. **Story 5.1: First Proof Local Peer-to-Peer Sync Bridge & Cloud Liberation** (Post-v1).
+3. **macOS Desktop Release Packaging & Notarization** (Epic 13 in `execution_checklist.md`).
+4. **Story 5.1: First Proof Local Peer-to-Peer Sync Bridge & Cloud Liberation** (Post-v1).
 
 ---
 
