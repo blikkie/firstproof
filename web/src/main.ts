@@ -243,6 +243,11 @@ class DarkroomApp {
           this.viewportController.clearEyedropper();
           return;
         }
+        const metadataSidebar = document.getElementById('metadata-sidebar');
+        if (metadataSidebar && !metadataSidebar.classList.contains('hidden')) {
+          this.toggleMetadataPanel(false);
+          return;
+        }
       },
       onSelectTab: (tab) => this.selectInspectorTab(tab),
       onResetAllEdits: () => this.resetAllEdits(),
@@ -304,7 +309,11 @@ class DarkroomApp {
     // 9b. Init Sensitometric EV Zone Histogram HUD (Story 3.25)
     const histRoot = document.getElementById('histogram-root');
     if (histRoot) {
+      const isMobileViewport =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(max-width: 768px)').matches;
       this.histogramWidget = new HistogramWidget(histRoot, {
+        initialCollapsed: isMobileViewport,
         onToggleClippingOverlay: () => {
           this.renderer.clippingOverlayActive =
             !this.renderer.clippingOverlayActive;
@@ -658,7 +667,13 @@ class DarkroomApp {
       this.toggleMetadataPanel(),
     );
     document
+      .getElementById('btn-mobile-metadata')
+      ?.addEventListener('click', () => this.toggleMetadataPanel());
+    document
       .getElementById('btn-close-metadata')
+      ?.addEventListener('click', () => this.toggleMetadataPanel(false));
+    document
+      .getElementById('metadata-backdrop')
       ?.addEventListener('click', () => this.toggleMetadataPanel(false));
     this.elements['btn-rotate-ccw']?.addEventListener('click', () =>
       this.rotateImage(-90),
@@ -1030,9 +1045,18 @@ class DarkroomApp {
     if (!sidebar) return;
     const shouldShow = show ?? sidebar.classList.contains('hidden');
     sidebar.classList.toggle('hidden', !shouldShow);
+    document
+      .getElementById('metadata-backdrop')
+      ?.classList.toggle('hidden', !shouldShow);
     const btn = this.elements['btn-toggle-metadata'];
     if (btn) {
       btn.classList.toggle('active', shouldShow);
+      btn.setAttribute('aria-expanded', String(shouldShow));
+    }
+    const mobileBtn = document.getElementById('btn-mobile-metadata');
+    if (mobileBtn) {
+      mobileBtn.classList.toggle('active', shouldShow);
+      mobileBtn.setAttribute('aria-expanded', String(shouldShow));
     }
     this.renderCanvas();
   }

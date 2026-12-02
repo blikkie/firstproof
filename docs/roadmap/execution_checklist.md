@@ -114,7 +114,7 @@
         - `[ ]` 21.8.2 Bidirectional differential sync of master RAW captures (`.dng`) and non-destructive `.xmp` culling state
     - `[ ]` 21.9 Foldable Ergonomics & Waist-Level TLR Flex Mode (Post-v1 / Exploratory)
 - `[ ]` 22. Epic 15: Web Darkroom Mobile Ergonomics & Touch Parity (P1, tracked in `docs/specs/web_mobile_ergonomics.md`)
-    - `[ ]` 22.1 Increment 1: Mobile vertical height budget (pinned capped-height canvas keeping portrait photos visible above controls, collapsible histogram & slim filmstrip, scrollable `.inspector-scroll`, slide-over metadata drawer)
+    - `[x]` 22.1 Increment 1: Mobile vertical height budget (pinned capped-height canvas keeping portrait photos visible above controls, collapsible histogram & slim filmstrip, scrollable `.inspector-scroll`, slide-over metadata drawer)
     - `[ ]` 22.2 Increment 2: Compact mobile header (`⋯` overflow menu for secondary tools) & floating bottom-right canvas `ORIG` hold pill
     - `[ ]` 22.3 Increment 3: Unified Touch Pointer Events across `CanvasViewportController`, `ToneCurveWidget`, `HistogramWidget`, and `touch-action: pan-y` range sliders
     - `[ ]` 22.4 Increment 4: Landscape phone / compact tablet 2-column split and `viewport-fit=cover` safe-area insets

@@ -162,4 +162,69 @@ describe('HistogramWidget (Sensitometric EV Zone Histogram Parity)', () => {
     canvas.dispatchEvent(mouseLeaveEvent);
     expect(titleEl?.textContent?.trim()).toBe('HISTOGRAM (EV)');
   });
+
+  it('starts collapsed when initialCollapsed is true without firing onToggleCollapse', () => {
+    const mobileContainer = document.createElement('div');
+    document.body.appendChild(mobileContainer);
+    const mobileToggleSpy = vi.fn();
+
+    const mobileWidget = new HistogramWidget(mobileContainer, {
+      initialCollapsed: true,
+      onToggleCollapse: mobileToggleSpy,
+    });
+
+    expect(mobileWidget.getIsCollapsed()).toBe(true);
+    expect(mobileContainer.classList.contains('collapsed')).toBe(true);
+    expect(
+      mobileContainer
+        .querySelector('#histogram-graph-container')
+        ?.classList.contains('hidden'),
+    ).toBe(true);
+    expect(
+      mobileContainer
+        .querySelector('#histogram-scale-legend')
+        ?.classList.contains('hidden'),
+    ).toBe(true);
+    expect(
+      mobileContainer
+        .querySelector('#histogram-collapse-btn')
+        ?.getAttribute('aria-expanded'),
+    ).toBe('false');
+    expect(mobileToggleSpy).not.toHaveBeenCalled();
+  });
+
+  it('toggles collapse cleanly when clicking the header strip or collapse button', () => {
+    const headerLine1 = container.querySelector(
+      '.histogram-header-line1',
+    ) as HTMLElement;
+    const titleReadout = container.querySelector(
+      '#histogram-title-readout',
+    ) as HTMLElement;
+    const collapseBtn = container.querySelector(
+      '#histogram-collapse-btn',
+    ) as HTMLButtonElement;
+
+    expect(collapseBtn.getAttribute('aria-expanded')).toBe('true');
+
+    // Clicking anywhere on the 1-line strip expands/collapses once
+    titleReadout.click();
+    expect(widget.getIsCollapsed()).toBe(true);
+    expect(container.classList.contains('collapsed')).toBe(true);
+    expect(collapseBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(onToggleCollapse).toHaveBeenCalledTimes(1);
+    expect(onToggleCollapse).toHaveBeenLastCalledWith(true);
+
+    // Clicking the button inside the strip must not double-toggle
+    collapseBtn.click();
+    expect(widget.getIsCollapsed()).toBe(false);
+    expect(container.classList.contains('collapsed')).toBe(false);
+    expect(collapseBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(onToggleCollapse).toHaveBeenCalledTimes(2);
+    expect(onToggleCollapse).toHaveBeenLastCalledWith(false);
+
+    // Clicking headerLine1 directly also toggles cleanly
+    headerLine1.click();
+    expect(widget.getIsCollapsed()).toBe(true);
+    expect(onToggleCollapse).toHaveBeenCalledTimes(3);
+  });
 });

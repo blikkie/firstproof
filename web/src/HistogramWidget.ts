@@ -3,6 +3,7 @@ import type { EvHistogramRecord } from './WasmBridge';
 export interface HistogramWidgetCallbacks {
   onToggleClippingOverlay?: () => void;
   onToggleCollapse?: (collapsed: boolean) => void;
+  initialCollapsed?: boolean;
 }
 
 export class HistogramWidget {
@@ -12,6 +13,7 @@ export class HistogramWidget {
   private callbacks: HistogramWidgetCallbacks;
 
   // DOM elements
+  private headerLine1!: HTMLElement;
   private titleEl!: HTMLElement;
   private collapseBtn!: HTMLButtonElement;
   private shadowBadge!: HTMLButtonElement;
@@ -41,8 +43,12 @@ export class HistogramWidget {
     ) as HTMLCanvasElement;
     this.ctx = this.canvas.getContext('2d');
 
+    this.isCollapsed = Boolean(callbacks.initialCollapsed);
+    this.applyCollapseState();
     this.bindEvents();
-    this.draw();
+    if (!this.isCollapsed) {
+      this.draw();
+    }
   }
 
   private renderSkeleton() {
@@ -96,6 +102,9 @@ export class HistogramWidget {
       </div>
     `;
 
+    this.headerLine1 = this.container.querySelector(
+      '.histogram-header-line1',
+    ) as HTMLElement;
     this.titleEl = this.container.querySelector(
       '#histogram-title-readout',
     ) as HTMLElement;
@@ -127,7 +136,7 @@ export class HistogramWidget {
   }
 
   private bindEvents() {
-    this.collapseBtn.addEventListener('click', () => {
+    this.headerLine1.addEventListener('click', () => {
       this.toggleCollapse();
     });
 
@@ -160,8 +169,8 @@ export class HistogramWidget {
     this.draw();
   }
 
-  public toggleCollapse(force?: boolean) {
-    this.isCollapsed = force !== undefined ? force : !this.isCollapsed;
+  private applyCollapseState(): void {
+    this.container.classList.toggle('collapsed', this.isCollapsed);
     this.graphContainer.classList.toggle('hidden', this.isCollapsed);
     this.scaleContainer.classList.toggle('hidden', this.isCollapsed);
 
@@ -171,9 +180,15 @@ export class HistogramWidget {
         ? '<polyline points="6 9 12 15 18 9"></polyline>'
         : '<polyline points="18 15 12 9 6 15"></polyline>';
     }
+    this.collapseBtn.setAttribute('aria-expanded', String(!this.isCollapsed));
     this.collapseBtn.title = this.isCollapsed
       ? 'Show Histogram (H)'
       : 'Hide Histogram (H)';
+  }
+
+  public toggleCollapse(force?: boolean) {
+    this.isCollapsed = force !== undefined ? force : !this.isCollapsed;
+    this.applyCollapseState();
     this.callbacks.onToggleCollapse?.(this.isCollapsed);
   }
 

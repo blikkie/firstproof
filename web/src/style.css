@@ -157,6 +157,7 @@ body.darkroom-body {
 .workspace-container {
   display: flex;
   flex: 1;
+  min-height: 0;
   overflow: hidden;
   position: relative;
 }
@@ -164,6 +165,7 @@ body.darkroom-body {
 /* Main Viewport */
 .viewport-main {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   background-color: #08090c;
@@ -173,6 +175,7 @@ body.darkroom-body {
 
 .canvas-wrapper {
   flex: 1;
+  min-height: 0;
   position: relative;
   display: flex;
   align-items: center;
@@ -473,6 +476,10 @@ body.darkroom-body {
 }
 
 /* Left Metadata Sidebar (First-Class Drawer) */
+.metadata-backdrop {
+  display: none;
+}
+
 .metadata-sidebar {
   width: 320px;
   background-color: var(--bg-panel);
@@ -528,15 +535,23 @@ body.darkroom-body {
   gap: 1.2rem;
 }
 
-#btn-toggle-metadata.active {
+#btn-toggle-metadata.active,
+#btn-mobile-metadata.active {
   background: var(--bg-card-hover);
   border-color: var(--accent-blue);
   color: var(--accent-blue);
 }
 
+.mobile-info-btn {
+  display: none;
+  align-items: center;
+  gap: 0.25rem;
+}
+
 /* Inspector Sidebar */
 .inspector-sidebar {
   width: 330px;
+  min-height: 0;
   background-color: var(--bg-panel);
   border-left: 1px solid var(--border-color);
   display: flex;
@@ -664,6 +679,7 @@ body.darkroom-body {
   align-items: center;
   justify-content: space-between;
   min-height: 20px;
+  cursor: pointer;
 }
 
 .histogram-title-readout {
@@ -978,6 +994,7 @@ body.darkroom-body {
 /* Inspector Panels */
 .inspector-scroll {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--border-color) transparent;
@@ -1766,68 +1783,139 @@ kbd {
   /* Darkroom Workspace Mobile Refinements */
   .workspace-container {
     flex-direction: column;
+    min-height: 0;
   }
   .viewport-main {
-    flex: 1 1 52vh;
-    min-height: 240px;
+    flex: 0 0 auto;
+    height: 38dvh;
+    min-height: 200px;
+    max-height: 42dvh;
+  }
+  .empty-state-overlay {
+    overflow-y: auto;
+    align-items: flex-start;
+    padding: 0.6rem;
+  }
+  .empty-state-card {
+    padding: 0.9rem 1rem;
+    width: 100%;
+    max-width: 100%;
+  }
+  .empty-icon,
+  .empty-subtext,
+  .zero-tracking-pill {
+    display: none;
+  }
+  .empty-state-card h2 {
+    font-size: 1rem;
+    margin-bottom: 0.25rem;
+  }
+  .empty-state-card p {
+    font-size: 0.75rem;
+    margin-bottom: 0.75rem;
+  }
+  .empty-actions {
+    gap: 0.5rem;
+    margin-bottom: 0;
+  }
+  .empty-actions .btn-lg {
+    padding: 0.5rem 0.9rem;
+    font-size: 0.82rem;
   }
   .filmstrip-container {
-    height: 72px;
+    height: 52px;
+    flex-shrink: 0;
   }
   .filmstrip-header {
-    padding: 0.2rem 0.6rem;
-    font-size: 0.68rem;
-  }
-  .filmstrip-nav-hints {
     display: none;
   }
   .filmstrip-scroll {
-    padding: 0.3rem 0.6rem;
-    gap: 0.4rem;
+    padding: 0.25rem 0.5rem;
+    gap: 0.35rem;
   }
   .thumb-card {
-    min-width: 64px;
-    max-width: 64px;
-    height: 54px;
+    min-width: 52px;
+    max-width: 52px;
+    height: 42px;
   }
-  .thumb-img, .thumb-icon-placeholder {
-    height: 38px;
+  .thumb-img,
+  .thumb-icon-placeholder {
+    height: 100%;
   }
   .thumb-title {
-    font-size: 0.58rem;
-    padding: 0.1rem;
+    display: none;
   }
   .inspector-sidebar {
     width: 100%;
-    flex: 1 1 48vh;
-    max-height: 48vh;
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: none;
     border-left: none;
     border-top: 1px solid var(--border-color);
   }
   .metadata-header-card {
-    padding: 0.5rem 0.8rem;
+    display: none;
   }
-  .meta-exif-grid {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 0.25rem;
+  .histogram-card {
+    padding: 5px 10px;
+    gap: 4px;
+    flex-shrink: 0;
   }
-  .exif-badge {
-    padding: 0.2rem 0.3rem;
+  .histogram-card.collapsed {
+    padding: 4px 10px;
   }
-  .exif-label {
-    font-size: 0.52rem;
-  }
-  .exif-val {
-    font-size: 0.65rem;
+  .histogram-card.collapsed .histogram-header-line2 {
+    display: none;
   }
   .rating-flag-toolbar {
-    padding: 0.35rem 0.8rem;
+    padding: 0.25rem 0.65rem;
+    flex-shrink: 0;
+  }
+  .mobile-info-btn {
+    display: inline-flex;
   }
   .inspector-scroll {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
     -webkit-overflow-scrolling: touch;
   }
   .workspace-tab-bar {
     padding: 0.35rem 0.6rem;
+    flex-shrink: 0;
+  }
+  .metadata-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    z-index: 39;
+  }
+  .metadata-backdrop.hidden {
+    display: none;
+  }
+  .metadata-sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(88vw, 340px);
+    max-width: 100vw;
+    z-index: 40;
+    box-shadow: 8px 0 32px rgba(0, 0, 0, 0.65);
+  }
+  .metadata-sidebar-scroll {
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .btn-close-sidebar {
+    min-width: 36px;
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
   .seg-btn {
     padding: 0.3rem 0.25rem;

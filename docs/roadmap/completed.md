@@ -771,6 +771,13 @@ This archive tracks completed stories and features moved from the active backlog
   - *Interactive Crop, Straighten & Rotate/Flip Overlay (Increment 6)*: Built stationary display-space crop overlay (`CropOverlay.kt` / `CropOverlayMath.kt`) with 90° CCW/CW rotation, H/V flips, aspect ratio presets with portrait auto-inversion, `-45°..+45°` straighten slider, and Constrain Crop.
   - *Optical Lensfun Calibration & Filmstrip/Metadata Polish (Increment 7)*: Bundled canonical `assets/lensfun/lensfun.json` into Android assets via `LensfunCalibrationService`, wired Distortion/TCA/Vignetting uniforms + Longitudinal Defringe slider + calibration telemetry into `OpticsCategoryDeck.kt`, added `<1 ms` GPU FBO filmstrip thumbnail snapshots (`DarkroomThumbnailSnapshot.kt`, `FilmstripThumbnailCache.kt`) and edited-state micro-badges (`±` via `editsHasModifications`), and replaced legacy camera/lens fallbacks in `MetadataCategoryDeck.kt` with neutral `"Unknown Camera"` / `"—"` placeholders.
 
+---
 
+## 9. Epic 15: Web Darkroom Mobile Ergonomics & Touch Parity (In Progress)
+- **Increment 1 (`22.1`): Mobile Vertical Height Budget, Collapsible Chrome & Slide-Over Metadata Drawer** ([web_mobile_ergonomics.md](../specs/web_mobile_ergonomics.md)):
+  - Capped `.viewport-main` at `38dvh` (`min-height: 200px`, `max-height: 42dvh`, `flex: 0 0 auto`) on `@media (max-width: 768px)` with compact empty-state containment so portrait captures stay visible above develop controls.
+  - Freed the flex height budget in `.inspector-sidebar` (`flex: 1 1 0; min-height: 0; max-height: none;`) and `.inspector-scroll` (`overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;`), hid the redundant `.metadata-header-card` on mobile, and slimmed `.filmstrip-container` to a `52px` horizontal rail.
+  - Added `initialCollapsed` and full-strip click toggling in `HistogramWidget.ts` (defaulting collapsed on `max-width: 768px` without firing redundant draw/callback work during construction).
+  - Converted `#metadata-sidebar` into a fixed slide-over overlay drawer on mobile backed by `#metadata-backdrop` with backdrop-click and `Escape` dismissal, plus an always-visible `Info` button in the mobile inspector toolbar (`#btn-mobile-metadata`).
 
 
