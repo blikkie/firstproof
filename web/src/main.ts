@@ -178,6 +178,10 @@ class DarkroomApp {
         },
         onSampleEyedropper: (mode, r, g, b) =>
           this.handleSampleEyedropper(mode, r, g, b),
+        onNavigate: (dir) => {
+          if (dir === 1) this.filmstripController.selectNext();
+          else this.filmstripController.selectPrevious();
+        },
         isCropActive: () => this.isCropActive,
         getEdits: () => this.edits,
         getImageDimensions: () => ({

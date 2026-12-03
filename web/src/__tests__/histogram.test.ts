@@ -147,19 +147,95 @@ describe('HistogramWidget (Sensitometric EV Zone Histogram Parity)', () => {
     });
 
     // Hover at 66.7% across the width (Zone V / 0.0 EV)
-    const mouseMoveEvent = new MouseEvent('mousemove', {
+    const pointerMoveEvent = new PointerEvent('pointermove', {
+      pointerType: 'mouse',
       clientX: 160,
       clientY: 32,
+      bubbles: true,
     });
-    canvas.dispatchEvent(mouseMoveEvent);
+    canvas.dispatchEvent(pointerMoveEvent);
 
     const titleEl = container.querySelector('#histogram-title-readout');
     expect(titleEl?.textContent).toContain('Zone V');
     expect(titleEl?.textContent).toContain('18% Middle Grey');
 
-    // Mouse leave restores idle title
-    const mouseLeaveEvent = new MouseEvent('mouseleave');
-    canvas.dispatchEvent(mouseLeaveEvent);
+    // Pointer leave restores idle title
+    const pointerLeaveEvent = new PointerEvent('pointerleave', {
+      pointerType: 'mouse',
+    });
+    canvas.dispatchEvent(pointerLeaveEvent);
+    expect(titleEl?.textContent?.trim()).toBe('HISTOGRAM (EV)');
+  });
+
+  it('supports touch scrubbing via pointerdown, pointermove, pointerup, and pointercancel', () => {
+    const canvas = container.querySelector(
+      '.histogram-canvas',
+    ) as HTMLCanvasElement;
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 240,
+      height: 64,
+      right: 240,
+      bottom: 64,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    });
+
+    const captureSpy = vi.fn();
+    const releaseSpy = vi.fn();
+    canvas.setPointerCapture = captureSpy;
+    canvas.releasePointerCapture = releaseSpy;
+
+    const titleEl = container.querySelector('#histogram-title-readout');
+
+    // Touch scrub near 66.7% -> Zone V
+    canvas.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        pointerId: 9,
+        pointerType: 'touch',
+        clientX: 160,
+        clientY: 32,
+        button: 0,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(captureSpy).toHaveBeenCalledWith(9);
+    expect(titleEl?.textContent).toContain('Zone V');
+
+    // Release clears touch readout
+    canvas.dispatchEvent(
+      new PointerEvent('pointerup', {
+        pointerId: 9,
+        pointerType: 'touch',
+        bubbles: true,
+      }),
+    );
+    expect(releaseSpy).toHaveBeenCalledWith(9);
+    expect(titleEl?.textContent?.trim()).toBe('HISTOGRAM (EV)');
+
+    // Second touch scrub terminated by pointercancel also clears cleanly
+    canvas.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        pointerId: 10,
+        pointerType: 'touch',
+        clientX: 160,
+        clientY: 32,
+        button: 0,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(titleEl?.textContent).toContain('Zone V');
+    canvas.dispatchEvent(
+      new PointerEvent('pointercancel', {
+        pointerId: 10,
+        pointerType: 'touch',
+        bubbles: true,
+      }),
+    );
     expect(titleEl?.textContent?.trim()).toBe('HISTOGRAM (EV)');
   });
 

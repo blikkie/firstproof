@@ -28,6 +28,8 @@ export class HistogramWidget {
   private currentRecord: EvHistogramRecord | null = null;
   private isCollapsed: boolean = false;
   private hoverFrac: number | null = null;
+  private scrubPointerId: number | null = null;
+  private cleanupFns: Array<() => void> = [];
 
   constructor(
     container: HTMLElement,
@@ -135,32 +137,112 @@ export class HistogramWidget {
     ) as HTMLElement;
   }
 
+  private updateHoverFromClientX(clientX: number): void {
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const x = clientX - rect.left;
+    this.hoverFrac = Math.min(Math.max(x / rect.width, 0), 1);
+    this.updateHeader();
+    this.draw();
+  }
+
   private bindEvents() {
-    this.headerLine1.addEventListener('click', () => {
+    const onHeaderClick = () => {
       this.toggleCollapse();
-    });
-
-    this.shadowBadge.addEventListener('click', () => {
+    };
+    const onShadowBadgeClick = () => {
       this.callbacks.onToggleClippingOverlay?.();
-    });
-
-    this.sensorBadge.addEventListener('click', () => {
+    };
+    const onSensorBadgeClick = () => {
       this.callbacks.onToggleClippingOverlay?.();
-    });
+    };
 
-    this.canvas.addEventListener('mousemove', (e) => {
-      const rect = this.canvas.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      this.hoverFrac = Math.min(Math.max(x / rect.width, 0), 1);
-      this.updateHeader();
-      this.draw();
-    });
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      this.scrubPointerId = e.pointerId;
+      try {
+        this.canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unavailable on synthetic pointers
+      }
+      if (e.cancelable) {
+        e.preventDefault();
+      }
+      this.updateHoverFromClientX(e.clientX);
+    };
 
-    this.canvas.addEventListener('mouseleave', () => {
-      this.hoverFrac = null;
-      this.updateHeader();
-      this.draw();
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' || this.scrubPointerId === e.pointerId) {
+        if (this.scrubPointerId === e.pointerId && e.cancelable) {
+          e.preventDefault();
+        }
+        this.updateHoverFromClientX(e.clientX);
+      }
+    };
+
+    const endScrub = (e: PointerEvent | null) => {
+      if (this.scrubPointerId === null) return;
+      if (e && e.pointerId !== this.scrubPointerId) return;
+
+      const pid = this.scrubPointerId;
+      try {
+        this.canvas.releasePointerCapture(pid);
+      } catch {
+        // Ignore if already released
+      }
+      this.scrubPointerId = null;
+
+      if (e?.pointerType !== 'mouse') {
+        this.hoverFrac = null;
+        this.updateHeader();
+        this.draw();
+      }
+    };
+
+    const onPointerUp = (e: PointerEvent) => endScrub(e);
+    const onPointerCancel = (e: PointerEvent) => endScrub(e);
+    const onLostPointerCapture = () => endScrub(null);
+
+    const onPointerLeave = () => {
+      if (this.scrubPointerId === null && this.hoverFrac !== null) {
+        this.hoverFrac = null;
+        this.updateHeader();
+        this.draw();
+      }
+    };
+
+    this.headerLine1.addEventListener('click', onHeaderClick);
+    this.shadowBadge.addEventListener('click', onShadowBadgeClick);
+    this.sensorBadge.addEventListener('click', onSensorBadgeClick);
+    this.canvas.addEventListener('pointerdown', onPointerDown);
+    this.canvas.addEventListener('pointermove', onPointerMove);
+    this.canvas.addEventListener('pointerup', onPointerUp);
+    this.canvas.addEventListener('pointercancel', onPointerCancel);
+    this.canvas.addEventListener('lostpointercapture', onLostPointerCapture);
+    this.canvas.addEventListener('pointerleave', onPointerLeave);
+
+    this.cleanupFns.push(() => {
+      this.headerLine1.removeEventListener('click', onHeaderClick);
+      this.shadowBadge.removeEventListener('click', onShadowBadgeClick);
+      this.sensorBadge.removeEventListener('click', onSensorBadgeClick);
+      this.canvas.removeEventListener('pointerdown', onPointerDown);
+      this.canvas.removeEventListener('pointermove', onPointerMove);
+      this.canvas.removeEventListener('pointerup', onPointerUp);
+      this.canvas.removeEventListener('pointercancel', onPointerCancel);
+      this.canvas.removeEventListener(
+        'lostpointercapture',
+        onLostPointerCapture,
+      );
+      this.canvas.removeEventListener('pointerleave', onPointerLeave);
     });
+  }
+
+  public destroy(): void {
+    this.scrubPointerId = null;
+    for (const fn of this.cleanupFns) {
+      fn();
+    }
+    this.cleanupFns = [];
   }
 
   public setRecord(record: EvHistogramRecord | null) {

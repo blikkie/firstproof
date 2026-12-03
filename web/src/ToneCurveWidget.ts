@@ -6,8 +6,12 @@ import {
 } from './WasmBridge';
 
 export class ToneCurveWidget {
+  private static readonly TOUCH_DOUBLE_TAP_DELAY_MS = 300;
+  private static readonly TOUCH_DOUBLE_TAP_NORM_DIST = 0.12;
+  private static readonly TOUCH_TAP_SLOP_PX_SQ = 196;
+
   private canvas: HTMLCanvasElement;
-  private ctx: CanvasRenderingContext2D;
+  private ctx: CanvasRenderingContext2D | null;
   private channel: 'master' | 'red' | 'green' | 'blue' = 'master';
   private points: Record<string, CurvePoint[]> = {
     master: [
@@ -29,10 +33,16 @@ export class ToneCurveWidget {
   };
   private onChange: () => void;
   private draggingIdx: number = -1;
+  private activePointerId: number | null = null;
+  private dragStartPos: { x: number; y: number } = { x: 0, y: 0 };
+  private dragMovedMaxSq: number = 0;
+  private lastTapTime: number = 0;
+  private lastTapPos: { x: number; y: number } = { x: 0, y: 0 };
+  private cleanupFns: Array<() => void> = [];
 
   constructor(canvas: HTMLCanvasElement, onChange: () => void) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d')!;
+    this.ctx = canvas.getContext('2d');
     this.onChange = onChange;
     this.bindEvents();
     this.render();
@@ -85,39 +95,110 @@ export class ToneCurveWidget {
     this.onChange();
   }
 
-  private bindEvents() {
-    this.canvas.addEventListener('mousedown', (e) => {
-      const rect = this.canvas.getBoundingClientRect();
-      const mx = (e.clientX - rect.left) / rect.width;
-      const my = 1.0 - (e.clientY - rect.top) / rect.height;
+  private findNearestPoint(mx: number, my: number, hitRadius: number): number {
+    const pts = this.points[this.channel];
+    let bestIdx = -1;
+    let bestDist = hitRadius;
+    for (let i = 0; i < pts.length; i++) {
+      const dist = Math.hypot(pts[i].x - mx, pts[i].y - my);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }
 
-      const pts = this.points[this.channel];
-      // Check existing point match (hit radius ~0.08)
-      let found = -1;
-      for (let i = 0; i < pts.length; i++) {
-        const dx = pts[i].x - mx;
-        const dy = pts[i].y - my;
-        if (Math.sqrt(dx * dx + dy * dy) < 0.08) {
-          found = i;
-          break;
+  private resetOrDeletePoint(idx: number): void {
+    const pts = this.points[this.channel];
+    if (idx === 0) {
+      pts[0].y = 0;
+    } else if (idx === pts.length - 1) {
+      pts[pts.length - 1].y = 1;
+    } else {
+      pts.splice(idx, 1);
+    }
+  }
+
+  private bindEvents() {
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (this.draggingIdx >= 0) return;
+
+      const rect = this.canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const mx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const my = Math.max(
+        0,
+        Math.min(1, 1.0 - (e.clientY - rect.top) / rect.height),
+      );
+      const hitRadius = e.pointerType === 'touch' ? 0.12 : 0.08;
+      const found = this.findNearestPoint(mx, my, hitRadius);
+
+      if (e.pointerType === 'touch' && found >= 0) {
+        const now = performance.now();
+        const dt = now - this.lastTapTime;
+        const dist = Math.hypot(mx - this.lastTapPos.x, my - this.lastTapPos.y);
+        if (
+          this.lastTapTime > 0 &&
+          dt <= ToneCurveWidget.TOUCH_DOUBLE_TAP_DELAY_MS &&
+          dist <= ToneCurveWidget.TOUCH_DOUBLE_TAP_NORM_DIST
+        ) {
+          this.lastTapTime = 0;
+          this.resetOrDeletePoint(found);
+          this.render();
+          this.onChange();
+          if (e.cancelable) {
+            e.preventDefault();
+          }
+          return;
         }
       }
 
+      const pts = this.points[this.channel];
       if (found >= 0) {
         this.draggingIdx = found;
       } else {
-        // Add new point
         pts.push({ x: mx, y: my });
         pts.sort((a, b) => a.x - b.x);
         this.draggingIdx = pts.findIndex((p) => Math.abs(p.x - mx) < 0.001);
         this.onChange();
       }
-      this.render();
-    });
 
-    window.addEventListener('mousemove', (e) => {
+      this.activePointerId = e.pointerId;
+      this.dragStartPos = { x: e.clientX, y: e.clientY };
+      this.dragMovedMaxSq = 0;
+      try {
+        this.canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unavailable on synthetic pointers
+      }
+      if (e.cancelable) {
+        e.preventDefault();
+      }
+      this.render();
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
       if (this.draggingIdx < 0) return;
+      if (
+        this.activePointerId !== null &&
+        e.pointerId !== this.activePointerId
+      ) {
+        return;
+      }
+
+      const dx = e.clientX - this.dragStartPos.x;
+      const dy = e.clientY - this.dragStartPos.y;
+      const distSq = dx * dx + dy * dy;
+      if (distSq > this.dragMovedMaxSq) {
+        this.dragMovedMaxSq = distSq;
+      }
+
       const rect = this.canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
       let mx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
       const my = Math.max(
         0,
@@ -125,7 +206,6 @@ export class ToneCurveWidget {
       );
 
       const pts = this.points[this.channel];
-      // Pin first and last x coordinate
       if (this.draggingIdx === 0) mx = 0;
       if (this.draggingIdx === pts.length - 1) mx = 1;
 
@@ -135,75 +215,126 @@ export class ToneCurveWidget {
       pts.sort((a, b) => a.x - b.x);
       this.draggingIdx = pts.indexOf(draggedPt);
 
+      if (e.cancelable) {
+        e.preventDefault();
+      }
       this.render();
       this.onChange();
-    });
+    };
 
-    window.addEventListener('mouseup', () => {
-      if (this.draggingIdx >= 0) {
-        this.draggingIdx = -1;
-        this.render();
+    const endDrag = (e: PointerEvent | null, isCancel: boolean) => {
+      if (this.draggingIdx < 0) return;
+      if (
+        e &&
+        this.activePointerId !== null &&
+        e.pointerId !== this.activePointerId
+      ) {
+        return;
       }
-    });
 
-    this.canvas.addEventListener('dblclick', (e) => {
+      const pid = this.activePointerId;
+      if (pid !== null) {
+        try {
+          this.canvas.releasePointerCapture(pid);
+        } catch {
+          // Ignore if already released
+        }
+      }
+
+      if (
+        !isCancel &&
+        e &&
+        e.pointerType === 'touch' &&
+        this.dragMovedMaxSq <= ToneCurveWidget.TOUCH_TAP_SLOP_PX_SQ
+      ) {
+        const rect = this.canvas.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          this.lastTapTime = performance.now();
+          this.lastTapPos = {
+            x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
+            y: Math.max(
+              0,
+              Math.min(1, 1.0 - (e.clientY - rect.top) / rect.height),
+            ),
+          };
+        }
+      }
+
+      this.draggingIdx = -1;
+      this.activePointerId = null;
+      this.render();
+    };
+
+    const onPointerUp = (e: PointerEvent) => endDrag(e, false);
+    const onPointerCancel = (e: PointerEvent) => endDrag(e, true);
+    const onLostPointerCapture = () => endDrag(null, true);
+
+    const onDblClick = (e: MouseEvent) => {
       const rect = this.canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
       const mx = (e.clientX - rect.left) / rect.width;
       const my = 1.0 - (e.clientY - rect.top) / rect.height;
-
-      const pts = this.points[this.channel];
-      let found = -1;
-      for (let i = 0; i < pts.length; i++) {
-        const dx = pts[i].x - mx;
-        const dy = pts[i].y - my;
-        if (Math.sqrt(dx * dx + dy * dy) < 0.08) {
-          found = i;
-          break;
-        }
-      }
+      const found = this.findNearestPoint(mx, my, 0.08);
 
       if (found >= 0) {
-        if (found === 0) {
-          pts[0].y = 0;
-        } else if (found === pts.length - 1) {
-          pts[pts.length - 1].y = 1;
-        } else {
-          pts.splice(found, 1);
-        }
+        this.resetOrDeletePoint(found);
         this.render();
         this.onChange();
       }
-    });
+    };
 
-    this.canvas.addEventListener('contextmenu', (e) => {
+    const onContextMenu = (e: MouseEvent) => {
       e.preventDefault();
       const rect = this.canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
       const mx = (e.clientX - rect.left) / rect.width;
       const my = 1.0 - (e.clientY - rect.top) / rect.height;
-
       const pts = this.points[this.channel];
-      let found = -1;
-      for (let i = 0; i < pts.length; i++) {
-        const dx = pts[i].x - mx;
-        const dy = pts[i].y - my;
-        if (Math.sqrt(dx * dx + dy * dy) < 0.08) {
-          found = i;
-          break;
-        }
-      }
+      const found = this.findNearestPoint(mx, my, 0.08);
 
       if (found > 0 && found < pts.length - 1) {
         pts.splice(found, 1);
         this.render();
         this.onChange();
       }
+    };
+
+    this.canvas.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
+    this.canvas.addEventListener('lostpointercapture', onLostPointerCapture);
+    this.canvas.addEventListener('dblclick', onDblClick);
+    this.canvas.addEventListener('contextmenu', onContextMenu);
+
+    this.cleanupFns.push(() => {
+      this.canvas.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
+      this.canvas.removeEventListener(
+        'lostpointercapture',
+        onLostPointerCapture,
+      );
+      this.canvas.removeEventListener('dblclick', onDblClick);
+      this.canvas.removeEventListener('contextmenu', onContextMenu);
     });
+  }
+
+  public destroy(): void {
+    this.draggingIdx = -1;
+    this.activePointerId = null;
+    for (const fn of this.cleanupFns) {
+      fn();
+    }
+    this.cleanupFns = [];
   }
 
   public render() {
     const w = this.canvas.width;
     const h = this.canvas.height;
     const ctx = this.ctx;
+    if (!ctx) return;
 
     ctx.clearRect(0, 0, w, h);
 

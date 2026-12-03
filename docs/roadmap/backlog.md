@@ -8,7 +8,6 @@ This document strictly tracks pending and deferred features calibrated against o
 
 ## 🚀 Immediate Next Up
 1. **Epic 15: Web Darkroom Mobile Ergonomics & Touch Parity** (`docs/specs/web_mobile_ergonomics.md`):
-   - **Increment 3**: Unified Touch Pointer Events across `CanvasViewportController`, `ToneCurveWidget`, `HistogramWidget`, and `touch-action: pan-y` range sliders.
    - **Increment 4**: Landscape phone / compact tablet 2-column split and `viewport-fit=cover` safe-area insets.
 2. **Milestone 6: Local Peer-to-Peer Wi-Fi Sync Bridge & Desktop Pairing**:
    - Ephemeral QR code pairing with First Proof macOS desktop (Ed25519 / mTLS) and mDNS/NSD discovery (`_firstproof._tcp`).

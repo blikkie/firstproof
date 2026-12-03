@@ -2,12 +2,12 @@
  * CanvasViewportController
  *
  * Encapsulates the WebGL darkroom viewport geometry, pan/zoom state machine,
- * cursor-anchored trackpad pinch-to-zoom, 100% 1:1 sensor pixel peeping,
- * and eyedropper color sampling.
+ * cursor-anchored trackpad pinch-to-zoom, multi-pointer touch pinch/pan/swipe,
+ * 100% 1:1 sensor pixel peeping, and eyedropper color sampling.
  *
  * In accordance with First Proof Desktop Interaction principles:
  * - Pinch-to-zoom is strictly scoped to when the pointer hovers over the photo canvas.
- * - Cursor-anchored scaling ensures the feature under the pointer stays stationary.
+ * - Cursor/centroid-anchored scaling ensures the feature under the fingers/cursor stays stationary.
  * - Outside the canvas (Inspector, filmstrip), native scrolling operates undisturbed.
  */
 
@@ -22,6 +22,7 @@ export interface CanvasViewportDelegate {
     g: number,
     b: number,
   ) => void;
+  onNavigate?: (direction: -1 | 1) => void;
   isCropActive: () => boolean;
   getEdits: () => EditSettingsPayload;
   getImageDimensions: () => {
@@ -33,6 +34,14 @@ export interface CanvasViewportDelegate {
 }
 
 export class CanvasViewportController {
+  private static readonly ZOOM_THRESHOLD = 1.01;
+  private static readonly TAP_SLOP_PX = 14;
+  private static readonly DOUBLE_TAP_MAX_DELAY_MS = 300;
+  private static readonly DOUBLE_TAP_MAX_DISTANCE_PX = 36;
+  private static readonly SWIPE_MIN_DISTANCE_PX = 64;
+  private static readonly SWIPE_MAX_VERTICAL_RATIO = 0.75;
+  private static readonly SWIPE_MAX_DURATION_MS = 600;
+
   private canvas: HTMLCanvasElement;
   private wrapper: HTMLElement;
   private zoomBadge: HTMLElement | null;
@@ -45,6 +54,21 @@ export class CanvasViewportController {
   private panStartPos: { x: number; y: number } = { x: 0, y: 0 };
   private panStartOffset: { x: number; y: number } = { x: 0, y: 0 };
 
+  // Unified multi-pointer touch gesture state
+  private activePointers = new Map<number, { x: number; y: number }>();
+  private isPinching: boolean = false;
+  private hadMultiTouchInGesture: boolean = false;
+  private prevPinchDistance: number = 0;
+  private prevPinchCentroid: { x: number; y: number } | null = null;
+  private primaryPointerId: number | null = null;
+  private primaryPointerType: string = '';
+  private primaryStartPos: { x: number; y: number } = { x: 0, y: 0 };
+  private primaryStartTime: number = 0;
+  private primaryMovedMaxSq: number = 0;
+  private lastTapTime: number = 0;
+  private lastTapPos: { x: number; y: number } = { x: 0, y: 0 };
+  private lastTouchDoubleTapTime: number = 0;
+
   // Eyedropper state
   private activeEyedropper: 'wb' | 'white' | 'black' | null = null;
   private btnWb: HTMLElement | null = null;
@@ -53,12 +77,17 @@ export class CanvasViewportController {
 
   // Bound listeners for cleanup
   private boundOnWheel: (e: WheelEvent) => void;
-  private boundOnMouseDown: (e: MouseEvent) => void;
-  private boundOnMouseMove: (e: MouseEvent) => void;
-  private boundOnMouseUp: () => void;
+  private boundOnPointerDown: (e: PointerEvent) => void;
+  private boundOnPointerMove: (e: PointerEvent) => void;
+  private boundOnPointerUp: (e: PointerEvent) => void;
+  private boundOnPointerCancel: (e: PointerEvent) => void;
   private boundOnDblClick: (e: MouseEvent) => void;
   private boundOnResize: () => void;
   private boundOnClick: (e: MouseEvent) => void;
+  private boundOnZoomBadgeClick: () => void;
+  private boundOnWbClick: () => void;
+  private boundOnWhiteClick: () => void;
+  private boundOnBlackClick: () => void;
   private isBound: boolean = false;
 
   constructor(
@@ -77,12 +106,17 @@ export class CanvasViewportController {
     this.btnBlack = document.getElementById('btn-black-point-picker');
 
     this.boundOnWheel = (e) => this.handleWheel(e);
-    this.boundOnMouseDown = (e) => this.handleMouseDown(e);
-    this.boundOnMouseMove = (e) => this.handleMouseMove(e);
-    this.boundOnMouseUp = () => this.handleMouseUp();
+    this.boundOnPointerDown = (e) => this.handlePointerDown(e);
+    this.boundOnPointerMove = (e) => this.handlePointerMove(e);
+    this.boundOnPointerUp = (e) => this.handlePointerEnd(e, false);
+    this.boundOnPointerCancel = (e) => this.handlePointerEnd(e, true);
     this.boundOnDblClick = (e) => this.handleDblClick(e);
     this.boundOnResize = () => this.handleResize();
     this.boundOnClick = (e) => this.handleClick(e);
+    this.boundOnZoomBadgeClick = () => this.togglePixelPeep();
+    this.boundOnWbClick = () => this.toggleEyedropper('wb');
+    this.boundOnWhiteClick = () => this.toggleEyedropper('white');
+    this.boundOnBlackClick = () => this.toggleEyedropper('black');
   }
 
   public bind(): void {
@@ -92,30 +126,18 @@ export class CanvasViewportController {
     this.wrapper.addEventListener('wheel', this.boundOnWheel, {
       passive: false,
     });
-    this.canvas.addEventListener('mousedown', this.boundOnMouseDown);
+    this.canvas.addEventListener('pointerdown', this.boundOnPointerDown);
     this.canvas.addEventListener('dblclick', this.boundOnDblClick);
     this.canvas.addEventListener('click', this.boundOnClick);
-    window.addEventListener('mousemove', this.boundOnMouseMove);
-    window.addEventListener('mouseup', this.boundOnMouseUp);
+    window.addEventListener('pointermove', this.boundOnPointerMove);
+    window.addEventListener('pointerup', this.boundOnPointerUp);
+    window.addEventListener('pointercancel', this.boundOnPointerCancel);
     window.addEventListener('resize', this.boundOnResize);
 
-    if (this.zoomBadge) {
-      this.zoomBadge.addEventListener('click', () => this.togglePixelPeep());
-    }
-
-    if (this.btnWb) {
-      this.btnWb.addEventListener('click', () => this.toggleEyedropper('wb'));
-    }
-    if (this.btnWhite) {
-      this.btnWhite.addEventListener('click', () =>
-        this.toggleEyedropper('white'),
-      );
-    }
-    if (this.btnBlack) {
-      this.btnBlack.addEventListener('click', () =>
-        this.toggleEyedropper('black'),
-      );
-    }
+    this.zoomBadge?.addEventListener('click', this.boundOnZoomBadgeClick);
+    this.btnWb?.addEventListener('click', this.boundOnWbClick);
+    this.btnWhite?.addEventListener('click', this.boundOnWhiteClick);
+    this.btnBlack?.addEventListener('click', this.boundOnBlackClick);
 
     this.isBound = true;
   }
@@ -123,12 +145,27 @@ export class CanvasViewportController {
   public unbind(): void {
     if (!this.isBound) return;
     this.wrapper.removeEventListener('wheel', this.boundOnWheel);
-    this.canvas.removeEventListener('mousedown', this.boundOnMouseDown);
+    this.canvas.removeEventListener('pointerdown', this.boundOnPointerDown);
     this.canvas.removeEventListener('dblclick', this.boundOnDblClick);
     this.canvas.removeEventListener('click', this.boundOnClick);
-    window.removeEventListener('mousemove', this.boundOnMouseMove);
-    window.removeEventListener('mouseup', this.boundOnMouseUp);
+    window.removeEventListener('pointermove', this.boundOnPointerMove);
+    window.removeEventListener('pointerup', this.boundOnPointerUp);
+    window.removeEventListener('pointercancel', this.boundOnPointerCancel);
     window.removeEventListener('resize', this.boundOnResize);
+
+    this.zoomBadge?.removeEventListener('click', this.boundOnZoomBadgeClick);
+    this.btnWb?.removeEventListener('click', this.boundOnWbClick);
+    this.btnWhite?.removeEventListener('click', this.boundOnWhiteClick);
+    this.btnBlack?.removeEventListener('click', this.boundOnBlackClick);
+
+    this.activePointers.clear();
+    this.isPinching = false;
+    this.hadMultiTouchInGesture = false;
+    this.isPanning = false;
+    this.prevPinchDistance = 0;
+    this.prevPinchCentroid = null;
+    this.primaryPointerId = null;
+
     this.isBound = false;
   }
 
@@ -220,7 +257,7 @@ export class CanvasViewportController {
   public togglePixelPeep(clientX?: number, clientY?: number): void {
     if (this.delegate.isCropActive()) return;
 
-    if (this.zoomScale > 1.05) {
+    if (this.zoomScale > CanvasViewportController.ZOOM_THRESHOLD) {
       // Return to fit
       this.resetZoom();
     } else {
@@ -230,13 +267,17 @@ export class CanvasViewportController {
 
       if (clientX !== undefined && clientY !== undefined) {
         const rect = this.wrapper.getBoundingClientRect();
-        const ndcX = ((clientX - rect.left) / rect.width) * 2.0 - 1.0;
-        const ndcY = -(((clientY - rect.top) / rect.height) * 2.0 - 1.0);
-        this.panOffset = {
-          x: ndcX * (1.0 - targetScale),
-          y: ndcY * (1.0 - targetScale),
-        };
-        this.clampPanOffset();
+        if (rect.width > 0 && rect.height > 0) {
+          const ndcX = ((clientX - rect.left) / rect.width) * 2.0 - 1.0;
+          const ndcY = -(((clientY - rect.top) / rect.height) * 2.0 - 1.0);
+          this.panOffset = {
+            x: ndcX * (1.0 - targetScale),
+            y: ndcY * (1.0 - targetScale),
+          };
+          this.clampPanOffset();
+        } else {
+          this.panOffset = { x: 0, y: 0 };
+        }
       } else {
         this.panOffset = { x: 0, y: 0 };
       }
@@ -289,7 +330,7 @@ export class CanvasViewportController {
 
   public updateZoomUI(): void {
     if (this.zoomBadge) {
-      if (this.zoomScale <= 1.05) {
+      if (this.zoomScale <= CanvasViewportController.ZOOM_THRESHOLD) {
         this.zoomBadge.innerText = 'Fit';
         this.zoomBadge.classList.remove('zoomed');
       } else {
@@ -297,7 +338,10 @@ export class CanvasViewportController {
         this.zoomBadge.classList.add('zoomed');
       }
     }
-    this.canvas.style.cursor = this.zoomScale > 1.05 ? 'grab' : 'default';
+    this.canvas.style.cursor =
+      this.zoomScale > CanvasViewportController.ZOOM_THRESHOLD
+        ? 'grab'
+        : 'default';
   }
 
   public updateCanvasDimensions(): void {
@@ -311,6 +355,23 @@ export class CanvasViewportController {
   }
 
   // --- Private Event Handlers ---
+
+  private getPinchMetrics(): {
+    distance: number;
+    centroid: { x: number; y: number };
+  } | null {
+    if (this.activePointers.size < 2) return null;
+    const iter = this.activePointers.values();
+    const p1 = iter.next().value;
+    const p2 = iter.next().value;
+    if (!p1 || !p2) return null;
+    const dx = p2.x - p1.x;
+    const dy = p2.y - p1.y;
+    return {
+      distance: Math.hypot(dx, dy),
+      centroid: { x: (p1.x + p2.x) * 0.5, y: (p1.y + p2.y) * 0.5 },
+    };
+  }
 
   private handleWheel(e: WheelEvent): void {
     if (this.delegate.isCropActive()) return;
@@ -347,7 +408,7 @@ export class CanvasViewportController {
 
     if (Math.abs(newScale - oldScale) < 0.001) return;
 
-    if (newScale <= 1.05) {
+    if (newScale <= CanvasViewportController.ZOOM_THRESHOLD) {
       this.resetZoom();
     } else {
       // Exact cursor anchoring invariant:
@@ -363,42 +424,230 @@ export class CanvasViewportController {
     this.delegate.onRender();
   }
 
-  private handleMouseDown(e: MouseEvent): void {
+  private handlePointerDown(e: PointerEvent): void {
     if (this.activeEyedropper) return;
     if (this.delegate.isCropActive()) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
 
-    if (this.zoomScale > 1.05 && e.button === 0) {
+    this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try {
+      this.canvas.setPointerCapture(e.pointerId);
+    } catch {
+      // Synthetic events or transient touch engines may throw NotFoundError
+    }
+
+    if (this.activePointers.size >= 2) {
+      this.isPinching = true;
+      this.hadMultiTouchInGesture = true;
+      this.isPanning = false;
+      const metrics = this.getPinchMetrics();
+      if (metrics) {
+        this.prevPinchDistance = metrics.distance;
+        this.prevPinchCentroid = metrics.centroid;
+      }
+      if (e.cancelable) {
+        e.preventDefault();
+      }
+      return;
+    }
+
+    this.hadMultiTouchInGesture = false;
+    this.primaryPointerId = e.pointerId;
+    this.primaryPointerType = e.pointerType || '';
+    this.primaryStartPos = { x: e.clientX, y: e.clientY };
+    this.primaryStartTime = performance.now();
+    this.primaryMovedMaxSq = 0;
+
+    if (this.zoomScale > CanvasViewportController.ZOOM_THRESHOLD) {
       this.isPanning = true;
       this.panStartPos = { x: e.clientX, y: e.clientY };
       this.panStartOffset = { ...this.panOffset };
       this.canvas.style.cursor = 'grabbing';
-      e.preventDefault();
+      if (e.cancelable) {
+        e.preventDefault();
+      }
     }
   }
 
-  private handleMouseMove(e: MouseEvent): void {
-    if (this.isPanning) {
+  private handlePointerMove(e: PointerEvent): void {
+    if (!this.activePointers.has(e.pointerId)) return;
+    this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (e.pointerId === this.primaryPointerId) {
+      const dx = e.clientX - this.primaryStartPos.x;
+      const dy = e.clientY - this.primaryStartPos.y;
+      const distSq = dx * dx + dy * dy;
+      if (distSq > this.primaryMovedMaxSq) {
+        this.primaryMovedMaxSq = distSq;
+      }
+    }
+
+    if (this.isPinching && this.activePointers.size >= 2) {
+      const metrics = this.getPinchMetrics();
+      const rect = this.wrapper.getBoundingClientRect();
+      if (
+        metrics &&
+        this.prevPinchDistance > 1 &&
+        metrics.distance > 1 &&
+        this.prevPinchCentroid &&
+        rect.width > 0 &&
+        rect.height > 0
+      ) {
+        const oldScale = this.zoomScale;
+        const target100 = this.getZoomScale100();
+        const maxScale = Math.max(16.0, target100 * 8.0);
+        const factor = metrics.distance / this.prevPinchDistance;
+        const newScale = Math.min(Math.max(oldScale * factor, 1.0), maxScale);
+
+        const prevNdcX =
+          ((this.prevPinchCentroid.x - rect.left) / rect.width) * 2.0 - 1.0;
+        const prevNdcY = -(
+          ((this.prevPinchCentroid.y - rect.top) / rect.height) * 2.0 -
+          1.0
+        );
+        const currNdcX =
+          ((metrics.centroid.x - rect.left) / rect.width) * 2.0 - 1.0;
+        const currNdcY = -(
+          ((metrics.centroid.y - rect.top) / rect.height) * 2.0 -
+          1.0
+        );
+
+        if (newScale <= CanvasViewportController.ZOOM_THRESHOLD) {
+          this.resetZoom();
+        } else {
+          const ratio = newScale / oldScale;
+          this.panOffset.x = currNdcX - (prevNdcX - this.panOffset.x) * ratio;
+          this.panOffset.y = currNdcY - (prevNdcY - this.panOffset.y) * ratio;
+          this.zoomScale = newScale;
+          this.clampPanOffset();
+          this.updateZoomUI();
+        }
+        this.delegate.onRender();
+      }
+
+      if (metrics) {
+        this.prevPinchDistance = metrics.distance;
+        this.prevPinchCentroid = metrics.centroid;
+      }
+      if (e.cancelable) {
+        e.preventDefault();
+      }
+      return;
+    }
+
+    if (
+      this.isPanning &&
+      e.pointerId === this.primaryPointerId &&
+      this.zoomScale > CanvasViewportController.ZOOM_THRESHOLD
+    ) {
       const rect = this.wrapper.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
+        const prevX = this.panOffset.x;
+        const prevY = this.panOffset.y;
         const dx = (e.clientX - this.panStartPos.x) / (rect.width / 2);
         const dy = -((e.clientY - this.panStartPos.y) / (rect.height / 2));
         this.panOffset.x = this.panStartOffset.x + dx;
         this.panOffset.y = this.panStartOffset.y + dy;
         this.clampPanOffset();
-        this.delegate.onRender();
+        if (this.panOffset.x !== prevX || this.panOffset.y !== prevY) {
+          this.delegate.onRender();
+        }
+      }
+      if (e.cancelable) {
+        e.preventDefault();
       }
     }
   }
 
-  private handleMouseUp(): void {
-    if (this.isPanning) {
-      this.isPanning = false;
-      this.canvas.style.cursor = this.zoomScale > 1.05 ? 'grab' : 'default';
+  private handlePointerEnd(e: PointerEvent, isCancel: boolean): void {
+    if (!this.activePointers.has(e.pointerId)) return;
+    this.activePointers.delete(e.pointerId);
+    try {
+      this.canvas.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignore if already released
     }
+
+    if (this.activePointers.size < 2) {
+      this.isPinching = false;
+      this.prevPinchDistance = 0;
+      this.prevPinchCentroid = null;
+    }
+
+    if (this.activePointers.size === 1) {
+      const remaining = this.activePointers.entries().next().value;
+      if (remaining) {
+        const [remId, remPos] = remaining;
+        this.primaryPointerId = remId;
+        if (this.zoomScale > CanvasViewportController.ZOOM_THRESHOLD) {
+          this.isPanning = true;
+          this.panStartPos = { ...remPos };
+          this.panStartOffset = { ...this.panOffset };
+        } else {
+          this.isPanning = false;
+        }
+      }
+      return;
+    }
+
+    // All pointers lifted
+    this.isPanning = false;
+    this.canvas.style.cursor =
+      this.zoomScale > CanvasViewportController.ZOOM_THRESHOLD
+        ? 'grab'
+        : 'default';
+
+    if (
+      !isCancel &&
+      !this.hadMultiTouchInGesture &&
+      e.pointerId === this.primaryPointerId &&
+      this.primaryPointerType === 'touch'
+    ) {
+      const dx = e.clientX - this.primaryStartPos.x;
+      const dy = e.clientY - this.primaryStartPos.y;
+      const now = performance.now();
+      const dt = now - this.primaryStartTime;
+      const slopSq =
+        CanvasViewportController.TAP_SLOP_PX *
+        CanvasViewportController.TAP_SLOP_PX;
+
+      if (this.primaryMovedMaxSq <= slopSq) {
+        const sinceLastTap = now - this.lastTapTime;
+        const tapDist = Math.hypot(
+          e.clientX - this.lastTapPos.x,
+          e.clientY - this.lastTapPos.y,
+        );
+        if (
+          this.lastTapTime > 0 &&
+          sinceLastTap <= CanvasViewportController.DOUBLE_TAP_MAX_DELAY_MS &&
+          tapDist <= CanvasViewportController.DOUBLE_TAP_MAX_DISTANCE_PX
+        ) {
+          this.lastTapTime = 0;
+          this.lastTouchDoubleTapTime = now;
+          this.togglePixelPeep(e.clientX, e.clientY);
+        } else {
+          this.lastTapTime = now;
+          this.lastTapPos = { x: e.clientX, y: e.clientY };
+        }
+      } else if (
+        this.zoomScale <= CanvasViewportController.ZOOM_THRESHOLD &&
+        dt <= CanvasViewportController.SWIPE_MAX_DURATION_MS &&
+        Math.abs(dx) >= CanvasViewportController.SWIPE_MIN_DISTANCE_PX &&
+        Math.abs(dy) <=
+          Math.abs(dx) * CanvasViewportController.SWIPE_MAX_VERTICAL_RATIO
+      ) {
+        this.lastTapTime = 0;
+        this.delegate.onNavigate?.(dx < 0 ? 1 : -1);
+      }
+    }
+
+    this.primaryPointerId = null;
+    this.hadMultiTouchInGesture = false;
   }
 
   private handleDblClick(e: MouseEvent): void {
     if (this.delegate.isCropActive()) return;
+    if (performance.now() - this.lastTouchDoubleTapTime < 400) return;
     this.togglePixelPeep(e.clientX, e.clientY);
   }
 

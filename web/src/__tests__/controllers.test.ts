@@ -861,4 +861,216 @@ describe('Controller & First-Responder Architecture', () => {
       controller.unbind();
     });
   });
+
+  describe('CanvasViewportController Touch Pointer Gestures', () => {
+    const setupViewport = () => {
+      const canvas = document.createElement('canvas');
+      const wrapper = document.createElement('div');
+      const zoomBadge = document.createElement('div');
+      wrapper.appendChild(canvas);
+      document.body.appendChild(wrapper);
+      document.body.appendChild(zoomBadge);
+
+      Object.defineProperty(wrapper, 'clientWidth', { value: 800 });
+      Object.defineProperty(wrapper, 'clientHeight', { value: 600 });
+      wrapper.getBoundingClientRect = () =>
+        ({
+          left: 0,
+          top: 0,
+          right: 800,
+          bottom: 600,
+          width: 800,
+          height: 600,
+          x: 0,
+          y: 0,
+          toJSON: () => {},
+        }) as DOMRect;
+
+      const onRender = vi.fn();
+      const onNavigate = vi.fn();
+      const controller = new CanvasViewportController(
+        canvas,
+        wrapper,
+        zoomBadge,
+        {
+          onRender,
+          onNavigate,
+          isCropActive: () => false,
+          getEdits: () => getDefaultEdits(true),
+          getImageDimensions: () => ({
+            width: 2000,
+            height: 1500,
+            rawWidth: 4000,
+            rawHeight: 3000,
+          }),
+        },
+      );
+      controller.bind();
+      return { canvas, wrapper, zoomBadge, onRender, onNavigate, controller };
+    };
+
+    const makePointer = (
+      type: string,
+      pointerId: number,
+      clientX: number,
+      clientY: number,
+      pointerType = 'touch',
+    ) =>
+      new PointerEvent(type, {
+        pointerId,
+        pointerType,
+        clientX,
+        clientY,
+        button: 0,
+        bubbles: true,
+        cancelable: true,
+      });
+
+    it('supports two-finger centroid-anchored pinch zoom up to maxScale and snap-to-fit reset', () => {
+      const { canvas, onRender, controller } = setupViewport();
+
+      // Place two touch pointers 100px apart centered off-origin at (600, 300) (NDC +0.5, 0)
+      canvas.dispatchEvent(makePointer('pointerdown', 1, 550, 300));
+      canvas.dispatchEvent(makePointer('pointerdown', 2, 650, 300));
+
+      // Spread to 400px apart around same centroid -> 4.0x zoom
+      window.dispatchEvent(makePointer('pointermove', 1, 400, 300));
+      window.dispatchEvent(makePointer('pointermove', 2, 800, 300));
+
+      expect(controller.getZoom()).toBeCloseTo(4.0, 1);
+      // Anchored at NDC (0.5, 0): panX = 0.5 * (1 - 4) = -1.5, clamped to [-effW+1, effW-1]
+      expect(controller.getPan().x).toBeLessThan(-0.1);
+      expect(onRender).toHaveBeenCalled();
+
+      // Pinch tighter multiple times to verify snap back to 1.0x fit when below 1.01
+      window.dispatchEvent(makePointer('pointermove', 1, 580, 300));
+      window.dispatchEvent(makePointer('pointermove', 2, 620, 300));
+      expect(controller.getZoom()).toBe(1.0);
+      expect(controller.getPan()).toEqual({ x: 0, y: 0 });
+
+      // Spread repeatedly toward maxScale (target100 = 5 -> maxScale = 40)
+      window.dispatchEvent(makePointer('pointermove', 1, 595, 300));
+      window.dispatchEvent(makePointer('pointermove', 2, 605, 300));
+      window.dispatchEvent(makePointer('pointermove', 1, 0, 300));
+      window.dispatchEvent(makePointer('pointermove', 2, 1200, 300));
+      expect(controller.getZoom()).toBeLessThanOrEqual(40.0);
+      expect(controller.getZoom()).toBeGreaterThan(10.0);
+
+      window.dispatchEvent(makePointer('pointerup', 1, 0, 300));
+      window.dispatchEvent(makePointer('pointerup', 2, 1200, 300));
+      controller.unbind();
+    });
+
+    it('pans smoothly with one finger when zoomed, clamps symmetrically, and hands off 2->1 finger cleanly', () => {
+      const { canvas, onNavigate, onRender, controller } = setupViewport();
+
+      // Start zoomed via 2-finger pinch to 4x around center (400, 300)
+      canvas.dispatchEvent(makePointer('pointerdown', 1, 350, 300));
+      canvas.dispatchEvent(makePointer('pointerdown', 2, 450, 300));
+      window.dispatchEvent(makePointer('pointermove', 1, 200, 300));
+      window.dispatchEvent(makePointer('pointermove', 2, 600, 300));
+      expect(controller.getZoom()).toBeCloseTo(4.0, 1);
+
+      // Lift finger 2 while still zoomed -> hands off cleanly to 1-finger pan on pointer 1
+      window.dispatchEvent(makePointer('pointerup', 2, 600, 300));
+      expect(controller.isPanningActive()).toBe(true);
+
+      const rendersBeforeZeroMove = onRender.mock.calls.length;
+      // Zero-delta move triggers no extra render
+      window.dispatchEvent(makePointer('pointermove', 1, 200, 300));
+      expect(onRender).toHaveBeenCalledTimes(rendersBeforeZeroMove);
+
+      // Drag finger 1 far right -> clamped to maxPanX = 3.0 (fitScaleX = 1.0 * 4.0 - 1.0)
+      window.dispatchEvent(makePointer('pointermove', 1, 2600, 300));
+      expect(controller.getPan().x).toBeCloseTo(3.0, 5);
+      expect(onRender).toHaveBeenCalledTimes(rendersBeforeZeroMove + 1);
+
+      // Lift remaining finger -> must not navigate or reset zoom (multi-touch + zoomed)
+      window.dispatchEvent(makePointer('pointerup', 1, 2600, 300));
+      expect(controller.isPanningActive()).toBe(false);
+      expect(onNavigate).not.toHaveBeenCalled();
+
+      controller.unbind();
+    });
+
+    it('toggles 100% 1:1 loupe on touch double-tap without double-toggling on synthetic dblclick and resets on badge tap', () => {
+      const { canvas, zoomBadge, controller } = setupViewport();
+
+      let now = 1000;
+      vi.spyOn(performance, 'now').mockImplementation(() => now);
+
+      // Tap 1
+      canvas.dispatchEvent(makePointer('pointerdown', 1, 400, 300));
+      window.dispatchEvent(makePointer('pointerup', 1, 402, 301));
+      expect(controller.getZoom()).toBe(1.0);
+
+      // Tap 2 within 300ms
+      now = 1150;
+      canvas.dispatchEvent(makePointer('pointerdown', 1, 401, 300));
+      window.dispatchEvent(makePointer('pointerup', 1, 401, 300));
+      expect(controller.getZoom()).toBeCloseTo(5.0, 5);
+      expect(zoomBadge.innerText).toBe('500%');
+
+      // Browser-synthesized dblclick right after touch double-tap must be ignored
+      now = 1200;
+      canvas.dispatchEvent(
+        new MouseEvent('dblclick', {
+          clientX: 401,
+          clientY: 300,
+          bubbles: true,
+        }),
+      );
+      expect(controller.getZoom()).toBeCloseTo(5.0, 5);
+
+      // Clicking #zoom-badge resets zoom back to Fit
+      zoomBadge.click();
+      expect(controller.getZoom()).toBe(1.0);
+      expect(zoomBadge.innerText).toBe('Fit');
+
+      controller.unbind();
+      vi.restoreAllMocks();
+    });
+
+    it('navigates on unzoomed horizontal touch swipe and ignores swipes when zoomed, vertical, or multi-touch', () => {
+      const { canvas, onNavigate, controller } = setupViewport();
+
+      let now = 2000;
+      vi.spyOn(performance, 'now').mockImplementation(() => now);
+
+      // Swipe left (dx = -100) -> next (+1)
+      canvas.dispatchEvent(makePointer('pointerdown', 1, 500, 300));
+      now = 2120;
+      window.dispatchEvent(makePointer('pointermove', 1, 400, 305));
+      window.dispatchEvent(makePointer('pointerup', 1, 400, 305));
+      expect(onNavigate).toHaveBeenNthCalledWith(1, 1);
+
+      // Swipe right (dx = +100) -> previous (-1)
+      now = 2500;
+      canvas.dispatchEvent(makePointer('pointerdown', 1, 300, 300));
+      now = 2600;
+      window.dispatchEvent(makePointer('pointermove', 1, 400, 295));
+      window.dispatchEvent(makePointer('pointerup', 1, 400, 295));
+      expect(onNavigate).toHaveBeenNthCalledWith(2, -1);
+
+      // Vertical drag -> ignored
+      now = 3000;
+      canvas.dispatchEvent(makePointer('pointerdown', 1, 400, 200));
+      now = 3100;
+      window.dispatchEvent(makePointer('pointermove', 1, 415, 360));
+      window.dispatchEvent(makePointer('pointerup', 1, 415, 360));
+      expect(onNavigate).toHaveBeenCalledTimes(2);
+
+      // Zoomed horizontal drag -> pans, does not swipe-navigate
+      controller.setZoom(2.0);
+      now = 3500;
+      canvas.dispatchEvent(makePointer('pointerdown', 1, 500, 300));
+      now = 3600;
+      window.dispatchEvent(makePointer('pointermove', 1, 350, 300));
+      window.dispatchEvent(makePointer('pointerup', 1, 350, 300));
+      expect(onNavigate).toHaveBeenCalledTimes(2);
+
+      controller.unbind();
+      vi.restoreAllMocks();
+    });
+  });
 });
