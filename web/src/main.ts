@@ -4,6 +4,7 @@ import { ComparisonSliderController } from './controllers/ComparisonSliderContro
 import { FilmstripController } from './controllers/FilmstripController';
 import { InspectorSyncController } from './controllers/InspectorSyncController';
 import { KeyboardShortcutController } from './controllers/KeyboardShortcutController';
+import { MobileChromeController } from './controllers/MobileChromeController';
 import { PageNavController } from './controllers/PageNavController';
 import { type ExportExecutionOptions, ExportModal } from './ExportModal';
 import { FolderIntake, type PhotoFileEntry } from './FolderIntake';
@@ -47,6 +48,7 @@ class DarkroomApp {
   private keyboardController!: KeyboardShortcutController;
   private inspectorController!: InspectorSyncController;
   private filmstripController!: FilmstripController;
+  private mobileChromeController!: MobileChromeController;
   private pageNavController!: PageNavController;
 
   // Active Photo State
@@ -157,6 +159,8 @@ class DarkroomApp {
     if (!isDebugMode()) {
       const btnParity = document.getElementById('btn-parity-audit');
       if (btnParity) btnParity.style.display = 'none';
+    } else {
+      document.getElementById('menu-parity-audit')?.classList.remove('hidden');
     }
 
     const canvasWrapper = document.getElementById(
@@ -227,6 +231,10 @@ class DarkroomApp {
       isCropActive: () => this.isCropActive,
       onCropFlipOrientation: () => this.cropController.flipCropOrientation(),
       onEscape: () => {
+        if (this.mobileChromeController?.isOverflowMenuOpen()) {
+          this.mobileChromeController.closeOverflowMenu();
+          return;
+        }
         if (this.cropController?.isRotating) {
           this.cropController.cancelRotation();
           return;
@@ -328,6 +336,23 @@ class DarkroomApp {
     }
 
     // 10. Bind UI Controls
+    this.mobileChromeController = new MobileChromeController({
+      onOriginalPeekChange: (active) => {
+        if (this.filmstripController.getActiveIndex() < 0) {
+          this.isOriginalPeek = false;
+          this.updatePeekBadge();
+          return;
+        }
+        this.isOriginalPeek = active;
+        this.renderCanvas();
+      },
+      onLoadSampleShoot: () => this.handleLoadSampleShoot(),
+      onToggleMetadata: () => this.toggleMetadataPanel(),
+      onRotate: (deg) => this.rotateImage(deg),
+      onOpenParityAudit: () => this.getParityModal().show(),
+    });
+    this.mobileChromeController.bind();
+
     this.bindEvents();
     this.syncRatingFlagUI();
 
@@ -376,6 +401,9 @@ class DarkroomApp {
     this.pageNavController = new PageNavController((mode) => {
       if (mode === 'darkroom') {
         this.renderCanvas();
+      } else {
+        this.mobileChromeController?.closeOverflowMenu();
+        this.mobileChromeController?.cancelPeek();
       }
     });
 
@@ -598,21 +626,6 @@ class DarkroomApp {
       handleSamples,
     );
 
-    // Original Peek \
-    const btnPeek = this.elements['btn-original-peek'];
-    btnPeek.addEventListener('mousedown', () => {
-      this.isOriginalPeek = true;
-      this.renderCanvas();
-    });
-    btnPeek.addEventListener('mouseup', () => {
-      this.isOriginalPeek = false;
-      this.renderCanvas();
-    });
-    btnPeek.addEventListener('mouseleave', () => {
-      this.isOriginalPeek = false;
-      this.renderCanvas();
-    });
-
     // Export Photo Modal
     this.elements['btn-export-proof'].addEventListener('click', () =>
       this.openExportModal(),
@@ -666,9 +679,6 @@ class DarkroomApp {
     this.elements['btn-toggle-metadata']?.addEventListener('click', () =>
       this.toggleMetadataPanel(),
     );
-    document
-      .getElementById('btn-mobile-metadata')
-      ?.addEventListener('click', () => this.toggleMetadataPanel());
     document
       .getElementById('btn-close-metadata')
       ?.addEventListener('click', () => this.toggleMetadataPanel(false));
@@ -1053,11 +1063,6 @@ class DarkroomApp {
       btn.classList.toggle('active', shouldShow);
       btn.setAttribute('aria-expanded', String(shouldShow));
     }
-    const mobileBtn = document.getElementById('btn-mobile-metadata');
-    if (mobileBtn) {
-      mobileBtn.classList.toggle('active', shouldShow);
-      mobileBtn.setAttribute('aria-expanded', String(shouldShow));
-    }
     this.renderCanvas();
   }
 
@@ -1125,6 +1130,8 @@ class DarkroomApp {
     btnCrop?.classList.toggle('active', this.isCropActive);
 
     if (this.isCropActive) {
+      this.mobileChromeController?.cancelPeek();
+      this.updatePeekBadge();
       this.viewportController.resetZoom();
       this.viewportController.updateCanvasDimensions();
       this.renderCanvas();
@@ -1155,6 +1162,7 @@ class DarkroomApp {
       this.cropController.hide();
       this.viewportController.updateCanvasDimensions();
       this.renderCanvas();
+      this.updatePeekBadge();
       this.autoSaveSidecar();
     }
   }
@@ -1241,9 +1249,26 @@ class DarkroomApp {
   }
 
   private updatePeekBadge() {
+    const hasPhoto = this.filmstripController.getActiveIndex() >= 0;
+    const isPeeking = hasPhoto && this.isOriginalPeek;
     const badge = this.elements['peek-badge'];
     if (badge) {
-      badge.classList.toggle('visible', this.isOriginalPeek);
+      badge.textContent = 'Original';
+      badge.classList.toggle('hidden', !isPeeking);
+      badge.classList.toggle('visible', isPeeking);
+    }
+
+    const desktopPeekBtn = this.elements['btn-original-peek'];
+    if (desktopPeekBtn) {
+      desktopPeekBtn.classList.toggle('active', isPeeking);
+      desktopPeekBtn.setAttribute('aria-pressed', String(isPeeking));
+    }
+
+    const canvasOrigPill = document.getElementById('btn-canvas-orig-peek');
+    if (canvasOrigPill) {
+      canvasOrigPill.classList.toggle('hidden', !hasPhoto || this.isCropActive);
+      canvasOrigPill.classList.toggle('active', isPeeking);
+      canvasOrigPill.setAttribute('aria-pressed', String(isPeeking));
     }
   }
 
