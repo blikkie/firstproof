@@ -7,13 +7,11 @@ This document strictly tracks pending and deferred features calibrated against o
 ---
 
 ## 🚀 Immediate Next Up
-1. **Epic 15: Web Darkroom Mobile Ergonomics & Touch Parity** (`docs/specs/web_mobile_ergonomics.md`):
-   - **Increment 4**: Landscape phone / compact tablet 2-column split and `viewport-fit=cover` safe-area insets.
-2. **Milestone 6: Local Peer-to-Peer Wi-Fi Sync Bridge & Desktop Pairing**:
+1. **Milestone 6: Local Peer-to-Peer Wi-Fi Sync Bridge & Desktop Pairing**:
    - Ephemeral QR code pairing with First Proof macOS desktop (Ed25519 / mTLS) and mDNS/NSD discovery (`_firstproof._tcp`).
    - Bidirectional differential sync of master RAW captures and `.xmp` culling state over local Wi-Fi without cloud intermediaries.
-3. **macOS Desktop Release Packaging & Notarization** (Epic 13 in `execution_checklist.md`).
-4. **Story 5.1: First Proof Local Peer-to-Peer Sync Bridge & Cloud Liberation** (Post-v1).
+2. **macOS Desktop Release Packaging & Notarization** (Epic 13 in `execution_checklist.md`).
+3. **Story 5.1: First Proof Local Peer-to-Peer Sync Bridge & Cloud Liberation** (Post-v1).
 
 ---
 

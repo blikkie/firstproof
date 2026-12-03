@@ -1,6 +1,6 @@
 # Tech Spec: Web Darkroom Mobile Ergonomics & Touch Parity (`web/`)
 
-## Status: Planned (Increments 1–4)
+## Status: Completed (Increments 1–4)
 **Scope**: `web/index.html`, `web/src/style.css`, `web/src/controllers/`, `web/src/ToneCurveWidget.ts`, `web/src/HistogramWidget.ts`, `web/src/main.ts`
 **Related Docs**:
 - [web_architecture.md](../architecture/web_architecture.md)

@@ -773,7 +773,7 @@ This archive tracks completed stories and features moved from the active backlog
 
 ---
 
-## 9. Epic 15: Web Darkroom Mobile Ergonomics & Touch Parity (In Progress)
+## 9. Epic 15: Web Darkroom Mobile Ergonomics & Touch Parity
 - **Increment 1 (`22.1`): Mobile Vertical Height Budget, Collapsible Chrome & Slide-Over Metadata Drawer** ([web_mobile_ergonomics.md](../specs/web_mobile_ergonomics.md)):
   - Capped `.viewport-main` at `38dvh` (`min-height: 200px`, `max-height: 42dvh`, `flex: 0 0 auto`) on `@media (max-width: 768px)` with compact empty-state containment so portrait captures stay visible above develop controls.
   - Freed the flex height budget in `.inspector-sidebar` (`flex: 1 1 0; min-height: 0; max-height: none;`) and `.inspector-scroll` (`overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;`), hid the redundant `.metadata-header-card` on mobile, and slimmed `.filmstrip-container` to a `52px` horizontal rail.
@@ -786,5 +786,9 @@ This archive tracks completed stories and features moved from the active backlog
   - Upgraded `CanvasViewportController.ts` from mouse-only handlers to a unified multi-pointer state machine (`ZOOM_THRESHOLD = 1.01`, `touch-action: none` on `.canvas-wrapper`) supporting centroid-anchored 2-finger pinch zoom up to `Math.max(16.0, target100 * 8.0)`, clamped 1-finger zoomed pan with 2->1 finger lift handoff, touch double-tap 1:1 toggle (plus synthetic `dblclick` dedup), and unzoomed horizontal swipe filmstrip navigation (`onNavigate`).
   - Upgraded `ToneCurveWidget.ts` (`touch-action: none` on `#curve-canvas`) and `HistogramWidget.ts` (`touch-action: none` on `.histogram-canvas`) to Pointer Events with `setPointerCapture`, wider `0.12` touch hit radius and touch double-tap point reset/deletion on Tone Curve, and touch zone scrubbing on Histogram.
   - Added `touch-action: pan-y` to `input[type="range"]` sliders in `web/src/style.css` so vertical deck scrolling does not lose to accidental horizontal slider drags.
+- **Increment 4 (`22.4`): Landscape Phone / Compact Tablet Split & Safe-Area Polish** ([web_mobile_ergonomics.md](../specs/web_mobile_ergonomics.md)):
+  - Added `viewport-fit=cover` to `web/index.html` and `env(safe-area-inset-*)` padding across portrait mobile (`max-width: 768px`) and landscape mobile (`max-width: 900px and orientation: landscape`) headers, filmstrip, inspector scroll deck, and slide-over metadata drawer.
+  - Added `@media (max-width: 900px) and (orientation: landscape)` 2-column split (`55%` canvas + `48px` filmstrip left, `45%` sticky-tab scrollable inspector right) with single-row compact header, `⋯` overflow menu, and floating `ORIG` pill, and extended mobile initial histogram collapse in `web/src/main.ts` to cover landscape phones.
+  - Wired `ResizeObserver` on `#canvas-wrapper` inside `CanvasViewportController.ts` to update canvas DPR dimensions cleanly (guarding zero-sized hidden states) and re-clamp pan offsets across portrait <-> landscape rotations.
 
 

@@ -67,7 +67,8 @@ export class CanvasViewportController {
   private primaryMovedMaxSq: number = 0;
   private lastTapTime: number = 0;
   private lastTapPos: { x: number; y: number } = { x: 0, y: 0 };
-  private lastTouchDoubleTapTime: number = 0;
+  private lastTouchDoubleTapTime: number = -Infinity;
+  private resizeObserver: ResizeObserver | null = null;
 
   // Eyedropper state
   private activeEyedropper: 'wb' | 'white' | 'black' | null = null;
@@ -134,6 +135,11 @@ export class CanvasViewportController {
     window.addEventListener('pointercancel', this.boundOnPointerCancel);
     window.addEventListener('resize', this.boundOnResize);
 
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.handleResize());
+      this.resizeObserver.observe(this.wrapper);
+    }
+
     this.zoomBadge?.addEventListener('click', this.boundOnZoomBadgeClick);
     this.btnWb?.addEventListener('click', this.boundOnWbClick);
     this.btnWhite?.addEventListener('click', this.boundOnWhiteClick);
@@ -152,6 +158,9 @@ export class CanvasViewportController {
     window.removeEventListener('pointerup', this.boundOnPointerUp);
     window.removeEventListener('pointercancel', this.boundOnPointerCancel);
     window.removeEventListener('resize', this.boundOnResize);
+
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
 
     this.zoomBadge?.removeEventListener('click', this.boundOnZoomBadgeClick);
     this.btnWb?.removeEventListener('click', this.boundOnWbClick);
@@ -345,6 +354,7 @@ export class CanvasViewportController {
   }
 
   public updateCanvasDimensions(): void {
+    if (this.wrapper.clientWidth <= 0 || this.wrapper.clientHeight <= 0) return;
     const dpr = window.devicePixelRatio || 1;
     const w = Math.round(this.wrapper.clientWidth * dpr);
     const h = Math.round(this.wrapper.clientHeight * dpr);
@@ -653,6 +663,7 @@ export class CanvasViewportController {
 
   private handleResize(): void {
     this.updateCanvasDimensions();
+    this.clampPanOffset();
     this.delegate.onRender();
     if (this.delegate.isCropActive() && this.delegate.onUpdateCropOverlay) {
       this.delegate.onUpdateCropOverlay();

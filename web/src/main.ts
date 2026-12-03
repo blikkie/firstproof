@@ -323,7 +323,9 @@ class DarkroomApp {
     if (histRoot) {
       const isMobileViewport =
         typeof window.matchMedia === 'function' &&
-        window.matchMedia('(max-width: 768px)').matches;
+        window.matchMedia(
+          '(max-width: 768px), (max-width: 900px) and (orientation: landscape)',
+        ).matches;
       this.histogramWidget = new HistogramWidget(histRoot, {
         initialCollapsed: isMobileViewport,
         onToggleClippingOverlay: () => {

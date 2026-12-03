@@ -1072,5 +1072,85 @@ describe('Controller & First-Responder Architecture', () => {
       controller.unbind();
       vi.restoreAllMocks();
     });
+
+    it('observes wrapper resizes via ResizeObserver, updates DPR canvas size, clamps pan on rotation, and preserves buffer when hidden', () => {
+      const observerHolder: { callback: ResizeObserverCallback | null } = {
+        callback: null,
+      };
+      const observeSpy = vi.fn();
+      const disconnectSpy = vi.fn();
+      class MockResizeObserver implements ResizeObserver {
+        constructor(cb: ResizeObserverCallback) {
+          observerHolder.callback = cb;
+        }
+        observe = observeSpy;
+        unobserve = vi.fn();
+        disconnect = disconnectSpy;
+      }
+
+      vi.stubGlobal('ResizeObserver', MockResizeObserver);
+      vi.stubGlobal('devicePixelRatio', 2);
+
+      const canvas = document.createElement('canvas');
+      const wrapper = document.createElement('div');
+      wrapper.appendChild(canvas);
+      document.body.appendChild(wrapper);
+
+      let viewW = 390;
+      let viewH = 280;
+      Object.defineProperty(wrapper, 'clientWidth', {
+        get: () => viewW,
+        configurable: true,
+      });
+      Object.defineProperty(wrapper, 'clientHeight', {
+        get: () => viewH,
+        configurable: true,
+      });
+
+      const onRender = vi.fn();
+      const onUpdateCropOverlay = vi.fn();
+      let cropActive = false;
+
+      const controller = new CanvasViewportController(canvas, wrapper, null, {
+        onRender,
+        onUpdateCropOverlay,
+        isCropActive: () => cropActive,
+        getEdits: () => getDefaultEdits(true),
+        getImageDimensions: () => ({
+          width: 4000,
+          height: 3000,
+          rawWidth: 4000,
+          rawHeight: 3000,
+        }),
+      });
+      controller.bind();
+      expect(observeSpy).toHaveBeenCalledWith(wrapper);
+
+      // Zoom in and push pan to vertical limit in portrait (390x280, imgAspect=4/3, viewAspect=1.3928 > 4/3 -> fitScaleX=0.957, maxPanY=1.0)
+      controller.setZoom(2.0, { x: 0.9, y: 1.0 });
+
+      // Simulate portrait -> landscape rotation (460x340, viewAspect=1.353 -> maxPanX changes; verify clamp & 2x DPR sizing)
+      viewW = 460;
+      viewH = 340;
+      cropActive = true;
+      observerHolder.callback?.([], {} as ResizeObserver);
+
+      expect(canvas.width).toBe(920);
+      expect(canvas.height).toBe(680);
+      expect(controller.getPan().x).toBeLessThanOrEqual(0.971);
+      expect(onRender).toHaveBeenCalledTimes(1);
+      expect(onUpdateCropOverlay).toHaveBeenCalledTimes(1);
+
+      // Hidden container (0x0) must not wipe WebGL drawing buffer dimensions
+      viewW = 0;
+      viewH = 0;
+      observerHolder.callback?.([], {} as ResizeObserver);
+      expect(canvas.width).toBe(920);
+      expect(canvas.height).toBe(680);
+
+      controller.unbind();
+      expect(disconnectSpy).toHaveBeenCalledTimes(1);
+      vi.unstubAllGlobals();
+    });
   });
 });
