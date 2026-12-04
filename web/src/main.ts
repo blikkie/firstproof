@@ -1,6 +1,7 @@
 import { CropController } from './CropController';
 import { CanvasViewportController } from './controllers/CanvasViewportController';
 import { ComparisonSliderController } from './controllers/ComparisonSliderController';
+import { EmulsionShowcaseController } from './controllers/EmulsionShowcaseController';
 import { FilmstripController } from './controllers/FilmstripController';
 import { InspectorSyncController } from './controllers/InspectorSyncController';
 import { KeyboardShortcutController } from './controllers/KeyboardShortcutController';
@@ -14,7 +15,10 @@ import {
   PhotoLoaderService,
   type PhotoRecord,
 } from './services/PhotoLoaderService';
-import { loadSampleShoot } from './services/SamplePhotosService';
+import {
+  loadSamplePhoto,
+  loadSampleShoot,
+} from './services/SamplePhotosService';
 import { ToneCurveWidget } from './ToneCurveWidget';
 import { isDebugMode } from './utils/debug';
 import { getDefaultEdits, hasModifications } from './utils/edits';
@@ -56,6 +60,7 @@ class DarkroomApp {
   private isOriginalPeek: boolean = false;
   private isCropActive: boolean = false;
   private isLoadingSamples: boolean = false;
+  private isOpeningFolder: boolean = false;
   private currentMetadata: Partial<ImageMetadata> = {};
   public currentLensCoefficients: LensCorrectionCoefficients | null = null;
   private currentRating: number = 0;
@@ -331,7 +336,7 @@ class DarkroomApp {
       const isMobileViewport =
         typeof window.matchMedia === 'function' &&
         window.matchMedia(
-          '(max-width: 768px), (max-height: 540px) and (orientation: landscape), (max-width: 960px) and (orientation: landscape)',
+          '(max-width: 768px), (max-width: 960px) and (max-height: 540px) and (orientation: landscape)',
         ).matches;
       this.histogramWidget = new HistogramWidget(histRoot, {
         initialCollapsed: isMobileViewport,
@@ -391,17 +396,43 @@ class DarkroomApp {
           btnRecent.style.marginLeft = '0.6rem';
           btnRecent.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg> Re-open ${recent.name}`;
           btnRecent.addEventListener('click', async () => {
-            const entries = await FolderIntake.processDirectoryHandle(
-              recent.dirHandle,
-            );
-            if (entries.length > 0) {
-              FolderIntake.saveRecentDirHandle(recent.dirHandle);
-              let initialName: string | null = null;
-              try {
-                initialName = localStorage.getItem('fp_recent_photo_name');
-              } catch (_) {}
-              this.pageNavController.setMode('darkroom');
-              this.filmstripController.loadPhotos(entries, initialName);
+            if (this.isOpeningFolder) return;
+            this.isOpeningFolder = true;
+            const spinner = this.elements['developing-spinner'];
+            const spinnerText = spinner?.querySelector('.spinner-text');
+            if (spinnerText) {
+              spinnerText.textContent = `Scanning ${recent.name}...`;
+            }
+            spinner?.classList.remove('hidden');
+
+            try {
+              const entries = await FolderIntake.processDirectoryHandle(
+                recent.dirHandle,
+                (foundCount, folderName) => {
+                  if (spinnerText) {
+                    spinnerText.textContent = `Scanning ${folderName} (${foundCount} photos)...`;
+                  }
+                },
+              );
+              if (entries.length > 0) {
+                FolderIntake.saveRecentDirHandle(recent.dirHandle);
+                let initialName: string | null = null;
+                try {
+                  initialName = localStorage.getItem('fp_recent_photo_name');
+                } catch (_) {}
+                this.pageNavController.setMode('darkroom');
+                this.filmstripController.loadPhotos(entries, initialName);
+              } else {
+                spinner?.classList.add('hidden');
+              }
+            } catch (err) {
+              console.error('[FolderIntake] Re-open failed:', err);
+              spinner?.classList.add('hidden');
+              alert(
+                `Could not open folder "${recent.name}": ${(err as Error).message}`,
+              );
+            } finally {
+              this.isOpeningFolder = false;
             }
           });
           emptyActions.appendChild(btnRecent);
@@ -409,8 +440,9 @@ class DarkroomApp {
       }
     });
 
-    // 12. Init Comparison Slider & Page Navigation Controllers (Story 4.3)
+    // 12. Init Comparison Slider, Emulsion Showcase & Page Navigation Controllers
     new ComparisonSliderController();
+    new EmulsionShowcaseController();
     this.pageNavController = new PageNavController((mode) => {
       if (mode === 'darkroom') {
         this.renderCanvas();
@@ -545,9 +577,27 @@ class DarkroomApp {
 
   private bindEvents() {
     const handleOpenFolder = async () => {
+      if (this.isOpeningFolder) return;
       if ('showDirectoryPicker' in window) {
+        this.isOpeningFolder = true;
+        const spinner = this.elements['developing-spinner'];
+        const spinnerText = spinner?.querySelector('.spinner-text');
+        let scanStarted = false;
         try {
-          const res = await FolderIntake.openDirectoryPicker();
+          const res = await FolderIntake.openDirectoryPicker(
+            (foundCount, folderName) => {
+              if (!scanStarted) {
+                scanStarted = true;
+                spinner?.classList.remove('hidden');
+              }
+              if (spinnerText) {
+                spinnerText.textContent =
+                  foundCount > 0
+                    ? `Scanning ${folderName} (${foundCount} photos)...`
+                    : `Scanning ${folderName}...`;
+              }
+            },
+          );
           if (res.entries.length > 0) {
             if (res.dirHandle) {
               FolderIntake.saveRecentDirHandle(res.dirHandle);
@@ -556,9 +606,13 @@ class DarkroomApp {
             this.filmstripController.loadPhotos(res.entries);
             return;
           }
-          if (res.cancelled) return;
+          spinner?.classList.add('hidden');
+          if (res.dirHandle || res.cancelled) return;
         } catch (err) {
+          spinner?.classList.add('hidden');
           console.warn('[FolderIntake] openDirectoryPicker error:', err);
+        } finally {
+          this.isOpeningFolder = false;
         }
       }
 
@@ -638,6 +692,15 @@ class DarkroomApp {
       'click',
       handleSamples,
     );
+    document
+      .querySelectorAll<HTMLElement>('[data-action="load-sample-shoot"]')
+      .forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const filename = btn.getAttribute('data-sample-photo') || undefined;
+          const initialTab = btn.getAttribute('data-initial-tab') || undefined;
+          this.handleLoadSampleShoot({ filename, initialTab });
+        });
+      });
 
     // Export Photo Modal
     this.elements['btn-export-proof'].addEventListener('click', () =>
@@ -731,8 +794,29 @@ class DarkroomApp {
     });
   }
 
-  private async handleLoadSampleShoot() {
+  private async handleLoadSampleShoot(options?: {
+    filename?: string;
+    initialTab?: string;
+  }) {
     if (this.isLoadingSamples) return;
+    if (options?.initialTab) {
+      this.selectInspectorTab(options.initialTab);
+    }
+
+    if (options?.filename) {
+      const existingEntries = this.filmstripController.getEntries();
+      const existingIdx = existingEntries.findIndex(
+        (entry) => entry.name === options.filename,
+      );
+      if (existingIdx >= 0) {
+        this.pageNavController.setMode('darkroom');
+        if (existingIdx !== this.filmstripController.getActiveIndex()) {
+          this.selectPhoto(existingIdx, true, false);
+        }
+        return;
+      }
+    }
+
     this.isLoadingSamples = true;
     this.pageNavController.setMode('darkroom');
     const spinner = this.elements['developing-spinner'];
@@ -740,18 +824,36 @@ class DarkroomApp {
     spinner?.classList.remove('hidden');
 
     try {
-      const entries = await loadSampleShoot((current, total, name, pct) => {
+      if (options?.filename) {
+        const entry = await loadSamplePhoto(
+          options.filename,
+          (_current, _total, name, pct) => {
+            if (spinnerText) {
+              const pctStr = pct !== undefined ? ` (${pct}%)` : '';
+              spinnerText.textContent = `Downloading sample RAW: ${name}${pctStr}...`;
+            }
+          },
+        );
+
         if (spinnerText) {
-          const pctStr = pct !== undefined ? ` (${pct}%)` : '';
-          spinnerText.textContent = `Downloading sample shoot [${current}/${total}]: ${name}${pctStr}...`;
+          spinnerText.textContent = 'Developing RAW frame...';
         }
-      });
 
-      if (spinnerText) {
-        spinnerText.textContent = 'Developing RAW frames...';
+        this.filmstripController.loadPhotos([entry], entry.name);
+      } else {
+        const entries = await loadSampleShoot((current, total, name, pct) => {
+          if (spinnerText) {
+            const pctStr = pct !== undefined ? ` (${pct}%)` : '';
+            spinnerText.textContent = `Downloading sample shoot [${current}/${total}]: ${name}${pctStr}...`;
+          }
+        });
+
+        if (spinnerText) {
+          spinnerText.textContent = 'Developing RAW frames...';
+        }
+
+        this.filmstripController.loadPhotos(entries);
       }
-
-      this.filmstripController.loadPhotos(entries);
     } catch (err) {
       console.error('[App] Failed to load sample shoot:', err);
       spinner?.classList.add('hidden');

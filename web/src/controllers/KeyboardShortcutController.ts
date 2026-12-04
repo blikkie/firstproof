@@ -55,6 +55,11 @@ export function isDialogOpen(): boolean {
   return document.querySelector('dialog[open]') !== null;
 }
 
+export function isEditorialViewVisible(): boolean {
+  const editorialView = document.getElementById('view-editorial');
+  return Boolean(editorialView && !editorialView.classList.contains('hidden'));
+}
+
 export function isInteractiveControlFocused(): boolean {
   const activeEl = document.activeElement;
   if (!activeEl) return false;
@@ -130,6 +135,10 @@ export class KeyboardShortcutController {
   }
 
   private handleKeyDown(e: KeyboardEvent): void {
+    if (isEditorialViewVisible()) {
+      return;
+    }
+
     // 1. Escape key handling (defer to open <dialog>; otherwise dismiss/rollback/blur)
     if (e.key === 'Escape') {
       if (isDialogOpen()) return;
@@ -284,6 +293,9 @@ export class KeyboardShortcutController {
   }
 
   private handleKeyUp(e: KeyboardEvent): void {
+    if (isEditorialViewVisible()) {
+      return;
+    }
     if (
       e.key === '\\' &&
       !isDialogOpen() &&

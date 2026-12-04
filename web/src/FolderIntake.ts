@@ -15,10 +15,15 @@ export interface FileSystemDirectoryHandleExtended
 
 export interface PhotoFileEntry {
   name: string;
-  file: File;
+  file?: File;
   handle?: FileSystemFileHandle;
   dirHandle?: FileSystemDirectoryHandleExtended;
 }
+
+export type FolderScanProgressCallback = (
+  foundCount: number,
+  folderName: string,
+) => void;
 
 export class FolderIntake {
   private static RAW_SENSOR_EXTENSIONS = new Set([
@@ -73,31 +78,44 @@ export class FolderIntake {
     'pkg',
   ]);
 
+  /**
+   * Resolves a PhotoFileEntry's `File` on demand from memory or its FileSystemFileHandle,
+   * avoiding opening thousands of simultaneous file handles during directory scans.
+   */
+  public static async getEntryFile(entry: PhotoFileEntry): Promise<File> {
+    if (entry.file) return entry.file;
+    if (entry.handle) {
+      return await entry.handle.getFile();
+    }
+    throw new Error(`No file or handle available for ${entry.name}`);
+  }
+
   private static async scanDirectoryHandle(
     dirHandle: FileSystemDirectoryHandleExtended,
-    rootDirHandle?: FileSystemDirectoryHandleExtended,
+    onProgress?: FolderScanProgressCallback,
     depth = 0,
+    counter = { count: 0 },
   ): Promise<PhotoFileEntry[]> {
     const entries: PhotoFileEntry[] = [];
     if (depth > 8) return entries;
 
-    const parentDir = rootDirHandle || dirHandle;
     for await (const entry of dirHandle.values()) {
       if (
         entry.kind === 'file' &&
         FolderIntake.isSupportedExtension(entry.name)
       ) {
-        try {
-          const fileHandle = entry as FileSystemFileHandle;
-          const file = await fileHandle.getFile();
-          entries.push({
-            name: entry.name,
-            file,
-            handle: fileHandle,
-            dirHandle: dirHandle,
-          });
-        } catch (e) {
-          console.warn(`[FolderIntake] Could not read file ${entry.name}:`, e);
+        const fileHandle = entry as FileSystemFileHandle;
+        entries.push({
+          name: entry.name,
+          handle: fileHandle,
+          dirHandle: dirHandle,
+        });
+        counter.count++;
+        if (counter.count === 1 || counter.count % 25 === 0) {
+          onProgress?.(counter.count, dirHandle.name);
+        }
+        if (counter.count % 200 === 0) {
+          await new Promise<void>((r) => setTimeout(r, 0));
         }
       } else if (
         entry.kind === 'directory' &&
@@ -108,8 +126,9 @@ export class FolderIntake {
           const subDir = entry as FileSystemDirectoryHandleExtended;
           const subEntries = await FolderIntake.scanDirectoryHandle(
             subDir,
-            parentDir,
+            onProgress,
             depth + 1,
+            counter,
           );
           entries.push(...subEntries);
         } catch (e) {
@@ -124,7 +143,9 @@ export class FolderIntake {
   }
 
   // Tier 1: Modern File System Access API
-  public static async openDirectoryPicker(): Promise<{
+  public static async openDirectoryPicker(
+    onProgress?: FolderScanProgressCallback,
+  ): Promise<{
     entries: PhotoFileEntry[];
     dirHandle?: FileSystemDirectoryHandleExtended;
     cancelled?: boolean;
@@ -141,7 +162,11 @@ export class FolderIntake {
         };
         const dirHandle = await win.showDirectoryPicker?.();
         if (!dirHandle) return { entries: [], cancelled: false };
-        const entries = await FolderIntake.scanDirectoryHandle(dirHandle);
+        onProgress?.(0, dirHandle.name);
+        const entries = await FolderIntake.scanDirectoryHandle(
+          dirHandle,
+          onProgress,
+        );
 
         // Sort by name
         entries.sort((a, b) =>
@@ -153,7 +178,9 @@ export class FolderIntake {
         console.log(
           `[FolderIntake] Loaded ${entries.length} photos from directory: ${dirHandle.name}`,
         );
-        await FolderIntake.saveRecentDirHandle(dirHandle);
+        if (entries.length > 0) {
+          await FolderIntake.saveRecentDirHandle(dirHandle);
+        }
         return { entries, dirHandle, cancelled: false };
       } catch (err: unknown) {
         if (err instanceof Error && err.name === 'AbortError') {
@@ -238,6 +265,7 @@ export class FolderIntake {
 
   public static async processDirectoryHandle(
     dirHandle: FileSystemDirectoryHandleExtended,
+    onProgress?: FolderScanProgressCallback,
   ): Promise<PhotoFileEntry[]> {
     if (typeof dirHandle.queryPermission === 'function') {
       let perm = await dirHandle.queryPermission({ mode: 'readwrite' });
@@ -253,9 +281,16 @@ export class FolderIntake {
       ) {
         perm = await dirHandle.requestPermission({ mode: 'read' });
       }
+      if (perm !== 'granted') {
+        throw new Error(`Permission denied to read folder "${dirHandle.name}"`);
+      }
     }
 
-    const entries = await FolderIntake.scanDirectoryHandle(dirHandle);
+    onProgress?.(0, dirHandle.name);
+    const entries = await FolderIntake.scanDirectoryHandle(
+      dirHandle,
+      onProgress,
+    );
     entries.sort((a, b) =>
       a.name.localeCompare(b.name, undefined, {
         numeric: true,

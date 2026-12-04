@@ -384,5 +384,25 @@ describe('KeyboardShortcutController', () => {
       expect(actions.onSelectTab).toHaveBeenCalledWith('detail');
       expect(document.activeElement).toBe(t3);
     });
+
+    it('suppresses darkroom shortcuts while overview (#view-editorial) is visible', () => {
+      document.body.innerHTML = `<div id="view-editorial"></div>`;
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '5' }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '\\' }));
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: '\\' }));
+
+      expect(actions.onSetRating).not.toHaveBeenCalled();
+      expect(actions.onNavigate).not.toHaveBeenCalled();
+      expect(actions.onToggleCrop).not.toHaveBeenCalled();
+      expect(actions.onPeekOriginal).not.toHaveBeenCalled();
+
+      // Resumes when #view-editorial is hidden
+      document.getElementById('view-editorial')?.classList.add('hidden');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+      expect(actions.onNavigate).toHaveBeenCalledWith(1);
+    });
   });
 });

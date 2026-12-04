@@ -61,7 +61,25 @@ export class ComparisonSliderController {
       }
     };
 
+    const onKeyDown = (e: KeyboardEvent) => {
+      const step = e.shiftKey ? 15 : 5;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        this.setSplitPosition(this.splitPosition - step);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        this.setSplitPosition(this.splitPosition + step);
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        this.setSplitPosition(0);
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        this.setSplitPosition(100);
+      }
+    };
+
     this.container.addEventListener('pointerdown', onPointerDown);
+    this.container.addEventListener('keydown', onKeyDown);
     // Bind move and up to window so rapid drags outside container boundaries don't freeze or drop
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
@@ -69,6 +87,7 @@ export class ComparisonSliderController {
 
     this.unbindFns.push(() => {
       this.container?.removeEventListener('pointerdown', onPointerDown);
+      this.container?.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
@@ -119,6 +138,10 @@ export class ComparisonSliderController {
     this.splitPosition = Math.max(0, Math.min(100, percent));
     if (this.container) {
       this.container.style.setProperty('--split-pos', `${this.splitPosition}%`);
+      this.container.setAttribute(
+        'aria-valuenow',
+        String(Math.round(this.splitPosition)),
+      );
     }
 
     if (this.layerBefore) {

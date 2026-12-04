@@ -53,6 +53,15 @@ export class PageNavController {
       this.setMode('darkroom', true);
     });
 
+    document
+      .querySelectorAll<HTMLElement>('[data-action="launch-darkroom"]')
+      .forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          this.setMode('darkroom', true);
+        });
+      });
+
     // Allow window-level dragover to automatically promote to darkroom
     window.addEventListener('dragover', (e) => {
       if (e.dataTransfer?.types.includes('Files')) {

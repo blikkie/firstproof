@@ -131,12 +131,6 @@ self.onmessage = async (e: MessageEvent<WorkerDecodeMessage>) => {
     const inputBytes = new Uint8Array(arrayBuffer);
     copy_into_scratchpad(0, inputBytes);
 
-    const preview = decode_preview_from_scratchpad(inputBytes.length);
-    const imageSlice = get_scratchpad_u8_slice(
-      preview.preview_offset,
-      preview.preview_len,
-    );
-
     // Off-main-thread 16-bit Linear Rec.2020 sensor frame decode for RAW files
     const ext = fileName.split('.').pop()?.toLowerCase() || '';
     const isRawFile = [
@@ -152,6 +146,8 @@ self.onmessage = async (e: MessageEvent<WorkerDecodeMessage>) => {
       'raw',
     ].includes(ext);
 
+    let preview: PreviewResultRecord | undefined;
+    let imageSlice: Uint8Array = new Uint8Array(0);
     let linearData: Uint16Array | undefined;
     let linearW = 0;
     let linearH = 0;
@@ -168,6 +164,14 @@ self.onmessage = async (e: MessageEvent<WorkerDecodeMessage>) => {
             rawLin.linear_offset,
             rawLin.linear_len / 2,
           );
+          preview = {
+            preview_offset: 0,
+            preview_len: 0,
+            width: rawLin.width,
+            height: rawLin.height,
+            is_jpeg: false,
+            metadata: rawLin.metadata,
+          };
         }
       } catch (rawErr) {
         console.warn(
@@ -175,6 +179,16 @@ self.onmessage = async (e: MessageEvent<WorkerDecodeMessage>) => {
           rawErr,
         );
       }
+    }
+
+    if (!preview) {
+      const fallbackPreview: PreviewResultRecord =
+        decode_preview_from_scratchpad(inputBytes.length);
+      preview = fallbackPreview;
+      imageSlice = get_scratchpad_u8_slice(
+        fallbackPreview.preview_offset,
+        fallbackPreview.preview_len,
+      );
     }
 
     performance.mark(markEnd);
@@ -200,7 +214,10 @@ self.onmessage = async (e: MessageEvent<WorkerDecodeMessage>) => {
     };
 
     // Transfer buffers back to main thread zero-copy
-    const transferables: Transferable[] = [imageSlice.buffer];
+    const transferables: Transferable[] = [];
+    if (imageSlice.byteLength > 0) {
+      transferables.push(imageSlice.buffer);
+    }
     if (linearData?.buffer) {
       transferables.push(linearData.buffer);
     }

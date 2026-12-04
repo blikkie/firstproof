@@ -605,6 +605,38 @@ describe('Controller & First-Responder Architecture', () => {
       window.dispatchEvent(moveEvent);
       expect(controller.getSplitPosition()).toBe(40);
     });
+
+    it('supports keyboard ArrowLeft, ArrowRight, Shift+Arrow, Home, and End with aria-valuenow', () => {
+      expect(container.getAttribute('aria-valuenow')).toBe('50');
+
+      container.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowLeft', cancelable: true }),
+      );
+      expect(controller.getSplitPosition()).toBe(45);
+      expect(container.getAttribute('aria-valuenow')).toBe('45');
+
+      container.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'ArrowRight',
+          shiftKey: true,
+          cancelable: true,
+        }),
+      );
+      expect(controller.getSplitPosition()).toBe(60);
+      expect(container.getAttribute('aria-valuenow')).toBe('60');
+
+      container.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Home', cancelable: true }),
+      );
+      expect(controller.getSplitPosition()).toBe(0);
+      expect(container.getAttribute('aria-valuenow')).toBe('0');
+
+      container.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'End', cancelable: true }),
+      );
+      expect(controller.getSplitPosition()).toBe(100);
+      expect(container.getAttribute('aria-valuenow')).toBe('100');
+    });
   });
 
   describe('Optics Workspace & Lens Corrections (Distortion, TCA, Vignetting)', () => {

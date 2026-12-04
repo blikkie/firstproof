@@ -49,7 +49,7 @@ export interface PhotoRecord {
 export interface PrewarmedPhoto {
   preview: PreviewResult;
   imageSlice: Uint8Array;
-  imgBitmap: ImageBitmap;
+  imgBitmap: ImageBitmap | null;
   linearData?: Uint16Array;
   linearW?: number;
   linearH?: number;
@@ -115,19 +115,28 @@ export class PhotoLoaderService {
   ): Promise<DecodedImagePayload> {
     if (!this.rawWorker) {
       const bytes = new Uint8Array(arrayBuffer);
-      const res = this.bridge.decodeImageBytes(bytes);
       const isRawFile = FolderIntake.isRawExtension(fileName);
-      let linearData: Uint16Array | undefined;
-      let linearW: number | undefined;
-      let linearH: number | undefined;
       if (isRawFile) {
         try {
           const rawLin = fullResolution
             ? this.bridge.decodeRawFullLinear(bytes)
             : this.bridge.decodeRawLinear(bytes);
-          linearData = rawLin.linearData;
-          linearW = rawLin.res.width;
-          linearH = rawLin.res.height;
+          if (rawLin.linearData.length > 0) {
+            return {
+              preview: {
+                preview_offset: 0,
+                preview_len: 0,
+                width: rawLin.res.width,
+                height: rawLin.res.height,
+                is_jpeg: false,
+                metadata: rawLin.res.metadata,
+              },
+              imageSlice: new Uint8Array(0),
+              linearData: rawLin.linearData,
+              linearW: rawLin.res.width,
+              linearH: rawLin.res.height,
+            };
+          }
         } catch (e) {
           console.warn(
             '[PhotoLoaderService] Fallback decodeRawLinear failed:',
@@ -135,22 +144,20 @@ export class PhotoLoaderService {
           );
         }
       }
+      const res = this.bridge.decodeImageBytes(bytes);
       return {
         preview: res.preview,
         imageSlice: res.imageSlice,
-        linearData,
-        linearW,
-        linearH,
       };
     }
 
     const id = ++this.workerMsgId;
     return new Promise((resolve, reject) => {
       this.workerPendingMap.set(id, (res) => {
-        if (res.success && res.preview && res.imageSlice) {
+        if (res.success && res.preview && (res.imageSlice || res.linearData)) {
           resolve({
             preview: res.preview,
-            imageSlice: res.imageSlice,
+            imageSlice: res.imageSlice ?? new Uint8Array(0),
             linearData: res.linearData,
             linearW: res.linearW,
             linearH: res.linearH,
@@ -234,26 +241,30 @@ export class PhotoLoaderService {
     if (this.prewarmedCache.has(idx) || this.prewarmLoadingSet.has(idx)) return;
     this.prewarmLoadingSet.add(idx);
     try {
-      const arrayBuffer = await entry.file.arrayBuffer();
+      const file = await FolderIntake.getEntryFile(entry);
+      const arrayBuffer = await file.arrayBuffer();
       const res = await this.decodeInWorker(arrayBuffer, entry.name);
+      const isRawFile = FolderIntake.isRawExtension(entry.name);
       let imgBitmap: ImageBitmap | null = null;
-      if (!FolderIntake.isRawExtension(entry.name)) {
-        try {
-          imgBitmap = await createImageBitmap(entry.file, {
-            resizeWidth: 2560,
-          });
-        } catch (_) {
-          // Fall back to preview slice if browser native decode fails
+      if (!isRawFile || !res.linearData || !res.linearW || !res.linearH) {
+        if (!isRawFile) {
+          try {
+            imgBitmap = await createImageBitmap(file, {
+              resizeWidth: 2560,
+            });
+          } catch (_) {
+            // Fall back to preview slice if browser native decode fails
+          }
         }
-      }
-      if (!imgBitmap) {
-        const blob = new Blob([new Uint8Array(res.imageSlice)], {
-          type: 'image/jpeg',
-        });
-        try {
-          imgBitmap = await createImageBitmap(blob, { resizeWidth: 2560 });
-        } catch (_) {
-          imgBitmap = await createImageBitmap(blob);
+        if (!imgBitmap && res.imageSlice.byteLength > 0) {
+          const blob = new Blob([new Uint8Array(res.imageSlice)], {
+            type: 'image/jpeg',
+          });
+          try {
+            imgBitmap = await createImageBitmap(blob, { resizeWidth: 2560 });
+          } catch (_) {
+            imgBitmap = await createImageBitmap(blob);
+          }
         }
       }
 
@@ -261,7 +272,7 @@ export class PhotoLoaderService {
         const firstKey = this.prewarmedCache.keys().next().value;
         if (firstKey !== undefined) {
           const old = this.prewarmedCache.get(firstKey);
-          old?.imgBitmap.close();
+          old?.imgBitmap?.close();
           this.prewarmedCache.delete(firstKey);
         }
       }
@@ -292,7 +303,7 @@ export class PhotoLoaderService {
   public clearPrewarmed(): void {
     for (const [, item] of this.prewarmedCache) {
       try {
-        item.imgBitmap.close();
+        item.imgBitmap?.close();
       } catch (_) {}
     }
     this.prewarmedCache.clear();
@@ -394,7 +405,8 @@ export class PhotoLoaderService {
       };
     }
 
-    const arrayBuffer = await entry.file.arrayBuffer();
+    const file = await FolderIntake.getEntryFile(entry);
+    const arrayBuffer = await file.arrayBuffer();
     const res = await this.decodeInWorker(arrayBuffer, entry.name, false);
 
     let imgBitmap: ImageBitmap | null = null;
@@ -405,7 +417,7 @@ export class PhotoLoaderService {
     if (!isRawFile || !linear16Data) {
       if (!isRawFile) {
         try {
-          imgBitmap = await createImageBitmap(entry.file, {
+          imgBitmap = await createImageBitmap(file, {
             resizeQuality: 'high',
           });
         } catch (_) {
@@ -447,7 +459,7 @@ export class PhotoLoaderService {
 
     if (isRawFile && (!linear16Data || linearW === 0 || linearH === 0)) {
       try {
-        const rawBytes = new Uint8Array(await entry.file.arrayBuffer());
+        const rawBytes = new Uint8Array(await file.arrayBuffer());
         const rawLin = this.bridge.decodeRawLinear(rawBytes);
         linear16Data = rawLin.linearData;
         linearW = rawLin.res.width;
@@ -657,6 +669,7 @@ export class PhotoLoaderService {
 
       let fileBlob: Blob;
 
+      const file = await FolderIntake.getEntryFile(entry);
       if (isRawFile) {
         onProgress(
           `${prefix}Exporting ${entry.name} (${options.format})...`,
@@ -665,7 +678,7 @@ export class PhotoLoaderService {
         );
         await yieldToMain();
 
-        const arrayBuffer = await entry.file.arrayBuffer();
+        const arrayBuffer = await file.arrayBuffer();
         const outputBytes = await this.exportInWorker(
           arrayBuffer,
           entry.name,
@@ -687,9 +700,9 @@ export class PhotoLoaderService {
         let imgBitmap: ImageBitmap;
         let baselineSharpness = 1.0;
         try {
-          imgBitmap = await createImageBitmap(entry.file);
+          imgBitmap = await createImageBitmap(file);
         } catch {
-          const arrayBuffer = await entry.file.arrayBuffer();
+          const arrayBuffer = await file.arrayBuffer();
           const res = await this.decodeInWorker(arrayBuffer, entry.name, false);
           const blob = new Blob([new Uint8Array(res.imageSlice)], {
             type: 'image/jpeg',

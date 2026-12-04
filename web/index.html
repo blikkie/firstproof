@@ -3,21 +3,21 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>First Proof — Honest RAW Darkroom for macOS and Web</title>
-  <meta name="description" content="Pure capture. Honest color. Zero digital plastic. High-fidelity client-side WebAssembly and WebGL 2 raw darkroom photo editor running 100% on device." />
+  <title>First Proof: RAW Darkroom for macOS, WebAssembly, and CLI</title>
+  <meta name="description" content="Local-first RAW darkroom grounded in optics and film chemistry, with natural highlight roll-off, 11 film emulsions, and bundled lens calibration on macOS, WebAssembly, and CLI." />
 
   <!-- Open Graph / Social Previews (Slack, Discord, iMessage, Twitter) -->
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://firstproof.photo/" />
-  <meta property="og:title" content="First Proof — An honest RAW photo editor" />
-  <meta property="og:description" content="Pure capture. Honest color. Zero digital plastic. 100% local, on-device RAW photo developer for macOS and the web." />
+  <meta property="og:title" content="First Proof: RAW Darkroom for macOS, WebAssembly, and CLI" />
+  <meta property="og:description" content="RAW development grounded in optics and film chemistry. Natural color out of the box, full darkroom control when you want it, 100% local." />
   <meta property="og:image" content="https://firstproof.photo/assets/comparison_firstproof.jpg" />
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:url" content="https://firstproof.photo/" />
-  <meta name="twitter:title" content="First Proof — An honest RAW photo editor" />
-  <meta name="twitter:description" content="Pure capture. Honest color. Zero digital plastic. 100% local, on-device RAW photo developer for macOS and the web." />
+  <meta name="twitter:title" content="First Proof: RAW Darkroom for macOS, WebAssembly, and CLI" />
+  <meta name="twitter:description" content="RAW development grounded in optics and film chemistry. Natural color out of the box, full darkroom control when you want it, 100% local." />
   <meta name="twitter:image" content="https://firstproof.photo/assets/comparison_firstproof.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -51,13 +51,13 @@
 
       <!-- Overview Header Navigation -->
       <div id="overview-header-nav" class="header-nav-links">
+        <a href="#comparison" class="nav-link">Proof</a>
+        <a href="#emulsions" class="nav-link">Emulsions</a>
+        <a href="#engine" class="nav-link">Engine</a>
         <a href="#downloads" class="nav-link">Downloads</a>
-        <a href="#comparison" class="nav-link">Comparison</a>
-        <a href="#manifesto" class="nav-link">Principles</a>
-        <a href="#lineage" class="nav-link">Acknowledgments</a>
-        <button id="btn-header-launch-darkroom" class="btn btn-primary btn-sm" type="button">Web Darkroom</button>
-        <a href="https://github.com/blikkie/firstproof" target="_blank" rel="noopener noreferrer" class="btn btn-icon" title="GitHub Repository">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
+        <button id="btn-header-launch-darkroom" class="btn btn-primary btn-sm" type="button">Open Darkroom</button>
+        <a href="https://github.com/blikkie/firstproof" target="_blank" rel="noopener noreferrer" class="btn btn-icon" aria-label="GitHub Repository" title="GitHub Repository">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
         </a>
       </div>
 
@@ -71,7 +71,7 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
           <span class="btn-text">Open<span class="desktop-only-text"> Photo...</span></span>
         </button>
-        <button id="btn-sample-photos" class="btn btn-secondary header-secondary-action" type="button" title="Load sample shoot with 4 real-world RAW challenge frames">
+        <button id="btn-sample-photos" class="btn btn-secondary header-secondary-action" type="button" title="Load sample shoot with 5 real-world RAW challenge frames">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
           <span class="btn-text">Sample Shoot</span>
         </button>
@@ -152,206 +152,88 @@
       </div>
     </header>
 
-    <!-- Editorial View (Landing, Downloads, Comparison, Lineage) -->
+    <!-- Editorial View (Hero, Proof Comparison, Emulsion Showcase, Engine, Downloads, Lineage) -->
     <div id="view-editorial" class="editorial-view">
       <div class="editorial-container">
         <!-- Hero -->
         <section class="editorial-hero">
-          <div class="hero-pill">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
-            Version 0.8.1 • macOS &amp; Web
+          <div class="hero-eyebrow">
+            Version 0.8.1 · macOS · WebAssembly · CLI
           </div>
-          <h2 class="hero-title">FIRST PROOF</h2>
-          <p class="hero-tagline">An honest RAW photo editor.</p>
-          <div class="hero-personal-note">
-            <p>
-              I built this because I wanted a photo editor that was honest. It should show the world as it looks and shouldn’t require a million tweaks to look good—the first proof should come out right.
-            </p>
-            <p>
-              As a software engineer I generally know better than to do things that are unreasonable to vibe code, but I also like to take an idea, a cheap model, and see how far I can get.
-            </p>
-            <p>
-              Along the way, I gave myself a strict rule: no magic constants to make photos artificially look "good." Everything had to be grounded either in color science or darkroom chemistry. Because of that, I went a bit down the rabbit hole and spent a lot of innovation tokens on physical film and print media emulation.
-            </p>
-            <p>
-              Finally, I wanted to be less beholden to Adobe and take true ownership of my own photos. (Though to be fair, the library management component right now is rudimental, to put it kindly.)
-            </p>
-          </div>
+          <h2 class="hero-headline">RAW development grounded in optics and film chemistry.</h2>
+          <p class="hero-lead">
+            Rather than pushing frames toward synthetic digital punch, or opening flat and asking you to wrestle a stack of technical modules, First Proof puts the heavy lifting into an opinionated, film-inspired baseline: wide-gamut linear color, gentle highlight roll-off, and automatic lens calibration. A well-exposed shot looks right the moment it opens, with RGB tone curves, split toning, perspective geometry, 11 film emulsions, and 7 darkroom print processes ready when you want to take it further.
+          </p>
           <div class="hero-actions">
             <button id="btn-hero-launch-darkroom" class="btn btn-primary btn-lg" type="button">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-              Try in Browser (WebAssembly)
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              Open Web Darkroom
             </button>
             <button id="btn-hero-sample-shoot" class="btn btn-secondary btn-lg" type="button">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
-              Play with Sample Photos
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+              Load 5-RAW Sample Shoot
             </button>
             <a href="#downloads" class="btn btn-secondary btn-lg">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              Download for Mac
-            </a>
-            <a href="https://github.com/blikkie/firstproof" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-lg">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
-              Source on GitHub
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              Download for macOS
             </a>
           </div>
-          <div class="hero-trust-row">
-            <span class="hero-trust-item">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-              Runs 100% locally
-            </span>
-            <span class="hero-trust-item">•</span>
-            <span class="hero-trust-item">No subscriptions or logins</span>
-            <span class="hero-trust-item">•</span>
-            <span class="hero-trust-item">Open XMP sidecars</span>
-            <span class="hero-trust-item">•</span>
-            <span class="hero-trust-item">Zero telemetry</span>
+          <div class="hero-spec-strip" aria-label="Core specifications">
+            <span>Zero AI</span>
+            <span class="spec-sep" aria-hidden="true">·</span>
+            <span>16-Bit Color Pipeline</span>
+            <span class="spec-sep" aria-hidden="true">·</span>
+            <span>11 Film Emulsions</span>
+            <span class="spec-sep" aria-hidden="true">·</span>
+            <span>100% On-Device</span>
+            <span class="spec-sep" aria-hidden="true">·</span>
+            <span>Open XMP Sidecars</span>
+            <span class="spec-sep" aria-hidden="true">·</span>
+            <span>MIT Licensed</span>
           </div>
         </section>
 
-        <!-- Standalone Downloads -->
-        <section id="downloads" class="editorial-section">
-          <div class="editorial-section-header">
-            <span class="editorial-section-eyebrow">Downloads</span>
-            <h3 class="editorial-section-title">Standalone Apps</h3>
-            <p class="editorial-section-subtitle">
-              Native desktop app and command-line utilities. Completely offline, self-contained, and free.
-            </p>
+        <!-- Photographic Integrity Stance -->
+        <aside class="editorial-stance" aria-label="Zero AI stance">
+          <div class="editorial-stance-head">
+            <span class="editorial-stance-eyebrow">Our Stance</span>
+            <h3 class="editorial-stance-title">No AI in the darkroom.</h3>
           </div>
+          <p class="editorial-stance-body">
+            You will not find generative fill, sky replacements, neural denoise, or AI masking anywhere in First Proof. We believe AI has no place in the creative process of photography. There is a place for retouching tools when you need to paint out a stray trashcan; this simply is not that tool. Every slider here maps directly to optics, sensor math, or chemical darkroom behavior, so every pixel you export came through your lens.
+          </p>
+        </aside>
 
-          <div class="downloads-grid">
-            <!-- macOS Desktop App -->
-            <div class="download-card">
-              <div class="download-card-header">
-                <div class="download-icon-group">
-                  <div class="download-icon">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
-                  </div>
-                  <div class="download-title-group">
-                    <h4 class="download-title">First Proof for macOS</h4>
-                    <span class="download-version">Version 0.8.1 • 13 MB DMG</span>
-                  </div>
-                </div>
-                <span class="download-badge">Apple Silicon</span>
-              </div>
-              <p class="download-desc">
-                Native macOS darkroom for viewing, culling, and developing RAW folders.
+        <!-- Proof-First Comparison -->
+        <section id="comparison" class="editorial-section editorial-section-tight">
+          <div class="comparison-section-bar">
+            <div class="editorial-section-header">
+              <span class="editorial-section-eyebrow">Optical Baseline</span>
+              <h3 class="editorial-section-title">In-Camera JPEG vs. First Proof (RAW)</h3>
+              <p class="editorial-section-subtitle">
+                Developed from the 14-bit RAW file, preserving natural sky hues, smooth bright highlights, and unsharpened wood grain.
               </p>
-              <ul class="download-features">
-                <li>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
-                  Fast preview loading for quick culling through burst shots
-                </li>
-                <li>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
-                  14-bit CFA demosaicing and 16-bit linear color pipeline
-                </li>
-                <li>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
-                  Bundled Lensfun database for automatic lens correction
-                </li>
-                <li>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
-                  Edits saved directly into standard .xmp sidecars
-                </li>
-              </ul>
-              <a href="https://github.com/blikkie/firstproof/releases/download/v0.8.1/FirstProof-0.8.1-macos-arm64.dmg" class="btn btn-primary full-width" style="text-decoration: none; justify-content: center;">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                Download macOS DMG
-              </a>
-              <div class="checksum-box">
-                <span class="checksum-label">SHA256:</span>
-                c13a7f55fc9e70841b7b15fbc2bb05b3e36c9e100fc292e802bc37271cf7caef
-              </div>
-              <div class="download-install-note">
-                <div class="install-note-header">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                  <span>macOS Gatekeeper Notice</span>
-                </div>
-                <p>
-                  This build is ad-hoc signed and not notarized through Apple's paid developer program. When opening for the first time, macOS will block it as an unidentified developer app.
-                </p>
-                <p>
-                  To launch: right-click (or Control-click) <strong>FirstProof.app</strong> in Finder and choose <strong>Open</strong>, or go to <strong>System Settings &gt; Privacy &amp; Security</strong> and click <em>Open Anyway</em>.
-                </p>
-                <div class="install-cli-snippet">
-                  <span class="checksum-label">Terminal:</span>
-                  <code>xattr -cr /Applications/FirstProof.app</code>
-                </div>
-              </div>
             </div>
-
-            <!-- Headless CLI Utility -->
-            <div class="download-card">
-              <div class="download-card-header">
-                <div class="download-icon-group">
-                  <div class="download-icon">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-                  </div>
-                  <div class="download-title-group">
-                    <h4 class="download-title">First Proof CLI</h4>
-                    <span class="download-version">Version 0.8.1 • 3.4 MB Tarball</span>
-                  </div>
+            <div class="comparison-toolbar">
+              <div class="comparison-toolbar-actions">
+                <div class="comparison-segmented" role="group" aria-label="Comparison view mode">
+                  <button id="btn-compare-jpeg" class="comparison-btn" type="button">In-Camera JPEG</button>
+                  <button id="btn-compare-split" class="comparison-btn active" type="button">Split (50 / 50)</button>
+                  <button id="btn-compare-firstproof" class="comparison-btn" type="button">First Proof</button>
                 </div>
-                <span class="download-badge">macOS &amp; Linux</span>
+                <button class="btn btn-secondary btn-sm" type="button" data-action="load-sample-shoot" data-sample-photo="_MG_3731.dng">
+                  Develop _MG_3731.dng →
+                </button>
               </div>
-              <p class="download-desc">
-                Headless command-line utility for batch demosaicing and scriptable workflows.
-              </p>
-              <ul class="download-features">
-                <li>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
-                  Multi-threaded batch demosaicing across CPU cores
-                </li>
-                <li>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
-                  Reads and writes the same .xmp sidecars as the app
-                </li>
-                <li>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
-                  Bundled lens database compiler (<code style="font-family: var(--font-mono); font-size: 0.76rem;">bundle-lensfun</code>)
-                </li>
-                <li>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
-                  Easy to integrate into shell scripts and automated exports
-                </li>
-              </ul>
-              <a href="https://github.com/blikkie/firstproof/releases/download/v0.8.1/firstproof-cli-0.8.1-macos-arm64.tar.gz" class="btn btn-secondary full-width" style="text-decoration: none; justify-content: center;">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                Download CLI Tarball
-              </a>
-              <div class="checksum-box">
-                <span class="checksum-label">SHA256:</span>
-                8c546f83848f692eabac9051146e7279b5d40a7f347d5973c2e0e7a96cbda090
-              </div>
+              <span class="comparison-hint">Drag divider or use ← / → keys</span>
             </div>
-          </div>
-        </section>
-
-        <!-- Optical Comparison -->
-        <section id="comparison" class="editorial-section">
-          <div class="editorial-section-header">
-            <span class="editorial-section-eyebrow">Comparison</span>
-            <h3 class="editorial-section-title">In-Camera JPEG vs. First Proof</h3>
-            <p class="editorial-section-subtitle">
-              Drag the divider to compare the camera's baked 8-bit JPEG against First Proof's render straight from the RAW file.
-            </p>
           </div>
 
           <div class="optical-comparison-container">
-            <div class="comparison-toolbar">
-              <div class="comparison-segmented">
-                <button id="btn-compare-jpeg" class="comparison-btn" type="button">In-Camera JPEG</button>
-                <button id="btn-compare-split" class="comparison-btn active" type="button">Split (50 / 50)</button>
-                <button id="btn-compare-firstproof" class="comparison-btn" type="button">First Proof</button>
-              </div>
-              <span class="comparison-hint">Drag divider to compare</span>
-            </div>
-
-            <!-- Film Carrier Frame Motif (Option 1) -->
+            <!-- Film Carrier Frame Motif -->
             <div class="film-carrier-frame">
               <div class="film-carrier-rebate film-rebate-top">
-                <div class="film-sprockets">
+                <div class="film-sprockets" aria-hidden="true">
                   <span class="sprocket-hole"></span>
                   <span class="sprocket-hole"></span>
                   <span class="sprocket-hole"></span>
@@ -364,19 +246,28 @@
                   <span class="sprocket-hole"></span>
                 </div>
                 <div class="film-edge-code">
-                  <span class="film-code-meta">FIRST PROOF • 35mm</span>
+                  <span class="film-code-meta">FIRST PROOF · 35MM</span>
                   <span class="film-code-frame">01 ▶</span>
                 </div>
               </div>
 
-              <div id="optical-comparison-viewer" class="comparison-viewer">
+              <div
+                id="optical-comparison-viewer"
+                class="comparison-viewer"
+                role="slider"
+                tabindex="0"
+                aria-label="Comparison split position between in-camera JPEG and First Proof RAW render"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="50"
+              >
                 <!-- Background: First Proof Master -->
-                <img src="/assets/comparison_firstproof.jpg" alt="First Proof Development" class="comparison-layer comparison-layer-after" />
+                <img src="/assets/comparison_firstproof.jpg" alt="First Proof RAW render" class="comparison-layer comparison-layer-after" />
                 <!-- Foreground: Camera Cooked JPEG -->
-                <img src="/assets/comparison_camera_jpeg.jpg" alt="In-Camera Baked JPEG" class="comparison-layer comparison-layer-before" />
+                <img src="/assets/comparison_camera_jpeg.jpg" alt="In-Camera baked 8-bit JPEG" class="comparison-layer comparison-layer-before" />
                 <!-- Divider Line & Handle -->
                 <div id="comparison-divider" class="comparison-divider">
-                  <div class="comparison-handle">◂ ▸</div>
+                  <div class="comparison-handle" aria-hidden="true">◂ ▸</div>
                 </div>
                 <!-- Badges -->
                 <div class="comparison-badge-left">In-Camera JPEG</div>
@@ -384,7 +275,7 @@
               </div>
 
               <div class="film-carrier-rebate film-rebate-bottom">
-                <div class="film-sprockets">
+                <div class="film-sprockets" aria-hidden="true">
                   <span class="sprocket-hole"></span>
                   <span class="sprocket-hole"></span>
                   <span class="sprocket-hole"></span>
@@ -397,73 +288,402 @@
                   <span class="sprocket-hole"></span>
                 </div>
                 <div class="film-edge-code">
-                  <span class="film-code-meta">SAFETY FILM • REC.2020</span>
+                  <span class="film-code-meta">RAW SENSOR · 16-BIT LINEAR</span>
                   <span class="film-code-frame">01A</span>
                 </div>
               </div>
             </div>
 
-            <div class="comparison-notes-grid">
-              <div class="comparison-note-card">
-                <h4 class="note-title">Natural sky &amp; water tones</h4>
+            <div class="comparison-readout-bar">
+              <div class="comparison-readout-item">
+                <h4 class="note-title">True sky &amp; water hue</h4>
                 <p class="note-body">
-                  Camera JPEGs often push blue skies toward cyan to make them look punchier. First Proof preserves the natural depth of the sky and water reflections without shifting hue angles.
+                  Camera JPEGs push blue skies toward cyan for punch. Working directly on linear sensor light in a wide color space keeps skies and water reflections true to what was there.
                 </p>
               </div>
-              <div class="comparison-note-card">
-                <h4 class="note-title">True color, not neon saturation</h4>
+              <div class="comparison-readout-item">
+                <h4 class="note-title">Filmic highlight roll-off</h4>
                 <p class="note-body">
-                  Instead of boosting saturation across the board, colors retain their real-world character: the torii gate stays a deep architectural vermilion, blossoms keep subtle pinks, and foliage looks like real trees.
+                  Instead of clipping bright colors into harsh neon, our opinionated AgX-based tone mapper gently desaturates highlights toward white like physical film, so the vermilion torii gate and blossoms keep their form.
                 </p>
               </div>
-              <div class="comparison-note-card">
+              <div class="comparison-readout-item">
                 <h4 class="note-title">Clean, unsharpened detail</h4>
                 <p class="note-body">
-                  No artificial edge halos or heavy compression artifacts. Detail in the wood texture and distant branches comes from proper optical demosaicing rather than digital sharpening filters.
+                  Direction-aware RAW demosaicing (RCD) resolves bark, timber, and distant branches cleanly without artificial edge halos or JPEG smearing.
                 </p>
               </div>
             </div>
           </div>
         </section>
 
-        <!-- Principles -->
-        <section id="manifesto" class="editorial-section">
+        <!-- Interactive Emulsion & Print Chemistry Showcase -->
+        <section id="emulsions" class="editorial-section">
           <div class="editorial-section-header">
-            <span class="editorial-section-eyebrow">Principles</span>
-            <h3 class="editorial-section-title">A Few Ground Rules</h3>
+            <span class="editorial-section-eyebrow">Emulsion &amp; Darkroom Chemistry</span>
+            <h3 class="editorial-section-title">Real film curves, coupler matrices, and darkroom papers.</h3>
             <p class="editorial-section-subtitle">
-              The constraints that guided how this editor was built.
+              Most film presets bolt a lookup table onto the tail end of an already-compressed image. First Proof evaluates published film density curves, dye-layer interactions, and grain in linear scene light before tone mapping, then prints onto modeled darkroom papers. Switch stocks below to compare five renders from a single Canon EOS 60D RAW file.
             </p>
           </div>
 
-          <div class="pillars-grid">
-            <div class="pillar-card">
-              <span class="pillar-num">Rule I</span>
-              <h4 class="pillar-title">An Honest Baseline</h4>
-              <p class="pillar-body">
-                A RAW photo should look right the moment you open it. If you need 40 micro-adjustments just to rescue an image from looking dull, the baseline color engine isn't doing its job.
+          <div id="emulsion-showcase" class="emulsion-showcase">
+            <div class="emulsion-stage-card">
+              <div class="emulsion-stage-frame">
+                <img
+                  id="emulsion-showcase-img"
+                  src="/assets/emulsions/proof_agx.jpg"
+                  alt="Canon EOS 60D RAW frame developed with First Proof's default filmic baseline"
+                  class="emulsion-stage-img"
+                />
+              </div>
+              <div class="emulsion-stage-meta">
+                <div class="emulsion-stage-exif">
+                  <span>CANON EOS 60D</span>
+                  <span>EF 28mm f/2.8 IS USM</span>
+                  <span>f/5.0 · 1/125s · ISO 100</span>
+                </div>
+                <div class="emulsion-stage-recipe">
+                  <strong id="emulsion-recipe-stock">First Proof Baseline</strong>
+                  <span id="emulsion-recipe-process">Opinionated Filmic Default · Wide-Gamut Linear</span>
+                </div>
+              </div>
+              <p id="emulsion-recipe-summary" class="emulsion-stage-summary">
+                First Proof's built-in filmic baseline (an opinionated layer built on AgX) with zero adjustments: clean neutral whites, unclipped bricks, and natural shadow roll-off before any film stock is applied.
               </p>
             </div>
-            <div class="pillar-card">
-              <span class="pillar-num">Rule II</span>
-              <h4 class="pillar-title">No Magic Constants</h4>
-              <p class="pillar-body">
-                No arbitrary multipliers or curve hacks to force photos to look "pop." Every slider and tone model is tied to published optical physics, color science, or darkroom film chemistry.
+
+            <div class="emulsion-rail-wrapper">
+              <div id="emulsion-proof-list" class="emulsion-proof-list" role="group" aria-label="Film and print chemistry proofs">
+                <button
+                  type="button"
+                  class="emulsion-proof-option active"
+                  aria-pressed="true"
+                  data-proof-src="/assets/emulsions/proof_agx.jpg"
+                  data-proof-alt="Canon EOS 60D RAW frame developed with First Proof's default filmic baseline"
+                  data-proof-stock="First Proof Baseline"
+                  data-proof-process="Opinionated Filmic Default · Wide-Gamut Linear"
+                  data-proof-summary="First Proof's built-in filmic baseline (an opinionated layer built on AgX) with zero adjustments: clean neutral whites, unclipped bricks, and natural shadow roll-off before any film stock is applied."
+                >
+                  <div class="option-header">
+                    <span class="option-name">First Proof Baseline</span>
+                    <span class="option-tag">Default Render</span>
+                  </div>
+                  <p class="option-desc">Natural contrast and gentle highlight roll-off with every slider at zero.</p>
+                </button>
+
+                <button
+                  type="button"
+                  class="emulsion-proof-option"
+                  aria-pressed="false"
+                  data-proof-src="/assets/emulsions/proof_chrome50.jpg"
+                  data-proof-alt="Canon EOS 60D RAW frame developed with Ashigara Chrome 50 E-6 slide emulsion"
+                  data-proof-stock="Ashigara Chrome 50"
+                  data-proof-process="E-6 Reversal Slide · Deep Blacks"
+                  data-proof-summary="Higher-contrast slide response with deep shadow density, richer primaries, and crisp separation across brick and painted wood."
+                >
+                  <div class="option-header">
+                    <span class="option-name">Ashigara Chrome 50</span>
+                    <span class="option-tag">E-6 Reversal</span>
+                  </div>
+                  <p class="option-desc">Tighter reversal contrast slope with saturated daylight primaries.</p>
+                </button>
+
+                <button
+                  type="button"
+                  class="emulsion-proof-option"
+                  aria-pressed="false"
+                  data-proof-src="/assets/emulsions/proof_portra400.jpg"
+                  data-proof-alt="Canon EOS 60D RAW frame developed with Rochester Portrait 400 C-41 emulsion and 35mm grain"
+                  data-proof-stock="Rochester Portrait 400"
+                  data-proof-process="C-41 Color Negative · 35mm Physical Grain"
+                  data-proof-summary="Intentionally restrained C-41 portrait negative: softens midtone contrast, calms saturated reds via dye-coupler interaction, and adds 35mm silver grain without a synthetic orange tint."
+                >
+                  <div class="option-header">
+                    <span class="option-name">Rochester Portrait 400</span>
+                    <span class="option-tag">C-41 Negative · 35mm</span>
+                  </div>
+                  <p class="option-desc">Deliberately subtle C-41 latitude, calm reds, and 35mm silver grain.</p>
+                </button>
+
+                <button
+                  type="button"
+                  class="emulsion-proof-option"
+                  aria-pressed="false"
+                  data-proof-src="/assets/emulsions/proof_baryta.jpg"
+                  data-proof-alt="Canon EOS 60D RAW frame developed with Mobberley Silver 400 through an Orange 16 filter onto Baryta Silver Gelatin"
+                  data-proof-stock="Mobberley 400 + Baryta Paper"
+                  data-proof-process="Panchromatic B&amp;W · Orange 16 Filter · Silver Gelatin"
+                  data-proof-summary="Maps spectral sensor primaries through an optical Orange 16 lens filter before exposure onto fiber-base Baryta silver gelatin chemistry."
+                >
+                  <div class="option-header">
+                    <span class="option-name">Mobberley 400 · Baryta Paper</span>
+                    <span class="option-tag">Monochrome Print</span>
+                  </div>
+                  <p class="option-desc">Orange-filtered luminance separation paired with silver gelatin fiber.</p>
+                </button>
+
+                <button
+                  type="button"
+                  class="emulsion-proof-option"
+                  aria-pressed="false"
+                  data-proof-src="/assets/emulsions/proof_cyanotype.jpg"
+                  data-proof-alt="Canon EOS 60D RAW frame printed as a Prussian Blue Cyanotype"
+                  data-proof-stock="Prussian Blue Cyanotype"
+                  data-proof-process="Ferric Iron-Salt Contact Print"
+                  data-proof-summary="UV-sensitized ferric ammonium citrate tone mapping and paper reflectance model, anchoring deep indigo shadows against pale paper highlights."
+                >
+                  <div class="option-header">
+                    <span class="option-name">Prussian Blue Cyanotype</span>
+                    <span class="option-tag">Alternative Process</span>
+                  </div>
+                  <p class="option-desc">Alternative iron-salt sensitometry and subtractive paper reflection.</p>
+                </button>
+              </div>
+
+              <div class="emulsion-cta-box">
+                <p>Open this exact <code>_MG_1422.dng</code> frame in the live WebGL darkroom to scrub sliders, grain scale, and paper grade yourself.</p>
+                <button class="btn btn-secondary btn-sm full-width" type="button" data-action="load-sample-shoot" data-sample-photo="_MG_1422.dng" data-initial-tab="emulsion">
+                  Develop Sample RAW in Browser →
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="emulsion-catalog-strip">
+            <div class="catalog-metric">
+              <span class="catalog-num">11</span>
+              <span class="catalog-label">Film Emulsions (C-41, E-6, K-14, ECN-2, Silver B&amp;W)</span>
+            </div>
+            <div class="catalog-metric">
+              <span class="catalog-num">7</span>
+              <span class="catalog-label">Darkroom Print Media &amp; Alternative Processes</span>
+            </div>
+            <div class="catalog-metric">
+              <span class="catalog-num">6</span>
+              <span class="catalog-label">Spectral Enlarger Filters (Yellow, Orange, Red, Green, Ortho)</span>
+            </div>
+            <div class="catalog-metric">
+              <span class="catalog-num">5</span>
+              <span class="catalog-label">Format Gates Scaling Grain (Super 8 through 4×5 Sheet)</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Engine & Architecture Accomplishments -->
+        <section id="engine" class="editorial-section">
+          <div class="editorial-section-header">
+            <span class="editorial-section-eyebrow">Engine &amp; Architecture</span>
+            <h3 class="editorial-section-title">One linear pipeline from Bayer mosaic to archival print.</h3>
+            <p class="editorial-section-subtitle">
+              Every viewport shader and offline export executes the same color science model, written in Rust and canonical WGSL with zero synthetic AI pixel generation.
+            </p>
+          </div>
+
+          <!-- 6-Stage Signal Flow -->
+          <div class="pipeline-flow" role="list" aria-label="Image processing pipeline stages">
+            <div class="pipeline-stage" role="listitem">
+              <span class="stage-index">01</span>
+              <h4 class="stage-name">Sensor RAW</h4>
+              <p class="stage-detail">14-bit rawler unpack &amp; camera color calibration</p>
+            </div>
+            <div class="pipeline-stage" role="listitem">
+              <span class="stage-index">02</span>
+              <h4 class="stage-name">Optics</h4>
+              <p class="stage-detail">Lensfun distortion, color fringe &amp; vignette correction</p>
+            </div>
+            <div class="pipeline-stage" role="listitem">
+              <span class="stage-index">03</span>
+              <h4 class="stage-name">Wide-Gamut Linear</h4>
+              <p class="stage-detail">Exposure, white balance &amp; curves in Linear Rec.2020</p>
+            </div>
+            <div class="pipeline-stage" role="listitem">
+              <span class="stage-index">04</span>
+              <h4 class="stage-name">Emulsion</h4>
+              <p class="stage-detail">Film density curves, DIR dye couplers &amp; format-scaled grain</p>
+            </div>
+            <div class="pipeline-stage" role="listitem">
+              <span class="stage-index">05</span>
+              <h4 class="stage-name">Filmic Roll-Off</h4>
+              <p class="stage-detail">Opinionated AgX highlight roll-off without harsh hue shifts</p>
+            </div>
+            <div class="pipeline-stage" role="listitem">
+              <span class="stage-index">06</span>
+              <h4 class="stage-name">Print &amp; Export</h4>
+              <p class="stage-detail">Darkroom papers, LittleCMS ICC profiles &amp; 16-bit TIFF</p>
+            </div>
+          </div>
+
+          <!-- 4 Concrete Engineering Accomplishments -->
+          <div class="accomplishments-grid">
+            <div class="accomplishment-card">
+              <span class="accomplishment-index">01 · Dual-Engine Parity</span>
+              <h4 class="accomplishment-title">Shared Rust Core &amp; Transpiled Shaders</h4>
+              <p class="accomplishment-body">
+                Core color math lives in pure-Rust <code>firstproof-engine</code>, while viewport shaders are authored once in canonical WGSL and transpiled via Naga to Apple Metal and WebGL 2, verified continuously with GPU-vs-CPU parity checks.
               </p>
             </div>
-            <div class="pillar-card">
-              <span class="pillar-num">Rule III</span>
-              <h4 class="pillar-title">Fast Where It Matters</h4>
-              <p class="pillar-body">
-                Flipping through hundreds of photos during a cull should feel instantaneous. Previews are generated fast with 2×2 Bayer binning so you don't wait on progress bars just to pick your best shots.
+            <div class="accomplishment-card">
+              <span class="accomplishment-index">02 · Culling vs. Archival Fidelity</span>
+              <h4 class="accomplishment-title">Binned Viewport Culling, Wall-Print Exports</h4>
+              <p class="accomplishment-body">
+                Culling cuts corners intelligently: 2×2 Bayer box binning and GPU texture caching keep frame transitions near-instant on native Apple Silicon (multi-core), while keeping the single-threaded browser darkroom responsive once decoded. Archival exports cut nothing, running full directional RCD demosaicing and LittleCMS 16-bit output.
               </p>
             </div>
-            <div class="pillar-card">
-              <span class="pillar-num">Rule IV</span>
-              <h4 class="pillar-title">Your Files, Your Control</h4>
-              <p class="pillar-body">
-                No cloud locks, no subscription checks, and no proprietary databases. Edits are saved in plain-text XMP sidecars alongside your photos, so your work stays yours forever.
+            <div class="accomplishment-card">
+              <span class="accomplishment-index">03 · Bundled Calibration</span>
+              <h4 class="accomplishment-title">1,000+ Cameras &amp; 1,500+ Calibrated Lenses</h4>
+              <p class="accomplishment-body">
+                Ships with an offline Lensfun calibration bundle for automatic geometric distortion, chromatic aberration, and peripheral falloff correction alongside sensor-derived auto-tone and longitudinal defringing.
               </p>
+            </div>
+            <div class="accomplishment-card">
+              <span class="accomplishment-index">04 · Non-Destructive Sovereignty</span>
+              <h4 class="accomplishment-title">Local Directories &amp; Open XMP Sidecars</h4>
+              <p class="accomplishment-body">
+                No cloud uploads, accounts, or locked databases. Edits, tone curves, flags, star ratings, and IPTC/Dublin Core fields synchronize to plain-text <code>.xmp</code> sidecars directly alongside your negatives.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Standalone Downloads & Browser Launch -->
+        <section id="downloads" class="editorial-section">
+          <div class="editorial-section-header">
+            <span class="editorial-section-eyebrow">Downloads</span>
+            <h3 class="editorial-section-title">macOS Native, Command Line, or In-Browser.</h3>
+            <p class="editorial-section-subtitle">
+              All three run offline, read the same <code>.xmp</code> sidecars, and execute the same color pipeline.
+            </p>
+          </div>
+
+          <div class="downloads-grid downloads-grid-3">
+            <!-- macOS Desktop App -->
+            <div class="download-card">
+              <div class="download-card-header">
+                <div class="download-icon-group">
+                  <div class="download-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                  </div>
+                  <div class="download-title-group">
+                    <h4 class="download-title">First Proof for macOS</h4>
+                    <span class="download-version">Version 0.8.1 · 13 MB DMG</span>
+                  </div>
+                </div>
+                <span class="download-badge">Apple Silicon</span>
+              </div>
+              <p class="download-desc">
+                Native SwiftUI darkroom with Metal shaders, portable folder catalogs, and multi-core Rayon export.
+              </p>
+              <ul class="download-features">
+                <li>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                  2×2 Bayer burst culling &amp; 120 Hz ProMotion scrubbing
+                </li>
+                <li>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                  16-bit RCD demosaicing &amp; LittleCMS ICC soft proofing
+                </li>
+                <li>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                  Bundled Lensfun calibration &amp; <code>.xmp</code> sidecar sync
+                </li>
+              </ul>
+              <div class="download-card-footer">
+                <a href="https://github.com/blikkie/firstproof/releases/download/v0.8.1/FirstProof-0.8.1-macos-arm64.dmg" class="btn btn-primary full-width download-cta-link">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  Download macOS DMG
+                </a>
+                <div class="checksum-box">
+                  <span class="checksum-label">SHA256:</span>c13a7f55fc9e70841b7b15fbc2bb05b3e36c9e100fc292e802bc37271cf7caef
+                </div>
+                <details class="download-install-note">
+                  <summary class="install-note-summary">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                    <span>First-launch Gatekeeper instructions (unnotarized build)</span>
+                  </summary>
+                  <div class="install-note-body">
+                    <p>
+                      Ad-hoc signed without an Apple Developer ID. Right-click <strong>FirstProof.app</strong> and choose <strong>Open</strong>, or clear quarantine in Terminal:
+                    </p>
+                    <div class="install-cli-snippet">
+                      <code>xattr -cr /Applications/FirstProof.app</code>
+                    </div>
+                  </div>
+                </details>
+              </div>
+            </div>
+
+            <!-- Headless CLI Utility -->
+            <div class="download-card">
+              <div class="download-card-header">
+                <div class="download-icon-group">
+                  <div class="download-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+                  </div>
+                  <div class="download-title-group">
+                    <h4 class="download-title">First Proof CLI</h4>
+                    <span class="download-version">Version 0.8.1 · 3.4 MB Tarball</span>
+                  </div>
+                </div>
+                <span class="download-badge">macOS &amp; Linux</span>
+              </div>
+              <p class="download-desc">
+                Headless batch developer, proprietary RAW-to-DNG archiver, and darkroom proof-matrix renderer.
+              </p>
+              <pre class="cli-example-block"><code>firstproof-cli develop roll.dng --emulsion ashigara-chrome-50 -o print.tiff
+firstproof-cli proof-matrix frame.dng --out-dir ./proofs
+firstproof-cli inspect frame.cr2</code></pre>
+              <div class="download-card-footer">
+                <a href="https://github.com/blikkie/firstproof/releases/download/v0.8.1/firstproof-cli-0.8.1-macos-arm64.tar.gz" class="btn btn-secondary full-width download-cta-link">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  Download CLI Tarball
+                </a>
+                <div class="checksum-box">
+                  <span class="checksum-label">SHA256:</span>8c546f83848f692eabac9051146e7279b5d40a7f347d5973c2e0e7a96cbda090
+                </div>
+              </div>
+            </div>
+
+            <!-- In-Browser WebAssembly Darkroom -->
+            <div class="download-card">
+              <div class="download-card-header">
+                <div class="download-icon-group">
+                  <div class="download-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                  </div>
+                  <div class="download-title-group">
+                    <h4 class="download-title">WebAssembly Darkroom</h4>
+                    <span class="download-version">Version 0.8.1 · WebGL 2</span>
+                  </div>
+                </div>
+                <span class="download-badge">Zero Install</span>
+              </div>
+              <p class="download-desc">
+                The Rust RAW engine compiled to WebAssembly, paired with live WebGL 2 shaders and touch pinch/pan gestures.
+              </p>
+              <ul class="download-features">
+                <li>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                  Streams local folders directly via File System Access API
+                </li>
+                <li>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                  Live RGB histogram, tone curves, crop, and XMP sidecar write-back
+                </li>
+                <li>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                  Exports 16-bit TIFF or JPEG; photos never leave your device
+                </li>
+              </ul>
+              <div class="download-card-footer">
+                <button class="btn btn-primary full-width" type="button" data-action="launch-darkroom">
+                  Open Web Darkroom
+                </button>
+                <button class="btn btn-secondary full-width" type="button" data-action="load-sample-shoot">
+                  Load 5-RAW Sample Shoot
+                </button>
+              </div>
             </div>
           </div>
         </section>
@@ -472,9 +692,9 @@
         <section id="lineage" class="editorial-section">
           <div class="editorial-section-header">
             <span class="editorial-section-eyebrow">Acknowledgments</span>
-            <h3 class="editorial-section-title">Built on Decades of Open Work</h3>
+            <h3 class="editorial-section-title">Grounded in Published Science &amp; Open Tooling</h3>
             <p class="editorial-section-subtitle">
-              First Proof wouldn't exist without decades of shared research, community tools, and public chemistry.
+              Built directly on decades of open color research, reverse-engineered sensor formats, and sensitometric literature.
             </p>
           </div>
 
@@ -483,35 +703,35 @@
               <h4 class="lineage-pioneer">Film &amp; Paper Chemists</h4>
               <span class="lineage-domain">Sensitometry &amp; Emulsion Chemistry</span>
               <p class="lineage-desc">
-                Kodak, Fujifilm, Ilford, and Agfa for decades of published sensitometric data and dye chemistry. Honestly, seeing what it takes to model physical film digitally mostly just makes me want to put down the laptop and take out an actual film camera.
+                Kodak, Fujifilm, Ilford, and Agfa for decades of published D-log H characteristic curves, DIR coupler data, and paper reflectance sheets.
               </p>
             </div>
             <div class="lineage-card">
               <h4 class="lineage-pioneer">Troy Sobotka</h4>
               <span class="lineage-domain">AgX Filmic Color Science</span>
               <p class="lineage-desc">
-                Pioneering research on open-domain filmic tone mapping and highlight desaturation matrices in wide-gamut imagery.
+                Open-domain filmic tone mapping and highlight desaturation matrices that preserve hue integrity in wide-gamut Linear Rec.2020 imagery.
               </p>
             </div>
             <div class="lineage-card">
               <h4 class="lineage-pioneer">Marti Maria</h4>
               <span class="lineage-domain">LittleCMS (lcms2)</span>
               <p class="lineage-desc">
-                Author and maintainer of LittleCMS, the open-source color engine powering ICC profile management and soft proofing.
+                Author and maintainer of LittleCMS, powering archival ICC profile transforms and soft proofing accuracy across print targets.
               </p>
             </div>
             <div class="lineage-card">
               <h4 class="lineage-pioneer">Dave Coffin &amp; RAW Maintainers</h4>
               <span class="lineage-domain">dcraw, libraw &amp; rawler</span>
               <p class="lineage-desc">
-                Decades of reverse-engineering camera sensor formats, allowing photographers to read raw sensor data without proprietary software.
+                Decades of reverse-engineering proprietary sensor formats so photographers retain access to raw Bayer data without vendor lock-in.
               </p>
             </div>
             <div class="lineage-card">
               <h4 class="lineage-pioneer">Torsten Bronger &amp; Lensfun</h4>
               <span class="lineage-domain">Lens Calibration Database</span>
               <p class="lineage-desc">
-                A community-maintained database of optical distortion, vignetting, and chromatic aberration profiles for thousands of camera lenses.
+                Community-maintained distortion, vignetting, and transverse chromatic aberration models for more than 1,500 lenses.
               </p>
             </div>
           </div>
@@ -521,17 +741,18 @@
         <footer class="editorial-footer">
           <div class="footer-links">
             <a href="https://github.com/blikkie/firstproof" target="_blank" rel="noopener noreferrer">GitHub</a>
-            <a href="#downloads">Downloads</a>
             <a href="#comparison">Comparison</a>
-            <a href="#manifesto">Principles</a>
+            <a href="#emulsions">Emulsions</a>
+            <a href="#engine">Engine</a>
+            <a href="#downloads">Downloads</a>
             <a href="#lineage">Acknowledgments</a>
             <a href="https://firstproof.photo">firstproof.photo</a>
           </div>
           <p>
             First Proof is open source under the MIT License. Lens calibration data bundled under CC-BY-SA 3.0.
           </p>
-          <p style="opacity: 0.6; font-size: 0.72rem;">
-            100% on-device • Zero telemetry • Zero tracking
+          <p class="footer-meta-line">
+            100% on-device · Zero telemetry · Zero tracking
           </p>
         </footer>
       </div>
@@ -724,7 +945,7 @@
                   </svg>
                   Open Shoot Folder
                 </button>
-                <button id="btn-empty-sample-shoot" class="btn btn-secondary btn-lg" title="Load sample shoot with 4 real-world RAW challenge frames">
+                <button id="btn-empty-sample-shoot" class="btn btn-secondary btn-lg" title="Load sample shoot with 5 real-world RAW challenge frames">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
                     <path d="M5 3v4"/>
@@ -735,7 +956,7 @@
                   Give me images to play with
                 </button>
               </div>
-              <p class="empty-subtext">No RAW files on hand? Click &ldquo;Give me images to play with&rdquo; to test 4 real-world challenge scenes with full AgX color science.</p>
+              <p class="empty-subtext">No RAW files on hand? Click &ldquo;Give me images to play with&rdquo; to test 5 real-world challenge scenes with full AgX color science.</p>
               <div id="browser-folder-access-hint" class="browser-access-hint hidden">
                 <div class="hint-header">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  loadSamplePhoto,
   loadSampleShoot,
   resetSamplePhotoToShootDefaults,
   SAMPLE_PHOTOS,
@@ -30,10 +31,11 @@ describe('Sample Photos Service (Sample Challenge Shoot)', () => {
     vi.restoreAllMocks();
   });
 
-  it('defines the 4 privacy-safe lab challenge scenes', () => {
-    expect(SAMPLE_PHOTOS).toHaveLength(4);
+  it('defines the 5 privacy-safe lab challenge scenes', () => {
+    expect(SAMPLE_PHOTOS).toHaveLength(5);
     const filenames = SAMPLE_PHOTOS.map((s) => s.filename);
     expect(filenames).toEqual([
+      '_MG_3731.dng',
       '_MG_1304.dng',
       '_MG_1422.dng',
       'IMG_0730.dng',
@@ -80,12 +82,13 @@ describe('Sample Photos Service (Sample Challenge Shoot)', () => {
     });
 
     expect(fetchSpy).toHaveBeenCalled();
-    expect(entries).toHaveLength(4);
-    expect(entries[0].name).toBe('_MG_1304.dng');
-    expect(entries[0].file.type).toBe('image/x-adobe-dng');
-    expect(progressCalls.length).toBeGreaterThanOrEqual(4);
+    expect(entries).toHaveLength(5);
+    expect(entries[0].name).toBe('_MG_3731.dng');
+    expect(entries[0].file?.type).toBe('image/x-adobe-dng');
+    expect(progressCalls.length).toBeGreaterThanOrEqual(5);
 
     // Verify XMP was seeded into localStorage
+    expect(localStorage.getItem('fp_xmp__MG_3731.dng')).toBe(mockXmp);
     expect(localStorage.getItem('fp_xmp__MG_1304.dng')).toBe(mockXmp);
     expect(localStorage.getItem('fp_xmp_20250409_0017.dng')).toBe(mockXmp);
   });
@@ -129,5 +132,38 @@ describe('Sample Photos Service (Sample Challenge Shoot)', () => {
     // Non-existent sample photo should return false
     const unknownResult = await resetSamplePhotoToShootDefaults('unknown.dng');
     expect(unknownResult).toBe(false);
+  });
+
+  it('loads only the requested sample RAW via loadSamplePhoto and rejects unknown filenames', async () => {
+    const mockXmp =
+      '<x:xmpmeta><rdf:RDF><rdf:Description/></rdf:RDF></x:xmpmeta>';
+    const mockDngBytes = new Uint8Array([0x49, 0x49, 0x2a, 0x00]);
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.endsWith('.xmp')) {
+          return new Response(mockXmp, { status: 200 });
+        }
+        return new Response(mockDngBytes, {
+          status: 200,
+          headers: {
+            'Content-Type': 'image/x-adobe-dng',
+            'Content-Length': `${mockDngBytes.byteLength}`,
+          },
+        });
+      });
+
+    const entry = await loadSamplePhoto('_MG_1422.dng');
+    expect(entry.name).toBe('_MG_1422.dng');
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(fetchSpy).toHaveBeenCalledWith('/samples/_MG_1422.xmp');
+    expect(fetchSpy).toHaveBeenCalledWith('/samples/_MG_1422.dng');
+    expect(localStorage.getItem('fp_xmp__MG_1422.dng')).toBe(mockXmp);
+
+    await expect(loadSamplePhoto('missing.dng')).rejects.toThrow(
+      'Unknown sample photo: missing.dng',
+    );
   });
 });
