@@ -324,7 +324,7 @@ class DarkroomApp {
       const isMobileViewport =
         typeof window.matchMedia === 'function' &&
         window.matchMedia(
-          '(max-width: 768px), (max-width: 900px) and (orientation: landscape)',
+          '(max-width: 768px), (max-height: 540px) and (orientation: landscape), (max-width: 960px) and (orientation: landscape)',
         ).matches;
       this.histogramWidget = new HistogramWidget(histRoot, {
         initialCollapsed: isMobileViewport,
