@@ -24,6 +24,17 @@
   padding: 0;
 }
 
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+a:focus-visible,
+.thumb-card:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 2px;
+}
+
 html {
   max-width: 100vw;
   overflow-x: hidden;
@@ -1190,7 +1201,6 @@ input[type="range"] {
   height: 6px;
   background: #0a0b0e;
   border-radius: 3px;
-  outline: none;
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 255, 255, 0.04);
   cursor: pointer;
@@ -1201,6 +1211,15 @@ input[type="range"] {
 .slider-row:hover input[type="range"],
 .control-row:hover input[type="range"] {
   border-color: rgba(255, 255, 255, 0.28);
+}
+
+input[type="range"]:focus:not(:focus-visible) {
+  outline: none;
+}
+
+input[type="range"]:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 4px;
 }
 
 input[type="range"]:focus {
@@ -1279,8 +1298,14 @@ input[type="range"]:active::-moz-range-thumb {
   font-family: var(--font-sans);
 }
 
-.select-input:focus, .text-input:focus, .textarea-input:focus {
+.select-input:focus:not(:focus-visible),
+.text-input:focus:not(:focus-visible),
+.textarea-input:focus:not(:focus-visible) {
   outline: none;
+}
+.select-input:focus,
+.text-input:focus,
+.textarea-input:focus {
   border-color: var(--accent-blue);
 }
 
@@ -2603,8 +2628,10 @@ kbd {
   color: var(--text-main);
   font-weight: 500;
   cursor: pointer;
-  outline: none;
   box-sizing: border-box;
+}
+.crop-aspect-select:focus:not(:focus-visible) {
+  outline: none;
 }
 .crop-aspect-select:hover,
 .crop-aspect-select:focus {

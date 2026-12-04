@@ -260,6 +260,13 @@ class DarkroomApp {
           this.toggleMetadataPanel(false);
           return;
         }
+        const activeEl = document.activeElement;
+        if (
+          activeEl instanceof HTMLElement &&
+          ['SELECT', 'INPUT', 'TEXTAREA'].includes(activeEl.tagName)
+        ) {
+          activeEl.blur();
+        }
       },
       onSelectTab: (tab) => this.selectInspectorTab(tab),
       onResetAllEdits: () => this.resetAllEdits(),

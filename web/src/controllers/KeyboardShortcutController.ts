@@ -2,12 +2,13 @@
  * KeyboardShortcutController
  *
  * Implements professional single-key desktop muscle memory with strict
- * first-responder shielding against active text fields, conforming to
- * First Proof Desktop Keyboard Architecture invariants.
+ * first-responder shielding against active text fields, dropdown selects,
+ * and open modals, conforming to First Proof Desktop Keyboard Architecture invariants.
  *
- * Single-key shortcuts (1..5 for ratings, P/X/U for flags, C for crop,
- * Z for zoom, [/] for rotation, \ for original peek) must NEVER fire
- * while the user is actively typing in editable text fields.
+ * - ArrowUp / ArrowDown are reserved for focused controls (<select> options, range sliders).
+ * - ArrowLeft / ArrowRight step between filmstrip photos (or cycle tabs inside a tablist).
+ * - Single-key shortcuts (1..5, P/X/U, C, Z, [/], \) never fire inside text fields,
+ *   dropdown <select>s, or open <dialog> modals.
  */
 
 export interface KeyboardActions {
@@ -46,6 +47,30 @@ export function isTextInputActive(): boolean {
   return Boolean(isInput || isText);
 }
 
+export function isSelectActive(): boolean {
+  return document.activeElement?.tagName === 'SELECT';
+}
+
+export function isDialogOpen(): boolean {
+  return document.querySelector('dialog[open]') !== null;
+}
+
+export function isInteractiveControlFocused(): boolean {
+  const activeEl = document.activeElement;
+  if (!activeEl) return false;
+  const tag = activeEl.tagName;
+  if (
+    tag === 'BUTTON' ||
+    tag === 'SELECT' ||
+    tag === 'SUMMARY' ||
+    tag === 'A'
+  ) {
+    return true;
+  }
+  const role = activeEl.getAttribute('role');
+  return role === 'button' || role === 'menuitem';
+}
+
 export class KeyboardShortcutController {
   private actions: KeyboardActions;
   private isBound: boolean = false;
@@ -77,19 +102,52 @@ export class KeyboardShortcutController {
     this.isBound = false;
   }
 
+  private handleTablistArrow(e: KeyboardEvent): boolean {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return false;
+    const activeEl = document.activeElement as HTMLElement | null;
+    const tablist = activeEl?.closest('[role="tablist"]');
+    if (!tablist) return false;
+
+    const tabs = Array.from(
+      tablist.querySelectorAll<HTMLElement>('[role="tab"]'),
+    );
+    if (tabs.length === 0) return false;
+
+    const currentIndex = activeEl ? tabs.indexOf(activeEl) : -1;
+    if (currentIndex < 0) return false;
+
+    const delta = e.key === 'ArrowRight' ? 1 : -1;
+    const nextIndex = (currentIndex + delta + tabs.length) % tabs.length;
+    const nextTab = tabs[nextIndex];
+    const nextTabName = nextTab.getAttribute('data-tab');
+
+    e.preventDefault();
+    if (nextTabName) {
+      this.actions.onSelectTab(nextTabName);
+    }
+    nextTab.focus();
+    return true;
+  }
+
   private handleKeyDown(e: KeyboardEvent): void {
-    // 1. Escape key handling (always handles dismiss/rollback regardless of text focus)
+    // 1. Escape key handling (defer to open <dialog>; otherwise dismiss/rollback/blur)
     if (e.key === 'Escape') {
+      if (isDialogOpen()) return;
       this.actions.onEscape();
       return;
     }
 
-    // 2. Strict First-Responder Shielding
-    if (isTextInputActive()) {
+    // 2. Strict Modal & First-Responder Shielding
+    if (isDialogOpen() || isTextInputActive()) {
       return;
     }
 
-    // 3. Modifier-based shortcuts
+    // 3. Tablist Arrow Navigation (roving focus within [role="tablist"])
+    if (this.handleTablistArrow(e)) {
+      return;
+    }
+
+    // 4. Modifier-based shortcuts
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey) {
       if (e.key === '1') {
         e.preventDefault();
@@ -133,7 +191,24 @@ export class KeyboardShortcutController {
       return;
     }
 
-    // 4. Single-key muscle memory
+    // 5. Filmstrip Left/Right Navigation (ArrowUp/ArrowDown stay native for <select> and sliders)
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      this.actions.onNavigate(-1);
+      return;
+    }
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      this.actions.onNavigate(1);
+      return;
+    }
+
+    // Preserve native <select> type-ahead search and Enter confirmation
+    if (isSelectActive()) {
+      return;
+    }
+
+    // 6. Single-key muscle memory
     switch (e.key) {
       case '1':
       case '2':
@@ -162,7 +237,9 @@ export class KeyboardShortcutController {
         this.actions.onUnflag();
         break;
       case 'Enter':
-        this.actions.onEnter();
+        if (!isInteractiveControlFocused()) {
+          this.actions.onEnter();
+        }
         break;
       case 'c':
       case 'C':
@@ -203,21 +280,16 @@ export class KeyboardShortcutController {
       case '\\':
         this.actions.onPeekOriginal(true);
         break;
-      case 'ArrowLeft':
-      case 'ArrowUp':
-        e.preventDefault();
-        this.actions.onNavigate(-1);
-        break;
-      case 'ArrowRight':
-      case 'ArrowDown':
-        e.preventDefault();
-        this.actions.onNavigate(1);
-        break;
     }
   }
 
   private handleKeyUp(e: KeyboardEvent): void {
-    if (e.key === '\\') {
+    if (
+      e.key === '\\' &&
+      !isDialogOpen() &&
+      !isTextInputActive() &&
+      !isSelectActive()
+    ) {
       this.actions.onPeekOriginal(false);
     }
   }

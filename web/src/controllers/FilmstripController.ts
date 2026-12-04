@@ -143,10 +143,14 @@ export class FilmstripController {
       card.className = `thumb-card ${idx === 0 ? 'active' : ''}`;
       card.setAttribute('data-idx', `${idx}`);
       card.id = `thumb-card-${idx}`;
+      card.tabIndex = 0;
+      card.setAttribute('role', 'button');
+      card.setAttribute('aria-label', `Select photo ${entry.name}`);
+      card.setAttribute('aria-current', idx === 0 ? 'true' : 'false');
 
       const iconContainer = document.createElement('div');
       iconContainer.className = 'thumb-icon-placeholder';
-      iconContainer.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>`;
+      iconContainer.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>`;
 
       const title = document.createElement('div');
       title.className = 'thumb-title';
@@ -154,6 +158,13 @@ export class FilmstripController {
 
       card.appendChild(iconContainer);
       card.appendChild(title);
+
+      const selectSingle = () => {
+        this.selectedIndices.clear();
+        this.selectedIndices.add(idx);
+        this.updateCardSelectionClasses();
+        this.delegate.onSelectPhoto(idx, false, false);
+      };
 
       card.addEventListener('click', (e: MouseEvent) => {
         if (e.metaKey || e.ctrlKey) {
@@ -176,10 +187,14 @@ export class FilmstripController {
           this.updateCardSelectionClasses();
           this.delegate.onSelectPhoto(idx, false, true);
         } else {
-          this.selectedIndices.clear();
-          this.selectedIndices.add(idx);
-          this.updateCardSelectionClasses();
-          this.delegate.onSelectPhoto(idx, false, false);
+          selectSingle();
+        }
+      });
+
+      card.addEventListener('keydown', (e: KeyboardEvent) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          selectSingle();
         }
       });
 
@@ -275,6 +290,7 @@ export class FilmstripController {
     cards.forEach((c, i) => {
       c.classList.toggle('active', i === this.activeIdx);
       c.classList.toggle('selected', this.selectedIndices.has(i));
+      c.setAttribute('aria-current', i === this.activeIdx ? 'true' : 'false');
     });
   }
 

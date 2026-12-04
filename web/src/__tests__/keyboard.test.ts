@@ -106,12 +106,26 @@ describe('KeyboardShortcutController', () => {
       expect(actions.onPeekOriginal).toHaveBeenCalledWith(false);
     });
 
-    it('navigates photos with ArrowLeft and ArrowRight', () => {
+    it('navigates photos with ArrowLeft and ArrowRight and leaves ArrowUp/ArrowDown for controls', () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
       expect(actions.onNavigate).toHaveBeenCalledWith(-1);
 
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
       expect(actions.onNavigate).toHaveBeenCalledWith(1);
+
+      const upEvt = new KeyboardEvent('keydown', {
+        key: 'ArrowUp',
+        cancelable: true,
+      });
+      const downEvt = new KeyboardEvent('keydown', {
+        key: 'ArrowDown',
+        cancelable: true,
+      });
+      window.dispatchEvent(upEvt);
+      window.dispatchEvent(downEvt);
+      expect(upEvt.defaultPrevented).toBe(false);
+      expect(downEvt.defaultPrevented).toBe(false);
+      expect(actions.onNavigate).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -221,6 +235,154 @@ describe('KeyboardShortcutController', () => {
         }),
       );
       expect(actions.onResetAllEdits).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Control-Aware Arrow Keys, Modals, and Tablist Interaction', () => {
+    it('shields single-key shortcuts on focused <select> while allowing ArrowLeft/ArrowRight navigation and keeping ArrowUp/ArrowDown native', () => {
+      const select = document.createElement('select');
+      const opt1 = document.createElement('option');
+      opt1.value = 'None';
+      opt1.text = 'None';
+      const opt2 = document.createElement('option');
+      opt2.value = 'RochesterPortrait400';
+      opt2.text = 'Rochester Portrait 400';
+      select.append(opt1, opt2);
+      document.body.appendChild(select);
+      select.focus();
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '1' }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'x' }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z' }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      expect(actions.onSetRating).not.toHaveBeenCalled();
+      expect(actions.onTogglePick).not.toHaveBeenCalled();
+      expect(actions.onToggleReject).not.toHaveBeenCalled();
+      expect(actions.onToggleCrop).not.toHaveBeenCalled();
+      expect(actions.onTogglePixelPeep).not.toHaveBeenCalled();
+      expect(actions.onEnter).not.toHaveBeenCalled();
+
+      const upEvt = new KeyboardEvent('keydown', {
+        key: 'ArrowUp',
+        cancelable: true,
+      });
+      const downEvt = new KeyboardEvent('keydown', {
+        key: 'ArrowDown',
+        cancelable: true,
+      });
+      window.dispatchEvent(upEvt);
+      window.dispatchEvent(downEvt);
+      expect(upEvt.defaultPrevented).toBe(false);
+      expect(downEvt.defaultPrevented).toBe(false);
+      expect(actions.onNavigate).not.toHaveBeenCalled();
+
+      const leftEvt = new KeyboardEvent('keydown', {
+        key: 'ArrowLeft',
+        cancelable: true,
+      });
+      const rightEvt = new KeyboardEvent('keydown', {
+        key: 'ArrowRight',
+        cancelable: true,
+      });
+      window.dispatchEvent(leftEvt);
+      window.dispatchEvent(rightEvt);
+      expect(leftEvt.defaultPrevented).toBe(true);
+      expect(rightEvt.defaultPrevented).toBe(true);
+      expect(actions.onNavigate).toHaveBeenNthCalledWith(1, -1);
+      expect(actions.onNavigate).toHaveBeenNthCalledWith(2, 1);
+    });
+
+    it('keeps ArrowUp/ArrowDown native on range sliders while supporting ArrowLeft/ArrowRight photo navigation and culling shortcuts', () => {
+      const slider = document.createElement('input');
+      slider.type = 'range';
+      slider.min = '-3';
+      slider.max = '3';
+      slider.step = '0.05';
+      slider.value = '0';
+      document.body.appendChild(slider);
+      slider.focus();
+
+      const upEvt = new KeyboardEvent('keydown', {
+        key: 'ArrowUp',
+        cancelable: true,
+      });
+      const downEvt = new KeyboardEvent('keydown', {
+        key: 'ArrowDown',
+        cancelable: true,
+      });
+      window.dispatchEvent(upEvt);
+      window.dispatchEvent(downEvt);
+      expect(upEvt.defaultPrevented).toBe(false);
+      expect(downEvt.defaultPrevented).toBe(false);
+      expect(actions.onNavigate).not.toHaveBeenCalled();
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+      expect(actions.onNavigate).toHaveBeenCalledWith(1);
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '4' }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }));
+      expect(actions.onSetRating).toHaveBeenCalledWith(4);
+      expect(actions.onTogglePick).toHaveBeenCalledTimes(1);
+    });
+
+    it('suppresses background shortcuts and Escape handler when a <dialog open> modal is open', () => {
+      const dialog = document.createElement('dialog');
+      dialog.setAttribute('open', '');
+      document.body.appendChild(dialog);
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '5' }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'e', metaKey: true }),
+      );
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+
+      expect(actions.onSetRating).not.toHaveBeenCalled();
+      expect(actions.onNavigate).not.toHaveBeenCalled();
+      expect(actions.onOpenExportModal).not.toHaveBeenCalled();
+      expect(actions.onEscape).not.toHaveBeenCalled();
+    });
+
+    it('does not trigger onEnter when focus is on a button', () => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      document.body.appendChild(button);
+      button.focus();
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      expect(actions.onEnter).not.toHaveBeenCalled();
+    });
+
+    it('cycles inspector tabs and moves focus with ArrowLeft/ArrowRight when a tab has focus', () => {
+      document.body.innerHTML = `
+        <div role="tablist">
+          <button id="t1" role="tab" data-tab="develop">Develop</button>
+          <button id="t2" role="tab" data-tab="emulsion">Emulsion</button>
+          <button id="t3" role="tab" data-tab="detail">Detail</button>
+        </div>
+      `;
+      const t1 = document.getElementById('t1') as HTMLButtonElement;
+      const t2 = document.getElementById('t2') as HTMLButtonElement;
+      const t3 = document.getElementById('t3') as HTMLButtonElement;
+
+      t1.focus();
+      const rightEvt = new KeyboardEvent('keydown', {
+        key: 'ArrowRight',
+        cancelable: true,
+      });
+      window.dispatchEvent(rightEvt);
+      expect(rightEvt.defaultPrevented).toBe(true);
+      expect(actions.onSelectTab).toHaveBeenCalledWith('emulsion');
+      expect(document.activeElement).toBe(t2);
+      expect(actions.onNavigate).not.toHaveBeenCalled();
+
+      // Wrapping backward from first tab selects last tab
+      t1.focus();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+      expect(actions.onSelectTab).toHaveBeenCalledWith('detail');
+      expect(document.activeElement).toBe(t3);
     });
   });
 });
