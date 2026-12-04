@@ -37,10 +37,10 @@ const AGX_MAX_EV: f32 = 6.5;
 const AGX_EV_RANGE: f32 = 16.5;
 const AGX_GAMMA: f32 = 2.2;
 const AGX_MID_GRAY_NORM: f32 = 0.6060606;
-const AGX_CUSP_BRILLIANCE_STRENGTH: f32 = 3.0;
-const AGX_CUSP_SHOULDER_MIDPOINT: f32 = 0.60;
-const AGX_VIVID_CONTRAST_POWER: f32 = 1.30;
-const AGX_VIVID_SATURATION: f32 = 1.35;
+const AGX_CUSP_BRILLIANCE_STRENGTH: f32 = 0.8;
+const AGX_CUSP_SHOULDER_MIDPOINT: f32 = 1.0;
+const AGX_VIVID_CONTRAST_POWER: f32 = 1.20;
+const AGX_VIVID_SATURATION: f32 = 1.15;
 
 // MARK: - Calibrated Camera-Matching Monotonic Cubic Hermite Tone Curves (Fritsch-Carlson C^1)
 const DCP_KNOTS_STANDARD = array<vec2<f32>, 7>(

@@ -154,10 +154,10 @@ const AGX_MAX_EV: f32 = 6.5;
 const AGX_EV_RANGE: f32 = 16.5;
 const AGX_GAMMA: f32 = 2.2;
 const AGX_MID_GRAY_NORM: f32 = 0.6060606;
-const AGX_CUSP_BRILLIANCE_STRENGTH: f32 = 3.0;
-const AGX_CUSP_SHOULDER_MIDPOINT: f32 = 0.60;
-const AGX_VIVID_CONTRAST_POWER: f32 = 1.30;
-const AGX_VIVID_SATURATION: f32 = 1.35;
+const AGX_CUSP_BRILLIANCE_STRENGTH: f32 = 0.8;
+const AGX_CUSP_SHOULDER_MIDPOINT: f32 = 1.0;
+const AGX_VIVID_CONTRAST_POWER: f32 = 1.20;
+const AGX_VIVID_SATURATION: f32 = 1.15;
 
 // MARK: - Calibrated Camera-Matching Monotonic Cubic Hermite Tone Curves (Fritsch-Carlson C^1)
 const DCP_KNOTS_STANDARD = array<vec2<f32>, 7>(
@@ -788,13 +788,13 @@ fn agxToneMapVivid(rec2020_color: vec3<f32>, contrast_gain: f32) -> vec3<f32> {
     let cuspGate = mSrgb / (mSrgb + AGX_CUSP_SHOULDER_MIDPOINT);
     let brillianceGain = exp(-AGX_CUSP_BRILLIANCE_STRENGTH * (cuspDeficit * cuspDeficit * cuspDeficit) * cuspGate);
 
-    let baseDisp = clamp(agxBaseRec2020Display(cComp * brillianceGain, contrast_gain), vec3<f32>(0.0), vec3<f32>(1.0));
-    // Zone-V-anchored C^inf power-odds S-contrast: preserves f(0)=0, f(0.5)=0.5 (Zone V 0.18 -> ~128/255), f(1)=1
-    let cdlContrast = agxApplyPowerOdds(baseDisp, AGX_VIVID_CONTRAST_POWER);
-    let luma = dot(cdlContrast, vec3<f32>(0.2627, 0.6780, 0.0593));
-    let cdlSat = max(vec3<f32>(luma) + AGX_VIVID_SATURATION * (cdlContrast - vec3<f32>(luma)), vec3<f32>(0.0));
-    let rec2020Lin = pow(cdlSat, vec3<f32>(AGX_GAMMA));
-    return clamp(REC2020_TO_LINEAR_SRGB * rec2020Lin, vec3<f32>(0.0), vec3<f32>(1.0));
+    let srgbLin = agxToneMap(cComp * brillianceGain, contrast_gain);
+    let dispSrgb = pow(max(srgbLin, vec3<f32>(0.0)), vec3<f32>(1.0 / AGX_GAMMA));
+    // Zone-V-anchored C^inf power-odds S-contrast in ~2.2 display sRGB (preserves f(0)=0, f(0.5)=0.5, f(1)=1)
+    let cdlContrast = agxApplyPowerOdds(dispSrgb, AGX_VIVID_CONTRAST_POWER);
+    let luma = dot(cdlContrast, vec3<f32>(0.2126, 0.7152, 0.0722));
+    let cdlSat = clamp(vec3<f32>(luma) + AGX_VIVID_SATURATION * (cdlContrast - vec3<f32>(luma)), vec3<f32>(0.0), vec3<f32>(1.0));
+    return pow(cdlSat, vec3<f32>(AGX_GAMMA));
 }
 
 // MARK: - Advanced Bilateral Base/Detail Tone Recovery

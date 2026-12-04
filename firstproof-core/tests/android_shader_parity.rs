@@ -77,23 +77,24 @@ fn gles30_shader_agx_vivid_sim(rec2020_r: f32, rec2020_g: f32, rec2020_b: f32, c
     let gate = m_srgb / (m_srgb + firstproof_core::color::agx::AGX_CUSP_SHOULDER_MIDPOINT);
     let bgain = (-firstproof_core::color::agx::AGX_CUSP_BRILLIANCE_STRENGTH * (d * d * d) * gate).exp();
 
-    let (dr, dg, db) = gles30_shader_agx_base_disp_sim(c_r * bgain, c_g * bgain, c_b * bgain, contrast_gain);
+    let (lr0, lg0, lb0) = gles30_shader_agx_sim(c_r * bgain, c_g * bgain, c_b * bgain, contrast_gain);
+    let inv_gamma = 1.0 / AGX_GAMMA;
+    let dr = lr0.max(0.0).powf(inv_gamma);
+    let dg = lg0.max(0.0).powf(inv_gamma);
+    let db = lb0.max(0.0).powf(inv_gamma);
     let pr = firstproof_core::color::agx::agx_apply_power_odds_channel(dr, firstproof_core::color::agx::AGX_VIVID_CONTRAST_POWER);
     let pg = firstproof_core::color::agx::agx_apply_power_odds_channel(dg, firstproof_core::color::agx::AGX_VIVID_CONTRAST_POWER);
     let pb = firstproof_core::color::agx::agx_apply_power_odds_channel(db, firstproof_core::color::agx::AGX_VIVID_CONTRAST_POWER);
-    let luma = 0.2627 * pr + 0.6780 * pg + 0.0593 * pb;
+    let luma = 0.2126 * pr + 0.7152 * pg + 0.0722 * pb;
     let sat = firstproof_core::color::agx::AGX_VIVID_SATURATION;
-    let sr = (luma + sat * (pr - luma)).max(0.0);
-    let sg = (luma + sat * (pg - luma)).max(0.0);
-    let sb = (luma + sat * (pb - luma)).max(0.0);
-    let lr = sr.powf(AGX_GAMMA);
-    let lg = sg.powf(AGX_GAMMA);
-    let lb = sb.powf(AGX_GAMMA);
+    let sr = (luma + sat * (pr - luma)).clamp(0.0, 1.0);
+    let sg = (luma + sat * (pg - luma)).clamp(0.0, 1.0);
+    let sb = (luma + sat * (pb - luma)).clamp(0.0, 1.0);
 
     (
-        (1.660491 * lr - 0.5876411 * lg - 0.0728499 * lb).clamp(0.0, 1.0),
-        (-0.1245505 * lr + 1.1328999 * lg - 0.0083494 * lb).clamp(0.0, 1.0),
-        (-0.0181508 * lr - 0.1005789 * lg + 1.1187297 * lb).clamp(0.0, 1.0),
+        sr.powf(AGX_GAMMA),
+        sg.powf(AGX_GAMMA),
+        sb.powf(AGX_GAMMA),
     )
 }
 

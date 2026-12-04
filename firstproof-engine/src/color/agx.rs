@@ -51,16 +51,16 @@ pub const AGX_GAMMA: f32 = 2.2;
 pub const AGX_MID_GRAY_NORM: f32 = 0.6060606;
 
 /// Subtractive cusp brilliance optical density strength (`k < 4.0` guarantees strict radial monotonicity).
-pub const AGX_CUSP_BRILLIANCE_STRENGTH: f32 = 3.0;
+pub const AGX_CUSP_BRILLIANCE_STRENGTH: f32 = 0.8;
 
 /// Michaelis-Menten sRGB highlight shoulder onset midpoint for cusp brilliance.
-pub const AGX_CUSP_SHOULDER_MIDPOINT: f32 = 0.60;
+pub const AGX_CUSP_SHOULDER_MIDPOINT: f32 = 1.0;
 
-/// Zone-V-anchored power-odds S-contrast exponent in `AgX Base` display space (`f(0)=0, f(0.5)=0.5, f(1)=1`).
-pub const AGX_VIVID_CONTRAST_POWER: f32 = 1.30;
+/// Zone-V-anchored power-odds S-contrast exponent in ~2.2 display sRGB space (`f(0)=0, f(0.5)=0.5, f(1)=1`).
+pub const AGX_VIVID_CONTRAST_POWER: f32 = 1.20;
 
-/// Wide-gamut chroma factor in `AgX Base` Rec.2020 space for `AgxVivid`.
-pub const AGX_VIVID_SATURATION: f32 = 1.35;
+/// Subtle display sRGB chroma restoration factor for `AgxVivid`.
+pub const AGX_VIVID_SATURATION: f32 = 1.15;
 
 /// Compresses out-of-gamut scene values to prevent negative numbers before log-encoding.
 #[inline(always)]
@@ -147,20 +147,19 @@ pub fn agx_apply_power_odds_channel(x: f32, power: f32) -> f32 {
     xp / (xp + omp).max(1e-12)
 }
 
-/// Applies the First Proof AgX Vivid (Photographic Filmic Punchy) tone mapping operator.
+/// Applies the First Proof AgX Vivid (Light-Touch Photographic Filmic Baseline) tone mapping operator.
 ///
 /// Combines two first-principles color-science stages:
 /// 1. **Pre-Tonescale Subtractive Cusp Brilliance** (Jed Smith `OpenDRT` / Beer-Lambert dye density):
 ///    Measures each color's display gamut cusp deficit `d = 1 - Y / M_srgb` purely from ITU-R
 ///    photopic luminance weights, applying a strictly monotonic (`f'(M) > 0` for all `k < 4`)
-///    Michaelis-Menten shoulder density `exp(-3.0 * d^3 * M_srgb / (M_srgb + 0.60))` so sunlit
-///    low-cusp primaries (vermilion reds, deep blues) retain subtractive pigment density instead
-///    of bleaching to pastel pink, while neutrals (`d = 0`), yellows, foliage, and skin tones
-///    remain untouched.
-/// 2. **Canonical AgX Base + Zone-V-Anchored Punchy**: Applies a $C^\infty$ symmetric power-odds
-///    S-contrast (`x^p / (x^p + (1 - x)^p)`, `p = 1.30`) that strictly anchors `{0.0, 0.5, 1.0}`
-///    (preserving Ansel Adams Zone V `0.18 -> ~0.216` linear / `128/255` sRGB), followed by
-///    Rec.2020 chroma (`sat = 1.35`), 2.2 linearization, and `REC2020_TO_LINEAR_SRGB`.
+///    Michaelis-Menten highlight shoulder `exp(-0.8 * d^3 * M_srgb / (M_srgb + 1.00))` so
+///    over-cusp sunlit reds retain natural vermilion warmth while midtones, yellows, foliage,
+///    skies, and skin tones remain virtually untouched.
+/// 2. **Canonical AgX Base + Gamut-Safe Zone-V Punchy Look**: Converts cleanly via canonical
+///    `agx_tone_map` into Linear sRGB first (eliminating asymmetric Rec.2020->sRGB green clipping
+///    that shifts vermilion toward magenta), then applies a gentle $C^\infty$ power-odds S-contrast
+///    (`x^p / (x^p + (1 - x)^p)`, `p = 1.20`) and Rec.709 chroma (`sat = 1.15`) in ~2.2 display sRGB.
 pub fn agx_tone_map_vivid(c: Color3, contrast_gain: f32) -> Color3 {
     let c_comp = agx_compress_gamut(c);
     let srgb_est = REC2020_TO_LINEAR_SRGB.multiply_vector(c_comp);
@@ -171,24 +170,26 @@ pub fn agx_tone_map_vivid(c: Color3, contrast_gain: f32) -> Color3 {
     let brilliance_gain = (-AGX_CUSP_BRILLIANCE_STRENGTH * (d * d * d) * gate).exp();
     let c_sub = c_comp.scale(brilliance_gain);
 
-    let base_disp = agx_base_rec2020_display(c_sub, contrast_gain).clamp(0.0, 1.0);
-    let pr = agx_apply_power_odds_channel(base_disp.r(), AGX_VIVID_CONTRAST_POWER);
-    let pg = agx_apply_power_odds_channel(base_disp.g(), AGX_VIVID_CONTRAST_POWER);
-    let pb = agx_apply_power_odds_channel(base_disp.b(), AGX_VIVID_CONTRAST_POWER);
+    let srgb_lin = agx_tone_map(c_sub, contrast_gain);
+    let inv_gamma = 1.0 / AGX_GAMMA;
+    let disp_r = srgb_lin.r().max(0.0).powf(inv_gamma);
+    let disp_g = srgb_lin.g().max(0.0).powf(inv_gamma);
+    let disp_b = srgb_lin.b().max(0.0).powf(inv_gamma);
 
-    let luma = 0.2627 * pr + 0.6780 * pg + 0.0593 * pb;
-    let sr = (luma + AGX_VIVID_SATURATION * (pr - luma)).max(0.0);
-    let sg = (luma + AGX_VIVID_SATURATION * (pg - luma)).max(0.0);
-    let sb = (luma + AGX_VIVID_SATURATION * (pb - luma)).max(0.0);
+    let pr = agx_apply_power_odds_channel(disp_r, AGX_VIVID_CONTRAST_POWER);
+    let pg = agx_apply_power_odds_channel(disp_g, AGX_VIVID_CONTRAST_POWER);
+    let pb = agx_apply_power_odds_channel(disp_b, AGX_VIVID_CONTRAST_POWER);
 
-    let rec2020_lin = Color3::new(
+    let luma = 0.2126 * pr + 0.7152 * pg + 0.0722 * pb;
+    let sr = (luma + AGX_VIVID_SATURATION * (pr - luma)).clamp(0.0, 1.0);
+    let sg = (luma + AGX_VIVID_SATURATION * (pg - luma)).clamp(0.0, 1.0);
+    let sb = (luma + AGX_VIVID_SATURATION * (pb - luma)).clamp(0.0, 1.0);
+
+    Color3::new(
         sr.powf(AGX_GAMMA),
         sg.powf(AGX_GAMMA),
         sb.powf(AGX_GAMMA),
-    );
-    REC2020_TO_LINEAR_SRGB
-        .multiply_vector(rec2020_lin)
-        .clamp(0.0, 1.0)
+    )
 }
 
 #[cfg(test)]
@@ -252,7 +253,7 @@ mod tests {
         let (h_sky, _, _) = crate::color::rgb_to_hsv(out_sky.r(), out_sky.g(), out_sky.b());
         assert!((200.0..=225.0).contains(&h_sky), "AgX Vivid sky blue hue did not shift to azure: {}", h_sky);
 
-        // 4. Sunlit vermilion red (+2.5 EV above 0.18 mid-gray) retains rich red chroma rather than washing chalky white
+        // 4. Sunlit vermilion red (+2.5 EV above 0.18 mid-gray) rolls off gracefully without neon clip or chalky pink wash
         let vermilion_srgb = Color3::new(1.0, 0.08, 0.04);
         let vermilion_rec = crate::color::LINEAR_SRGB_TO_REC2020.multiply_vector(vermilion_srgb);
         let y_rec = 0.2627 * vermilion_rec.r() + 0.6780 * vermilion_rec.g() + 0.0593 * vermilion_rec.b();
@@ -260,6 +261,13 @@ mod tests {
         let sunlit_vermilion = vermilion_rec.scale(sunlit_scale);
         let out_red = agx_tone_map_vivid(sunlit_vermilion, 1.0);
         assert!(out_red.r() > 0.95, "Sunlit vermilion red channel too dark: {}", out_red.r());
-        assert!(out_red.g() < 0.35 && out_red.b() < 0.22, "Sunlit vermilion washed out to chalky pink: {:?}", out_red);
+        assert!(out_red.g() < 0.50 && out_red.b() < 0.35, "Sunlit vermilion washed out to chalky pink: {:?}", out_red);
+        assert!(out_red.g() > out_red.b(), "Sunlit vermilion shifted magenta (G <= B): {:?}", out_red);
+
+        // 5. Mid-exposure vermilion (0 EV) anti-magenta gamut-clip regression guard
+        let mid_vermilion = vermilion_rec.scale(0.18 / y_rec);
+        let out_mid_red = agx_tone_map_vivid(mid_vermilion, 1.0);
+        assert!(out_mid_red.g() > out_mid_red.b(), "Mid-exposure vermilion shifted magenta (G <= B): {:?}", out_mid_red);
+        assert!(out_mid_red.g() > 0.05, "Mid-exposure vermilion clipped green channel near zero: {:?}", out_mid_red);
     }
 }

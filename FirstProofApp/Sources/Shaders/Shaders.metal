@@ -152,10 +152,10 @@ constant float AGX_MAX_EV = 6.5;
 constant float AGX_EV_RANGE = 16.5;
 constant float AGX_GAMMA = 2.2;
 constant float AGX_MID_GRAY_NORM = 0.6060606;
-constant float AGX_CUSP_BRILLIANCE_STRENGTH = 3.0;
-constant float AGX_CUSP_SHOULDER_MIDPOINT = 0.6;
-constant float AGX_VIVID_CONTRAST_POWER = 1.3;
-constant float AGX_VIVID_SATURATION = 1.35;
+constant float AGX_CUSP_BRILLIANCE_STRENGTH = 0.8;
+constant float AGX_CUSP_SHOULDER_MIDPOINT = 1.0;
+constant float AGX_VIVID_CONTRAST_POWER = 1.2;
+constant float AGX_VIVID_SATURATION = 1.15;
 constant type_7 DCP_KNOTS_STANDARD = type_7 {{metal::float2(0.0, 0.0), metal::float2(0.02, 0.008), metal::float2(0.05, 0.028), metal::float2(0.18, 0.19), metal::float2(0.5, 0.54), metal::float2(0.8, 0.84), metal::float2(1.0, 1.0)}};
 constant type_8 DCP_TANGENTS_STANDARD = type_8 {{0.4, 0.5333, 0.9564, 1.17, 1.0469, 0.9, 0.8}};
 constant type_7 DCP_KNOTS_PORTRAIT = type_7 {{metal::float2(0.0, 0.0), metal::float2(0.02, 0.01), metal::float2(0.05, 0.035), metal::float2(0.18, 0.185), metal::float2(0.5, 0.51), metal::float2(0.8, 0.82), metal::float2(1.0, 1.0)}};
@@ -785,15 +785,14 @@ metal::float3 agxToneMapVivid(
     float yRec = metal::dot(_e23, metal::float3(0.2627, 0.678, 0.0593));
     float cuspDeficit = metal::clamp(1.0 - (yRec / metal::max(mSrgb, 0.000001)), 0.0, 1.0);
     float cuspGate = mSrgb / (mSrgb + AGX_CUSP_SHOULDER_MIDPOINT);
-    float brillianceGain = metal::exp((-3.0 * ((cuspDeficit * cuspDeficit) * cuspDeficit)) * cuspGate);
+    float brillianceGain = metal::exp((-0.8 * ((cuspDeficit * cuspDeficit) * cuspDeficit)) * cuspGate);
     metal::float3 _e46 = cComp_1;
-    metal::float3 _e48 = agxBaseRec2020Display(_e46 * brillianceGain, contrast_gain_2);
-    metal::float3 baseDisp = metal::clamp(_e48, metal::float3(0.0), metal::float3(1.0));
-    metal::float3 _e55 = agxApplyPowerOdds(baseDisp, AGX_VIVID_CONTRAST_POWER);
-    float luma = metal::dot(_e55, metal::float3(0.2627, 0.678, 0.0593));
-    metal::float3 cdlSat = metal::max(metal::float3(luma) + (AGX_VIVID_SATURATION * (_e55 - metal::float3(luma))), metal::float3(0.0));
-    metal::float3 rec2020Lin_1 = metal::pow(cdlSat, metal::float3(2.2));
-    return metal::clamp(REC2020_TO_LINEAR_SRGB * rec2020Lin_1, metal::float3(0.0), metal::float3(1.0));
+    metal::float3 _e48 = agxToneMap(_e46 * brillianceGain, contrast_gain_2);
+    metal::float3 dispSrgb = metal::pow(metal::max(_e48, metal::float3(0.0)), metal::float3(0.45454544));
+    metal::float3 _e56 = agxApplyPowerOdds(dispSrgb, AGX_VIVID_CONTRAST_POWER);
+    float luma = metal::dot(_e56, metal::float3(0.2126, 0.7152, 0.0722));
+    metal::float3 cdlSat = metal::clamp(metal::float3(luma) + (AGX_VIVID_SATURATION * (_e56 - metal::float3(luma))), metal::float3(0.0), metal::float3(1.0));
+    return metal::pow(cdlSat, metal::float3(2.2));
 }
 
 metal::float3 applyBilateralToneRecovery(

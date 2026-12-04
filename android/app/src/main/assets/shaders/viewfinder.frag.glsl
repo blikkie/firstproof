@@ -134,10 +134,10 @@ const float AGX_MAX_EV = 6.5;
 const float AGX_EV_RANGE = 16.5;
 const float AGX_GAMMA = 2.2;
 const float AGX_MID_GRAY_NORM = 0.6060606;
-const float AGX_CUSP_BRILLIANCE_STRENGTH = 3.0;
-const float AGX_CUSP_SHOULDER_MIDPOINT = 0.6;
-const float AGX_VIVID_CONTRAST_POWER = 1.3;
-const float AGX_VIVID_SATURATION = 1.35;
+const float AGX_CUSP_BRILLIANCE_STRENGTH = 0.8;
+const float AGX_CUSP_SHOULDER_MIDPOINT = 1.0;
+const float AGX_VIVID_CONTRAST_POWER = 1.2;
+const float AGX_VIVID_SATURATION = 1.15;
 const vec2 DCP_KNOTS_STANDARD[7] = vec2[7](vec2(0.0, 0.0), vec2(0.02, 0.008), vec2(0.05, 0.028), vec2(0.18, 0.19), vec2(0.5, 0.54), vec2(0.8, 0.84), vec2(1.0, 1.0));
 const float DCP_TANGENTS_STANDARD[7] = float[7](0.4, 0.5333, 0.9564, 1.17, 1.0469, 0.9, 0.8);
 const vec2 DCP_KNOTS_PORTRAIT[7] = vec2[7](vec2(0.0, 0.0), vec2(0.02, 0.01), vec2(0.05, 0.035), vec2(0.18, 0.185), vec2(0.5, 0.51), vec2(0.8, 0.82), vec2(1.0, 1.0));
@@ -322,15 +322,14 @@ vec3 agxToneMapVivid(vec3 rec2020_color_2, float contrast_gain_2) {
     float yRec = dot(_e23, vec3(0.2627, 0.678, 0.0593));
     float cuspDeficit = clamp((1.0 - (yRec / max(mSrgb, 1e-6))), 0.0, 1.0);
     float cuspGate = (mSrgb / (mSrgb + AGX_CUSP_SHOULDER_MIDPOINT));
-    float brillianceGain = exp(((-3.0 * ((cuspDeficit * cuspDeficit) * cuspDeficit)) * cuspGate));
+    float brillianceGain = exp(((-0.8 * ((cuspDeficit * cuspDeficit) * cuspDeficit)) * cuspGate));
     vec3 _e46 = cComp_1;
-    vec3 _e48 = agxBaseRec2020Display((_e46 * brillianceGain), contrast_gain_2);
-    vec3 baseDisp = clamp(_e48, vec3(0.0), vec3(1.0));
-    vec3 _e55 = agxApplyPowerOdds(baseDisp, AGX_VIVID_CONTRAST_POWER);
-    float luma = dot(_e55, vec3(0.2627, 0.678, 0.0593));
-    vec3 cdlSat = max((vec3(luma) + (AGX_VIVID_SATURATION * (_e55 - vec3(luma)))), vec3(0.0));
-    vec3 rec2020Lin_1 = pow(cdlSat, vec3(2.2));
-    return clamp((REC2020_TO_LINEAR_SRGB * rec2020Lin_1), vec3(0.0), vec3(1.0));
+    vec3 _e48 = agxToneMap((_e46 * brillianceGain), contrast_gain_2);
+    vec3 dispSrgb = pow(max(_e48, vec3(0.0)), vec3(0.45454544));
+    vec3 _e56 = agxApplyPowerOdds(dispSrgb, AGX_VIVID_CONTRAST_POWER);
+    float luma = dot(_e56, vec3(0.2126, 0.7152, 0.0722));
+    vec3 cdlSat = clamp((vec3(luma) + (AGX_VIVID_SATURATION * (_e56 - vec3(luma)))), vec3(0.0), vec3(1.0));
+    return pow(cdlSat, vec3(2.2));
 }
 
 vec3 applyBilateralToneRecovery(vec3 color, float y_c, float y_neighbors[16], float highlights, float shadows, float whites, float blacks) {

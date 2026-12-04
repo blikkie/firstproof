@@ -23,18 +23,18 @@ Chosen option: **Option 3**, implemented across `agx_tone_map` (pure canonical R
 
 Specifically:
 1. **Canonical Rec.2020 AgX Base**: Uses the direct Rec.2020 `AGX_INSET_MATRIX`, evaluates `AGX_OUTSET_MATRIX` in ~2.2-gamma `AgX Base` Rec.2020 space *prior* to `pow(2.2)` linearization, and converts to display space via `REC2020_TO_LINEAR_SRGB` strictly at the terminal step.
-2. **Pre-Tonescale Subtractive Cusp Brilliance (`agxToneMapVivid`)**: Defines display gamut cusp deficit `d = clamp(1 - Y / max(M_srgb, 1e-6), 0, 1)` without hue tables, and attenuates linear Rec.2020 tristimulus values via a first-order Michaelis–Menten highlight shoulder gate:
-   `c_sub = c * exp(-3.0 * d^3 * M_srgb / (M_srgb + 0.60))`.
-   By AM–GM (`max M*m0/(M+m0)^2 = 1/4`), radial monotonicity holds strictly for all `k < 4.0` (`f'(M) >= 0.25 * exp(-3.0) > 0`).
-3. **Zone-V-Anchored Power-Odds Contrast (`agxToneMapVivid`)**: Applies `x^p / (x^p + (1 - x)^p)` (`p = 1.30`) and wide-gamut chroma (`sat = 1.35`) in `AgX Base` Rec.2020 space, preserving exact fixed points `{0.0, 0.5, 1.0}` so `0.18` middle gray stays calibrated at Ansel Adams Zone V (`~0.216` linear / `128 / 255` display sRGB) rather than dropping `-0.77 EV` under an unanchored power curve.
+2. **Light-Touch Pre-Tonescale Subtractive Cusp Brilliance (`agxToneMapVivid`)**: Defines display gamut cusp deficit `d = clamp(1 - Y / max(M_srgb, 1e-6), 0, 1)` without hue tables, and gently attenuates over-cusp linear Rec.2020 tristimulus values via a Michaelis–Menten highlight shoulder centered at diffuse white (`m0 = 1.00`):
+   `c_sub = c * exp(-0.8 * d^3 * M_srgb / (M_srgb + 1.00))`.
+   By AM–GM (`max M*m0/(M+m0)^2 = 1/4`), radial monotonicity holds strictly with wide margin (`k = 0.8 << 4.0`).
+3. **Gamut-Safe Zone-V Punchy Look in Display sRGB (`agxToneMapVivid`)**: Evaluates `agx_tone_map` (`REC2020_TO_LINEAR_SRGB`) *before* applying the Zone-V-anchored power-odds S-contrast (`x^p / (x^p + (1 - x)^p)`, `p = 1.20`) and Rec.709 chroma restoration (`sat = 1.15`) in ~2.2 display sRGB. Performing chroma restoration after `REC2020_TO_LINEAR_SRGB` prevents out-of-sRGB red saturation from triggering asymmetric negative green cross-talk (`-0.1246 * R` vs. `-0.0182 * R`), eliminating the `G < B` crimson-magenta shift on vermilion reds while preserving exact `{0.0, 0.5, 1.0}` fixed points (`0.18 -> ~0.216` linear / `128 / 255` sRGB).
 
 ### Positive Consequences
-- Neutral grays/whites (`d = 0`), bright yellows (`d^3 = 0.0004`), foliage (`d^3 = 0.022`), and human skin tones across Monk Skin Tone 1–10 (`d^3 <= 0.033`, portrait frame 90th-percentile `dE < 0.5`) remain untouched.
-- Over-cusp sunlit reds (`d ~ 0.67–0.79`) retain natural subtractive pigment density and surface wood/fabric texture near the sRGB red cusp without neon clipping or camera-profile maintenance.
+- Neutral grays/whites (`d = 0`), bright yellows (`d^3 = 0.0004`), foliage (`d^3 = 0.022`), skies, and human skin tones remain natural without digital punch or sodium-vapor channel clipping.
+- Sunlit vermilion pigments hold warm red-orange texture (`G > B`) across normal and bright exposures instead of shifting magenta or washing chalky pink, leaving headroom for all 11 film emulsions downstream.
 
 ### Negative Consequences & Accepted Trade-offs
-- Bright saturated cyan/blue skies (`d ~ 0.45`) deepen slightly (~1.5–2.0 `dE`, comparable to a mild optical polarizer).
-- `agxToneMapVivid` intentionally diverges from un-attenuated CGI `AgX Punchy` on over-exposed narrow-band red/blue primaries (`> +1.5 EV`), whereas `agxToneMap` remains pure canonical `AgX Base`.
+- Extreme `+2.5 EV` direct-sun reds roll off softly toward daylight negative film warmth rather than holding deep dark crimson like an HDR+ smartphone JPEG.
+- `agxToneMapVivid` remains separate from pure canonical `agxToneMap` (`AgX Base`), which continues un-tweaked for reference telemetry.
 
 ## Implementation Links & Code Anchors
 - Core Rust implementation: [firstproof-engine/src/color/agx.rs](../../firstproof-engine/src/color/agx.rs)
