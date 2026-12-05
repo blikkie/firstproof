@@ -15,6 +15,7 @@ This document strictly tracks pending and deferred features calibrated against o
 4. **Story 5.5: Optical Notch & Spectral Illuminant Modeling** — Virtual didymium/FL-D optical filters and narrow-band hue de-spiking for gas-discharge lighting.
 5. **Story 5.1 (Desktop / Cloud Liberation subset): Interactive Google Photos Picker Ingest** — On-demand Picker API import with quiet transcode telemetry (local mobile P2P bridge portion paused with Android).
 6. **Story 5.7: Web Darkroom Contact Sheet Grid & Library Drawer** — Dedicated Contact Sheet Grid mode and collapsible Library Drawer on Web Darkroom (desktop + mobile) for albums, print sequencing, and Smart Albums.
+7. **Story 5.8: Narrative Photo Essays & Editorial Sequencing** — Album title & description, interleaved text paragraphs between photos, optional `dc:description` photo captions, and future travel route/map blocks.
 
 ---
 
@@ -88,6 +89,18 @@ This document strictly tracks pending and deferred features calibrated against o
   - Surface per-camera browsing, Manual Albums with drag-and-drop custom print sequence ordering, and Dynamic Smart Albums inside a dedicated collapsible drawer without crowding the 28 px filmstrip header.
 - **Shared WASM Predicate & Collection Reuse**:
   - Compile the canonical `firstproof-engine` Smart Album predicate AST and `.xmp` collection serialization directly via `firstproof-wasm`, keeping rule semantics and XMP roundtripping identical to macOS Native.
+
+### 5.8 Narrative Photo Essays & Editorial Sequencing (Post-v1)
+- **Album Title & Description**:
+  - Builds directly on Story 5.3 Manual Albums (`name`, `description`), presenting the essay header cleanly above the sequence.
+- **Interleaved Narrative Blocks**:
+  - Ordered editorial flow combining curated photos with paragraphs of text placed between shoots, chapters, or trips (e.g. travelogues, photobook sequences, exhibition notes).
+- **Optional Photo Captions**:
+  - Toggleable display option rendering each photo's existing IPTC `dc:description` metadata as understated caption text directly beneath the frame.
+- **Future Route & Map Blocks**:
+  - Extensible block model designed to incorporate GPS travel paths and map blocks once Story 5.4's Map View lands (explicitly out of scope for v1 of Story 5.8).
+- **Archival Portability**:
+  - Store essay text blocks and display options in a portable, human-readable album manifest alongside the catalog (`.firstproof/essays/` or open Markdown/JSON), keeping per-photo `.xmp` sidecars clean.
 
 ---
 

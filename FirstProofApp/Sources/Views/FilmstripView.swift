@@ -196,6 +196,28 @@ struct FilmstripThumbnailCell: View, Equatable {
         .contentShape(Rectangle())
         .onTapGesture(perform: action)
         .contextMenu {
+            Menu("Add to Album") {
+                ForEach(viewModel.albums, id: \.id) { album in
+                    Button(album.name) {
+                        let paths = viewModel.targetPhotoPaths(for: photo)
+                        viewModel.addPhotosToAlbum(albumId: album.id, filePaths: paths)
+                    }
+                }
+                if !viewModel.albums.isEmpty {
+                    Divider()
+                }
+                Button("New Album from Selection...") {
+                    let paths = viewModel.targetPhotoPaths(for: photo)
+                    viewModel.presentNewAlbumSheet(initialPhotoPaths: paths)
+                }
+            }
+            if let activeAlbum = viewModel.activeAlbum {
+                Button("Remove from \"\(activeAlbum.name)\"") {
+                    let paths = viewModel.targetPhotoPaths(for: photo)
+                    viewModel.removePhotosFromAlbum(albumId: activeAlbum.id, filePaths: paths)
+                }
+            }
+            Divider()
             if photo.isProprietaryRaw {
                 Button("Convert to Archival DNG...") {
                     viewModel.startDngConversionFlow(targetPhoto: photo)

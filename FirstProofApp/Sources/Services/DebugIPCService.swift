@@ -123,8 +123,19 @@ public final class DebugIPCService {
         
         if let responseData = response.data(using: .utf8) {
             responseData.withUnsafeBytes { rawBuffer in
-                if let baseAddress = rawBuffer.baseAddress {
-                    _ = write(clientSock, baseAddress, responseData.count)
+                guard let baseAddress = rawBuffer.baseAddress else { return }
+                var totalWritten = 0
+                while totalWritten < responseData.count {
+                    let written = write(
+                        clientSock,
+                        baseAddress.advanced(by: totalWritten),
+                        responseData.count - totalWritten
+                    )
+                    if written <= 0 {
+                        if written < 0 && errno == EINTR { continue }
+                        break
+                    }
+                    totalWritten += written
                 }
             }
         }
@@ -208,9 +219,136 @@ public final class DebugIPCService {
         }
     }
     
+    @MainActor
+    internal static func stateSnapshot(for vm: AppViewModel) -> [String: Any] {
+        var result: [String: Any] = [:]
+        result["status"] = "ok"
+        result["selectedPhoto"] = vm.selectedPhoto.map { $0.filePath as Any } ?? NSNull()
+        result["isRaw"] = vm.selectedPhotoIsRaw
+        result["canvasMode"] = "\(vm.canvasMode)"
+        result["lensCorrectionEnabled"] = vm.lensCorrectionEnabled
+        result["isClippingOverlayActive"] = vm.isClippingOverlayActive
+        result["isHistogramVisible"] = vm.isHistogramVisible
+        result["emulsionArchetype"] = "\(vm.emulsionArchetype)"
+        result["emulsionFormat"] = "\(vm.emulsionFormat)"
+        result["emulsionExposure"] = vm.emulsionExposure
+
+        switch vm.currentScope {
+        case .mainLibrary:
+            result["currentScope"] = "main_library"
+        case .session:
+            result["currentScope"] = "session"
+        }
+        result["currentFolderPath"] = vm.currentFolderPath.map { $0 as Any } ?? NSNull()
+        result["isExternalVolume"] = vm.isExternalVolume
+
+        result["activeAlbumId"] = vm.activeAlbumId.map { $0 as Any } ?? NSNull()
+        if let active = vm.activeAlbum {
+            let activeDict: [String: Any] = [
+                "id": active.id,
+                "name": active.name,
+                "description": active.description.map { $0 as Any } ?? NSNull(),
+                "photoCount": Int(active.photoCount),
+            ]
+            result["activeAlbum"] = activeDict
+        } else {
+            result["activeAlbum"] = NSNull()
+        }
+        result["albums"] = vm.albums.map { album -> [String: Any] in
+            [
+                "id": album.id,
+                "name": album.name,
+                "description": album.description.map { $0 as Any } ?? NSNull(),
+                "photoCount": Int(album.photoCount),
+            ]
+        }
+
+        let sortKey: String
+        switch vm.sortOrder {
+        case .dateNewest: sortKey = "dateNewest"
+        case .dateOldest: sortKey = "dateOldest"
+        case .fileName: sortKey = "fileName"
+        case .ratingDescending: sortKey = "ratingDescending"
+        case .customSequence: sortKey = "customSequence"
+        }
+        result["sortOrder"] = sortKey
+        result["sortOrderDisplayTitle"] = vm.sortOrder.displayTitle
+        result["canReorderActiveAlbum"] = vm.canReorderActiveAlbum
+
+        var blockReasons: [String] = []
+        if vm.activeAlbumId == nil {
+            blockReasons.append("no_active_album")
+        }
+        if vm.sortOrder != .customSequence {
+            blockReasons.append("sort_order_not_custom_sequence:\(sortKey)")
+        }
+        if let cam = vm.cameraFilter {
+            blockReasons.append("camera_filter_active:\(cam)")
+        }
+        if let rating = vm.ratingFilter {
+            blockReasons.append("rating_filter_active:\(rating)")
+        }
+        if let status = vm.statusFilter {
+            blockReasons.append("status_filter_active:\(status)")
+        }
+        if vm.rawOnlyFilter {
+            blockReasons.append("raw_only_filter_active")
+        }
+        result["reorderBlockReasons"] = blockReasons
+
+        let filtersDict: [String: Any] = [
+            "cameraFilter": vm.cameraFilter.map { $0 as Any } ?? NSNull(),
+            "ratingFilter": vm.ratingFilter.map { $0 as Any } ?? NSNull(),
+            "statusFilter": vm.statusFilter.map { $0 as Any } ?? NSNull(),
+            "rawOnlyFilter": vm.rawOnlyFilter,
+            "hideDerivativeClones": vm.hideDerivativeClones,
+        ]
+        result["filters"] = filtersDict
+        result["catalogCounts"] = [
+            "totalPhotos": vm.photos.count,
+            "filteredPhotos": vm.filteredPhotos.count,
+            "activeAlbumPhotoOrderCount": vm.activeAlbumPhotoOrder.count,
+            "selectedPhotoPathsCount": vm.selectedPhotoPaths.count,
+            "isBulkSelectionMode": vm.isBulkSelectionMode,
+        ]
+        result["activeAlbumPhotoOrder"] = Array(vm.activeAlbumPhotoOrder.prefix(200))
+        result["filteredPhotoPathsPreview"] = Array(vm.filteredPhotos.prefix(50).map(\.filePath))
+        result["indexing"] = [
+            "isScanning": vm.isScanning,
+            "completed": vm.indexingProgressCompleted,
+            "total": vm.indexingProgressTotal,
+            "phase": vm.indexingPhase,
+        ]
+
+        let e = vm.currentEdits
+        result["edits"] = [
+            "temperature": e.temperature,
+            "tint": e.tint,
+            "exposure": e.exposure,
+            "contrast": e.contrast,
+            "highlights": e.highlights,
+            "shadows": e.shadows,
+            "whites": e.whites,
+            "blacks": e.blacks,
+            "saturation": e.saturation,
+            "vibrance": e.vibrance,
+            "rotation": e.rotation,
+            "crop": [e.cropLeft, e.cropTop, e.cropRight, e.cropBottom]
+        ]
+
+        if let lens = vm.lensCoefficients {
+            result["lensCoefficients"] = [
+                "model": lens.distortionModel,
+                "distortion": lens.distortion,
+                "hasDistortion": lens.hasDistortion
+            ]
+        }
+        return result
+    }
+
     private func getStateResponse() -> String {
         var result: [String: Any] = [:]
-        
+
         DispatchQueue.main.sync {
             MainActor.assumeIsolated {
                 guard let vm = self.viewModel else {
@@ -218,44 +356,10 @@ public final class DebugIPCService {
                     result["message"] = "ViewModel not attached"
                     return
                 }
-                
-                result["status"] = "ok"
-                result["selectedPhoto"] = vm.selectedPhoto?.filePath
-                result["isRaw"] = vm.selectedPhotoIsRaw
-                result["canvasMode"] = "\(vm.canvasMode)"
-                result["lensCorrectionEnabled"] = vm.lensCorrectionEnabled
-                result["isClippingOverlayActive"] = vm.isClippingOverlayActive
-                result["isHistogramVisible"] = vm.isHistogramVisible
-                result["emulsionArchetype"] = "\(vm.emulsionArchetype)"
-                result["emulsionFormat"] = "\(vm.emulsionFormat)"
-                result["emulsionExposure"] = vm.emulsionExposure
-                
-                let e = vm.currentEdits
-                result["edits"] = [
-                    "temperature": e.temperature,
-                    "tint": e.tint,
-                    "exposure": e.exposure,
-                    "contrast": e.contrast,
-                    "highlights": e.highlights,
-                    "shadows": e.shadows,
-                    "whites": e.whites,
-                    "blacks": e.blacks,
-                    "saturation": e.saturation,
-                    "vibrance": e.vibrance,
-                    "rotation": e.rotation,
-                    "crop": [e.cropLeft, e.cropTop, e.cropRight, e.cropBottom]
-                ]
-                
-                if let lens = vm.lensCoefficients {
-                    result["lensCoefficients"] = [
-                        "model": lens.distortionModel,
-                        "distortion": lens.distortion,
-                        "hasDistortion": lens.hasDistortion
-                    ]
-                }
+                result = Self.stateSnapshot(for: vm)
             }
         }
-        
+
         let data = (try? JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted])) ?? Data()
         return String(data: data, encoding: .utf8) ?? "{}\n"
     }

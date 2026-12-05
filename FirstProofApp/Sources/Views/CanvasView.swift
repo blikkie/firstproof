@@ -22,22 +22,31 @@ struct CanvasView: View {
                 
                 // Active Scope Title & Photo Count
                 HStack(spacing: 6) {
-                    switch viewModel.currentScope {
-                    case .mainLibrary:
-                        Image(systemName: "photo.stack.fill")
+                    if let album = viewModel.activeAlbum {
+                        Image(systemName: "rectangle.stack.fill")
                             .foregroundColor(.accentColor)
                             .font(.caption)
-                        Text("Main Library")
+                        Text(album.name)
                             .font(.subheadline)
                             .fontWeight(.semibold)
-                    case .session(let folderPath):
-                        let isExt = folderPath.hasPrefix("/Volumes/") && !folderPath.hasPrefix("/Volumes/Macintosh HD")
-                        Image(systemName: isExt ? "externaldrive.fill" : "folder.fill")
-                            .foregroundColor(isExt ? .orange : .accentColor)
-                            .font(.caption)
-                        Text(URL(fileURLWithPath: folderPath).lastPathComponent)
-                            .font(.subheadline)
-                            .fontWeight(.semibold)
+                    } else {
+                        switch viewModel.currentScope {
+                        case .mainLibrary:
+                            Image(systemName: "photo.stack.fill")
+                                .foregroundColor(.accentColor)
+                                .font(.caption)
+                            Text("Main Library")
+                                .font(.subheadline)
+                                .fontWeight(.semibold)
+                        case .session(let folderPath):
+                            let isExt = folderPath.hasPrefix("/Volumes/") && !folderPath.hasPrefix("/Volumes/Macintosh HD")
+                            Image(systemName: isExt ? "externaldrive.fill" : "folder.fill")
+                                .foregroundColor(isExt ? .orange : .accentColor)
+                                .font(.caption)
+                            Text(URL(fileURLWithPath: folderPath).lastPathComponent)
+                                .font(.subheadline)
+                                .fontWeight(.semibold)
+                        }
                     }
                     
                     if viewModel.selectedPhotoPaths.count > 1 {
@@ -55,6 +64,72 @@ struct CanvasView: View {
                 Spacer()
                 
                 if viewModel.canvasMode == .grid {
+                    if let album = viewModel.activeAlbum,
+                       viewModel.sortOrder == .customSequence,
+                       !viewModel.canReorderActiveAlbum {
+                        Text("Clear filters to reorder")
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundColor(.secondary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(Color.secondary.opacity(0.10)))
+                            .help("Drag-and-drop sequence reordering in \"\(album.name)\" is disabled while sidebar filters hide items.")
+                    }
+
+                    Menu {
+                        if viewModel.activeAlbumId != nil {
+                            Button {
+                                viewModel.sortOrder = .customSequence
+                            } label: {
+                                Label("Custom Sequence", systemImage: viewModel.sortOrder == .customSequence ? "checkmark" : "")
+                            }
+                            Divider()
+                        }
+                        ForEach([CatalogSortOrder.dateNewest, .dateOldest, .fileName, .ratingDescending], id: \.self) { order in
+                            Button {
+                                viewModel.sortOrder = order
+                            } label: {
+                                Label(order.displayTitle, systemImage: viewModel.sortOrder == order ? "checkmark" : "")
+                            }
+                        }
+                        if let album = viewModel.activeAlbum {
+                            Divider()
+                            if viewModel.sortOrder != .customSequence {
+                                Button("Save Current Order as Custom Sequence") {
+                                    viewModel.saveCurrentOrderAsCustomSequence()
+                                }
+                            }
+                            Menu("Reset Sequence") {
+                                Button("Capture Date (Oldest First)") {
+                                    viewModel.requestResetAlbumSequence(albumId: album.id, albumName: album.name, to: .dateOldest)
+                                }
+                                Button("Capture Date (Newest First)") {
+                                    viewModel.requestResetAlbumSequence(albumId: album.id, albumName: album.name, to: .dateNewest)
+                                }
+                                Button("File Name") {
+                                    viewModel.requestResetAlbumSequence(albumId: album.id, albumName: album.name, to: .fileName)
+                                }
+                                Button("Rating") {
+                                    viewModel.requestResetAlbumSequence(albumId: album.id, albumName: album.name, to: .ratingDescending)
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.up.arrow.down")
+                                .font(.system(size: 10, weight: .semibold))
+                            Text(viewModel.sortOrder.displayTitle)
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(Color.secondary.opacity(0.12)))
+                        .foregroundColor(.secondary)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .help("Sort photos in Grid view")
+
                     HStack(spacing: 2) {
                         Button {
                             viewModel.rawOnlyFilter = false
@@ -306,40 +381,67 @@ struct CanvasView: View {
             
             Divider()
             
+            if viewModel.canvasMode == .grid,
+               let album = viewModel.activeAlbum,
+               let description = album.description,
+               !description.isEmpty {
+                HStack(alignment: .center, spacing: 10) {
+                    Text(description)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .lineLimit(2)
+                    Spacer()
+                    Button("Edit") {
+                        viewModel.presentEditAlbumSheet(album)
+                    }
+                    .font(.caption2)
+                    .buttonStyle(.plain)
+                    .foregroundColor(.accentColor)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+                .background(Color(NSColor.controlBackgroundColor).opacity(0.6))
+                Divider()
+            }
+            
             // MARK: - Main Canvas Content
             if viewModel.photos.isEmpty {
-                VStack(spacing: 12) {
-                    Image(systemName: "photo.on.rectangle.angled")
-                        .font(.system(size: 48))
-                        .foregroundColor(.secondary)
-                    Text("No Photos in Library")
-                        .font(.title2)
-                        .fontWeight(.semibold)
-                    Text("Drag and drop a folder or RAW files here, or open a session from the sidebar.")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(NSColor.underPageBackgroundColor))
-            } else if viewModel.canvasMode == .grid && viewModel.filteredPhotos.isEmpty {
-                VStack(spacing: 12) {
-                    Image(systemName: "line.3.horizontal.decrease.circle")
-                        .font(.system(size: 44))
-                        .foregroundColor(.secondary)
-                    Text("No Matching Photos")
-                        .font(.title2)
-                        .fontWeight(.semibold)
-                    Text("No photos in this scope match the active filters.")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                    Button("Clear Filters") {
-                        viewModel.clearAllFilters()
-                        viewModel.rawOnlyFilter = false
+                withExternalFileDrop(
+                    VStack(spacing: 12) {
+                        Image(systemName: "photo.on.rectangle.angled")
+                            .font(.system(size: 48))
+                            .foregroundColor(.secondary)
+                        Text("No Photos in Library")
+                            .font(.title2)
+                            .fontWeight(.semibold)
+                        Text("Drag and drop a folder or RAW files here, or open a session from the sidebar.")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
                     }
-                    .buttonStyle(.bordered)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(NSColor.underPageBackgroundColor))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(NSColor.underPageBackgroundColor))
+                )
+            } else if viewModel.canvasMode == .grid && viewModel.filteredPhotos.isEmpty {
+                withExternalFileDrop(
+                    VStack(spacing: 12) {
+                        Image(systemName: "line.3.horizontal.decrease.circle")
+                            .font(.system(size: 44))
+                            .foregroundColor(.secondary)
+                        Text("No Matching Photos")
+                            .font(.title2)
+                            .fontWeight(.semibold)
+                        Text("No photos in this scope match the active filters.")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                        Button("Clear Filters") {
+                            viewModel.clearAllFilters()
+                            viewModel.rawOnlyFilter = false
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(NSColor.underPageBackgroundColor))
+                )
             } else {
                 ZStack {
                     PhotoGridCollectionView(
@@ -349,8 +451,14 @@ struct CanvasView: View {
                         isBulkMode: viewModel.isBulkSelectionMode,
                         currentFolderPath: viewModel.currentFolderPath,
                         canvasMode: viewModel.canvasMode,
-                        onCellClick: { photo in
-                            handleCellClick(for: photo)
+                        albums: viewModel.albums,
+                        activeAlbum: viewModel.activeAlbum,
+                        isReorderEnabled: viewModel.canReorderActiveAlbum,
+                        dragPathsProvider: { photo in
+                            viewModel.targetPhotoPaths(for: photo)
+                        },
+                        onCellClick: { photo, flags in
+                            handleCellClick(for: photo, modifierFlags: flags)
                         },
                         onToggleBulk: { photo in
                             viewModel.toggleBulkSelection(for: photo)
@@ -378,12 +486,34 @@ struct CanvasView: View {
                         onConvertToDng: { photo in
                             viewModel.startDngConversionFlow(targetPhoto: photo)
                         },
+                        onAddToAlbum: { photo, albumId in
+                            viewModel.addPhotosToAlbum(albumId: albumId, filePaths: viewModel.targetPhotoPaths(for: photo))
+                        },
+                        onNewAlbumFromSelection: { photo in
+                            viewModel.presentNewAlbumSheet(initialPhotoPaths: viewModel.targetPhotoPaths(for: photo))
+                        },
+                        onRemoveFromActiveAlbum: { photo in
+                            if let albumId = viewModel.activeAlbumId {
+                                viewModel.removePhotosFromAlbum(albumId: albumId, filePaths: viewModel.targetPhotoPaths(for: photo))
+                            }
+                        },
+                        onReorderDropAtIndex: { movingPaths, insertionIndex in
+                            viewModel.reorderActiveAlbum(movingPaths: movingPaths, toInsertionIndex: insertionIndex)
+                        },
                         onColumnsChanged: { cols in
                             DispatchQueue.main.async {
                                 if viewModel.gridColumnCount != cols {
                                     viewModel.gridColumnCount = cols
                                 }
                             }
+                        },
+                        onExternalFileDropTargeted: { targeted in
+                            withAnimation(.easeInOut(duration: 0.15)) {
+                                isDropTargeted = targeted
+                            }
+                        },
+                        onExternalFileDrop: { urls in
+                            handleExternalFileDrop(urls)
                         }
                     )
                     .background(Color(NSColor.underPageBackgroundColor))
@@ -392,69 +522,71 @@ struct CanvasView: View {
                     
                     // 2. Detail View (Metal GPU Canvas & Docked Control Bar)
                     if viewModel.canvasMode == .detail {
-                        VStack(spacing: 0) {
-                            ZStack {
-                                Color(NSColor.underPageBackgroundColor)
-                                    .edgesIgnoringSafeArea(.all)
-                                
-                                if viewModel.previewImage != nil || viewModel.rawPreviewRecord != nil {
-                                    DetailMetalCanvasContainer(isShowingOriginal: viewModel.isShowingOriginal)
-                                        .padding(16)
-                                        .shadow(color: .black.opacity(0.3), radius: 12, x: 0, y: 6)
-                                        .overlay(
-                                            viewModel.isShowingOriginal ?
-                                            VStack {
-                                                Text("ORIGINAL RAW (AS SHOT)")
-                                                    .font(.caption)
-                                                    .fontWeight(.bold)
-                                                    .padding(.horizontal, 12)
-                                                    .padding(.vertical, 6)
-                                                    .background(Color.black.opacity(0.8))
-                                                    .foregroundColor(.white)
-                                                    .cornerRadius(4)
-                                                Spacer()
-                                            }
-                                            .padding(.top, 24) : nil
-                                        )
-                                        .overlay(alignment: .bottom) {
-                                            if viewModel.isDemosaicing && viewModel.rawPreviewRecord == nil {
-                                                HStack(spacing: 8) {
-                                                    ProgressView()
-                                                        .controlSize(.small)
-                                                    Text(viewModel.selectedPhotoIsRaw ? "Developing 14-bit RAW..." : "Loading...")
-                                                        .font(.system(size: 11, weight: .semibold))
+                        withExternalFileDrop(
+                            VStack(spacing: 0) {
+                                ZStack {
+                                    Color(NSColor.underPageBackgroundColor)
+                                        .edgesIgnoringSafeArea(.all)
+                                    
+                                    if viewModel.previewImage != nil || viewModel.rawPreviewRecord != nil {
+                                        DetailMetalCanvasContainer(isShowingOriginal: viewModel.isShowingOriginal)
+                                            .padding(16)
+                                            .shadow(color: .black.opacity(0.3), radius: 12, x: 0, y: 6)
+                                            .overlay(
+                                                viewModel.isShowingOriginal ?
+                                                VStack {
+                                                    Text("ORIGINAL RAW (AS SHOT)")
+                                                        .font(.caption)
+                                                        .fontWeight(.bold)
+                                                        .padding(.horizontal, 12)
+                                                        .padding(.vertical, 6)
+                                                        .background(Color.black.opacity(0.8))
                                                         .foregroundColor(.white)
+                                                        .cornerRadius(4)
+                                                    Spacer()
                                                 }
-                                                .padding(.horizontal, 14)
-                                                .padding(.vertical, 8)
-                                                .background(Color(red: 0.11, green: 0.11, blue: 0.12).opacity(0.92))
-                                                .cornerRadius(20)
-                                                .overlay(
-                                                    RoundedRectangle(cornerRadius: 20)
-                                                        .stroke(Color.white.opacity(0.2), lineWidth: 1)
-                                                )
-                                                .shadow(color: .black.opacity(0.35), radius: 8, x: 0, y: 2)
-                                                .padding(.bottom, 16)
-                                                .transition(.opacity.animation(.easeInOut(duration: 0.15)))
+                                                .padding(.top, 24) : nil
+                                            )
+                                            .overlay(alignment: .bottom) {
+                                                if viewModel.isDemosaicing && viewModel.rawPreviewRecord == nil {
+                                                    HStack(spacing: 8) {
+                                                        ProgressView()
+                                                            .controlSize(.small)
+                                                        Text(viewModel.selectedPhotoIsRaw ? "Developing 14-bit RAW..." : "Loading...")
+                                                            .font(.system(size: 11, weight: .semibold))
+                                                            .foregroundColor(.white)
+                                                    }
+                                                    .padding(.horizontal, 14)
+                                                    .padding(.vertical, 8)
+                                                    .background(Color(red: 0.11, green: 0.11, blue: 0.12).opacity(0.92))
+                                                    .cornerRadius(20)
+                                                    .overlay(
+                                                        RoundedRectangle(cornerRadius: 20)
+                                                            .stroke(Color.white.opacity(0.2), lineWidth: 1)
+                                                    )
+                                                    .shadow(color: .black.opacity(0.35), radius: 8, x: 0, y: 2)
+                                                    .padding(.bottom, 16)
+                                                    .transition(.opacity.animation(.easeInOut(duration: 0.15)))
+                                                }
                                             }
+                                    } else {
+                                        VStack(spacing: 12) {
+                                            ProgressView()
+                                                .controlSize(.regular)
+                                            Text(viewModel.selectedPhotoIsRaw ? "Developing 14-bit RAW..." : "Loading...")
+                                                .font(.caption)
+                                                .foregroundColor(.secondary)
                                         }
-                                } else {
-                                    VStack(spacing: 12) {
-                                        ProgressView()
-                                            .controlSize(.regular)
-                                        Text(viewModel.selectedPhotoIsRaw ? "Developing 14-bit RAW..." : "Loading...")
-                                            .font(.caption)
-                                            .foregroundColor(.secondary)
                                     }
                                 }
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                
+                                // Docked Control Bar (Never occludes the photo canvas)
+                                detailControlBar
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            
-                            // Docked Control Bar (Never occludes the photo canvas)
-                            detailControlBar
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .transition(.opacity)
+                            .transition(.opacity)
+                        )
                     }
                     
                     // 3. Floating Bulk Selection Status HUD
@@ -571,21 +703,27 @@ struct CanvasView: View {
                 .transition(.opacity.animation(.easeInOut(duration: 0.15)))
             }
         }
-        .dropDestination(for: URL.self) { urls, _ in
-            NSApplication.shared.activate(ignoringOtherApps: true)
-            return viewModel.handleDroppedURLs(urls)
+    }
+
+    private func withExternalFileDrop<Content: View>(_ content: Content) -> some View {
+        content.dropDestination(for: URL.self) { urls, _ in
+            handleExternalFileDrop(urls)
         } isTargeted: { targeted in
             withAnimation(.easeInOut(duration: 0.15)) {
                 isDropTargeted = targeted
             }
         }
     }
+
+    private func handleExternalFileDrop(_ urls: [URL]) -> Bool {
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        return viewModel.handleDroppedURLs(urls)
+    }
     
-    private func handleCellClick(for photo: PhotoRecord) {
-        let flags = NSEvent.modifierFlags
-        if flags.contains(.command) {
+    private func handleCellClick(for photo: PhotoRecord, modifierFlags: NSEvent.ModifierFlags) {
+        if modifierFlags.contains(.command) {
             viewModel.togglePhotoSelection(photo)
-        } else if flags.contains(.shift) {
+        } else if modifierFlags.contains(.shift) {
             viewModel.selectPhotoRange(to: photo)
         } else {
             if viewModel.isBulkSelectionMode {
@@ -769,9 +907,6 @@ struct GridThumbnailCell: View, Equatable {
     let isSelected: Bool
     let isActive: Bool
     let isBulkMode: Bool
-    let action: () -> Void
-    let toggleAction: () -> Void
-    let doubleClickAction: () -> Void
     
     static func == (lhs: GridThumbnailCell, rhs: GridThumbnailCell) -> Bool {
         lhs.photo.filePath == rhs.photo.filePath &&
@@ -812,18 +947,12 @@ struct GridThumbnailCell: View, Equatable {
                         .font(.system(size: 16, weight: .semibold))
                         .padding(6)
                         .shadow(color: .black.opacity(0.35), radius: 2, x: 0, y: 1)
-                        .onTapGesture {
-                            toggleAction()
-                        }
                 } else if isBulkMode {
                     Image(systemName: "circle")
                         .foregroundColor(.white.opacity(0.7))
                         .background(Circle().fill(Color.black.opacity(0.35)).padding(1))
                         .font(.system(size: 16))
                         .padding(6)
-                        .onTapGesture {
-                            toggleAction()
-                        }
                 }
             }
             
@@ -856,15 +985,6 @@ struct GridThumbnailCell: View, Equatable {
                     isActive ? (isBulkMode && !isSelected ? Color.white.opacity(0.9) : Color.accentColor) : (isSelected ? Color.accentColor.opacity(0.6) : Color.clear),
                     lineWidth: isActive ? 2.5 : 1.5
                 )
-        )
-        .contentShape(Rectangle())
-        .onTapGesture(count: 2) {
-            doubleClickAction()
-        }
-        .simultaneousGesture(
-            TapGesture().onEnded {
-                action()
-            }
         )
     }
 }

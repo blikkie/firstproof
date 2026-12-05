@@ -1084,6 +1084,11 @@ export interface EditSettings {
     vignetting_correction_enabled?: boolean;
 }
 
+export interface CollectionMembership {
+    album_name: string;
+    position: number;
+}
+
 export interface XmpData {
     rating?: number;
     status?: string;
@@ -1095,6 +1100,7 @@ export interface XmpData {
     latitude?: number;
     longitude?: number;
     edits: EditSettings;
+    collections?: CollectionMembership[];
 }
 
 export interface AutoAdjustments {

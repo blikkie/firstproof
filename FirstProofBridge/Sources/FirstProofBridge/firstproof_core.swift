@@ -657,13 +657,23 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 
 public protocol FirstProofDatabaseProtocol: AnyObject, Sendable {
     
+    func addPhotosToAlbum(albumId: Int64, filePaths: [String]) throws  -> UInt32
+    
     func close() 
+    
+    func createAlbum(name: String, description: String?) throws  -> AlbumRecord
+    
+    func deleteAlbum(albumId: Int64) throws 
     
     func deletePhotos(filePaths: [String])  -> UInt32
     
     func exportPortablePackage(sourcePhotoPaths: [String], destinationFolder: String, moveFiles: Bool) throws  -> ExportPackageReport
     
     func findDuplicateClusters()  -> [DuplicateClusterRecord]
+    
+    func getAlbumPhotoPaths(albumId: Int64)  -> [String]
+    
+    func getAlbumPhotos(albumId: Int64)  -> [PhotoRecord]
     
     func getAllPhotos()  -> [PhotoRecord]
     
@@ -680,6 +690,16 @@ public protocol FirstProofDatabaseProtocol: AnyObject, Sendable {
     func indexFolder(folderPath: String)  -> UInt32
     
     func indexFolderWithProgress(folderPath: String, progress: IndexProgressCallback?)  -> UInt32
+    
+    func listAlbums()  -> [AlbumRecord]
+    
+    func removePhotosFromAlbum(albumId: Int64, filePaths: [String]) throws  -> UInt32
+    
+    func reorderAlbumPhotos(albumId: Int64, orderedFilePaths: [String]) throws 
+    
+    func resetAlbumSequence(albumId: Int64, sortOrder: CatalogSortOrder) throws  -> [PhotoRecord]
+    
+    func updateAlbum(albumId: Int64, name: String, description: String?) throws  -> AlbumRecord
     
     func updatePhotoMetadata(filePath: String, title: String?, description: String?, creator: String?, copyright: String?, keywords: String?)  -> Bool
     
@@ -750,10 +770,41 @@ public static func `open`(dbPath: String)throws  -> FirstProofDatabase  {
     
 
     
+open func addPhotosToAlbum(albumId: Int64, filePaths: [String])throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_firstproofdatabase_add_photos_to_album(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(albumId),
+        FfiConverterSequenceString.lower(filePaths),uniffiCallStatus
+    )
+})
+}
+    
 open func close()  {try! rustCall() {
         uniffiCallStatus in
     uniffi_firstproof_core_fn_method_firstproofdatabase_close(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func createAlbum(name: String, description: String?)throws  -> AlbumRecord  {
+    return try  FfiConverterTypeAlbumRecord_lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_firstproofdatabase_create_album(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),
+        FfiConverterOptionString.lower(description),uniffiCallStatus
+    )
+})
+}
+    
+open func deleteAlbum(albumId: Int64)throws   {try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_firstproofdatabase_delete_album(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(albumId),uniffiCallStatus
     )
 }
 }
@@ -785,6 +836,26 @@ open func findDuplicateClusters() -> [DuplicateClusterRecord]  {
         uniffiCallStatus in
     uniffi_firstproof_core_fn_method_firstproofdatabase_find_duplicate_clusters(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func getAlbumPhotoPaths(albumId: Int64) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_firstproofdatabase_get_album_photo_paths(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(albumId),uniffiCallStatus
+    )
+})
+}
+    
+open func getAlbumPhotos(albumId: Int64) -> [PhotoRecord]  {
+    return try!  FfiConverterSequenceTypePhotoRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_firstproofdatabase_get_album_photos(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(albumId),uniffiCallStatus
     )
 })
 }
@@ -866,6 +937,59 @@ open func indexFolderWithProgress(folderPath: String, progress: IndexProgressCal
             self.uniffiCloneHandle(),
         FfiConverterString.lower(folderPath),
         FfiConverterOptionCallbackInterfaceIndexProgressCallback.lower(progress),uniffiCallStatus
+    )
+})
+}
+    
+open func listAlbums() -> [AlbumRecord]  {
+    return try!  FfiConverterSequenceTypeAlbumRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_firstproofdatabase_list_albums(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func removePhotosFromAlbum(albumId: Int64, filePaths: [String])throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_firstproofdatabase_remove_photos_from_album(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(albumId),
+        FfiConverterSequenceString.lower(filePaths),uniffiCallStatus
+    )
+})
+}
+    
+open func reorderAlbumPhotos(albumId: Int64, orderedFilePaths: [String])throws   {try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_firstproofdatabase_reorder_album_photos(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(albumId),
+        FfiConverterSequenceString.lower(orderedFilePaths),uniffiCallStatus
+    )
+}
+}
+    
+open func resetAlbumSequence(albumId: Int64, sortOrder: CatalogSortOrder)throws  -> [PhotoRecord]  {
+    return try  FfiConverterSequenceTypePhotoRecord.lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_firstproofdatabase_reset_album_sequence(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(albumId),
+        FfiConverterTypeCatalogSortOrder_lower(sortOrder),uniffiCallStatus
+    )
+})
+}
+    
+open func updateAlbum(albumId: Int64, name: String, description: String?)throws  -> AlbumRecord  {
+    return try  FfiConverterTypeAlbumRecord_lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_firstproofdatabase_update_album(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(albumId),
+        FfiConverterString.lower(name),
+        FfiConverterOptionString.lower(description),uniffiCallStatus
     )
 })
 }
@@ -2777,10 +2901,11 @@ public struct XmpDataRecord: Equatable, Hashable {
     public var edits: EditSettings
     public var asShotTemperature: Float?
     public var asShotTint: Float?
+    public var collections: [CollectionMembership]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(rating: Int32?, status: String, title: String?, description: String?, creator: String?, copyright: String?, keywords: [String], latitude: Double?, longitude: Double?, edits: EditSettings, asShotTemperature: Float?, asShotTint: Float?) {
+    public init(rating: Int32?, status: String, title: String?, description: String?, creator: String?, copyright: String?, keywords: [String], latitude: Double?, longitude: Double?, edits: EditSettings, asShotTemperature: Float?, asShotTint: Float?, collections: [CollectionMembership]) {
         self.rating = rating
         self.status = status
         self.title = title
@@ -2793,6 +2918,7 @@ public struct XmpDataRecord: Equatable, Hashable {
         self.edits = edits
         self.asShotTemperature = asShotTemperature
         self.asShotTint = asShotTint
+        self.collections = collections
     }
 
     
@@ -2822,7 +2948,8 @@ public struct FfiConverterTypeXmpDataRecord: FfiConverterRustBuffer {
                 longitude: FfiConverterOptionDouble.read(from: &buf), 
                 edits: FfiConverterTypeEditSettings.read(from: &buf), 
                 asShotTemperature: FfiConverterOptionFloat.read(from: &buf), 
-                asShotTint: FfiConverterOptionFloat.read(from: &buf)
+                asShotTint: FfiConverterOptionFloat.read(from: &buf), 
+                collections: FfiConverterSequenceTypeCollectionMembership.read(from: &buf)
         )
     }
 
@@ -2839,6 +2966,7 @@ public struct FfiConverterTypeXmpDataRecord: FfiConverterRustBuffer {
         FfiConverterTypeEditSettings.write(value.edits, into: &buf)
         FfiConverterOptionFloat.write(value.asShotTemperature, into: &buf)
         FfiConverterOptionFloat.write(value.asShotTint, into: &buf)
+        FfiConverterSequenceTypeCollectionMembership.write(value.collections, into: &buf)
     }
 }
 
@@ -4402,6 +4530,31 @@ fileprivate struct FfiConverterSequenceTypeAdjustmentDescriptor: FfiConverterRus
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeAlbumRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [AlbumRecord]
+
+    public static func write(_ value: [AlbumRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAlbumRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AlbumRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AlbumRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAlbumRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCameraCountRecord: FfiConverterRustBuffer {
     typealias SwiftType = [CameraCountRecord]
 
@@ -4419,6 +4572,31 @@ fileprivate struct FfiConverterSequenceTypeCameraCountRecord: FfiConverterRustBu
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCameraCountRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCollectionMembership: FfiConverterRustBuffer {
+    typealias SwiftType = [CollectionMembership]
+
+    public static func write(_ value: [CollectionMembership], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCollectionMembership.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CollectionMembership] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CollectionMembership]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCollectionMembership.read(from: &buf))
         }
         return seq
     }
@@ -5032,6 +5210,16 @@ public func renameGlobalLut(idOrPath: String, newTitle: String)throws  -> LutRec
     )
 })
 }
+public func reorderSequencePaths(currentOrder: [String], movingPaths: [String], insertionIndex: UInt32) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_reorder_sequence_paths(
+        FfiConverterSequenceString.lower(currentOrder),
+        FfiConverterSequenceString.lower(movingPaths),
+        FfiConverterUInt32.lower(insertionIndex),uniffiCallStatus
+    )
+})
+}
 public func resolveCatalogPath(folderPath: String, portable: Bool) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
@@ -5065,6 +5253,16 @@ public func setActiveHistogramRawBuffer(width: UInt32, height: UInt32, data: Dat
         FfiConverterData.lower(data),uniffiCallStatus
     )
 }
+}
+public func sortCatalogPhotos(photos: [PhotoRecord], sortOrder: CatalogSortOrder, customOrderPaths: [String]) -> [PhotoRecord]  {
+    return try!  FfiConverterSequenceTypePhotoRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_sort_catalog_photos(
+        FfiConverterSequenceTypePhotoRecord.lower(photos),
+        FfiConverterTypeCatalogSortOrder_lower(sortOrder),
+        FfiConverterSequenceString.lower(customOrderPaths),uniffiCallStatus
+    )
+})
 }
 public func writeXmp(path: String, record: XmpDataRecord) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
@@ -5291,6 +5489,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_rename_global_lut() != 43728) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_func_reorder_sequence_paths() != 6235) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_func_resolve_catalog_path() != 28769) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5303,6 +5504,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_set_active_histogram_raw_buffer() != 23821) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_func_sort_catalog_photos() != 49214) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_func_write_xmp() != 9051) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5312,7 +5516,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_evaluate_curve_lut() != 29254) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_add_photos_to_album() != 61007) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_method_firstproofdatabase_close() != 28916) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_create_album() != 22255) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_delete_album() != 31426) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_firstproofdatabase_delete_photos() != 40984) {
@@ -5322,6 +5535,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_firstproofdatabase_find_duplicate_clusters() != 21224) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_album_photo_paths() != 16814) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_album_photos() != 2916) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_all_photos() != 62926) {
@@ -5346,6 +5565,21 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_firstproofdatabase_index_folder_with_progress() != 43336) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_list_albums() != 16999) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_remove_photos_from_album() != 52566) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_reorder_album_photos() != 25145) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_reset_album_sequence() != 21859) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_update_album() != 44344) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_firstproofdatabase_update_photo_metadata() != 6185) {

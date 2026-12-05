@@ -715,6 +715,76 @@ public func FfiConverterTypeAdjustmentDescriptor_lower(_ value: AdjustmentDescri
 }
 
 
+public struct AlbumRecord: Equatable, Hashable {
+    public var id: Int64
+    public var name: String
+    public var description: String?
+    public var photoCount: UInt32
+    public var createdAt: Int64
+    public var updatedAt: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: Int64, name: String, description: String?, photoCount: UInt32, createdAt: Int64, updatedAt: Int64) {
+        self.id = id
+        self.name = name
+        self.description = description
+        self.photoCount = photoCount
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AlbumRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAlbumRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AlbumRecord {
+        return
+            try AlbumRecord(
+                id: FfiConverterInt64.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                description: FfiConverterOptionString.read(from: &buf), 
+                photoCount: FfiConverterUInt32.read(from: &buf), 
+                createdAt: FfiConverterInt64.read(from: &buf), 
+                updatedAt: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AlbumRecord, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterOptionString.write(value.description, into: &buf)
+        FfiConverterUInt32.write(value.photoCount, into: &buf)
+        FfiConverterInt64.write(value.createdAt, into: &buf)
+        FfiConverterInt64.write(value.updatedAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAlbumRecord_lift(_ buf: RustBuffer) throws -> AlbumRecord {
+    return try FfiConverterTypeAlbumRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAlbumRecord_lower(_ value: AlbumRecord) -> RustBuffer {
+    return FfiConverterTypeAlbumRecord.lower(value)
+}
+
+
 public struct AllCurvesLutRecord: Equatable, Hashable {
     public var master: [Float]
     public var red: [Float]
@@ -828,6 +898,60 @@ public func FfiConverterTypeCameraCountRecord_lift(_ buf: RustBuffer) throws -> 
 #endif
 public func FfiConverterTypeCameraCountRecord_lower(_ value: CameraCountRecord) -> RustBuffer {
     return FfiConverterTypeCameraCountRecord.lower(value)
+}
+
+
+public struct CollectionMembership: Equatable, Hashable {
+    public var albumName: String
+    public var position: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(albumName: String, position: UInt32) {
+        self.albumName = albumName
+        self.position = position
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CollectionMembership: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCollectionMembership: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CollectionMembership {
+        return
+            try CollectionMembership(
+                albumName: FfiConverterString.read(from: &buf), 
+                position: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CollectionMembership, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.albumName, into: &buf)
+        FfiConverterUInt32.write(value.position, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCollectionMembership_lift(_ buf: RustBuffer) throws -> CollectionMembership {
+    return try FfiConverterTypeCollectionMembership.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCollectionMembership_lower(_ value: CollectionMembership) -> RustBuffer {
+    return FfiConverterTypeCollectionMembership.lower(value)
 }
 
 
@@ -1748,10 +1872,11 @@ public struct XmpData: Equatable, Hashable {
     public var edits: EditSettings
     public var asShotTemperature: Float?
     public var asShotTint: Float?
+    public var collections: [CollectionMembership]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(rating: Int32?, status: String, title: String?, description: String?, creator: String?, copyright: String?, keywords: [String], latitude: Double?, longitude: Double?, edits: EditSettings, asShotTemperature: Float?, asShotTint: Float?) {
+    public init(rating: Int32?, status: String, title: String?, description: String?, creator: String?, copyright: String?, keywords: [String], latitude: Double?, longitude: Double?, edits: EditSettings, asShotTemperature: Float?, asShotTint: Float?, collections: [CollectionMembership]) {
         self.rating = rating
         self.status = status
         self.title = title
@@ -1764,6 +1889,7 @@ public struct XmpData: Equatable, Hashable {
         self.edits = edits
         self.asShotTemperature = asShotTemperature
         self.asShotTint = asShotTint
+        self.collections = collections
     }
 
     
@@ -1793,7 +1919,8 @@ public struct FfiConverterTypeXmpData: FfiConverterRustBuffer {
                 longitude: FfiConverterOptionDouble.read(from: &buf), 
                 edits: FfiConverterTypeEditSettings.read(from: &buf), 
                 asShotTemperature: FfiConverterOptionFloat.read(from: &buf), 
-                asShotTint: FfiConverterOptionFloat.read(from: &buf)
+                asShotTint: FfiConverterOptionFloat.read(from: &buf), 
+                collections: FfiConverterSequenceTypeCollectionMembership.read(from: &buf)
         )
     }
 
@@ -1810,6 +1937,7 @@ public struct FfiConverterTypeXmpData: FfiConverterRustBuffer {
         FfiConverterTypeEditSettings.write(value.edits, into: &buf)
         FfiConverterOptionFloat.write(value.asShotTemperature, into: &buf)
         FfiConverterOptionFloat.write(value.asShotTint, into: &buf)
+        FfiConverterSequenceTypeCollectionMembership.write(value.collections, into: &buf)
     }
 }
 
@@ -1827,6 +1955,93 @@ public func FfiConverterTypeXmpData_lift(_ buf: RustBuffer) throws -> XmpData {
 public func FfiConverterTypeXmpData_lower(_ value: XmpData) -> RustBuffer {
     return FfiConverterTypeXmpData.lower(value)
 }
+
+
+
+public enum CatalogSortOrder: Equatable, Hashable {
+    
+    case dateNewest
+    case dateOldest
+    case fileName
+    case ratingDescending
+    case customSequence
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CatalogSortOrder: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCatalogSortOrder: FfiConverterRustBuffer {
+    typealias SwiftType = CatalogSortOrder
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CatalogSortOrder {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .dateNewest
+        
+        case 2: return .dateOldest
+        
+        case 3: return .fileName
+        
+        case 4: return .ratingDescending
+        
+        case 5: return .customSequence
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CatalogSortOrder, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .dateNewest:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .dateOldest:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .fileName:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .ratingDescending:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .customSequence:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCatalogSortOrder_lift(_ buf: RustBuffer) throws -> CatalogSortOrder {
+    return try FfiConverterTypeCatalogSortOrder.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCatalogSortOrder_lower(_ value: CatalogSortOrder) -> RustBuffer {
+    return FfiConverterTypeCatalogSortOrder.lower(value)
+}
+
 
 
 
@@ -3214,6 +3429,31 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCollectionMembership: FfiConverterRustBuffer {
+    typealias SwiftType = [CollectionMembership]
+
+    public static func write(_ value: [CollectionMembership], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCollectionMembership.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CollectionMembership] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CollectionMembership]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCollectionMembership.read(from: &buf))
         }
         return seq
     }

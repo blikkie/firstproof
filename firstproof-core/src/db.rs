@@ -1,5 +1,8 @@
+use firstproof_engine::{AlbumRecord, CatalogSortOrder, CollectionMembership};
 use rayon::prelude::*;
 use rusqlite::{params, Connection, OptionalExtension, Result};
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -7,12 +10,26 @@ use std::time::SystemTime;
 use walkdir::WalkDir;
 
 use crate::raw;
+use crate::raw_decoder::{RawDecoder, RawlerDecoder};
 use crate::takeout;
 use crate::xmp;
 
-pub const CURRENT_METADATA_VERSION: i32 = 2;
+pub const CURRENT_METADATA_VERSION: i32 = 3;
 pub const FULL_EXIF_RESCAN_VERSION: i32 = 1;
 const INDEX_CHUNK_SIZE: usize = 150;
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+struct CollectionsManifest {
+    version: u32,
+    albums: Vec<AlbumManifestEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct AlbumManifestEntry {
+    name: String,
+    description: Option<String>,
+}
 
 #[derive(Debug, Clone, Copy)]
 struct CachedFileState {
@@ -26,6 +43,7 @@ struct IndexedPhotoEntry {
     record: PhotoRecord,
     has_edits: bool,
     xmp_mtime: i64,
+    collections: Vec<CollectionMembership>,
 }
 
 struct XmpRefreshEntry {
@@ -42,6 +60,7 @@ struct XmpRefreshEntry {
     keywords: Option<String>,
     latitude: Option<f64>,
     longitude: Option<f64>,
+    collections: Vec<CollectionMembership>,
     updated_at: i64,
 }
 
@@ -77,6 +96,7 @@ pub struct PhotoRecord {
 
 pub struct Database {
     conn: Mutex<Connection>,
+    db_path: Option<PathBuf>,
 }
 
 impl Database {
@@ -130,8 +150,12 @@ impl Database {
 
         let db = Database {
             conn: Mutex::new(conn),
+            db_path: Some(db_path.to_path_buf()),
         };
         db.init_schema()?;
+        if let Err(err) = db.restore_album_descriptions_from_manifest() {
+            eprintln!("Warning: failed to restore album descriptions from manifest: {err}");
+        }
 
         // If a legacy LumenBox catalog exists, migrate records safely using pure SQL ATTACH
         let legacy_db = db_path
@@ -180,8 +204,10 @@ impl Database {
     /// Creates in-memory database for testing
     pub fn open_in_memory() -> Result<Self> {
         let conn = Connection::open_in_memory()?;
+        conn.execute_batch("PRAGMA foreign_keys = ON;")?;
         let db = Database {
             conn: Mutex::new(conn),
+            db_path: None,
         };
         db.init_schema()?;
         Ok(db)
@@ -240,8 +266,32 @@ impl Database {
         let _ = conn.execute("ALTER TABLE photos ADD COLUMN metadata_version INTEGER NOT NULL DEFAULT 1;", []);
         conn.execute_batch(
             "CREATE INDEX IF NOT EXISTS idx_photos_has_edits ON photos(has_edits);
-             CREATE INDEX IF NOT EXISTS idx_photos_metadata_version ON photos(metadata_version);",
+             CREATE INDEX IF NOT EXISTS idx_photos_metadata_version ON photos(metadata_version);
+
+             CREATE TABLE IF NOT EXISTS albums (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                 description TEXT,
+                 created_at INTEGER NOT NULL,
+                 updated_at INTEGER NOT NULL
+             );
+
+             CREATE TABLE IF NOT EXISTS album_photos (
+                 album_id INTEGER NOT NULL,
+                 file_path TEXT NOT NULL,
+                 position INTEGER NOT NULL,
+                 added_at INTEGER NOT NULL,
+                 PRIMARY KEY (album_id, file_path),
+                 FOREIGN KEY (album_id) REFERENCES albums(id) ON DELETE CASCADE,
+                 FOREIGN KEY (file_path) REFERENCES photos(file_path) ON DELETE CASCADE ON UPDATE CASCADE
+             );
+
+             CREATE INDEX IF NOT EXISTS idx_album_photos_order
+                 ON album_photos(album_id, position ASC, file_path ASC);
+             CREATE INDEX IF NOT EXISTS idx_album_photos_file_path
+                 ON album_photos(file_path);",
         )?;
+        let _ = conn.execute("ALTER TABLE albums ADD COLUMN description TEXT;", []);
 
         Ok(())
     }
@@ -390,6 +440,7 @@ impl Database {
                                         keywords,
                                         latitude: xmp_data.latitude,
                                         longitude: xmp_data.longitude,
+                                        collections: xmp_data.collections,
                                         updated_at: now,
                                     });
                                 }
@@ -408,6 +459,7 @@ impl Database {
                                 keywords: None,
                                 latitude: None,
                                 longitude: None,
+                                collections: Vec::new(),
                                 updated_at: now,
                             })
                         }
@@ -479,6 +531,7 @@ impl Database {
                             let mut xmp_mtime = 0;
                             let mut rating = None;
                             let mut status = "None".to_string();
+                            let mut collections = Vec::new();
 
                             if let Some((xmp_path, mtime)) = sidecar {
                                 if let Ok(xmp_data) = xmp::read_xmp_file(xmp_path) {
@@ -514,6 +567,7 @@ impl Database {
                                     if !xmp_data.keywords.is_empty() {
                                         keywords = Some(xmp_data.keywords.join(", "));
                                     }
+                                    collections = xmp_data.collections;
                                 }
                             }
 
@@ -568,6 +622,7 @@ impl Database {
                                 },
                                 has_edits,
                                 xmp_mtime,
+                                collections,
                             })
                         }
                         WorkItem::XmpOnly { .. } => None,
@@ -581,6 +636,8 @@ impl Database {
                 }
             }
         }
+
+        let _ = self.restore_album_descriptions_from_manifest();
 
         Ok(total_candidates)
     }
@@ -685,6 +742,12 @@ impl Database {
                         item.file_path,
                     ])?;
                 }
+                Self::reconcile_photo_collections_in_tx(
+                    &tx,
+                    &item.file_path,
+                    &item.collections,
+                    item.updated_at,
+                )?;
             }
         }
         tx.commit()?;
@@ -770,6 +833,12 @@ impl Database {
                     p.created_at,
                     p.updated_at,
                 ])?;
+                Self::reconcile_photo_collections_in_tx(
+                    &tx,
+                    &p.file_path,
+                    &entry.collections,
+                    p.updated_at,
+                )?;
             }
         }
         tx.commit()?;
@@ -969,6 +1038,735 @@ impl Database {
                 .iter()
                 .map(|(mk, md)| (mk.as_deref(), md.as_deref())),
         ))
+    }
+
+    fn reconcile_photo_collections_in_tx(
+        tx: &rusqlite::Transaction<'_>,
+        file_path: &str,
+        collections: &[CollectionMembership],
+        now: i64,
+    ) -> Result<()> {
+        tx.execute("DELETE FROM album_photos WHERE file_path = ?1", params![file_path])?;
+        if collections.is_empty() {
+            return Ok(());
+        }
+        let mut stmt_album = tx.prepare_cached(
+            "INSERT OR IGNORE INTO albums (name, description, created_at, updated_at)
+             VALUES (?1, NULL, ?2, ?2)",
+        )?;
+        let mut stmt_album_id = tx.prepare_cached(
+            "SELECT id FROM albums WHERE name = ?1",
+        )?;
+        let mut stmt_insert = tx.prepare_cached(
+            "INSERT OR REPLACE INTO album_photos (album_id, file_path, position, added_at)
+             VALUES (?1, ?2, ?3, ?4)",
+        )?;
+        for membership in collections {
+            let trimmed = membership.album_name.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            stmt_album.execute(params![trimmed, now])?;
+            let album_id: i64 = stmt_album_id.query_row(params![trimmed], |row| row.get(0))?;
+            stmt_insert.execute(params![album_id, file_path, membership.position as i64, now])?;
+        }
+        Ok(())
+    }
+
+    fn collections_manifest_path(&self) -> Option<PathBuf> {
+        self.db_path
+            .as_ref()
+            .and_then(|p| p.parent().map(|dir| dir.join("collections.json")))
+    }
+
+    fn write_collections_manifest(&self) -> std::io::Result<()> {
+        let Some(manifest_path) = self.collections_manifest_path() else {
+            return Ok(());
+        };
+        let albums = {
+            let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            let mut stmt = conn
+                .prepare("SELECT name, description FROM albums ORDER BY LOWER(name) ASC")
+                .map_err(std::io::Error::other)?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok(AlbumManifestEntry {
+                        name: row.get(0)?,
+                        description: row.get(1)?,
+                    })
+                })
+                .map_err(std::io::Error::other)?;
+            let mut list = Vec::new();
+            for row in rows.flatten() {
+                list.push(row);
+            }
+            list
+        };
+
+        let manifest = CollectionsManifest {
+            version: 1,
+            albums,
+        };
+        if let Some(parent) = manifest_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let json = serde_json::to_string_pretty(&manifest).map_err(std::io::Error::other)?;
+        let tmp_path = manifest_path.with_extension("json.tmp");
+        fs::write(&tmp_path, json)?;
+        fs::rename(tmp_path, manifest_path)?;
+        Ok(())
+    }
+
+    fn restore_album_descriptions_from_manifest(&self) -> Result<()> {
+        let Some(manifest_path) = self.collections_manifest_path() else {
+            return Ok(());
+        };
+        let Ok(raw) = fs::read_to_string(&manifest_path) else {
+            return Ok(());
+        };
+        let Ok(manifest) = serde_json::from_str::<CollectionsManifest>(&raw) else {
+            return Ok(());
+        };
+        let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let tx = conn.transaction()?;
+        {
+            let mut stmt = tx.prepare_cached(
+                "UPDATE albums SET description = ?1 WHERE name = ?2 AND (description IS NULL OR description = '')",
+            )?;
+            for entry in manifest.albums {
+                if let Some(desc) = entry.description {
+                    if !desc.trim().is_empty() {
+                        stmt.execute(params![desc, entry.name])?;
+                    }
+                }
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn list_albums(&self) -> Result<Vec<AlbumRecord>> {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = conn.prepare(
+            "SELECT a.id, a.name, a.description, COUNT(ap.file_path) AS photo_count, a.created_at, a.updated_at
+             FROM albums a
+             LEFT JOIN album_photos ap ON ap.album_id = a.id
+             GROUP BY a.id
+             ORDER BY LOWER(a.name) ASC, a.name ASC",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok(AlbumRecord {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                description: row.get(2)?,
+                photo_count: row.get::<_, i64>(3)?.max(0) as u32,
+                created_at: row.get(4)?,
+                updated_at: row.get(5)?,
+            })
+        })?;
+        let mut albums = Vec::new();
+        for row in rows {
+            albums.push(row?);
+        }
+        Ok(albums)
+    }
+
+    pub fn create_album(&self, name: &str, description: Option<&str>) -> std::result::Result<AlbumRecord, String> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            return Err("Album name cannot be empty".to_string());
+        }
+        let normalized_desc = description
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        let now = current_timestamp();
+
+        let id = {
+            let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            conn.execute(
+                "INSERT INTO albums (name, description, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)",
+                params![trimmed, normalized_desc, now],
+            )
+            .map_err(|e| format!("Failed to create album '{}': {}", trimmed, e))?;
+            conn.last_insert_rowid()
+        };
+
+        if let Err(err) = self.write_collections_manifest() {
+            eprintln!("Warning: failed to write collections manifest: {err}");
+        }
+        Ok(AlbumRecord {
+            id,
+            name: trimmed.to_string(),
+            description: normalized_desc,
+            photo_count: 0,
+            created_at: now,
+            updated_at: now,
+        })
+    }
+
+    pub fn update_album(
+        &self,
+        album_id: i64,
+        name: &str,
+        description: Option<&str>,
+    ) -> std::result::Result<AlbumRecord, String> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            return Err("Album name cannot be empty".to_string());
+        }
+        let normalized_desc = description
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        let now = current_timestamp();
+
+        let (old_name, member_paths) = {
+            let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            let old_name: String = conn
+                .query_row(
+                    "SELECT name FROM albums WHERE id = ?1",
+                    params![album_id],
+                    |r| r.get(0),
+                )
+                .map_err(|e| format!("Album {} not found: {}", album_id, e))?;
+            conn.execute(
+                "UPDATE albums SET name = ?1, description = ?2, updated_at = ?3 WHERE id = ?4",
+                params![trimmed, normalized_desc, now, album_id],
+            )
+            .map_err(|e| format!("Failed to update album '{}': {}", trimmed, e))?;
+
+            let mut paths = Vec::new();
+            if old_name != trimmed {
+                let mut stmt = conn
+                    .prepare("SELECT file_path FROM album_photos WHERE album_id = ?1")
+                    .map_err(|e| e.to_string())?;
+                let rows = stmt
+                    .query_map(params![album_id], |r| r.get::<_, String>(0))
+                    .map_err(|e| e.to_string())?;
+                for r in rows.flatten() {
+                    paths.push(r);
+                }
+            }
+            (old_name, paths)
+        };
+
+        if let Err(err) = self.write_collections_manifest() {
+            eprintln!("Warning: failed to write collections manifest: {err}");
+        }
+        if old_name != trimmed && !member_paths.is_empty() {
+            if let Err(err) = self.sync_photo_collections_to_xmp(&member_paths) {
+                eprintln!("Warning: failed to sync renamed album to XMP: {err}");
+            }
+        }
+
+        let albums = self.list_albums().map_err(|e| e.to_string())?;
+        albums
+            .into_iter()
+            .find(|a| a.id == album_id)
+            .ok_or_else(|| format!("Album {} missing after update", album_id))
+    }
+
+    pub fn delete_album(&self, album_id: i64) -> std::result::Result<(), String> {
+        let member_paths = {
+            let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            let mut paths = Vec::new();
+            {
+                let mut stmt = conn
+                    .prepare("SELECT file_path FROM album_photos WHERE album_id = ?1")
+                    .map_err(|e| e.to_string())?;
+                let rows = stmt
+                    .query_map(params![album_id], |r| r.get::<_, String>(0))
+                    .map_err(|e| e.to_string())?;
+                for r in rows.flatten() {
+                    paths.push(r);
+                }
+            }
+            let tx = conn.transaction().map_err(|e| e.to_string())?;
+            tx.execute("DELETE FROM album_photos WHERE album_id = ?1", params![album_id])
+                .map_err(|e| e.to_string())?;
+            tx.execute("DELETE FROM albums WHERE id = ?1", params![album_id])
+                .map_err(|e| e.to_string())?;
+            tx.commit().map_err(|e| e.to_string())?;
+            paths
+        };
+
+        if let Err(err) = self.write_collections_manifest() {
+            eprintln!("Warning: failed to write collections manifest: {err}");
+        }
+        if !member_paths.is_empty() {
+            if let Err(err) = self.sync_photo_collections_to_xmp(&member_paths) {
+                eprintln!("Warning: failed to sync deleted album to XMP: {err}");
+            }
+        }
+        Ok(())
+    }
+
+    pub fn add_photos_to_album(
+        &self,
+        album_id: i64,
+        file_paths: &[String],
+    ) -> std::result::Result<u32, String> {
+        if file_paths.is_empty() {
+            return Ok(0);
+        }
+        let now = current_timestamp();
+        let added_paths = {
+            let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            let tx = conn.transaction().map_err(|e| e.to_string())?;
+            let max_pos: Option<i64> = tx
+                .query_row(
+                    "SELECT MAX(position) FROM album_photos WHERE album_id = ?1",
+                    params![album_id],
+                    |r| r.get(0),
+                )
+                .map_err(|e| e.to_string())?;
+            let mut next_pos = max_pos.map(|p| p + 1).unwrap_or(0);
+            let mut added = Vec::new();
+
+            {
+                let mut check_photo = tx
+                    .prepare_cached("SELECT 1 FROM photos WHERE file_path = ?1")
+                    .map_err(|e| e.to_string())?;
+                let mut check_member = tx
+                    .prepare_cached(
+                        "SELECT 1 FROM album_photos WHERE album_id = ?1 AND file_path = ?2",
+                    )
+                    .map_err(|e| e.to_string())?;
+                let mut insert = tx
+                    .prepare_cached(
+                        "INSERT INTO album_photos (album_id, file_path, position, added_at)
+                         VALUES (?1, ?2, ?3, ?4)",
+                    )
+                    .map_err(|e| e.to_string())?;
+
+                for path in file_paths {
+                    let exists_in_db: bool = check_photo
+                        .query_row(params![path], |_| Ok(true))
+                        .optional()
+                        .map_err(|e| e.to_string())?
+                        .unwrap_or(false);
+                    if !exists_in_db {
+                        continue;
+                    }
+                    let already_member: bool = check_member
+                        .query_row(params![album_id, path], |_| Ok(true))
+                        .optional()
+                        .map_err(|e| e.to_string())?
+                        .unwrap_or(false);
+                    if already_member {
+                        continue;
+                    }
+                    insert
+                        .execute(params![album_id, path, next_pos, now])
+                        .map_err(|e| e.to_string())?;
+                    next_pos += 1;
+                    added.push(path.clone());
+                }
+            }
+
+            if !added.is_empty() {
+                tx.execute(
+                    "UPDATE albums SET updated_at = ?1 WHERE id = ?2",
+                    params![now, album_id],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+            tx.commit().map_err(|e| e.to_string())?;
+            added
+        };
+
+        if !added_paths.is_empty() {
+            if let Err(err) = self.sync_photo_collections_to_xmp(&added_paths) {
+                eprintln!("Warning: failed to sync added album photos to XMP: {err}");
+            }
+        }
+        Ok(added_paths.len() as u32)
+    }
+
+    pub fn remove_photos_from_album(
+        &self,
+        album_id: i64,
+        file_paths: &[String],
+    ) -> std::result::Result<u32, String> {
+        if file_paths.is_empty() {
+            return Ok(0);
+        }
+        let now = current_timestamp();
+        let (removed_count, paths_to_sync) = {
+            let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            let tx = conn.transaction().map_err(|e| e.to_string())?;
+            let mut removed = 0u32;
+            let mut touched = Vec::new();
+
+            {
+                let mut del = tx
+                    .prepare_cached(
+                        "DELETE FROM album_photos WHERE album_id = ?1 AND file_path = ?2",
+                    )
+                    .map_err(|e| e.to_string())?;
+                for path in file_paths {
+                    let changes = del.execute(params![album_id, path]).map_err(|e| e.to_string())?;
+                    if changes > 0 {
+                        removed += changes as u32;
+                        touched.push(path.clone());
+                    }
+                }
+            }
+
+            if removed > 0 {
+                let mut remaining: Vec<(String, i64)> = Vec::new();
+                {
+                    let mut stmt = tx
+                        .prepare(
+                            "SELECT file_path, position FROM album_photos
+                             WHERE album_id = ?1
+                             ORDER BY position ASC, file_path ASC",
+                        )
+                        .map_err(|e| e.to_string())?;
+                    let rows = stmt
+                        .query_map(params![album_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
+                        .map_err(|e| e.to_string())?;
+                    for r in rows.flatten() {
+                        remaining.push(r);
+                    }
+                }
+                {
+                    let mut upd = tx
+                        .prepare_cached(
+                            "UPDATE album_photos SET position = ?1 WHERE album_id = ?2 AND file_path = ?3",
+                        )
+                        .map_err(|e| e.to_string())?;
+                    for (idx, (path, old_pos)) in remaining.into_iter().enumerate() {
+                        let new_pos = idx as i64;
+                        if new_pos != old_pos {
+                            upd.execute(params![new_pos, album_id, path])
+                                .map_err(|e| e.to_string())?;
+                            touched.push(path);
+                        }
+                    }
+                }
+                tx.execute(
+                    "UPDATE albums SET updated_at = ?1 WHERE id = ?2",
+                    params![now, album_id],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+
+            tx.commit().map_err(|e| e.to_string())?;
+            (removed, touched)
+        };
+
+        if !paths_to_sync.is_empty() {
+            if let Err(err) = self.sync_photo_collections_to_xmp(&paths_to_sync) {
+                eprintln!("Warning: failed to sync removed album photos to XMP: {err}");
+            }
+        }
+        Ok(removed_count)
+    }
+
+    pub fn reorder_album_photos(
+        &self,
+        album_id: i64,
+        ordered_file_paths: &[String],
+    ) -> std::result::Result<(), String> {
+        let now = current_timestamp();
+        let changed_paths = {
+            let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            let tx = conn.transaction().map_err(|e| e.to_string())?;
+
+            let mut existing_positions: HashMap<String, i64> = HashMap::new();
+            let mut existing_order: Vec<String> = Vec::new();
+            {
+                let mut stmt = tx
+                    .prepare(
+                        "SELECT file_path, position FROM album_photos
+                         WHERE album_id = ?1
+                         ORDER BY position ASC, file_path ASC",
+                    )
+                    .map_err(|e| e.to_string())?;
+                let rows = stmt
+                    .query_map(params![album_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
+                    .map_err(|e| e.to_string())?;
+                for r in rows.flatten() {
+                    existing_positions.insert(r.0.clone(), r.1);
+                    existing_order.push(r.0);
+                }
+            }
+
+            let mut seen: HashSet<String> = HashSet::new();
+            let mut final_order: Vec<String> = Vec::with_capacity(existing_order.len());
+            for path in ordered_file_paths {
+                if existing_positions.contains_key(path) && seen.insert(path.clone()) {
+                    final_order.push(path.clone());
+                }
+            }
+            for path in existing_order {
+                if seen.insert(path.clone()) {
+                    final_order.push(path);
+                }
+            }
+
+            let mut changed = Vec::new();
+            {
+                let mut upd = tx
+                    .prepare_cached(
+                        "UPDATE album_photos SET position = ?1 WHERE album_id = ?2 AND file_path = ?3",
+                    )
+                    .map_err(|e| e.to_string())?;
+                for (idx, path) in final_order.iter().enumerate() {
+                    let new_pos = idx as i64;
+                    if existing_positions.get(path).copied() != Some(new_pos) {
+                        upd.execute(params![new_pos, album_id, path])
+                            .map_err(|e| e.to_string())?;
+                        changed.push(path.clone());
+                    }
+                }
+            }
+            if !changed.is_empty() {
+                tx.execute(
+                    "UPDATE albums SET updated_at = ?1 WHERE id = ?2",
+                    params![now, album_id],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+            tx.commit().map_err(|e| e.to_string())?;
+            changed
+        };
+
+        if !changed_paths.is_empty() {
+            if let Err(err) = self.sync_photo_collections_to_xmp(&changed_paths) {
+                eprintln!("Warning: failed to sync reordered album photos to XMP: {err}");
+            }
+        }
+        Ok(())
+    }
+
+    pub fn get_album_photo_paths(&self, album_id: i64) -> Result<Vec<String>> {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = conn.prepare(
+            "SELECT file_path FROM album_photos WHERE album_id = ?1 ORDER BY position ASC, file_path ASC",
+        )?;
+        let rows = stmt.query_map(params![album_id], |r| r.get::<_, String>(0))?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
+    }
+
+    pub fn get_album_photos(&self, album_id: i64) -> Result<Vec<PhotoRecord>> {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = conn.prepare(
+            "SELECT p.id, p.file_path, p.file_name, p.file_size, p.modified_time,
+                    p.camera_make, p.camera_model, p.lens_model, p.iso, p.aperture, p.shutter_speed, p.focal_length,
+                    p.taken_time, p.latitude, p.longitude, p.title, p.description, p.creator, p.copyright, p.keywords, p.rating, p.status,
+                    p.has_xmp, p.has_takeout, p.created_at, p.updated_at
+             FROM photos p
+             INNER JOIN album_photos ap ON ap.file_path = p.file_path
+             WHERE ap.album_id = ?1
+             ORDER BY ap.position ASC, p.file_path ASC",
+        )?;
+
+        let photo_iter = stmt.query_map(params![album_id], |row| {
+            Ok(PhotoRecord {
+                id: row.get(0)?,
+                file_path: row.get(1)?,
+                file_name: row.get(2)?,
+                file_size: row.get(3)?,
+                modified_time: row.get(4)?,
+                camera_make: row.get(5)?,
+                camera_model: row.get(6)?,
+                lens_model: row.get(7)?,
+                iso: row.get(8)?,
+                aperture: row.get(9)?,
+                shutter_speed: row.get(10)?,
+                focal_length: row.get(11)?,
+                taken_time: row.get(12)?,
+                latitude: row.get(13)?,
+                longitude: row.get(14)?,
+                title: row.get(15)?,
+                description: row.get(16)?,
+                creator: row.get(17)?,
+                copyright: row.get(18)?,
+                keywords: row.get(19)?,
+                rating: row.get(20)?,
+                status: row.get(21)?,
+                has_xmp: row.get::<_, i32>(22)? != 0,
+                has_takeout: row.get::<_, i32>(23)? != 0,
+                created_at: row.get(24)?,
+                updated_at: row.get(25)?,
+            })
+        })?;
+
+        let mut photos = Vec::new();
+        for p in photo_iter {
+            photos.push(p?);
+        }
+        Ok(photos)
+    }
+
+    pub fn reset_album_sequence(
+        &self,
+        album_id: i64,
+        sort_order: CatalogSortOrder,
+    ) -> std::result::Result<Vec<PhotoRecord>, String> {
+        let mut photos = self.get_album_photos(album_id).map_err(|e| e.to_string())?;
+        if sort_order != CatalogSortOrder::CustomSequence {
+            sort_photo_records(&mut photos, sort_order, &[]);
+        }
+        let ordered_paths: Vec<String> = photos.iter().map(|p| p.file_path.clone()).collect();
+        self.reorder_album_photos(album_id, &ordered_paths)?;
+        Ok(photos)
+    }
+
+    pub fn sync_photo_collections_to_xmp(&self, file_paths: &[String]) -> Result<u32> {
+        if file_paths.is_empty() {
+            return Ok(0);
+        }
+        struct SyncTarget {
+            file_path: String,
+            memberships: Vec<CollectionMembership>,
+            fallback_photo: Option<PhotoRecord>,
+        }
+
+        let unique_paths: Vec<String> = {
+            let mut seen = HashSet::new();
+            file_paths
+                .iter()
+                .filter(|p| seen.insert((*p).clone()))
+                .cloned()
+                .collect()
+        };
+
+        let targets: Vec<SyncTarget> = {
+            let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            let mut stmt_cols = conn.prepare(
+                "SELECT a.name, ap.position
+                 FROM album_photos ap
+                 INNER JOIN albums a ON a.id = ap.album_id
+                 WHERE ap.file_path = ?1
+                 ORDER BY LOWER(a.name) ASC, a.name ASC",
+            )?;
+            let mut out = Vec::new();
+            for path in unique_paths {
+                let mut memberships = Vec::new();
+                let rows = stmt_cols.query_map(params![path], |row| {
+                    Ok(CollectionMembership {
+                        album_name: row.get(0)?,
+                        position: row.get::<_, i64>(1)?.max(0) as u32,
+                    })
+                })?;
+                for r in rows.flatten() {
+                    memberships.push(r);
+                }
+                // Fetch fallback photo metadata only inside same conn scope if needed
+                out.push((path, memberships));
+            }
+            drop(stmt_cols);
+            drop(conn);
+
+            let mut enriched = Vec::with_capacity(out.len());
+            for (path, memberships) in out {
+                let fallback_photo = if Path::new(&path).exists() {
+                    self.get_photo(&path).ok().flatten()
+                } else {
+                    None
+                };
+                enriched.push(SyncTarget {
+                    file_path: path,
+                    memberships,
+                    fallback_photo,
+                });
+            }
+            enriched
+        };
+
+        let updated: Vec<(String, i64)> = targets
+            .into_par_iter()
+            .filter_map(|target| {
+                let p = Path::new(&target.file_path);
+                if !p.exists() {
+                    return None;
+                }
+
+                let existing = xmp::read_xmp_file(p).ok();
+                if existing.is_none() && target.memberships.is_empty() {
+                    return None;
+                }
+
+                let mut data = match existing {
+                    Some(d) => d,
+                    None => {
+                        let mut d = firstproof_engine::XmpData::default();
+                        if let Some(photo) = &target.fallback_photo {
+                            d.rating = photo.rating;
+                            d.status = photo.status.clone();
+                            d.title = photo.title.clone();
+                            d.description = photo.description.clone();
+                            d.creator = photo.creator.clone();
+                            d.copyright = photo.copyright.clone();
+                            d.latitude = photo.latitude;
+                            d.longitude = photo.longitude;
+                            if let Some(kw) = &photo.keywords {
+                                d.keywords = kw
+                                    .split(',')
+                                    .map(str::trim)
+                                    .filter(|s| !s.is_empty())
+                                    .map(str::to_string)
+                                    .collect();
+                            }
+                        }
+                        if firstproof_engine::is_raw_file_path(&target.file_path) {
+                            let decoder = RawlerDecoder;
+                            if let Ok(frame) = RawDecoder::decode(&decoder, p) {
+                                let t = frame.as_shot_temperature();
+                                let tint = frame.as_shot_tint();
+                                d.as_shot_temperature = Some(t);
+                                d.as_shot_tint = Some(tint);
+                                d.edits.temperature = t;
+                                d.edits.tint = tint;
+                            }
+                        }
+                        if let Ok(meta) = raw::extract_metadata(p) {
+                            if let Some(orient) = meta.orientation {
+                                let dec = firstproof_engine::decode_exif_orientation(orient);
+                                d.edits.rotation = dec.rotation;
+                                d.edits.flip_horizontal = dec.flip_horizontal;
+                                d.edits.flip_vertical = dec.flip_vertical;
+                            }
+                        }
+                        d
+                    }
+                };
+
+                data.collections = target.memberships;
+                if xmp::write_xmp_file(p, &data).is_ok() {
+                    let xmp_mtime = resolve_sidecar_xmp(p).map(|(_, m)| m).unwrap_or(0);
+                    Some((target.file_path, xmp_mtime))
+                } else {
+                    None
+                }
+            })
+            .collect();
+
+        if updated.is_empty() {
+            return Ok(0);
+        }
+
+        let count = updated.len() as u32;
+        let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let tx = conn.transaction()?;
+        {
+            let mut stmt = tx.prepare_cached(
+                "UPDATE photos SET has_xmp = 1, xmp_mtime = ?1 WHERE file_path = ?2",
+            )?;
+            for (path, mtime) in updated {
+                stmt.execute(params![mtime, path])?;
+            }
+        }
+        tx.commit()?;
+        Ok(count)
     }
 
     /// Filters a list of photo records, clustering captures by parent directory and normalized stem.
@@ -2652,6 +3450,68 @@ fn current_timestamp() -> i64 {
         .unwrap_or(0)
 }
 
+pub fn sort_photo_records(
+    photos: &mut [PhotoRecord],
+    sort_order: CatalogSortOrder,
+    custom_order_paths: &[String],
+) {
+    match sort_order {
+        CatalogSortOrder::DateNewest => {
+            photos.sort_by(|a, b| {
+                b.taken_time
+                    .unwrap_or(i64::MIN)
+                    .cmp(&a.taken_time.unwrap_or(i64::MIN))
+                    .then_with(|| a.file_name.to_lowercase().cmp(&b.file_name.to_lowercase()))
+                    .then_with(|| a.file_path.cmp(&b.file_path))
+            });
+        }
+        CatalogSortOrder::DateOldest => {
+            photos.sort_by(|a, b| {
+                a.taken_time
+                    .unwrap_or(i64::MAX)
+                    .cmp(&b.taken_time.unwrap_or(i64::MAX))
+                    .then_with(|| a.file_name.to_lowercase().cmp(&b.file_name.to_lowercase()))
+                    .then_with(|| a.file_path.cmp(&b.file_path))
+            });
+        }
+        CatalogSortOrder::FileName => {
+            photos.sort_by(|a, b| {
+                a.file_name
+                    .to_lowercase()
+                    .cmp(&b.file_name.to_lowercase())
+                    .then_with(|| a.file_path.cmp(&b.file_path))
+            });
+        }
+        CatalogSortOrder::RatingDescending => {
+            photos.sort_by(|a, b| {
+                b.rating
+                    .unwrap_or(0)
+                    .cmp(&a.rating.unwrap_or(0))
+                    .then_with(|| {
+                        b.taken_time
+                            .unwrap_or(i64::MIN)
+                            .cmp(&a.taken_time.unwrap_or(i64::MIN))
+                    })
+                    .then_with(|| a.file_name.to_lowercase().cmp(&b.file_name.to_lowercase()))
+            });
+        }
+        CatalogSortOrder::CustomSequence => {
+            let order_map: HashMap<&str, usize> = custom_order_paths
+                .iter()
+                .enumerate()
+                .map(|(i, p)| (p.as_str(), i))
+                .collect();
+            photos.sort_by(|a, b| {
+                let pa = order_map.get(a.file_path.as_str()).copied().unwrap_or(usize::MAX);
+                let pb = order_map.get(b.file_path.as_str()).copied().unwrap_or(usize::MAX);
+                pa.cmp(&pb)
+                    .then_with(|| a.file_name.to_lowercase().cmp(&b.file_name.to_lowercase()))
+                    .then_with(|| a.file_path.cmp(&b.file_path))
+            });
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3450,6 +4310,137 @@ mod tests {
                 .unwrap();
             assert_eq!(has_edits, 0);
         }
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_manual_albums_crud_sequence_reset_and_xmp_reconstruction() {
+        let temp_dir = std::env::temp_dir().join("firstproof_test_manual_albums_reconstruction");
+        let _ = fs::remove_dir_all(&temp_dir);
+        let _ = fs::create_dir_all(&temp_dir);
+
+        let p1 = temp_dir.join("IMG_0001.JPG");
+        let p2 = temp_dir.join("IMG_0002.JPG");
+        let p3 = temp_dir.join("IMG_0003.JPG");
+        fs::write(&p1, b"jpg1").unwrap();
+        fs::write(&p2, b"jpg2").unwrap();
+        fs::write(&p3, b"jpg3").unwrap();
+
+        let catalog_db = Database::resolve_catalog_path(&temp_dir, false);
+        let db = Database::open(&catalog_db).unwrap();
+        db.index_folder(&temp_dir).unwrap();
+
+        // Seed deterministic capture timestamps and ratings for reset_album_sequence tests
+        {
+            let conn = db.conn.lock().unwrap();
+            conn.execute(
+                "UPDATE photos SET taken_time = 300, rating = 3 WHERE file_name = 'IMG_0001.JPG'",
+                [],
+            ).unwrap();
+            conn.execute(
+                "UPDATE photos SET taken_time = 100, rating = 5 WHERE file_name = 'IMG_0002.JPG'",
+                [],
+            ).unwrap();
+            conn.execute(
+                "UPDATE photos SET taken_time = 200, rating = 4 WHERE file_name = 'IMG_0003.JPG'",
+                [],
+            ).unwrap();
+        }
+
+        let s1 = p1.to_string_lossy().to_string();
+        let s2 = p2.to_string_lossy().to_string();
+        let s3 = p3.to_string_lossy().to_string();
+
+        let album = db
+            .create_album("Kyoto Print Sequence", Some("Plates for spring monograph"))
+            .unwrap();
+        assert_eq!(album.name, "Kyoto Print Sequence");
+        assert_eq!(
+            album.description.as_deref(),
+            Some("Plates for spring monograph")
+        );
+
+        let added = db
+            .add_photos_to_album(album.id, &[s1.clone(), s2.clone(), s3.clone()])
+            .unwrap();
+        assert_eq!(added, 3);
+        assert_eq!(
+            db.get_album_photo_paths(album.id).unwrap(),
+            vec![s1.clone(), s2.clone(), s3.clone()]
+        );
+
+        // Custom reorder: [s3, s1, s2]
+        db.reorder_album_photos(album.id, &[s3.clone(), s1.clone(), s2.clone()])
+            .unwrap();
+        assert_eq!(
+            db.get_album_photo_paths(album.id).unwrap(),
+            vec![s3.clone(), s1.clone(), s2.clone()]
+        );
+
+        // Verify XMP sidecars received pm:collections with updated positions
+        let xmp3 = xmp::read_xmp_file(&p3).unwrap();
+        assert_eq!(
+            xmp3.collections,
+            vec![CollectionMembership {
+                album_name: "Kyoto Print Sequence".to_string(),
+                position: 0,
+            }]
+        );
+
+        // Reset sequence chronologically (DateOldest -> 100, 200, 300 => s2, s3, s1)
+        let reset_photos = db
+            .reset_album_sequence(album.id, CatalogSortOrder::DateOldest)
+            .unwrap();
+        let reset_paths: Vec<String> = reset_photos.into_iter().map(|p| p.file_path).collect();
+        assert_eq!(reset_paths, vec![s2.clone(), s3.clone(), s1.clone()]);
+        assert_eq!(db.get_album_photo_paths(album.id).unwrap(), reset_paths);
+
+        // Update album name & description -> rewrites XMP pm:collections and collections.json
+        let updated = db
+            .update_album(album.id, "Kyoto Autumn", Some("Updated essay notes"))
+            .unwrap();
+        assert_eq!(updated.name, "Kyoto Autumn");
+        assert_eq!(updated.description.as_deref(), Some("Updated essay notes"));
+        assert_eq!(updated.photo_count, 3);
+
+        // Remove middle photo s3 -> remaining positions compact to [s2:0, s1:1]
+        let removed = db
+            .remove_photos_from_album(album.id, std::slice::from_ref(&s3))
+            .unwrap();
+        assert_eq!(removed, 1);
+        assert_eq!(
+            db.get_album_photo_paths(album.id).unwrap(),
+            vec![s2.clone(), s1.clone()]
+        );
+        assert!(xmp::read_xmp_file(&p3).unwrap().collections.is_empty());
+
+        // Wipe catalog.db completely and re-index from disk (.xmp + collections.json)
+        drop(db);
+        let _ = fs::remove_file(&catalog_db);
+        let _ = fs::remove_file(format!("{}-wal", catalog_db.display()));
+        let _ = fs::remove_file(format!("{}-shm", catalog_db.display()));
+
+        let rebuilt = Database::open(&catalog_db).unwrap();
+        rebuilt.index_folder(&temp_dir).unwrap();
+        let rebuilt_albums = rebuilt.list_albums().unwrap();
+        assert_eq!(rebuilt_albums.len(), 1);
+        assert_eq!(rebuilt_albums[0].name, "Kyoto Autumn");
+        assert_eq!(
+            rebuilt_albums[0].description.as_deref(),
+            Some("Updated essay notes")
+        );
+        assert_eq!(rebuilt_albums[0].photo_count, 2);
+        assert_eq!(
+            rebuilt.get_album_photo_paths(rebuilt_albums[0].id).unwrap(),
+            vec![s2, s1]
+        );
+
+        // Delete album and verify XMP pm:collections is cleaned
+        rebuilt.delete_album(rebuilt_albums[0].id).unwrap();
+        assert!(rebuilt.list_albums().unwrap().is_empty());
+        assert!(xmp::read_xmp_file(&p1).unwrap().collections.is_empty());
+        assert!(xmp::read_xmp_file(&p2).unwrap().collections.is_empty());
 
         let _ = fs::remove_dir_all(&temp_dir);
     }

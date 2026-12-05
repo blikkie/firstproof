@@ -24,7 +24,8 @@ pub use lut::LutRecord;
 
 pub use firstproof_engine::{
     all_adjustments, get_adjustment, kelvin_to_mired_norm, mired_norm_to_kelvin,
-    AdjustmentDescriptor, CameraCountRecord, ScaleMode, WorkspaceCategory,
+    AdjustmentDescriptor, AlbumRecord, CameraCountRecord, CatalogSortOrder, CollectionMembership,
+    ScaleMode, WorkspaceCategory,
     evaluate_all_curves_lut, evaluate_curve_lut, AllCurvesLutRecord,
     CommandResponse, CropAspectRatioPreset, CurvePointRecord, DarkroomCommand, DemosaicQuality,
     EditDelta, EditSettings, EmulsionArchetype, EmulsionFormat, EmulsionGrainMode,
@@ -312,6 +313,7 @@ pub struct XmpDataRecord {
     pub edits: EditSettings,
     pub as_shot_temperature: Option<f32>,
     pub as_shot_tint: Option<f32>,
+    pub collections: Vec<CollectionMembership>,
 }
 
 #[derive(uniffi::Record)]
@@ -375,6 +377,7 @@ pub fn read_xmp(path: String) -> Option<XmpDataRecord> {
             edits: x.edits,
             as_shot_temperature: x.as_shot_temperature,
             as_shot_tint: x.as_shot_tint,
+            collections: x.collections,
         }),
         Err(_) => None,
     }
@@ -395,6 +398,7 @@ pub fn write_xmp(path: String, record: XmpDataRecord) -> bool {
         edits: record.edits,
         as_shot_temperature: record.as_shot_temperature,
         as_shot_tint: record.as_shot_tint,
+        collections: record.collections,
     };
     xmp::write_xmp_file(&path, &data).is_ok()
 }
@@ -824,6 +828,75 @@ impl FirstProofDatabase {
 
     pub fn get_camera_counts(&self, raw_only: bool) -> Vec<CameraCountRecord> {
         self.inner.get_camera_counts(raw_only).unwrap_or_default()
+    }
+
+    pub fn list_albums(&self) -> Vec<AlbumRecord> {
+        self.inner.list_albums().unwrap_or_default()
+    }
+
+    pub fn create_album(&self, name: String, description: Option<String>) -> Result<AlbumRecord, FirstProofError> {
+        self.inner
+            .create_album(&name, description.as_deref())
+            .map_err(|reason| FirstProofError::DatabaseError { reason })
+    }
+
+    pub fn update_album(
+        &self,
+        album_id: i64,
+        name: String,
+        description: Option<String>,
+    ) -> Result<AlbumRecord, FirstProofError> {
+        self.inner
+            .update_album(album_id, &name, description.as_deref())
+            .map_err(|reason| FirstProofError::DatabaseError { reason })
+    }
+
+    pub fn delete_album(&self, album_id: i64) -> Result<(), FirstProofError> {
+        self.inner
+            .delete_album(album_id)
+            .map_err(|reason| FirstProofError::DatabaseError { reason })
+    }
+
+    pub fn add_photos_to_album(&self, album_id: i64, file_paths: Vec<String>) -> Result<u32, FirstProofError> {
+        self.inner
+            .add_photos_to_album(album_id, &file_paths)
+            .map_err(|reason| FirstProofError::DatabaseError { reason })
+    }
+
+    pub fn remove_photos_from_album(&self, album_id: i64, file_paths: Vec<String>) -> Result<u32, FirstProofError> {
+        self.inner
+            .remove_photos_from_album(album_id, &file_paths)
+            .map_err(|reason| FirstProofError::DatabaseError { reason })
+    }
+
+    pub fn reorder_album_photos(&self, album_id: i64, ordered_file_paths: Vec<String>) -> Result<(), FirstProofError> {
+        self.inner
+            .reorder_album_photos(album_id, &ordered_file_paths)
+            .map_err(|reason| FirstProofError::DatabaseError { reason })
+    }
+
+    pub fn reset_album_sequence(
+        &self,
+        album_id: i64,
+        sort_order: CatalogSortOrder,
+    ) -> Result<Vec<PhotoRecord>, FirstProofError> {
+        self.inner
+            .reset_album_sequence(album_id, sort_order)
+            .map(|list| list.into_iter().map(Into::into).collect())
+            .map_err(|reason| FirstProofError::DatabaseError { reason })
+    }
+
+    pub fn get_album_photos(&self, album_id: i64) -> Vec<PhotoRecord> {
+        self.inner
+            .get_album_photos(album_id)
+            .unwrap_or_default()
+            .into_iter()
+            .map(Into::into)
+            .collect()
+    }
+
+    pub fn get_album_photo_paths(&self, album_id: i64) -> Vec<String> {
+        self.inner.get_album_photo_paths(album_id).unwrap_or_default()
     }
 
     pub fn update_rating_status(&self, file_path: String, rating: Option<i32>, status: String) -> bool {
@@ -1398,6 +1471,26 @@ pub fn filter_catalog_photos(
             true
         })
         .collect()
+}
+
+#[uniffi::export]
+pub fn sort_catalog_photos(
+    photos: Vec<PhotoRecord>,
+    sort_order: CatalogSortOrder,
+    custom_order_paths: Vec<String>,
+) -> Vec<PhotoRecord> {
+    let mut records: Vec<db::PhotoRecord> = photos.into_iter().map(Into::into).collect();
+    db::sort_photo_records(&mut records, sort_order, &custom_order_paths);
+    records.into_iter().map(Into::into).collect()
+}
+
+#[uniffi::export]
+pub fn reorder_sequence_paths(
+    current_order: Vec<String>,
+    moving_paths: Vec<String>,
+    insertion_index: u32,
+) -> Vec<String> {
+    firstproof_engine::reorder_sequence_paths(&current_order, &moving_paths, insertion_index as usize)
 }
 
 #[derive(uniffi::Record, Clone, Debug)]

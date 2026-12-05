@@ -10,7 +10,9 @@ import unittest
 import subprocess
 import json
 import os
+import socket
 import sys
+import threading
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 MCP_SERVER = os.path.join(SCRIPT_DIR, "firstproof_mcp.py")
@@ -157,6 +159,94 @@ class TestFirstProofMCP(unittest.TestCase):
         content = resp.get("result", {}).get("content", [])
         payload = json.loads(content[0]["text"])
         self.assertIn("error", payload)
+
+    def test_tool_call_get_state_full_catalog_payload(self):
+        sock_path = f"/tmp/fp_mcp_test_{os.getpid()}.sock"
+        if os.path.exists(sock_path):
+            os.unlink(sock_path)
+
+        payload = {
+            "status": "ok",
+            "canvasMode": "grid",
+            "activeAlbumId": 7,
+            "activeAlbum": {
+                "id": 7,
+                "name": "Print Run",
+                "description": None,
+                "photoCount": 4,
+            },
+            "sortOrder": "customSequence",
+            "canReorderActiveAlbum": False,
+            "reorderBlockReasons": ["raw_only_filter_active"],
+            "filters": {
+                "cameraFilter": None,
+                "ratingFilter": None,
+                "statusFilter": None,
+                "rawOnlyFilter": True,
+                "hideDerivativeClones": False,
+            },
+        }
+        response_bytes = (json.dumps(payload, indent=2) + "\n").encode("utf-8")
+
+        server_sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        server_sock.bind(sock_path)
+        server_sock.listen(1)
+
+        def serve_once():
+            conn, _ = server_sock.accept()
+            with conn:
+                _ = conn.recv(4096)
+                mid = len(response_bytes) // 2
+                conn.sendall(response_bytes[:mid])
+                conn.sendall(response_bytes[mid:])
+
+        thread = threading.Thread(target=serve_once, daemon=True)
+        thread.start()
+
+        env = os.environ.copy()
+        env["FIRSTPROOF_SOCKET"] = sock_path
+        proc = subprocess.Popen(
+            [sys.executable, MCP_SERVER],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=env,
+        )
+        try:
+            req = {
+                "jsonrpc": "2.0",
+                "id": 6,
+                "method": "tools/call",
+                "params": {"name": "firstproof_get_state", "arguments": {}},
+            }
+            proc.stdin.write(json.dumps(req) + "\n")
+            proc.stdin.flush()
+            line = proc.stdout.readline()
+            self.assertTrue(line, "No response from MCP server")
+            resp = json.loads(line.strip())
+            content = resp.get("result", {}).get("content", [])
+            self.assertTrue(len(content) > 0)
+            state = json.loads(content[0]["text"])
+            self.assertEqual(state.get("status"), "ok")
+            self.assertEqual(state.get("activeAlbum", {}).get("name"), "Print Run")
+            self.assertEqual(state.get("sortOrder"), "customSequence")
+            self.assertFalse(state.get("canReorderActiveAlbum"))
+            self.assertEqual(state.get("reorderBlockReasons"), ["raw_only_filter_active"])
+            self.assertTrue(state.get("filters", {}).get("rawOnlyFilter"))
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=2.0)
+            except Exception:
+                pass
+            for pipe in (proc.stdin, proc.stdout, proc.stderr):
+                if pipe:
+                    pipe.close()
+            thread.join(timeout=2.0)
+            server_sock.close()
+            if os.path.exists(sock_path):
+                os.unlink(sock_path)
 
 if __name__ == "__main__":
     unittest.main()

@@ -5,16 +5,31 @@ import FirstProofBridge
 
 extension AppViewModel {
     // MARK: - Scope Switching
-    public func selectScope(_ scope: LibraryScope, preferredPhotoPath: String? = nil) {
+    public func selectScope(_ scope: LibraryScope, preferredPhotoPath: String? = nil, restoreLastAlbum: Bool = false) {
         self.cameraFilter = nil
+        let targetRestoreAlbum = restoreLastAlbum ? lastActiveAlbum(for: scope) : nil
+        if !restoreLastAlbum {
+            saveLastActiveAlbum(for: scope, albumName: nil)
+        }
+        if scope == currentScope && db != nil && preferredPhotoPath == nil && !photos.isEmpty && !restoreLastAlbum {
+            if self.activeAlbumId != nil {
+                self.selectAlbum(nil)
+            }
+            return
+        }
+        if self.activeAlbumId != nil {
+            self.activeAlbumId = nil
+            self.activeAlbumPhotoOrder = []
+            self.sortOrder = self.nonAlbumSortOrder
+        }
         self.currentScope = scope
         switch scope {
         case .mainLibrary:
             UserDefaults.standard.set("main_library", forKey: "lastSelectedScope")
-            openDirectory(at: mainLibraryPath, isMain: true, preferredPhotoPath: preferredPhotoPath)
+            openDirectory(at: mainLibraryPath, isMain: true, preferredPhotoPath: preferredPhotoPath, restoreAlbumName: targetRestoreAlbum)
         case .session(let folderPath):
             UserDefaults.standard.set(folderPath, forKey: "lastSelectedScope")
-            openDirectory(at: folderPath, isMain: false, preferredPhotoPath: preferredPhotoPath)
+            openDirectory(at: folderPath, isMain: false, preferredPhotoPath: preferredPhotoPath, restoreAlbumName: targetRestoreAlbum)
         }
     }
     
@@ -108,6 +123,23 @@ extension AppViewModel {
         return map[key]
     }
     
+    public func saveLastActiveAlbum(for scope: LibraryScope, albumName: String?) {
+        let key = scopeKey(for: scope)
+        var map = UserDefaults.standard.dictionary(forKey: "lastActiveAlbumPerScope") as? [String: String] ?? [:]
+        if let albumName, !albumName.isEmpty {
+            map[key] = albumName
+        } else {
+            map.removeValue(forKey: key)
+        }
+        UserDefaults.standard.set(map, forKey: "lastActiveAlbumPerScope")
+    }
+
+    public func lastActiveAlbum(for scope: LibraryScope) -> String? {
+        let key = scopeKey(for: scope)
+        let map = UserDefaults.standard.dictionary(forKey: "lastActiveAlbumPerScope") as? [String: String] ?? [:]
+        return map[key]
+    }
+
     func scopeKey(for scope: LibraryScope) -> String {
         switch scope {
         case .mainLibrary:
@@ -118,7 +150,12 @@ extension AppViewModel {
     }
     
     // MARK: - Directory Indexing & Loading
-    public func openDirectory(at folderPath: String, isMain: Bool = false, preferredPhotoPath: String? = nil) {
+    public func openDirectory(
+        at folderPath: String,
+        isMain: Bool = false,
+        preferredPhotoPath: String? = nil,
+        restoreAlbumName: String? = nil
+    ) {
         if !isMain {
             UserDefaults.standard.set(folderPath, forKey: "lastOpenedDirectory")
         }
@@ -169,27 +206,35 @@ extension AppViewModel {
         activeCatalogTask = Task { [weak self] in
             guard let self = self else { return }
             do {
-                let (database, cachedPhotos) = try await Task.detached(priority: .userInitiated) { () throws -> (FirstProofDatabase, [PhotoRecord]) in
+                let (database, cachedPhotos, cachedAlbums) = try await Task.detached(priority: .userInitiated) { () throws -> (FirstProofDatabase, [PhotoRecord], [AlbumRecord]) in
                     let db = try FirstProofDatabase.open(dbPath: catalogPath)
                     let cached = db.getAllPhotos()
-                    return (db, cached)
+                    let albums = db.listAlbums()
+                    return (db, cached, albums)
                 }.value
                 
                 guard !Task.isCancelled else { return }
                 self.db = database
+                self.albums = cachedAlbums
                 let tCached = CFAbsoluteTimeGetCurrent()
                 print("⚡ [PERF] Cached photos loaded: \(cachedPhotos.count) photos in \(String(format: "%.1f", (tCached - t0) * 1000.0)) ms")
                 
                 if !cachedPhotos.isEmpty {
                     self.photos = cachedPhotos
+                    if self.activeAlbumId == nil,
+                       let targetAlbumName = restoreAlbumName,
+                       let matchedAlbum = cachedAlbums.first(where: { $0.name.caseInsensitiveCompare(targetAlbumName) == .orderedSame }) {
+                        self.selectAlbum(matchedAlbum.id)
+                    }
+                    let selectionPool = self.activeAlbumId != nil ? self.filteredPhotos : cachedPhotos
                     if let target = preferredPhotoPath,
-                       let match = cachedPhotos.first(where: { $0.filePath == target || URL(fileURLWithPath: $0.filePath).lastPathComponent == target }) {
+                       let match = selectionPool.first(where: { $0.filePath == target || URL(fileURLWithPath: $0.filePath).lastPathComponent == target }) {
                         self.selectPhoto(match)
                     } else if self.selectedPhoto == nil {
                         if let savedPath = self.lastActivePhoto(for: self.currentScope),
-                           let saved = cachedPhotos.first(where: { $0.filePath == savedPath }) {
+                           let saved = selectionPool.first(where: { $0.filePath == savedPath }) {
                             self.selectPhoto(saved)
-                        } else if let first = cachedPhotos.first {
+                        } else if let first = selectionPool.first {
                             self.selectPhoto(first)
                         }
                     }
@@ -198,31 +243,51 @@ extension AppViewModel {
                 // 2. Background Batched Directory Indexer
                 guard !Task.isCancelled else { return }
                 let tracker = makeIndexProgressTracker(database: database, scanGeneration: scanGeneration)
-                let (count, finalPhotos) = await Task.detached(priority: .userInitiated) { () -> (UInt32, [PhotoRecord]) in
+                let (count, finalPhotos, finalAlbums) = await Task.detached(priority: .userInitiated) { () -> (UInt32, [PhotoRecord], [AlbumRecord]) in
                     let indexedCount = database.indexFolderWithProgress(folderPath: folderPath, progress: tracker)
                     let all = database.getAllPhotos()
-                    return (indexedCount, all)
+                    let albums = database.listAlbums()
+                    return (indexedCount, all, albums)
                 }.value
                 
                 guard !Task.isCancelled else { return }
                 let tIndexed = CFAbsoluteTimeGetCurrent()
                 print("📦 [PERF] Indexing complete: \(count) files in \(String(format: "%.1f", (tIndexed - tCached) * 1000.0)) ms")
                 
-                // 3. Publish Final Indexed Photos
+                // 3. Publish Final Indexed Photos & Albums
+                self.albums = finalAlbums
+                if let activeId = self.activeAlbumId {
+                    if let activeExists = finalAlbums.first(where: { $0.id == activeId }) {
+                        let order = await Task.detached(priority: .userInitiated) {
+                            database.getAlbumPhotoPaths(albumId: activeExists.id)
+                        }.value
+                        self.activeAlbumPhotoOrder = order
+                    } else {
+                        self.activeAlbumId = nil
+                        self.activeAlbumPhotoOrder = []
+                    }
+                }
                 self.photos = finalPhotos
+                if self.activeAlbumId == nil,
+                   restoreAlbumName != nil,
+                   let targetAlbumName = self.lastActiveAlbum(for: self.currentScope),
+                   let matchedAlbum = finalAlbums.first(where: { $0.name.caseInsensitiveCompare(targetAlbumName) == .orderedSame }) {
+                    self.selectAlbum(matchedAlbum.id)
+                }
                 self.isScanning = false
                 self.scanningStatusMessage = nil
                 self.indexingProgressCompleted = 0
                 self.indexingProgressTotal = 0
                 self.indexingPhase = ""
+                let finalPool = self.activeAlbumId != nil ? self.filteredPhotos : finalPhotos
                 if let target = preferredPhotoPath,
-                   let match = finalPhotos.first(where: { $0.filePath == target || URL(fileURLWithPath: $0.filePath).lastPathComponent == target }) {
+                   let match = finalPool.first(where: { $0.filePath == target || URL(fileURLWithPath: $0.filePath).lastPathComponent == target }) {
                     self.selectPhoto(match)
-                } else if self.selectedPhoto == nil || !finalPhotos.contains(where: { $0.filePath == self.selectedPhoto?.filePath }) {
+                } else if self.selectedPhoto == nil || !finalPool.contains(where: { $0.filePath == self.selectedPhoto?.filePath }) {
                     if let savedPath = self.lastActivePhoto(for: self.currentScope),
-                       let saved = finalPhotos.first(where: { $0.filePath == savedPath }) {
+                       let saved = finalPool.first(where: { $0.filePath == savedPath }) {
                         self.selectPhoto(saved)
-                    } else if let first = finalPhotos.first {
+                    } else if let first = finalPool.first {
                         self.selectPhoto(first)
                     }
                 }
@@ -237,11 +302,12 @@ extension AppViewModel {
                     let retryDb = try FirstProofDatabase.open(dbPath: catalogPath)
                     self.db = retryDb
                     let retryTracker = makeIndexProgressTracker(database: retryDb, scanGeneration: scanGeneration)
-                    let freshPhotos = await Task.detached(priority: .userInitiated) { () -> [PhotoRecord] in
+                    let (freshPhotos, freshAlbums) = await Task.detached(priority: .userInitiated) { () -> ([PhotoRecord], [AlbumRecord]) in
                         _ = retryDb.indexFolderWithProgress(folderPath: folderPath, progress: retryTracker)
-                        return retryDb.getAllPhotos()
+                        return (retryDb.getAllPhotos(), retryDb.listAlbums())
                     }.value
                     guard !Task.isCancelled else { return }
+                    self.albums = freshAlbums
                     self.photos = freshPhotos
                     self.isScanning = false
                     self.scanningStatusMessage = nil
@@ -330,24 +396,272 @@ extension AppViewModel {
         applyDisplayFilters()
     }
 
+    private var scopeBasePhotos: [PhotoRecord] {
+        guard activeAlbumId != nil else { return cachedOriginalPhotos }
+        let memberSet = Set(activeAlbumPhotoOrder)
+        return cachedOriginalPhotos.filter { memberSet.contains($0.filePath) }
+    }
+
     public func refreshCameraCounts() {
-        self.cameraCounts = computeCameraCounts(photos: cachedOriginalPhotos, rawOnly: rawOnlyFilter)
+        self.cameraCounts = computeCameraCounts(photos: scopeBasePhotos, rawOnly: rawOnlyFilter)
     }
 
     public func applyDisplayFilters() {
-        self.filteredPhotos = filterCatalogPhotos(
-            photos: cachedOriginalPhotos,
+        let filtered = filterCatalogPhotos(
+            photos: scopeBasePhotos,
             ratingFilter: ratingFilter.map(Int32.init),
             statusFilter: statusFilter,
             cameraFilter: cameraFilter,
             rawOnly: rawOnlyFilter
         )
+        self.filteredPhotos = sortCatalogPhotos(
+            photos: filtered,
+            sortOrder: sortOrder,
+            customOrderPaths: activeAlbumPhotoOrder
+        )
     }
 
-    public func clearAllFilters() {
+    // MARK: - Manual Albums & Custom Print Sequencing (Story 5.3.2)
+    public func openAlbum(_ albumId: Int64?) {
+        clearAllFilters(reapplyDisplay: false)
+        selectAlbum(albumId)
+    }
+
+    public func selectAlbum(_ albumId: Int64?) {
+        if let albumId {
+            if activeAlbumId == nil && sortOrder != .customSequence {
+                nonAlbumSortOrder = sortOrder
+            }
+            activeAlbumId = albumId
+            if let db {
+                activeAlbumPhotoOrder = db.getAlbumPhotoPaths(albumId: albumId)
+            } else {
+                activeAlbumPhotoOrder = []
+            }
+            sortOrder = .customSequence
+            if let album = albums.first(where: { $0.id == albumId }) {
+                saveLastActiveAlbum(for: currentScope, albumName: album.name)
+            }
+        } else {
+            activeAlbumId = nil
+            activeAlbumPhotoOrder = []
+            if sortOrder == .customSequence {
+                sortOrder = nonAlbumSortOrder
+            }
+            saveLastActiveAlbum(for: currentScope, albumName: nil)
+        }
+        refreshCameraCounts()
+        applyDisplayFilters()
+        reconcileSelectionAfterFilterChange()
+    }
+
+    public func presentNewAlbumSheet(initialPhotoPaths: [String] = []) {
+        editingAlbum = nil
+        pendingNewAlbumPhotoPaths = initialPhotoPaths
+        isAlbumEditorPresented = true
+    }
+
+    public func presentEditAlbumSheet(_ album: AlbumRecord) {
+        editingAlbum = album
+        pendingNewAlbumPhotoPaths = []
+        isAlbumEditorPresented = true
+    }
+
+    @discardableResult
+    public func createAlbum(
+        name: String,
+        description: String? = nil,
+        initialPhotoPaths: [String] = []
+    ) -> AlbumRecord? {
+        guard let db else { return nil }
+        do {
+            let created = try db.createAlbum(name: name, description: description)
+            if !initialPhotoPaths.isEmpty {
+                _ = try db.addPhotosToAlbum(albumId: created.id, filePaths: initialPhotoPaths)
+            }
+            self.albums = db.listAlbums()
+            return self.albums.first(where: { $0.id == created.id }) ?? created
+        } catch {
+            print("Failed to create album '\(name)': \(error)")
+            return nil
+        }
+    }
+
+    private func enqueueAlbumPersistence<Result: Sendable>(
+        errorPrefix: String,
+        priority: TaskPriority = .userInitiated,
+        operation: @escaping @Sendable () throws -> Result,
+        onSuccessMain: @escaping @MainActor (AppViewModel, Result) -> Void = { _, _ in }
+    ) {
+        let previousTask = albumPersistenceTask
+        albumPersistenceGeneration &+= 1
+        let generation = albumPersistenceGeneration
+        albumPersistenceTask = Task { [weak self] in
+            _ = await previousTask?.value
+            guard let self else { return }
+            do {
+                let result = try await Task.detached(priority: priority) {
+                    try operation()
+                }.value
+                onSuccessMain(self, result)
+            } catch {
+                print("\(errorPrefix): \(error)")
+            }
+            if self.albumPersistenceGeneration == generation {
+                self.albumPersistenceTask = nil
+            }
+        }
+    }
+
+    public func awaitPendingAlbumPersistence() async {
+        while let current = albumPersistenceTask {
+            await current.value
+        }
+    }
+
+    public func updateAlbum(id: Int64, name: String, description: String?) {
+        guard let db else { return }
+        enqueueAlbumPersistence(errorPrefix: "Failed to update album \(id)") {
+            _ = try db.updateAlbum(albumId: id, name: name, description: description)
+        } onSuccessMain: { vm, _ in
+            vm.albums = db.listAlbums()
+            if vm.activeAlbumId == id, let updated = vm.albums.first(where: { $0.id == id }) {
+                vm.saveLastActiveAlbum(for: vm.currentScope, albumName: updated.name)
+            }
+        }
+    }
+
+    public func deleteAlbum(id: Int64) {
+        guard let db else { return }
+        if activeAlbumId == id {
+            selectAlbum(nil)
+        }
+        enqueueAlbumPersistence(errorPrefix: "Failed to delete album \(id)") {
+            try db.deleteAlbum(albumId: id)
+        } onSuccessMain: { vm, _ in
+            vm.albums = db.listAlbums()
+        }
+    }
+
+    public func addPhotosToAlbum(albumId: Int64, filePaths: [String]) {
+        guard let db, !filePaths.isEmpty else { return }
+        enqueueAlbumPersistence(errorPrefix: "Failed to add photos to album \(albumId)") {
+            _ = try db.addPhotosToAlbum(albumId: albumId, filePaths: filePaths)
+        } onSuccessMain: { vm, _ in
+            vm.albums = db.listAlbums()
+            if vm.activeAlbumId == albumId {
+                vm.activeAlbumPhotoOrder = db.getAlbumPhotoPaths(albumId: albumId)
+                vm.refreshCameraCounts()
+                vm.applyDisplayFilters()
+            }
+        }
+    }
+
+    public func removePhotosFromAlbum(albumId: Int64, filePaths: [String]) {
+        guard let db, !filePaths.isEmpty else { return }
+        enqueueAlbumPersistence(errorPrefix: "Failed to remove photos from album \(albumId)") {
+            _ = try db.removePhotosFromAlbum(albumId: albumId, filePaths: filePaths)
+        } onSuccessMain: { vm, _ in
+            vm.albums = db.listAlbums()
+            if vm.activeAlbumId == albumId {
+                vm.activeAlbumPhotoOrder = db.getAlbumPhotoPaths(albumId: albumId)
+                vm.refreshCameraCounts()
+                vm.applyDisplayFilters()
+                vm.reconcileSelectionAfterFilterChange()
+            }
+        }
+    }
+
+    public func reorderActiveAlbum(movingPaths: [String], toInsertionIndex insertionIndex: Int) {
+        guard canReorderActiveAlbum,
+              let albumId = activeAlbumId,
+              let db,
+              !movingPaths.isEmpty else { return }
+
+        let updatedOrder = reorderSequencePaths(
+            currentOrder: activeAlbumPhotoOrder,
+            movingPaths: movingPaths,
+            insertionIndex: UInt32(max(0, insertionIndex))
+        )
+        guard updatedOrder != activeAlbumPhotoOrder else { return }
+
+        // Optimistic UI update for 60 FPS drop responsiveness
+        self.activeAlbumPhotoOrder = updatedOrder
+        self.applyDisplayFilters()
+
+        enqueueAlbumPersistence(
+            errorPrefix: "Failed to persist album reorder",
+            priority: .utility
+        ) {
+            try db.reorderAlbumPhotos(albumId: albumId, orderedFilePaths: updatedOrder)
+        } onSuccessMain: { vm, _ in
+            vm.albums = db.listAlbums()
+        }
+    }
+
+    public func requestResetAlbumSequence(albumId: Int64, albumName: String, to targetSort: CatalogSortOrder) {
+        pendingSequenceReset = PendingSequenceReset(
+            albumId: albumId,
+            albumName: albumName,
+            sortOrder: targetSort
+        )
+    }
+
+    public func resetAlbumSequence(albumId: Int64, to targetSort: CatalogSortOrder) {
+        guard let db else { return }
+        enqueueAlbumPersistence(errorPrefix: "Failed to reset album sequence") {
+            try db.resetAlbumSequence(albumId: albumId, sortOrder: targetSort)
+        } onSuccessMain: { vm, reordered in
+            vm.albums = db.listAlbums()
+            if vm.activeAlbumId == albumId {
+                vm.activeAlbumPhotoOrder = reordered.map(\.filePath)
+                vm.sortOrder = .customSequence
+                vm.applyDisplayFilters()
+            }
+        }
+    }
+
+    public func saveCurrentOrderAsCustomSequence() {
+        guard let albumId = activeAlbumId, let db else { return }
+        let currentPaths = filteredPhotos.map(\.filePath)
+        guard !currentPaths.isEmpty else { return }
+
+        let existingSet = Set(currentPaths)
+        let trailing = activeAlbumPhotoOrder.filter { !existingSet.contains($0) }
+        let fullOrder = currentPaths + trailing
+
+        self.activeAlbumPhotoOrder = fullOrder
+        self.sortOrder = .customSequence
+
+        enqueueAlbumPersistence(
+            errorPrefix: "Failed to save custom album sequence",
+            priority: .utility
+        ) {
+            try db.reorderAlbumPhotos(albumId: albumId, orderedFilePaths: fullOrder)
+        } onSuccessMain: { vm, _ in
+            vm.albums = db.listAlbums()
+        }
+    }
+
+    public func targetPhotoPaths(for anchorPhoto: PhotoRecord) -> [String] {
+        if selectedPhotoPaths.contains(anchorPhoto.filePath) && selectedPhotoPaths.count > 1 {
+            return filteredPhotos
+                .filter { selectedPhotoPaths.contains($0.filePath) }
+                .map(\.filePath)
+        }
+        return [anchorPhoto.filePath]
+    }
+
+    public func clearAllFilters(reapplyDisplay: Bool = true) {
+        suppressFilterDidSet = true
         ratingFilter = nil
         statusFilter = nil
         cameraFilter = nil
+        suppressFilterDidSet = false
+        if reapplyDisplay {
+            applyDisplayFilters()
+            reconcileSelectionAfterFilterChange()
+        }
     }
 
     public func reconcileSelectionAfterFilterChange() {

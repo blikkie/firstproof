@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 
 pub const RAW_SENSOR_EXTENSIONS: &[&str] = &[
@@ -10,6 +10,34 @@ pub const RAW_SENSOR_EXTENSIONS: &[&str] = &[
 pub struct CameraCountRecord {
     pub camera_name: String,
     pub count: u32,
+}
+
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CollectionMembership {
+    pub album_name: String,
+    pub position: u32,
+}
+
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AlbumRecord {
+    pub id: i64,
+    pub name: String,
+    pub description: Option<String>,
+    pub photo_count: u32,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CatalogSortOrder {
+    DateNewest = 0,
+    DateOldest = 1,
+    FileName = 2,
+    RatingDescending = 3,
+    CustomSequence = 4,
 }
 
 /// Returns true if the given file path or filename has a recognized camera RAW extension.
@@ -68,6 +96,157 @@ pub fn aggregate_camera_counts<'a>(
     });
 
     result
+}
+
+fn percent_encode_collection_name(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    for ch in name.chars() {
+        match ch {
+            '%' => out.push_str("%25"),
+            '=' => out.push_str("%3D"),
+            ';' => out.push_str("%3B"),
+            '\r' => out.push_str("%0D"),
+            '\n' => out.push_str("%0A"),
+            ' ' => out.push_str("%20"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+fn percent_decode_collection_name(encoded: &str) -> Option<String> {
+    let bytes = encoded.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).ok()?;
+            if let Ok(val) = u8::from_str_radix(hex, 16) {
+                out.push(val);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    let decoded = String::from_utf8(out).ok()?;
+    let trimmed = decoded.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
+/// Serializes manual album memberships into canonical `<encoded_name>=<position>;...` format.
+pub fn serialize_collections(memberships: &[CollectionMembership]) -> String {
+    let mut deduped: HashMap<String, CollectionMembership> = HashMap::new();
+    for m in memberships {
+        let trimmed = m.album_name.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        deduped.insert(
+            trimmed.to_lowercase(),
+            CollectionMembership {
+                album_name: trimmed.to_string(),
+                position: m.position,
+            },
+        );
+    }
+
+    let mut sorted: Vec<CollectionMembership> = deduped.into_values().collect();
+    sorted.sort_by(|a, b| {
+        a.album_name
+            .to_lowercase()
+            .cmp(&b.album_name.to_lowercase())
+            .then_with(|| a.album_name.cmp(&b.album_name))
+    });
+
+    sorted
+        .into_iter()
+        .map(|m| format!("{}={}", percent_encode_collection_name(&m.album_name), m.position))
+        .collect::<Vec<_>>()
+        .join(";")
+}
+
+/// Parses `<encoded_name>=<position>;...` collection memberships from an XMP `pm:collections` string.
+pub fn parse_collections(raw: &str) -> Vec<CollectionMembership> {
+    let mut deduped: HashMap<String, CollectionMembership> = HashMap::new();
+    for token in raw.split(';') {
+        let token = token.trim();
+        if token.is_empty() {
+            continue;
+        }
+        let Some((encoded_name, pos_str)) = token.rsplit_once('=') else {
+            continue;
+        };
+        let Some(album_name) = percent_decode_collection_name(encoded_name) else {
+            continue;
+        };
+        let Ok(position) = pos_str.trim().parse::<u32>() else {
+            continue;
+        };
+        deduped.insert(
+            album_name.to_lowercase(),
+            CollectionMembership {
+                album_name,
+                position,
+            },
+        );
+    }
+
+    let mut result: Vec<CollectionMembership> = deduped.into_values().collect();
+    result.sort_by(|a, b| {
+        a.album_name
+            .to_lowercase()
+            .cmp(&b.album_name.to_lowercase())
+            .then_with(|| a.album_name.cmp(&b.album_name))
+    });
+    result
+}
+
+/// Reorders `moving_paths` within `current_order` to `insertion_index` (0..=len).
+pub fn reorder_sequence_paths(
+    current_order: &[String],
+    moving_paths: &[String],
+    insertion_index: usize,
+) -> Vec<String> {
+    if moving_paths.is_empty() || current_order.is_empty() {
+        return current_order.to_vec();
+    }
+    let moving_set: HashSet<&str> = moving_paths.iter().map(String::as_str).collect();
+    let clamped_target = insertion_index.min(current_order.len());
+
+    let mut moved_before = 0usize;
+    let mut moved_in_order = Vec::new();
+    let mut remaining = Vec::with_capacity(current_order.len());
+
+    for (idx, path) in current_order.iter().enumerate() {
+        if moving_set.contains(path.as_str()) {
+            if idx < clamped_target {
+                moved_before += 1;
+            }
+            moved_in_order.push(path.clone());
+        } else {
+            remaining.push(path.clone());
+        }
+    }
+
+    if moved_in_order.is_empty() {
+        return current_order.to_vec();
+    }
+
+    let adjusted_index = clamped_target
+        .saturating_sub(moved_before)
+        .min(remaining.len());
+
+    let mut out = Vec::with_capacity(current_order.len());
+    out.extend_from_slice(&remaining[..adjusted_index]);
+    out.extend(moved_in_order);
+    out.extend_from_slice(&remaining[adjusted_index..]);
+    out
 }
 
 #[cfg(test)]
@@ -142,5 +321,78 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn test_collections_serialize_parse_roundtrip_with_special_chars() {
+        let input = vec![
+            CollectionMembership {
+                album_name: "Kyoto Monochrome = 50%; Vol 1".to_string(),
+                position: 4,
+            },
+            CollectionMembership {
+                album_name: "東京 Night Walk \"2026\"".to_string(),
+                position: 0,
+            },
+            CollectionMembership {
+                album_name: "kyoto monochrome = 50%; vol 1".to_string(),
+                position: 9,
+            },
+        ];
+
+        let encoded = serialize_collections(&input);
+        assert!(encoded.contains("%3D"));
+        assert!(encoded.contains("%3B"));
+        assert!(encoded.contains("%25"));
+        assert!(encoded.contains("%20"));
+
+        let parsed = parse_collections(&encoded);
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0].album_name, "kyoto monochrome = 50%; vol 1");
+        assert_eq!(parsed[0].position, 9);
+        assert_eq!(parsed[1].album_name, "東京 Night Walk \"2026\"");
+        assert_eq!(parsed[1].position, 0);
+    }
+
+    #[test]
+    fn test_reorder_sequence_paths_single_and_multi() {
+        let base: Vec<String> = vec!["a", "b", "c", "d"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+
+        // Drag upward to start: d to insertion index 0 -> [d, a, b, c]
+        assert_eq!(
+            reorder_sequence_paths(&base, &["d".to_string()], 0),
+            vec!["d", "a", "b", "c"]
+        );
+
+        // Drag downward to middle: a to insertion index 2 (after b) -> [b, a, c, d]
+        assert_eq!(
+            reorder_sequence_paths(&base, &["a".to_string()], 2),
+            vec!["b", "a", "c", "d"]
+        );
+
+        // Drag downward to end: a to insertion index 4 (past d) -> [b, c, d, a]
+        assert_eq!(
+            reorder_sequence_paths(&base, &["a".to_string()], 4),
+            vec!["b", "c", "d", "a"]
+        );
+
+        // Multi-selection drag downward to end: [a, b] to index 4 -> [c, d, a, b]
+        assert_eq!(
+            reorder_sequence_paths(&base, &["a".to_string(), "b".to_string()], 4),
+            vec!["c", "d", "a", "b"]
+        );
+
+        // Multi-selection drag to middle: [a, c] before b (index 1) -> [a, c, b, d]
+        assert_eq!(
+            reorder_sequence_paths(&base, &["a".to_string(), "c".to_string()], 1),
+            vec!["a", "c", "b", "d"]
+        );
+
+        // Self-edge no-op (dropping b at index 1 or 2)
+        assert_eq!(reorder_sequence_paths(&base, &["b".to_string()], 1), base);
+        assert_eq!(reorder_sequence_paths(&base, &["b".to_string()], 2), base);
     }
 }

@@ -226,6 +226,47 @@ public enum LibraryScope: Hashable, Equatable {
     case session(folderPath: String)
 }
 
+public struct PendingSequenceReset: Equatable {
+    public let albumId: Int64
+    public let albumName: String
+    public let sortOrder: CatalogSortOrder
+}
+
+public enum PhotoDragPayload {
+    private static let prefix = "firstproof-photos:"
+
+    public static func encode(_ paths: [String]) -> String {
+        guard let data = try? JSONEncoder().encode(paths),
+              let json = String(data: data, encoding: .utf8) else {
+            return ""
+        }
+        return prefix + json
+    }
+
+    public static func decode(_ raw: String) -> [String]? {
+        guard raw.hasPrefix(prefix) else { return nil }
+        let jsonStr = String(raw.dropFirst(prefix.count))
+        guard let data = jsonStr.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode([String].self, from: data),
+              !decoded.isEmpty else {
+            return nil
+        }
+        return decoded
+    }
+}
+
+extension CatalogSortOrder {
+    public var displayTitle: String {
+        switch self {
+        case .dateNewest: return "Date Newest"
+        case .dateOldest: return "Date Oldest"
+        case .fileName: return "File Name"
+        case .ratingDescending: return "Rating"
+        case .customSequence: return "Custom Sequence"
+        }
+    }
+}
+
 public enum InspectorTab: String, CaseIterable, Identifiable {
     case develop = "Develop"
     case optics = "Optics"
@@ -433,20 +474,58 @@ public final class AppViewModel {
         return isRawFilePath(path: path)
     }
     
-    // MARK: - Filters
+    // MARK: - Filters & Collections (Story 5.3)
     public internal(set) var cameraCounts: [CameraCountRecord] = []
+    public internal(set) var albums: [AlbumRecord] = []
+    public var activeAlbumId: Int64? = nil
+    public internal(set) var activeAlbumPhotoOrder: [String] = []
+    public var sortOrder: CatalogSortOrder = .dateNewest {
+        didSet {
+            if activeAlbumId == nil && sortOrder != .customSequence {
+                nonAlbumSortOrder = sortOrder
+            }
+            applyDisplayFilters()
+        }
+    }
+    @ObservationIgnored var nonAlbumSortOrder: CatalogSortOrder = .dateNewest
+    @ObservationIgnored var albumPersistenceTask: Task<Void, Never>? = nil
+    @ObservationIgnored var albumPersistenceGeneration: UInt64 = 0
+    @ObservationIgnored var suppressFilterDidSet: Bool = false
+
+    public var isAlbumEditorPresented: Bool = false
+    public var editingAlbum: AlbumRecord? = nil
+    public var pendingNewAlbumPhotoPaths: [String] = []
+    public var pendingSequenceReset: PendingSequenceReset? = nil
+
+    public var activeAlbum: AlbumRecord? {
+        guard let id = activeAlbumId else { return nil }
+        return albums.first(where: { $0.id == id })
+    }
+
+    public var canReorderActiveAlbum: Bool {
+        activeAlbumId != nil
+            && sortOrder == .customSequence
+            && cameraFilter == nil
+            && ratingFilter == nil
+            && statusFilter == nil
+            && !rawOnlyFilter
+    }
+
     public var ratingFilter: Int? = nil {
         didSet {
+            guard !suppressFilterDidSet else { return }
             applyDisplayFilters()
         }
     }
     public var statusFilter: String? = nil {
         didSet {
+            guard !suppressFilterDidSet else { return }
             applyDisplayFilters()
         }
     }
     public var cameraFilter: String? = nil {
         didSet {
+            guard !suppressFilterDidSet else { return }
             applyDisplayFilters()
             reconcileSelectionAfterFilterChange()
         }
@@ -717,7 +796,7 @@ public final class AppViewModel {
     var db: FirstProofDatabase? = nil
     var lensfun: FirstProofLensfun? = nil
     
-    public init() {
+    public init(startCatalogScan: Bool = true) {
         self.lensfun = FirstProofLensfun()
         if let bundlePath = Bundle.main.path(forResource: "lensfun", ofType: "json") {
             _ = self.lensfun?.loadJsonFile(path: bundlePath)
@@ -730,23 +809,25 @@ public final class AppViewModel {
         // Restore multi-project opened folder list (preserves disconnected external drive sessions)
         self.openedFolders = UserDefaults.standard.stringArray(forKey: "openedFolders") ?? []
         
-        let lastScope = UserDefaults.standard.string(forKey: "lastSelectedScope") ?? UserDefaults.standard.string(forKey: "lastOpenedDirectory")
-        if lastScope == "main_library" {
-            selectScope(.mainLibrary)
-        } else if let target = lastScope, FileManager.default.fileExists(atPath: target) {
-            if !self.openedFolders.contains(target) {
-                self.openedFolders.append(target)
+        if startCatalogScan {
+            let lastScope = UserDefaults.standard.string(forKey: "lastSelectedScope") ?? UserDefaults.standard.string(forKey: "lastOpenedDirectory")
+            if lastScope == "main_library" {
+                selectScope(.mainLibrary, restoreLastAlbum: true)
+            } else if let target = lastScope, FileManager.default.fileExists(atPath: target) {
+                if !self.openedFolders.contains(target) {
+                    self.openedFolders.append(target)
+                }
+                selectScope(.session(folderPath: target), restoreLastAlbum: true)
+            } else if let firstAvailable = self.openedFolders.first(where: { FileManager.default.fileExists(atPath: $0) }) {
+                selectScope(.session(folderPath: firstAvailable), restoreLastAlbum: true)
+            } else {
+                selectScope(.mainLibrary, restoreLastAlbum: true)
             }
-            selectScope(.session(folderPath: target))
-        } else if let firstAvailable = self.openedFolders.first(where: { FileManager.default.fileExists(atPath: $0) }) {
-            selectScope(.session(folderPath: firstAvailable))
-        } else {
-            selectScope(.mainLibrary)
+            
+            setupScreenObservers()
+            setupMediaDetection()
+            setupTerminationObserver()
         }
-        
-        setupScreenObservers()
-        setupMediaDetection()
-        setupTerminationObserver()
         loadDefaultProofSettings()
         refreshAvailableProofProfiles()
     }

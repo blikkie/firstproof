@@ -23,8 +23,9 @@ pub use command::{CommandResponse, DarkroomCommand, EditDelta};
 
 pub use calibration::{CameraCalibration, CameraCalibrationRegistry};
 pub use catalog::{
-    aggregate_camera_counts, format_camera_display_name, is_raw_file_path, CameraCountRecord,
-    RAW_SENSOR_EXTENSIONS,
+    aggregate_camera_counts, format_camera_display_name, is_raw_file_path, parse_collections,
+    reorder_sequence_paths, serialize_collections, AlbumRecord, CameraCountRecord,
+    CatalogSortOrder, CollectionMembership, RAW_SENSOR_EXTENSIONS,
 };
 pub use lensfun::{
     Camera, DistortionCalib, Lens, LensCorrectionCoefficients, LensfunDatabase, TcaCalib,

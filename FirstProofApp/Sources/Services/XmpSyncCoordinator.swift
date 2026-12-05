@@ -140,7 +140,8 @@ public actor XmpSyncCoordinator {
             longitude: finalLon,
             edits: finalEdits,
             asShotTemperature: finalAsShotTemp,
-            asShotTint: finalAsShotTint
+            asShotTint: finalAsShotTint,
+            collections: existingXmp?.collections ?? []
         )
         _ = writeXmp(path: filePath, record: record)
     }

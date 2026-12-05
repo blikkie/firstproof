@@ -22,4 +22,5 @@ This directory documents the foundational architectural decisions for First Proo
 | [0004](0004-dual-domain-performance-asymmetry.md) | Dual-Domain Performance Asymmetry | Accepted | 2026-03-20 | Viewport, Engine, Export | 2×2 Bayer box binning for 60 FPS viewport; full float CPU demosaicing for print export. |
 | [0005](0005-xmp-sidecars-archival-truth-sqlite-ephemeral-index.md) | XMP Sidecars as Archival Truth | Accepted | 2026-03-25 | Metadata, Storage, Database | Standard `.xmp` files are durable truth; SQLite / localStorage are ephemeral indexes. |
 | [0006](0006-canonical-rec2020-agx-and-subtractive-cusp-brilliance.md) | Canonical Rec.2020 AgX & Cusp Brilliance | Accepted | 2026-11-26 | Color Science, Engine, Shaders | Fixes Rec.2020 AgX inset/outset order and adds monotonic pre-tonescale subtractive cusp brilliance. |
+| [0007](0007-manual-collections-xmp-and-smart-album-recipes.md) | Manual Collections in XMP & Manifest | Accepted | 2026-12-05 | Engine, Core, macOS, Web, Metadata | Stores per-photo album membership/order in `pm:collections` and catalog album descriptions/Smart Album recipes in `.firstproof/collections.json`. |
 

@@ -3,6 +3,7 @@ import { FilmstripController } from '../controllers/FilmstripController';
 import {
   type FileSystemDirectoryHandleExtended,
   FolderIntake,
+  type PhotoFileEntry,
 } from '../FolderIntake';
 import { PhotoLoaderService } from '../services/PhotoLoaderService';
 import type { WasmBridge } from '../WasmBridge';
@@ -350,6 +351,41 @@ describe('Folder and Photo Intake Processing', () => {
       expect(payload.preview).toEqual(fallbackPreview);
       expect(payload.imageSlice).toEqual(fallbackSlice);
       expect(payload.linearData).toBeUndefined();
+    });
+
+    it('preserves XMP collections when saving sidecar edits from Web', async () => {
+      const collections = [{ album_name: 'Kyoto Monochrome', position: 3 }];
+      const mockBridge = {
+        parseXmp: vi.fn().mockReturnValue({
+          rating: 4,
+          status: 'Pick',
+          edits: { exposure: 0.5 },
+          collections,
+        }),
+        generateXmp: vi.fn().mockReturnValue('<xmp />'),
+      } as unknown as WasmBridge;
+
+      const loader = new PhotoLoaderService(mockBridge);
+      const entry: PhotoFileEntry = {
+        name: 'IMG_001.CR2',
+        file: new File([new Uint8Array([1, 2])], 'IMG_001.CR2'),
+      };
+
+      // Seed localStorage sidecar so loadSidecar reads it cleanly
+      localStorage.setItem('fp_xmp_IMG_001.CR2', '<xmp>seed</xmp>');
+      const record = await loader.loadPhotoRecord(entry, true);
+      expect(record.collections).toEqual(collections);
+
+      record.rating = 5;
+      await loader.autoSaveSidecar(entry, record);
+
+      expect(mockBridge.generateXmp).toHaveBeenCalledWith(
+        expect.objectContaining({
+          rating: 5,
+          collections,
+        }),
+      );
+      localStorage.removeItem('fp_xmp_IMG_001.CR2');
     });
   });
 });

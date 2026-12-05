@@ -17,6 +17,7 @@ pub fn has_custom_adjustments(data: &XmpData) -> bool {
         || !data.keywords.is_empty()
         || data.latitude.is_some()
         || data.longitude.is_some()
+        || !data.collections.is_empty()
 }
 
 /// Resolves the sidecar file path for reading XMP.
@@ -88,6 +89,9 @@ pub fn merge_metadata(primary: &mut XmpData, secondary: &XmpData) {
     }
     if primary.keywords.is_empty() && !secondary.keywords.is_empty() {
         primary.keywords = secondary.keywords.clone();
+    }
+    if primary.collections.is_empty() && !secondary.collections.is_empty() {
+        primary.collections = secondary.collections.clone();
     }
     if primary.latitude.is_none() && secondary.latitude.is_some() {
         primary.latitude = secondary.latitude;

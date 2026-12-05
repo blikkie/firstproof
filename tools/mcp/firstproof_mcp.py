@@ -36,8 +36,6 @@ def send_socket_command(cmd: dict, timeout: float = 3.0) -> dict:
             if not chunk:
                 break
             data += chunk
-            if b"\n" in chunk:
-                break
         s.close()
         return json.loads(data.decode("utf-8"))
     except Exception as e:
@@ -74,7 +72,7 @@ def dispatch_command(cmd: dict, prefer_live: bool = True) -> dict:
 TOOLS = [
     {
         "name": "firstproof_get_state",
-        "description": "Get current state from FirstProofApp (selected photo path, XMP edits, lens calibration, canvas mode).",
+        "description": "Get current state from FirstProofApp including catalog scope, active album, albums list, sort order, filters, selection counts, indexing progress, canReorderActiveAlbum, reorderBlockReasons, XMP edits, lens calibration, and canvas mode.",
         "inputSchema": {
             "type": "object",
             "properties": {},

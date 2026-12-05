@@ -7,12 +7,15 @@ public struct LibrarySidebarView: View {
     @Environment(AppViewModel.self) private var viewModel
     @State private var hoveredFolderPath: String? = nil
     @State private var isDropTargeted: Bool = false
+    @State private var dropTargetedAlbumId: Int64? = nil
+    @AppStorage("sidebarAlbumsExpanded") private var isAlbumsExpanded: Bool = true
     @AppStorage("sidebarCamerasExpanded") private var isCamerasExpanded: Bool = true
     @State private var showAllCameras: Bool = false
     
     public init() {}
     
     public var body: some View {
+        @Bindable var bindableViewModel = viewModel
         VStack(alignment: .leading, spacing: 0) {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
@@ -24,7 +27,7 @@ public struct LibrarySidebarView: View {
                             .foregroundColor(.secondary)
                             .padding(.horizontal, 12)
                         
-                        let isMainSelected = viewModel.currentScope == .mainLibrary
+                        let isMainSelected = viewModel.currentScope == .mainLibrary && viewModel.activeAlbumId == nil
                         let hasNoSidebarFilters = viewModel.ratingFilter == nil && viewModel.statusFilter == nil && viewModel.cameraFilter == nil
                         
                         Button(action: {
@@ -139,6 +142,132 @@ public struct LibrarySidebarView: View {
                 }
             }
             
+            Divider()
+                .padding(.horizontal, 8)
+            
+            // MARK: - 2.3 Manual Albums Section
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Button(action: {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            isAlbumsExpanded.toggle()
+                        }
+                    }) {
+                        HStack(spacing: 4) {
+                            Image(systemName: isAlbumsExpanded ? "chevron.down" : "chevron.right")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundColor(.secondary)
+                                .frame(width: 10)
+                            Text("ALBUMS (\(viewModel.albums.count))")
+                                .font(.caption2)
+                                .fontWeight(.bold)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer()
+
+                    Button(action: {
+                        viewModel.presentNewAlbumSheet()
+                    }) {
+                        Image(systemName: "plus.circle.fill")
+                            .font(.subheadline)
+                            .foregroundColor(.accentColor)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Create New Manual Album")
+                }
+                .padding(.horizontal, 12)
+
+                if isAlbumsExpanded {
+                    if viewModel.albums.isEmpty {
+                        Button(action: {
+                            viewModel.presentNewAlbumSheet()
+                        }) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "rectangle.stack.badge.plus")
+                                Text("New Album...")
+                            }
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 4)
+                    } else {
+                        ForEach(viewModel.albums, id: \.id) { album in
+                            let isAlbumSelected = viewModel.activeAlbumId == album.id
+                            let isAlbumTargeted = dropTargetedAlbumId == album.id
+                            Button(action: {
+                                viewModel.openAlbum(album.id)
+                            }) {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "rectangle.stack.fill")
+                                        .foregroundColor(isAlbumSelected ? .accentColor : .secondary)
+                                        .font(.caption)
+                                    Text(album.name)
+                                        .font(.subheadline)
+                                        .fontWeight(isAlbumSelected ? .semibold : .regular)
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
+                                    Spacer()
+                                    Text("\(album.photoCount)")
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(
+                                    isAlbumSelected
+                                        ? Color.accentColor.opacity(0.18)
+                                        : (isAlbumTargeted ? Color.accentColor.opacity(0.10) : Color.clear)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 6)
+                                        .strokeBorder(isAlbumTargeted ? Color.accentColor : Color.clear, lineWidth: 1.5)
+                                )
+                                .cornerRadius(6)
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.horizontal, 4)
+                            .dropDestination(for: String.self) { items, _ in
+                                let paths = items.compactMap { PhotoDragPayload.decode($0) }.flatMap { $0 }
+                                guard !paths.isEmpty else { return false }
+                                viewModel.addPhotosToAlbum(albumId: album.id, filePaths: paths)
+                                return true
+                            } isTargeted: { targeted in
+                                dropTargetedAlbumId = targeted ? album.id : (dropTargetedAlbumId == album.id ? nil : dropTargetedAlbumId)
+                            }
+                            .contextMenu {
+                                Button("Edit Title & Description...") {
+                                    viewModel.presentEditAlbumSheet(album)
+                                }
+                                Menu("Reset Sequence") {
+                                    Button("Capture Date (Oldest First)") {
+                                        viewModel.requestResetAlbumSequence(albumId: album.id, albumName: album.name, to: .dateOldest)
+                                    }
+                                    Button("Capture Date (Newest First)") {
+                                        viewModel.requestResetAlbumSequence(albumId: album.id, albumName: album.name, to: .dateNewest)
+                                    }
+                                    Button("File Name") {
+                                        viewModel.requestResetAlbumSequence(albumId: album.id, albumName: album.name, to: .fileName)
+                                    }
+                                    Button("Rating") {
+                                        viewModel.requestResetAlbumSequence(albumId: album.id, albumName: album.name, to: .ratingDescending)
+                                    }
+                                }
+                                Divider()
+                                Button("Delete Album", role: .destructive) {
+                                    viewModel.deleteAlbum(id: album.id)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             Divider()
                 .padding(.horizontal, 8)
             
@@ -446,6 +575,28 @@ public struct LibrarySidebarView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(NSColor.controlBackgroundColor))
+        .sheet(isPresented: $bindableViewModel.isAlbumEditorPresented) {
+            AlbumEditorSheetView()
+                .environment(viewModel)
+        }
+        .alert(
+            "Reset Custom Sequence?",
+            isPresented: Binding(
+                get: { viewModel.pendingSequenceReset != nil },
+                set: { if !$0 { viewModel.pendingSequenceReset = nil } }
+            ),
+            presenting: viewModel.pendingSequenceReset
+        ) { req in
+            Button("Reset Sequence", role: .destructive) {
+                viewModel.resetAlbumSequence(albumId: req.albumId, to: req.sortOrder)
+                viewModel.pendingSequenceReset = nil
+            }
+            Button("Cancel", role: .cancel) {
+                viewModel.pendingSequenceReset = nil
+            }
+        } message: { req in
+            Text("Replace the saved custom print sequence for \"\(req.albumName)\" with \(req.sortOrder.displayTitle)?")
+        }
     }
 }
 
@@ -460,7 +611,7 @@ private struct SessionItemRowView: View {
     }
     
     private var isSelected: Bool {
-        viewModel.currentScope == .session(folderPath: folderPath)
+        viewModel.currentScope == .session(folderPath: folderPath) && viewModel.activeAlbumId == nil
     }
     
     private var isExt: Bool {

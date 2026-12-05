@@ -43,6 +43,7 @@ export interface PhotoRecord {
   description?: string;
   creator?: string;
   keywords?: string[];
+  collections?: Array<{ album_name: string; position: number }>;
   hasSidecarOnDisk: boolean;
 }
 
@@ -375,6 +376,7 @@ export class PhotoLoaderService {
       description: xmp?.description || '',
       creator: xmp?.creator || '',
       keywords: xmp?.keywords || [],
+      collections: xmp?.collections,
       hasSidecarOnDisk: sidecar.rawXml !== null,
     };
 
@@ -550,6 +552,7 @@ export class PhotoLoaderService {
           ? metadata.keywords
           : undefined,
       edits,
+      collections: this.photoRecords.get(entry.name)?.collections,
     };
 
     const xml = this.bridge.generateXmp(xmpPayload);
@@ -593,6 +596,7 @@ export class PhotoLoaderService {
             ? record.keywords
             : undefined,
         edits: record.edits,
+        collections: record.collections,
       };
 
       const xml = this.bridge.generateXmp(xmpPayload);

@@ -124,6 +124,6 @@
     - `[x]` 23.3 Wave 3: Bump lagging Rust crates (`roxmltree`, `glam`, `kamadak-exif`, `naga`, `img-parts`), drop unused `getrandom 0.2`, and replace direct `chrono` with `jiff` (`uniffi 0.33` deferred to Linux/Android Gradle verification; transitive `chrono` tracked via `rawler`)
 - `[ ]` 24. Story 5.3: Hardware Filtering, Manual Collections & Dynamic Smart Albums (P1)
     - `[x]` 24.1 Increment 1: Shared Rust catalog primitives (`firstproof-engine/src/catalog.rs`), collapsible top-5 `CAMERAS` sidebar, Grid `All Formats | RAW Only` toggle, Web Darkroom filmstrip triage (`RAW Only` + camera filter), and versioned/tiered/chunked SQLite indexer (`metadata_version`, `xmp_mtime`, `has_edits`, `IndexProgressCallback`)
-    - `[ ]` 24.2 Increment 2: Manual Albums, Custom Print Sequencing (drag-and-drop), and dual `.xmp` collection sync
+    - `[x]` 24.2 Increment 2: Manual Albums, Custom Print Sequencing (drag-and-drop), and dual `.xmp` collection sync
     - `[ ]` 24.3 Increment 3: Dynamic Smart Albums SQL/in-memory predicate engine (5.4-ready `EXISTS` & range predicates)
 

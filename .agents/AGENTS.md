@@ -72,7 +72,8 @@
 
 ---
 
-## 7. Architecture Decision Records (ADRs) & Context Scoping
+## 7. Tech Specs, Architecture Decision Records (ADRs) & Context Scoping
+- **Tech Spec Approval Gate for Major Features**: Before implementing any large, multi-file, or cross-layer feature (such as a new darkroom subsystem, storage/serialization format, collection/query engine, or new UI workflow), author an initial technical specification in `docs/specs/<slug>.md` covering scope, architectural invariants, data model/serialization, cross-layer design, UX flow, verification plan, and open trade-offs, then pause for explicit user approval before writing production code.
 - **Token Defense for ADRs**: Never read all files in `docs/adr/`. Inspect strictly `docs/adr/README.md` first (index table). Only read the specific, single ADR file relevant to the active subsystem being modified.
 - **Architectural Decision Trigger**: When a task involves an irreversible, cross-cutting, or significant technical decision (e.g., choosing a protocol, data format, serialization strategy, dependency, concurrency model, or rejecting an obvious alternative), the agent must:
   1. Author a new record in `docs/adr/NNNN-<slug>.md` using `docs/adr/template.md`.

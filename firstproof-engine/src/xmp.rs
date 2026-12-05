@@ -1,3 +1,4 @@
+use crate::catalog::{parse_collections, serialize_collections, CollectionMembership};
 use crate::curve::CurvePointRecord;
 use crate::modes::{
     EmulsionArchetype, EmulsionFormat, EmulsionGrainMode, EnlargerFilterMode,
@@ -24,6 +25,7 @@ pub struct XmpData {
     pub edits: EditSettings,
     pub as_shot_temperature: Option<f32>,
     pub as_shot_tint: Option<f32>,
+    pub collections: Vec<CollectionMembership>,
 }
 
 impl Default for XmpData {
@@ -41,6 +43,7 @@ impl Default for XmpData {
             edits: EditSettings::default(),
             as_shot_temperature: None,
             as_shot_tint: None,
+            collections: Vec::new(),
         }
     }
 }
@@ -406,8 +409,14 @@ pub fn generate_xmp_sidecar(data: &XmpData) -> String {
         .element("curveGreen", pm_ns.clone())
         .value(serialize_curve_points(&data.edits.curves.green).as_str());
     writer
-        .element("curveBlue", pm_ns)
+        .element("curveBlue", pm_ns.clone())
         .value(serialize_curve_points(&data.edits.curves.blue).as_str());
+
+    if !data.collections.is_empty() {
+        writer
+            .element("collections", pm_ns)
+            .value(serialize_collections(&data.collections).as_str());
+    }
 
     writer.finish(None)
 }
@@ -824,6 +833,9 @@ pub fn parse_xmp_sidecar(xml: &str) -> Result<XmpData, String> {
             data.edits.curves.blue = pts;
         }
     }
+    if let Some(col_str) = get(pm, "collections") {
+        data.collections = parse_collections(col_str);
+    }
 
     // 3. Fallback: Parse Adobe Camera Raw settings (crs:) if native ones are missing
     let crs_ns = "http://ns.adobe.com/camera-raw-settings/1.0/";
@@ -1123,3 +1135,37 @@ pub fn parse_xmp(xml: &str) -> std::io::Result<XmpData> {
 }
 
 pub use generate_xmp_sidecar as generate_xmp;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_xmp_collections_roundtrip_and_empty_omission() {
+        let empty = XmpData::default();
+        let empty_xml = generate_xmp_sidecar(&empty);
+        assert!(!empty_xml.contains("collections"));
+        let parsed_empty = parse_xmp_sidecar(&empty_xml).unwrap();
+        assert!(parsed_empty.collections.is_empty());
+
+        let mut with_cols = XmpData::default();
+        with_cols.collections = vec![
+            CollectionMembership {
+                album_name: "Print Run 2026".to_string(),
+                position: 0,
+            },
+            CollectionMembership {
+                album_name: "Kyoto; Street = Test".to_string(),
+                position: 7,
+            },
+        ];
+        let xml = generate_xmp_sidecar(&with_cols);
+        assert!(xml.contains("pm:collections"));
+        let parsed = parse_xmp_sidecar(&xml).unwrap();
+        assert_eq!(parsed.collections.len(), 2);
+        assert_eq!(parsed.collections[0].album_name, "Kyoto; Street = Test");
+        assert_eq!(parsed.collections[0].position, 7);
+        assert_eq!(parsed.collections[1].album_name, "Print Run 2026");
+        assert_eq!(parsed.collections[1].position, 0);
+    }
+}
