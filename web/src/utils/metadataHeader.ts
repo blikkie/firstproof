@@ -7,12 +7,28 @@ import {
   formatShutterSpeed,
 } from './formatters';
 
+export function formatCameraDisplayName(
+  make?: string | null,
+  model?: string | null,
+): string | null {
+  const mk = make?.trim() || '';
+  const md = model?.trim() || '';
+  if (mk && md) {
+    return md.toLowerCase().includes(mk.toLowerCase()) ? md : `${mk} ${md}`;
+  }
+  return md || mk || null;
+}
+
 export function updateMetadataHeaderElements(
   elements: Record<string, HTMLElement>,
   preview: PreviewResult,
   fileName: string,
 ): void {
   const meta = preview.metadata;
+  const formattedCamera = formatCameraDisplayName(
+    meta.camera_make,
+    meta.camera_model,
+  );
   if (elements['meta-dimensions']) {
     elements['meta-dimensions'].innerText = formatDimensions(
       preview.width,
@@ -22,17 +38,7 @@ export function updateMetadataHeaderElements(
     );
   }
   if (elements['meta-camera']) {
-    const make = meta.camera_make?.trim() || '';
-    const model = meta.camera_model?.trim() || '';
-    if (make && model) {
-      elements['meta-camera'].innerText = model
-        .toLowerCase()
-        .includes(make.toLowerCase())
-        ? model
-        : `${make} ${model}`;
-    } else {
-      elements['meta-camera'].innerText = model || make || 'Bayer Raw';
-    }
+    elements['meta-camera'].innerText = formattedCamera || 'Bayer Raw';
   }
   if (elements['meta-iso']) {
     elements['meta-iso'].innerText = formatISO(meta.iso);
@@ -49,12 +55,8 @@ export function updateMetadataHeaderElements(
     elements['meta-format-badge'].innerText = extBadge;
   }
 
-  const make = meta.camera_make || '';
-  const model = meta.camera_model || '';
-  const fullCamera =
-    `${make} ${model}`.trim() || meta.camera_model || 'Bayer Sensor';
   if (elements['meta-full-camera']) {
-    elements['meta-full-camera'].innerText = fullCamera;
+    elements['meta-full-camera'].innerText = formattedCamera || 'Bayer Sensor';
   }
   if (elements['meta-lens']) {
     elements['meta-lens'].innerText = meta.lens_model || '—';

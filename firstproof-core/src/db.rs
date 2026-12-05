@@ -10,6 +10,41 @@ use crate::raw;
 use crate::takeout;
 use crate::xmp;
 
+pub const CURRENT_METADATA_VERSION: i32 = 2;
+pub const FULL_EXIF_RESCAN_VERSION: i32 = 1;
+const INDEX_CHUNK_SIZE: usize = 150;
+
+#[derive(Debug, Clone, Copy)]
+struct CachedFileState {
+    modified_time: i64,
+    file_size: i64,
+    xmp_mtime: i64,
+    metadata_version: i32,
+}
+
+struct IndexedPhotoEntry {
+    record: PhotoRecord,
+    has_edits: bool,
+    xmp_mtime: i64,
+}
+
+struct XmpRefreshEntry {
+    file_path: String,
+    xmp_mtime: i64,
+    has_xmp: bool,
+    has_edits: bool,
+    rating: Option<i32>,
+    status: String,
+    title: Option<String>,
+    description: Option<String>,
+    creator: Option<String>,
+    copyright: Option<String>,
+    keywords: Option<String>,
+    latitude: Option<f64>,
+    longitude: Option<f64>,
+    updated_at: i64,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct PhotoRecord {
     pub id: i64,
@@ -180,6 +215,9 @@ impl Database {
                 status TEXT NOT NULL DEFAULT 'None',
                 has_xmp INTEGER NOT NULL DEFAULT 0,
                 has_takeout INTEGER NOT NULL DEFAULT 0,
+                has_edits INTEGER NOT NULL DEFAULT 0,
+                xmp_mtime INTEGER NOT NULL DEFAULT 0,
+                metadata_version INTEGER NOT NULL DEFAULT 1,
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             );
@@ -187,7 +225,9 @@ impl Database {
             CREATE INDEX IF NOT EXISTS idx_photos_taken_time ON photos(taken_time);
             CREATE INDEX IF NOT EXISTS idx_photos_rating ON photos(rating);
             CREATE INDEX IF NOT EXISTS idx_photos_status ON photos(status);
-            CREATE INDEX IF NOT EXISTS idx_photos_file_path ON photos(file_path);",
+            CREATE INDEX IF NOT EXISTS idx_photos_file_path ON photos(file_path);
+            CREATE INDEX IF NOT EXISTS idx_photos_camera_model ON photos(camera_model);
+            CREATE INDEX IF NOT EXISTS idx_photos_lens_model ON photos(lens_model);",
         )?;
 
         // Execute schema migrations if existing catalog database does not have new columns
@@ -195,6 +235,13 @@ impl Database {
         let _ = conn.execute("ALTER TABLE photos ADD COLUMN creator TEXT;", []);
         let _ = conn.execute("ALTER TABLE photos ADD COLUMN copyright TEXT;", []);
         let _ = conn.execute("ALTER TABLE photos ADD COLUMN keywords TEXT;", []);
+        let _ = conn.execute("ALTER TABLE photos ADD COLUMN has_edits INTEGER NOT NULL DEFAULT 0;", []);
+        let _ = conn.execute("ALTER TABLE photos ADD COLUMN xmp_mtime INTEGER NOT NULL DEFAULT 0;", []);
+        let _ = conn.execute("ALTER TABLE photos ADD COLUMN metadata_version INTEGER NOT NULL DEFAULT 1;", []);
+        conn.execute_batch(
+            "CREATE INDEX IF NOT EXISTS idx_photos_has_edits ON photos(has_edits);
+             CREATE INDEX IF NOT EXISTS idx_photos_metadata_version ON photos(metadata_version);",
+        )?;
 
         Ok(())
     }
@@ -208,9 +255,22 @@ impl Database {
 
     /// Indexes a folder recursively, inserting/updating records in SQLite with parallel CPU processing.
     pub fn index_folder<P: AsRef<Path>>(&self, folder_path: P) -> Result<u32> {
+        self.index_folder_with_progress(folder_path, None)
+    }
+
+    /// Indexes a folder recursively in resumable WAL chunks with tiered XMP-only vs full-EXIF backfill.
+    pub fn index_folder_with_progress<P: AsRef<Path>>(
+        &self,
+        folder_path: P,
+        progress: Option<&(dyn Fn(u32, u32, &str) + Sync)>,
+    ) -> Result<u32> {
         let folder_path = folder_path.as_ref();
         let folder_prefix = folder_path.to_string_lossy().to_string();
         let cache_map = self.preload_cache(&folder_prefix);
+
+        if let Some(cb) = progress {
+            cb(0, 0, "Scanning folder...");
+        }
 
         // 1. Fast directory walk: collect all RAW and image file paths
         let mut candidates = Vec::new();
@@ -228,168 +288,314 @@ impl Database {
         let total_candidates = candidates.len() as u32;
         let now = current_timestamp();
 
-        // 2. Filter out already-cached unmodified files
-        let files_to_process: Vec<(PathBuf, i64, i64)> = candidates
-            .into_iter()
-            .filter_map(|path| {
-                let metadata = fs::metadata(&path).ok()?;
-                let file_path_str = path.to_string_lossy().to_string();
-                let file_size = metadata.len() as i64;
-                let modified_time = metadata
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
-                    .map(|d| d.as_secs() as i64)
-                    .unwrap_or(0);
+        // 2. Partition into unchanged, XMP-only refresh, or full EXIF+XMP+Takeout extraction
+        enum WorkItem {
+            XmpOnly {
+                file_path: String,
+                sidecar: Option<(PathBuf, i64)>,
+            },
+            FullExtract {
+                path: PathBuf,
+                file_size: i64,
+                modified_time: i64,
+                sidecar: Option<(PathBuf, i64)>,
+            },
+        }
 
-                if let Some(&(cached_mtime, cached_size)) = cache_map.get(&file_path_str) {
-                    if cached_mtime == modified_time && cached_size == file_size {
-                        return None; // Unmodified, skip!
+        let mut xmp_refreshes: Vec<WorkItem> = Vec::new();
+        let mut full_extracts: Vec<WorkItem> = Vec::new();
+
+        for path in candidates {
+            let Ok(metadata) = fs::metadata(&path) else {
+                continue;
+            };
+            let file_path_str = path.to_string_lossy().to_string();
+            let file_size = metadata.len() as i64;
+            let modified_time = metadata
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            let sidecar = resolve_sidecar_xmp(&path);
+            let xmp_mtime = sidecar.as_ref().map(|(_, t)| *t).unwrap_or(0);
+
+            if let Some(cached) = cache_map.get(&file_path_str) {
+                let file_unchanged =
+                    cached.modified_time == modified_time && cached.file_size == file_size;
+                if file_unchanged {
+                    if cached.xmp_mtime == xmp_mtime
+                        && cached.metadata_version >= CURRENT_METADATA_VERSION
+                    {
+                        continue; // Unmodified image + sidecar + up-to-date schema
+                    }
+                    if cached.metadata_version >= FULL_EXIF_RESCAN_VERSION {
+                        xmp_refreshes.push(WorkItem::XmpOnly {
+                            file_path: file_path_str,
+                            sidecar,
+                        });
+                        continue;
                     }
                 }
-                Some((path, file_size, modified_time))
-            })
-            .collect();
+            }
 
-        if files_to_process.is_empty() {
+            full_extracts.push(WorkItem::FullExtract {
+                path,
+                file_size,
+                modified_time,
+                sidecar,
+            });
+        }
+
+        let total_work = (xmp_refreshes.len() + full_extracts.len()) as u32;
+        if total_work == 0 {
             return Ok(total_candidates);
         }
 
-        // 3. Parallel metadata extraction across all CPU cores with Rayon
-        let records: Vec<PhotoRecord> = files_to_process
-            .into_par_iter()
-            .map(|(path, file_size, modified_time)| {
-                let file_path_str = path.to_string_lossy().to_string();
-                let file_name = path
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("")
-                    .to_string();
+        let mut completed: u32 = 0;
 
-                // 1. RAW EXIF Extraction
-                let raw_meta = raw::extract_metadata(&file_path_str).ok();
-                let camera_make = raw_meta.as_ref().and_then(|m| m.camera_make.clone());
-                let camera_model = raw_meta.as_ref().and_then(|m| m.camera_model.clone());
-                let lens_model = raw_meta.as_ref().and_then(|m| m.lens_model.clone());
-                let iso = raw_meta.as_ref().and_then(|m| m.iso);
-                let aperture = raw_meta.as_ref().and_then(|m| m.aperture);
-                let shutter_speed = raw_meta.as_ref().and_then(|m| m.shutter_speed.clone());
-                let focal_length = raw_meta.as_ref().and_then(|m| m.focal_length);
-                let mut taken_time = raw_meta.as_ref().and_then(|m| m.taken_time);
-                let mut latitude = raw_meta.as_ref().and_then(|m| m.latitude);
-                let mut longitude = raw_meta.as_ref().and_then(|m| m.longitude);
-                let mut description = raw_meta.as_ref().and_then(|m| m.description.clone());
-                let mut creator = raw_meta.as_ref().and_then(|m| m.creator.clone());
-                let mut copyright = raw_meta.as_ref().and_then(|m| m.copyright.clone());
-                let mut title = None;
-                let mut keywords = None;
-
-                // 2. XMP Sidecar Integration (Support both Lightroom foo.jpg.xmp and standard foo.xmp)
-                let xmp_path1 = PathBuf::from(format!("{}.xmp", file_path_str));
-                let xmp_path2 = path.with_extension("xmp");
-                let target_xmp = if xmp_path1.exists() {
-                    Some(xmp_path1)
-                } else if xmp_path2.exists() {
-                    Some(xmp_path2)
-                } else {
-                    None
-                };
-
-                let mut has_xmp = false;
-                let mut rating = None;
-                let mut status = "None".to_string();
-
-                if let Some(xmp_path) = target_xmp {
-                    if let Ok(xmp_data) = xmp::read_xmp_file(&xmp_path) {
-                        has_xmp = true;
-                        if xmp_data.rating.is_some() {
-                            rating = xmp_data.rating;
+        // 3a. Tiered XMP-only backfill (chunks committed immediately for resumability)
+        if !xmp_refreshes.is_empty() {
+            if let Some(cb) = progress {
+                cb(0, total_work, "Updating metadata");
+            }
+            for chunk in xmp_refreshes.chunks(INDEX_CHUNK_SIZE) {
+                let entries: Vec<XmpRefreshEntry> = chunk
+                    .par_iter()
+                    .filter_map(|item| match item {
+                        WorkItem::XmpOnly { file_path, sidecar } => {
+                            if let Some((xmp_path, xmp_mtime)) = sidecar {
+                                if let Ok(xmp_data) = xmp::read_xmp_file(xmp_path) {
+                                    let has_edits = crate::edits_has_modifications(
+                                        &xmp_data.edits,
+                                        xmp_data.as_shot_temperature,
+                                        xmp_data.as_shot_tint,
+                                    );
+                                    let keywords = if xmp_data.keywords.is_empty() {
+                                        None
+                                    } else {
+                                        Some(xmp_data.keywords.join(", "))
+                                    };
+                                    return Some(XmpRefreshEntry {
+                                        file_path: file_path.clone(),
+                                        xmp_mtime: *xmp_mtime,
+                                        has_xmp: true,
+                                        has_edits,
+                                        rating: xmp_data.rating,
+                                        status: xmp_data.status,
+                                        title: xmp_data.title,
+                                        description: xmp_data.description,
+                                        creator: xmp_data.creator,
+                                        copyright: xmp_data.copyright,
+                                        keywords,
+                                        latitude: xmp_data.latitude,
+                                        longitude: xmp_data.longitude,
+                                        updated_at: now,
+                                    });
+                                }
+                            }
+                            Some(XmpRefreshEntry {
+                                file_path: file_path.clone(),
+                                xmp_mtime: 0,
+                                has_xmp: false,
+                                has_edits: false,
+                                rating: None,
+                                status: "None".to_string(),
+                                title: None,
+                                description: None,
+                                creator: None,
+                                copyright: None,
+                                keywords: None,
+                                latitude: None,
+                                longitude: None,
+                                updated_at: now,
+                            })
                         }
-                        status = xmp_data.status;
-                        if xmp_data.latitude.is_some() {
-                            latitude = xmp_data.latitude;
-                        }
-                        if xmp_data.longitude.is_some() {
-                            longitude = xmp_data.longitude;
-                        }
-                        if xmp_data.title.is_some() {
-                            title = xmp_data.title;
-                        }
-                        if xmp_data.description.is_some() {
-                            description = xmp_data.description;
-                        }
-                        if xmp_data.creator.is_some() {
-                            creator = xmp_data.creator;
-                        }
-                        if xmp_data.copyright.is_some() {
-                            copyright = xmp_data.copyright;
-                        }
-                        if !xmp_data.keywords.is_empty() {
-                            keywords = Some(xmp_data.keywords.join(", "));
-                        }
-                    }
+                        WorkItem::FullExtract { .. } => None,
+                    })
+                    .collect();
+                self.flush_xmp_refresh_batch(&entries)?;
+                completed += chunk.len() as u32;
+                if let Some(cb) = progress {
+                    let phase = if full_extracts.is_empty() {
+                        "Updating metadata"
+                    } else {
+                        "Indexing photos"
+                    };
+                    cb(completed, total_work, phase);
                 }
+            }
+        }
 
-                // 3. Google Takeout JSON Sidecar Integration
-                let mut has_takeout = false;
-                if let Some(json_path) = takeout::match_takeout_json(&path) {
-                    if let Ok(takeout_meta) = takeout::parse_takeout_json(&json_path) {
-                        has_takeout = true;
-                        if latitude.is_none() {
-                            latitude = takeout_meta.latitude;
+        // 3b. Full parallel EXIF + XMP + Takeout extraction in resumable WAL chunks
+        if !full_extracts.is_empty() {
+            if let Some(cb) = progress {
+                cb(completed, total_work, "Indexing photos");
+            }
+            for chunk in full_extracts.chunks(INDEX_CHUNK_SIZE) {
+                let entries: Vec<IndexedPhotoEntry> = chunk
+                    .par_iter()
+                    .filter_map(|item| match item {
+                        WorkItem::FullExtract {
+                            path,
+                            file_size,
+                            modified_time,
+                            sidecar,
+                        } => {
+                            let file_path_str = path.to_string_lossy().to_string();
+                            let file_name = path
+                                .file_name()
+                                .and_then(|n| n.to_str())
+                                .unwrap_or("")
+                                .to_string();
+
+                            // 1. RAW EXIF Extraction
+                            let raw_meta = raw::extract_metadata(&file_path_str).ok();
+                            let camera_make =
+                                raw_meta.as_ref().and_then(|m| m.camera_make.clone());
+                            let camera_model =
+                                raw_meta.as_ref().and_then(|m| m.camera_model.clone());
+                            let lens_model = raw_meta.as_ref().and_then(|m| m.lens_model.clone());
+                            let iso = raw_meta.as_ref().and_then(|m| m.iso);
+                            let aperture = raw_meta.as_ref().and_then(|m| m.aperture);
+                            let shutter_speed =
+                                raw_meta.as_ref().and_then(|m| m.shutter_speed.clone());
+                            let focal_length =
+                                raw_meta.as_ref().and_then(|m| m.focal_length);
+                            let mut taken_time = raw_meta.as_ref().and_then(|m| m.taken_time);
+                            let mut latitude = raw_meta.as_ref().and_then(|m| m.latitude);
+                            let mut longitude = raw_meta.as_ref().and_then(|m| m.longitude);
+                            let mut description =
+                                raw_meta.as_ref().and_then(|m| m.description.clone());
+                            let mut creator = raw_meta.as_ref().and_then(|m| m.creator.clone());
+                            let mut copyright =
+                                raw_meta.as_ref().and_then(|m| m.copyright.clone());
+                            let mut title = None;
+                            let mut keywords = None;
+
+                            // 2. XMP Sidecar Integration
+                            let mut has_xmp = false;
+                            let mut has_edits = false;
+                            let mut xmp_mtime = 0;
+                            let mut rating = None;
+                            let mut status = "None".to_string();
+
+                            if let Some((xmp_path, mtime)) = sidecar {
+                                if let Ok(xmp_data) = xmp::read_xmp_file(xmp_path) {
+                                    has_xmp = true;
+                                    xmp_mtime = *mtime;
+                                    has_edits = crate::edits_has_modifications(
+                                        &xmp_data.edits,
+                                        xmp_data.as_shot_temperature,
+                                        xmp_data.as_shot_tint,
+                                    );
+                                    if xmp_data.rating.is_some() {
+                                        rating = xmp_data.rating;
+                                    }
+                                    status = xmp_data.status;
+                                    if xmp_data.latitude.is_some() {
+                                        latitude = xmp_data.latitude;
+                                    }
+                                    if xmp_data.longitude.is_some() {
+                                        longitude = xmp_data.longitude;
+                                    }
+                                    if xmp_data.title.is_some() {
+                                        title = xmp_data.title;
+                                    }
+                                    if xmp_data.description.is_some() {
+                                        description = xmp_data.description;
+                                    }
+                                    if xmp_data.creator.is_some() {
+                                        creator = xmp_data.creator;
+                                    }
+                                    if xmp_data.copyright.is_some() {
+                                        copyright = xmp_data.copyright;
+                                    }
+                                    if !xmp_data.keywords.is_empty() {
+                                        keywords = Some(xmp_data.keywords.join(", "));
+                                    }
+                                }
+                            }
+
+                            // 3. Google Takeout JSON Sidecar Integration
+                            let mut has_takeout = false;
+                            if let Some(json_path) = takeout::match_takeout_json(path) {
+                                if let Ok(takeout_meta) = takeout::parse_takeout_json(&json_path) {
+                                    has_takeout = true;
+                                    if latitude.is_none() {
+                                        latitude = takeout_meta.latitude;
+                                    }
+                                    if longitude.is_none() {
+                                        longitude = takeout_meta.longitude;
+                                    }
+                                    if taken_time.is_none() {
+                                        taken_time = takeout_meta.taken_time;
+                                    }
+                                    if description.is_none() {
+                                        description = takeout_meta.description;
+                                    }
+                                }
+                            }
+
+                            Some(IndexedPhotoEntry {
+                                record: PhotoRecord {
+                                    id: 0,
+                                    file_path: file_path_str,
+                                    file_name,
+                                    file_size: *file_size,
+                                    modified_time: *modified_time,
+                                    camera_make,
+                                    camera_model,
+                                    lens_model,
+                                    iso,
+                                    aperture,
+                                    shutter_speed,
+                                    focal_length,
+                                    taken_time,
+                                    latitude,
+                                    longitude,
+                                    title,
+                                    description,
+                                    creator,
+                                    copyright,
+                                    keywords,
+                                    rating,
+                                    status,
+                                    has_xmp,
+                                    has_takeout,
+                                    created_at: now,
+                                    updated_at: now,
+                                },
+                                has_edits,
+                                xmp_mtime,
+                            })
                         }
-                        if longitude.is_none() {
-                            longitude = takeout_meta.longitude;
-                        }
-                        if taken_time.is_none() {
-                            taken_time = takeout_meta.taken_time;
-                        }
-                        if description.is_none() {
-                            description = takeout_meta.description;
-                        }
-                    }
+                        WorkItem::XmpOnly { .. } => None,
+                    })
+                    .collect();
+
+                self.flush_batch(&entries)?;
+                completed += chunk.len() as u32;
+                if let Some(cb) = progress {
+                    cb(completed, total_work, "Indexing photos");
                 }
-
-                PhotoRecord {
-                    id: 0,
-                    file_path: file_path_str,
-                    file_name,
-                    file_size,
-                    modified_time,
-                    camera_make,
-                    camera_model,
-                    lens_model,
-                    iso,
-                    aperture,
-                    shutter_speed,
-                    focal_length,
-                    taken_time,
-                    latitude,
-                    longitude,
-                    title,
-                    description,
-                    creator,
-                    copyright,
-                    keywords,
-                    rating,
-                    status,
-                    has_xmp,
-                    has_takeout,
-                    created_at: now,
-                    updated_at: now,
-                }
-            })
-            .collect();
-
-        // 4. Batched SQLite insert
-        for chunk in records.chunks(300) {
-            self.flush_batch(chunk)?;
+            }
         }
 
         Ok(total_candidates)
     }
 
-    fn preload_cache(&self, folder_prefix: &str) -> std::collections::HashMap<String, (i64, i64)> {
+    pub fn get_stale_photo_count(&self) -> Result<u32> {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let count: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM photos WHERE metadata_version < ?1",
+            params![CURRENT_METADATA_VERSION],
+            |row| row.get(0),
+        )?;
+        Ok(count.max(0) as u32)
+    }
+
+    fn preload_cache(&self, folder_prefix: &str) -> std::collections::HashMap<String, CachedFileState> {
         let mut map = std::collections::HashMap::new();
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let normalized_prefix = if folder_prefix.ends_with('/') || folder_prefix.ends_with(std::path::MAIN_SEPARATOR) {
@@ -397,10 +603,18 @@ impl Database {
         } else {
             format!("{}{}", folder_prefix, std::path::MAIN_SEPARATOR)
         };
-        let query = "SELECT file_path, modified_time, file_size FROM photos WHERE file_path LIKE ?1 || '%'";
+        let query = "SELECT file_path, modified_time, file_size, xmp_mtime, metadata_version FROM photos WHERE file_path LIKE ?1 || '%'";
         if let Ok(mut stmt) = conn.prepare(query) {
             let res = stmt.query_map([&normalized_prefix], |row| {
-                Ok((row.get::<_, String>(0)?, (row.get::<_, i64>(1)?, row.get::<_, i64>(2)?)))
+                Ok((
+                    row.get::<_, String>(0)?,
+                    CachedFileState {
+                        modified_time: row.get(1)?,
+                        file_size: row.get(2)?,
+                        xmp_mtime: row.get(3)?,
+                        metadata_version: row.get(4)?,
+                    },
+                ))
             });
             if let Ok(rows) = res {
                 for r in rows.flatten() {
@@ -411,7 +625,76 @@ impl Database {
         map
     }
 
-    fn flush_batch(&self, batch: &[PhotoRecord]) -> Result<()> {
+    fn flush_xmp_refresh_batch(&self, batch: &[XmpRefreshEntry]) -> Result<()> {
+        if batch.is_empty() {
+            return Ok(());
+        }
+        let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let tx = conn.transaction()?;
+        {
+            let mut stmt_with_xmp = tx.prepare_cached(
+                "UPDATE photos SET
+                    title = COALESCE(?1, title),
+                    description = COALESCE(?2, description),
+                    creator = COALESCE(?3, creator),
+                    copyright = COALESCE(?4, copyright),
+                    keywords = ?5,
+                    rating = ?6,
+                    status = ?7,
+                    latitude = COALESCE(?8, latitude),
+                    longitude = COALESCE(?9, longitude),
+                    has_xmp = 1,
+                    has_edits = ?10,
+                    xmp_mtime = ?11,
+                    metadata_version = ?12,
+                    updated_at = ?13
+                 WHERE file_path = ?14;",
+            )?;
+            let mut stmt_no_xmp = tx.prepare_cached(
+                "UPDATE photos SET
+                    has_xmp = 0,
+                    has_edits = 0,
+                    xmp_mtime = 0,
+                    metadata_version = ?1,
+                    updated_at = ?2
+                 WHERE file_path = ?3;",
+            )?;
+
+            for item in batch {
+                if item.has_xmp {
+                    stmt_with_xmp.execute(params![
+                        item.title,
+                        item.description,
+                        item.creator,
+                        item.copyright,
+                        item.keywords,
+                        item.rating,
+                        item.status,
+                        item.latitude,
+                        item.longitude,
+                        if item.has_edits { 1 } else { 0 },
+                        item.xmp_mtime,
+                        CURRENT_METADATA_VERSION,
+                        item.updated_at,
+                        item.file_path,
+                    ])?;
+                } else {
+                    stmt_no_xmp.execute(params![
+                        CURRENT_METADATA_VERSION,
+                        item.updated_at,
+                        item.file_path,
+                    ])?;
+                }
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn flush_batch(&self, batch: &[IndexedPhotoEntry]) -> Result<()> {
+        if batch.is_empty() {
+            return Ok(());
+        }
         let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let tx = conn.transaction()?;
         {
@@ -420,12 +703,12 @@ impl Database {
                     file_path, file_name, file_size, modified_time,
                     camera_make, camera_model, lens_model, iso, aperture, shutter_speed, focal_length,
                     taken_time, latitude, longitude, title, description, creator, copyright, keywords, rating, status,
-                    has_xmp, has_takeout, created_at, updated_at
+                    has_xmp, has_takeout, has_edits, xmp_mtime, metadata_version, created_at, updated_at
                 ) VALUES (
                     ?1, ?2, ?3, ?4,
                     ?5, ?6, ?7, ?8, ?9, ?10, ?11,
                     ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21,
-                    ?22, ?23, ?24, ?25
+                    ?22, ?23, ?24, ?25, ?26, ?27, ?28
                 ) ON CONFLICT(file_path) DO UPDATE SET
                     file_name = excluded.file_name,
                     file_size = excluded.file_size,
@@ -449,10 +732,14 @@ impl Database {
                     status = excluded.status,
                     has_xmp = excluded.has_xmp,
                     has_takeout = excluded.has_takeout,
+                    has_edits = excluded.has_edits,
+                    xmp_mtime = excluded.xmp_mtime,
+                    metadata_version = excluded.metadata_version,
                     updated_at = excluded.updated_at;"
             )?;
 
-            for p in batch {
+            for entry in batch {
+                let p = &entry.record;
                 stmt.execute(rusqlite::params![
                     p.file_path,
                     p.file_name,
@@ -477,6 +764,9 @@ impl Database {
                     p.status,
                     p.has_xmp,
                     p.has_takeout,
+                    if entry.has_edits { 1 } else { 0 },
+                    entry.xmp_mtime,
+                    CURRENT_METADATA_VERSION,
                     p.created_at,
                     p.updated_at,
                 ])?;
@@ -495,12 +785,12 @@ impl Database {
                 file_path, file_name, file_size, modified_time,
                 camera_make, camera_model, lens_model, iso, aperture, shutter_speed, focal_length,
                 taken_time, latitude, longitude, title, description, creator, copyright, keywords, rating, status,
-                has_xmp, has_takeout, created_at, updated_at
+                has_xmp, has_takeout, has_edits, xmp_mtime, metadata_version, created_at, updated_at
             ) VALUES (
                 ?1, ?2, ?3, ?4,
                 ?5, ?6, ?7, ?8, ?9, ?10, ?11,
                 ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21,
-                ?22, ?23, ?24, ?25
+                ?22, ?23, ?24, ?25, ?26, ?27, ?28
             ) ON CONFLICT(file_path) DO UPDATE SET
                 file_name = excluded.file_name,
                 file_size = excluded.file_size,
@@ -524,6 +814,7 @@ impl Database {
                 status = CASE WHEN excluded.status != 'None' THEN excluded.status ELSE photos.status END,
                 has_xmp = excluded.has_xmp,
                 has_takeout = excluded.has_takeout,
+                metadata_version = excluded.metadata_version,
                 updated_at = excluded.updated_at;",
             params![
                 photo.file_path,
@@ -549,6 +840,9 @@ impl Database {
                 photo.status,
                 if photo.has_xmp { 1 } else { 0 },
                 if photo.has_takeout { 1 } else { 0 },
+                0,
+                0,
+                CURRENT_METADATA_VERSION,
                 photo.created_at,
                 now,
             ],
@@ -648,6 +942,33 @@ impl Database {
             photos.push(p?);
         }
         Ok(photos)
+    }
+
+    pub fn get_camera_counts(&self, raw_only: bool) -> Result<Vec<firstproof_engine::CameraCountRecord>> {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = conn.prepare("SELECT camera_make, camera_model, file_path FROM photos")?;
+        let rows = stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, Option<String>>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })?;
+
+        let mut pairs: Vec<(Option<String>, Option<String>)> = Vec::new();
+        for row in rows {
+            let (make, model, file_path) = row?;
+            if raw_only && !firstproof_engine::is_raw_file_path(&file_path) {
+                continue;
+            }
+            pairs.push((make, model));
+        }
+
+        Ok(firstproof_engine::aggregate_camera_counts(
+            pairs
+                .iter()
+                .map(|(mk, md)| (mk.as_deref(), md.as_deref())),
+        ))
     }
 
     /// Filters a list of photo records, clustering captures by parent directory and normalized stem.
@@ -2049,15 +2370,27 @@ fn is_supported_image(path: &Path) -> bool {
 }
 
 fn is_raw_format(path: &Path) -> bool {
-    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-        let ext_lower = ext.to_lowercase();
-        matches!(
-            ext_lower.as_str(),
-            "cr2" | "cr3" | "nef" | "arw" | "dng" | "orf" | "rw2" | "raf" | "pef" | "raw"
-        )
+    firstproof_engine::is_raw_file_path(&path.to_string_lossy())
+}
+
+fn resolve_sidecar_xmp(image_path: &Path) -> Option<(PathBuf, i64)> {
+    let file_path_str = image_path.to_string_lossy();
+    let xmp_path1 = PathBuf::from(format!("{}.xmp", file_path_str));
+    let xmp_path2 = image_path.with_extension("xmp");
+    let candidate = if xmp_path1.exists() {
+        Some(xmp_path1)
+    } else if xmp_path2.exists() {
+        Some(xmp_path2)
     } else {
-        false
-    }
+        None
+    }?;
+    let mtime = fs::metadata(&candidate)
+        .ok()
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
+        .map(|d| (d.as_secs() as i64).max(1))
+        .unwrap_or(1);
+    Some((candidate, mtime))
 }
 
 fn strip_derivative_suffix(stem: &str) -> Option<String> {
@@ -2972,6 +3305,151 @@ mod tests {
         assert!(remaining_names.contains(&"IMG_0100.CR2"));
         assert!(remaining_names.contains(&"IMG_0200.jpg"));
         assert!(remaining_names.contains(&"IMG_0300.CR2"));
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_get_camera_counts_raw_only_and_dedup() {
+        let db = Database::open_in_memory().unwrap();
+        let conn = db.conn.lock().unwrap();
+        let insert = "INSERT INTO photos (file_path, file_name, file_size, modified_time, camera_make, camera_model, created_at, updated_at)
+                      VALUES (?1, ?2, 1000, 1700000000, ?3, ?4, 1700000000, 1700000000)";
+        conn.execute(insert, params!["/a/IMG_0001.CR2", "IMG_0001.CR2", Some("Canon"), Some("Canon EOS 5D Mark IV")]).unwrap();
+        conn.execute(insert, params!["/a/IMG_0002.JPG", "IMG_0002.JPG", Some("Canon"), Some("Canon EOS 5D Mark IV")]).unwrap();
+        conn.execute(insert, params!["/a/DSC_0001.ARW", "DSC_0001.ARW", Some("Sony"), Some("ILCE-7M4")]).unwrap();
+        conn.execute(insert, params!["/a/DSC_0002.ARW", "DSC_0002.ARW", Some("Sony"), Some("ILCE-7M4")]).unwrap();
+        conn.execute(insert, params!["/a/PXL_0001.JPG", "PXL_0001.JPG", Some("Google"), Some("Pixel 8 Pro")]).unwrap();
+        conn.execute(insert, params!["/a/UNKNOWN.DNG", "UNKNOWN.DNG", Option::<String>::None, Option::<String>::None]).unwrap();
+        drop(conn);
+
+        let all_counts = db.get_camera_counts(false).unwrap();
+        assert_eq!(
+            all_counts,
+            vec![
+                firstproof_engine::CameraCountRecord {
+                    camera_name: "Canon EOS 5D Mark IV".to_string(),
+                    count: 2,
+                },
+                firstproof_engine::CameraCountRecord {
+                    camera_name: "Sony ILCE-7M4".to_string(),
+                    count: 2,
+                },
+                firstproof_engine::CameraCountRecord {
+                    camera_name: "Google Pixel 8 Pro".to_string(),
+                    count: 1,
+                },
+            ]
+        );
+
+        let raw_counts = db.get_camera_counts(true).unwrap();
+        assert_eq!(
+            raw_counts,
+            vec![
+                firstproof_engine::CameraCountRecord {
+                    camera_name: "Sony ILCE-7M4".to_string(),
+                    count: 2,
+                },
+                firstproof_engine::CameraCountRecord {
+                    camera_name: "Canon EOS 5D Mark IV".to_string(),
+                    count: 1,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn test_index_folder_metadata_version_backfill_and_xmp_mtime() {
+        let temp_dir = std::env::temp_dir().join("firstproof_test_metadata_version_backfill");
+        let _ = fs::remove_dir_all(&temp_dir);
+        let _ = fs::create_dir_all(&temp_dir);
+
+        let img_path = temp_dir.join("IMG_5001.CR2");
+        let xmp_path = temp_dir.join("IMG_5001.CR2.xmp");
+        fs::write(&img_path, b"Mock RAW").unwrap();
+
+        let mut xmp_data = xmp::XmpData::default();
+        xmp_data.rating = Some(3);
+        xmp_data.edits.exposure = 0.75;
+        xmp::write_xmp_file(&xmp_path, &xmp_data).unwrap();
+
+        let db = Database::open_in_memory().unwrap();
+        let initial_events = std::sync::Mutex::new(Vec::<(u32, u32, String)>::new());
+        db.index_folder_with_progress(
+            &temp_dir,
+            Some(&|completed, total, phase| {
+                initial_events.lock().unwrap().push((completed, total, phase.to_string()));
+            }),
+        )
+        .unwrap();
+
+        assert_eq!(db.get_stale_photo_count().unwrap(), 0);
+        {
+            let conn = db.conn.lock().unwrap();
+            let (has_edits, ver): (i32, i32) = conn
+                .query_row(
+                    "SELECT has_edits, metadata_version FROM photos WHERE file_name = 'IMG_5001.CR2'",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!(has_edits, 1);
+            assert_eq!(ver, CURRENT_METADATA_VERSION);
+        }
+
+        // Simulate an older catalog row needing metadata backfill
+        {
+            let conn = db.conn.lock().unwrap();
+            conn.execute(
+                "UPDATE photos SET metadata_version = 1, has_edits = 0 WHERE file_name = 'IMG_5001.CR2'",
+                [],
+            )
+            .unwrap();
+        }
+        assert_eq!(db.get_stale_photo_count().unwrap(), 1);
+
+        let backfill_events = std::sync::Mutex::new(Vec::<(u32, u32, String)>::new());
+        db.index_folder_with_progress(
+            &temp_dir,
+            Some(&|completed, total, phase| {
+                backfill_events.lock().unwrap().push((completed, total, phase.to_string()));
+            }),
+        )
+        .unwrap();
+
+        assert_eq!(db.get_stale_photo_count().unwrap(), 0);
+        let events = backfill_events.into_inner().unwrap();
+        assert!(events.iter().any(|(c, t, phase)| *c == 1 && *t == 1 && phase == "Updating metadata"));
+
+        // Mutate the XMP sidecar without modifying the RAW image file
+        let mut updated_xmp = xmp::XmpData::default();
+        updated_xmp.rating = Some(5);
+        updated_xmp.status = "Pick".to_string();
+        updated_xmp.edits.exposure = 0.0;
+        xmp::write_xmp_file(&xmp_path, &updated_xmp).unwrap();
+        let future_time = SystemTime::now() + std::time::Duration::from_secs(10);
+        fs::File::options()
+            .write(true)
+            .open(&xmp_path)
+            .unwrap()
+            .set_modified(future_time)
+            .unwrap();
+
+        db.index_folder(&temp_dir).unwrap();
+        let refreshed = db.get_photo(&img_path.to_string_lossy()).unwrap().unwrap();
+        assert_eq!(refreshed.rating, Some(5));
+        assert_eq!(refreshed.status, "Pick");
+        {
+            let conn = db.conn.lock().unwrap();
+            let has_edits: i32 = conn
+                .query_row(
+                    "SELECT has_edits FROM photos WHERE file_name = 'IMG_5001.CR2'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(has_edits, 0);
+        }
 
         let _ = fs::remove_dir_all(&temp_dir);
     }

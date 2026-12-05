@@ -88,14 +88,14 @@
     - `[x]` 19.5 In-memory filmstrip, star rating badges, and direct `.xmp` sidecar synchronization
     - `[x]` 19.6 Static web UI & marketing landing page deployment (`web/` via GitHub Actions on GitHub Pages)
     - `[x]` 19.7 Direct open-access web distribution (zero email collection, zero tracking cookies) & GitHub Pages launch
-- `[ ]` 20. Epic 13: macOS Desktop Release Packaging & Notarization (Deferred / Standalone Initiative)
+- `[ ]` 20. Epic 13: macOS Desktop Release Packaging & Notarization (On Hold — Deprioritized alongside App Store / Notarization Pause)
     - `[ ]` 20.1 Compile `libfirstproof_core.a` static archive with release optimization flags
     - `[ ]` 20.2 Generate Swift bridge bindings via `uniffi-bindgen`
     - `[ ]` 20.3 Build release `.app` bundle via Xcode / `xcodebuild`
     - `[ ]` 20.4 Apple Developer ID Application codesigning (`codesign --deep --strict`)
     - `[ ]` 20.5 Apple `notarytool` submission and ticket stapling (`xcrun stapler staple`)
     - `[ ]` 20.6 Compressed `.dmg` disk image and `.zip` distribution archive generation
-- `[ ]` 21. Epic 14: First Proof Android Camera App — Pure Optical Capture & Tactile Viewfinder (P1)
+- `[ ]` 21. Epic 14: First Proof Android Camera App — Pure Optical Capture & Tactile Viewfinder (Milestones 1–5 Complete; Remaining Milestones On Hold)
     - `[x]` 21.1 Milestone 1: Low-Level Sensor Interop & Pure RAW Capture Pipeline (`RAW_SENSOR`, DNG 1.4+ writer, GPS/EXIF, background companion proof JPEG)
     - `[x]` 21.2 Milestone 2: Real-Time AgX Filmic Viewfinder & Photochemical Chemistry (Linear Rec.2020 at 60fps, 11 emulsions, 7 print media, optical contrast filters, dual-engine parity)
     - `[x]` 21.3 Milestone 3: Tactile Rangefinder UI & Pro Controls (Compose M3, Loaded Film box tab, Optical Auto, decoupled ISO, discrete primes 0.5x–10x, Priority modes AUTO/S/Sv/M, auto-centering dials, calibrated manual WB, hardware volume shutter & AE/AF lock)
@@ -109,17 +109,21 @@
         - `[x]` 21.7.3 Archival proof export & Android OS Share Sheet (`Intent.ACTION_SEND`) honoring active darkroom edits (tracked in `docs/specs/mobile_darkroom_parity.md`, Increment 3)
         - `[x]` 21.7.4 Full Mobile Darkroom Parity (canonical `darkroom.wgsl`, Linear Rec.2020 `RGBA16F` binned RAW intake, full inspector, curves, histogram, crop, Lensfun — tracked incrementally in `docs/specs/mobile_darkroom_parity.md`, Increments 0–7)
         - `[x]` 21.7.5 Read-only optical EXIF & editable IPTC metadata deck (`MetadataCategoryDeck`) with live `.xmp` sidecar persistence
-    - `[ ]` 21.8 Milestone 6: Local Peer-to-Peer Wi-Fi Sync Bridge & Desktop Companion (P2)
+    - `[ ]` 21.8 Milestone 6: Local Peer-to-Peer Wi-Fi Sync Bridge & Desktop Companion (On Hold — Android Development Paused)
         - `[ ]` 21.8.1 Ephemeral QR code cryptographic pairing (Ed25519 / mTLS) and local network discovery (`_firstproof._tcp`)
         - `[ ]` 21.8.2 Bidirectional differential sync of master RAW captures (`.dng`) and non-destructive `.xmp` culling state
-    - `[ ]` 21.9 Foldable Ergonomics & Waist-Level TLR Flex Mode (Post-v1 / Exploratory)
+    - `[ ]` 21.9 Foldable Ergonomics & Waist-Level TLR Flex Mode (On Hold — Android Development Paused)
 - `[x]` 22. Epic 15: Web Darkroom Mobile Ergonomics & Touch Parity (P1, tracked in `docs/specs/web_mobile_ergonomics.md`)
     - `[x]` 22.1 Increment 1: Mobile vertical height budget (pinned capped-height canvas keeping portrait photos visible above controls, collapsible histogram & slim filmstrip, scrollable `.inspector-scroll`, slide-over metadata drawer)
     - `[x]` 22.2 Increment 2: Compact mobile header (`⋯` overflow menu for secondary tools) & floating bottom-right canvas `ORIG` hold pill
     - `[x]` 22.3 Increment 3: Unified Touch Pointer Events across `CanvasViewportController`, `ToneCurveWidget`, `HistogramWidget`, and `touch-action: pan-y` range sliders
     - `[x]` 22.4 Increment 4: Landscape phone / compact tablet 2-column split and `viewport-fit=cover` safe-area insets
-- `[ ]` 23. Epic 16: Dependency Chain Modernization & Security Hygiene (P1)
+- `[x]` 23. Epic 16: Dependency Chain Modernization & Security Hygiene (Waves 1–3 Complete; `uniffi 0.33` & transitive `chrono` deferred in `backlog.md`)
     - `[x]` 23.1 Wave 1: Migrate GitHub Actions (`release.yml`, `pages.yml`) to Node 24–native majors (`checkout@v7`, `upload-artifact@v7`, `download-artifact@v8`, `setup-node@v7`/Node 24, `upload-pages-artifact@v5`, `deploy-pages@v5`, `action-gh-release@v3`), bump `rusqlite` (`RUSTSEC-2026-0459`) & yanked `lcms2`, and clear yanked `pin-project-lite`
     - `[x]` 23.2 Wave 2: Upgrade Web dev toolchain (`vite`, `vitest`, `happy-dom`, `@biomejs/biome`, `typescript`, Node 24) and evaluate dropping `vite-plugin-top-level-await` to clear all 11 `npm audit` vulnerabilities
     - `[x]` 23.3 Wave 3: Bump lagging Rust crates (`roxmltree`, `glam`, `kamadak-exif`, `naga`, `img-parts`), drop unused `getrandom 0.2`, and replace direct `chrono` with `jiff` (`uniffi 0.33` deferred to Linux/Android Gradle verification; transitive `chrono` tracked via `rawler`)
+- `[ ]` 24. Story 5.3: Hardware Filtering, Manual Collections & Dynamic Smart Albums (P1)
+    - `[x]` 24.1 Increment 1: Shared Rust catalog primitives (`firstproof-engine/src/catalog.rs`), collapsible top-5 `CAMERAS` sidebar, Grid `All Formats | RAW Only` toggle, Web Darkroom filmstrip triage (`RAW Only` + camera filter), and versioned/tiered/chunked SQLite indexer (`metadata_version`, `xmp_mtime`, `has_edits`, `IndexProgressCallback`)
+    - `[ ]` 24.2 Increment 2: Manual Albums, Custom Print Sequencing (drag-and-drop), and dual `.xmp` collection sync
+    - `[ ]` 24.3 Increment 3: Dynamic Smart Albums SQL/in-memory predicate engine (5.4-ready `EXISTS` & range predicates)
 

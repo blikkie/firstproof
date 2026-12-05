@@ -24,7 +24,7 @@ pub use lut::LutRecord;
 
 pub use firstproof_engine::{
     all_adjustments, get_adjustment, kelvin_to_mired_norm, mired_norm_to_kelvin,
-    AdjustmentDescriptor, ScaleMode, WorkspaceCategory,
+    AdjustmentDescriptor, CameraCountRecord, ScaleMode, WorkspaceCategory,
     evaluate_all_curves_lut, evaluate_curve_lut, AllCurvesLutRecord,
     CommandResponse, CropAspectRatioPreset, CurvePointRecord, DarkroomCommand, DemosaicQuality,
     EditDelta, EditSettings, EmulsionArchetype, EmulsionFormat, EmulsionGrainMode,
@@ -773,6 +773,29 @@ impl FirstProofDatabase {
         self.inner.index_folder(folder_path).unwrap_or(0)
     }
 
+    pub fn index_folder_with_progress(
+        &self,
+        folder_path: String,
+        progress: Option<Box<dyn IndexProgressCallback>>,
+    ) -> u32 {
+        let progress_fn = progress.as_ref().map(|cb| {
+            move |completed: u32, total: u32, phase: &str| {
+                cb.on_progress(completed, total, phase.to_string());
+            }
+        });
+        let progress_ref: Option<&(dyn Fn(u32, u32, &str) + Sync)> = match &progress_fn {
+            Some(f) => Some(f),
+            None => None,
+        };
+        self.inner
+            .index_folder_with_progress(folder_path, progress_ref)
+            .unwrap_or(0)
+    }
+
+    pub fn get_stale_photo_count(&self) -> u32 {
+        self.inner.get_stale_photo_count().unwrap_or(0)
+    }
+
     pub fn get_photo(&self, file_path: String) -> Option<PhotoRecord> {
         self.inner
             .get_photo(&file_path)
@@ -797,6 +820,10 @@ impl FirstProofDatabase {
             .into_iter()
             .map(Into::into)
             .collect()
+    }
+
+    pub fn get_camera_counts(&self, raw_only: bool) -> Vec<CameraCountRecord> {
+        self.inner.get_camera_counts(raw_only).unwrap_or_default()
     }
 
     pub fn update_rating_status(&self, file_path: String, rating: Option<i32>, status: String) -> bool {
@@ -968,6 +995,11 @@ impl From<db::ExportPackageStats> for ExportPackageReport {
             error_messages: s.error_messages,
         }
     }
+}
+
+#[uniffi::export(callback_interface)]
+pub trait IndexProgressCallback: Send + Sync + std::fmt::Debug {
+    fn on_progress(&self, completed: u32, total: u32, phase: String);
 }
 
 #[uniffi::export(callback_interface)]
@@ -1307,6 +1339,64 @@ pub fn filter_derivative_clones(photos: Vec<PhotoRecord>) -> Vec<PhotoRecord> {
     db::Database::filter_derivative_records_in_memory(db_records)
         .into_iter()
         .map(Into::into)
+        .collect()
+}
+
+#[uniffi::export]
+pub fn is_raw_file_path(path: String) -> bool {
+    firstproof_engine::is_raw_file_path(&path)
+}
+
+#[uniffi::export]
+pub fn format_camera_display_name(make: Option<String>, model: Option<String>) -> Option<String> {
+    firstproof_engine::format_camera_display_name(make.as_deref(), model.as_deref())
+}
+
+#[uniffi::export]
+pub fn compute_camera_counts(photos: Vec<PhotoRecord>, raw_only: bool) -> Vec<CameraCountRecord> {
+    firstproof_engine::aggregate_camera_counts(
+        photos
+            .iter()
+            .filter(|p| !raw_only || firstproof_engine::is_raw_file_path(&p.file_path))
+            .map(|p| (p.camera_make.as_deref(), p.camera_model.as_deref())),
+    )
+}
+
+#[uniffi::export]
+pub fn filter_catalog_photos(
+    photos: Vec<PhotoRecord>,
+    rating_filter: Option<i32>,
+    status_filter: Option<String>,
+    camera_filter: Option<String>,
+    raw_only: bool,
+) -> Vec<PhotoRecord> {
+    photos
+        .into_iter()
+        .filter(|photo| {
+            if raw_only && !firstproof_engine::is_raw_file_path(&photo.file_path) {
+                return false;
+            }
+            if let Some(rating) = rating_filter {
+                if photo.rating != Some(rating) {
+                    return false;
+                }
+            }
+            if let Some(ref status) = status_filter {
+                if &photo.status != status {
+                    return false;
+                }
+            }
+            if let Some(ref camera) = camera_filter {
+                let formatted = firstproof_engine::format_camera_display_name(
+                    photo.camera_make.as_deref(),
+                    photo.camera_model.as_deref(),
+                );
+                if formatted.as_deref() != Some(camera.as_str()) {
+                    return false;
+                }
+            }
+            true
+        })
         .collect()
 }
 

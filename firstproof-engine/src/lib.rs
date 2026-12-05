@@ -3,6 +3,7 @@ uniffi::setup_scaffolding!("firstproof_engine");
 
 pub mod auto;
 pub mod calibration;
+pub mod catalog;
 pub mod color;
 pub mod command;
 pub mod container;
@@ -21,6 +22,10 @@ pub mod xmp;
 pub use command::{CommandResponse, DarkroomCommand, EditDelta};
 
 pub use calibration::{CameraCalibration, CameraCalibrationRegistry};
+pub use catalog::{
+    aggregate_camera_counts, format_camera_display_name, is_raw_file_path, CameraCountRecord,
+    RAW_SENSOR_EXTENSIONS,
+};
 pub use lensfun::{
     Camera, DistortionCalib, Lens, LensCorrectionCoefficients, LensfunDatabase, TcaCalib,
     VignettingCalib,

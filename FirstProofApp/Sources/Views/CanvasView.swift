@@ -55,6 +55,52 @@ struct CanvasView: View {
                 Spacer()
                 
                 if viewModel.canvasMode == .grid {
+                    HStack(spacing: 2) {
+                        Button {
+                            viewModel.rawOnlyFilter = false
+                        } label: {
+                            Text("All Formats")
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(
+                                    Capsule()
+                                        .fill(!viewModel.rawOnlyFilter ? Color.accentColor.opacity(0.22) : Color.clear)
+                                )
+                                .overlay(
+                                    Capsule()
+                                        .stroke(!viewModel.rawOnlyFilter ? Color.accentColor.opacity(0.4) : Color.clear, lineWidth: 1)
+                                )
+                                .foregroundColor(!viewModel.rawOnlyFilter ? .primary : .secondary)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            viewModel.rawOnlyFilter = true
+                        } label: {
+                            Text("RAW Only")
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(
+                                    Capsule()
+                                        .fill(viewModel.rawOnlyFilter ? Color.accentColor.opacity(0.22) : Color.clear)
+                                )
+                                .overlay(
+                                    Capsule()
+                                        .stroke(viewModel.rawOnlyFilter ? Color.accentColor.opacity(0.4) : Color.clear, lineWidth: 1)
+                                )
+                                .foregroundColor(viewModel.rawOnlyFilter ? .primary : .secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(2)
+                    .background(
+                        Capsule()
+                            .fill(Color.secondary.opacity(0.12))
+                    )
+                    .help("Filter out raster JPEGs/PNGs to focus strictly on camera RAW negatives")
+
                     Button {
                         viewModel.toggleHideDerivativeClones()
                     } label: {
@@ -272,6 +318,25 @@ struct CanvasView: View {
                     Text("Drag and drop a folder or RAW files here, or open a session from the sidebar.")
                         .font(.subheadline)
                         .foregroundColor(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(NSColor.underPageBackgroundColor))
+            } else if viewModel.canvasMode == .grid && viewModel.filteredPhotos.isEmpty {
+                VStack(spacing: 12) {
+                    Image(systemName: "line.3.horizontal.decrease.circle")
+                        .font(.system(size: 44))
+                        .foregroundColor(.secondary)
+                    Text("No Matching Photos")
+                        .font(.title2)
+                        .fontWeight(.semibold)
+                    Text("No photos in this scope match the active filters.")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                    Button("Clear Filters") {
+                        viewModel.clearAllFilters()
+                        viewModel.rawOnlyFilter = false
+                    }
+                    .buttonStyle(.bordered)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(NSColor.underPageBackgroundColor))

@@ -1185,6 +1185,15 @@ firstproof-cli inspect frame.cr2</code></pre>
           <div class="filmstrip-header">
             <div class="filmstrip-header-left">
               <span id="filmstrip-count" class="filmstrip-count">0 Photos Loaded</span>
+              <div id="filmstrip-filter-controls" class="filmstrip-filter-controls hidden">
+                <div class="filmstrip-segmented" role="group" aria-label="Format filter">
+                  <button id="btn-filter-all-formats" class="filmstrip-seg-btn active" type="button" aria-pressed="true">All Formats</button>
+                  <button id="btn-filter-raw-only" class="filmstrip-seg-btn" type="button" aria-pressed="false" title="Show only camera RAW negatives">RAW Only</button>
+                </div>
+                <select id="select-filter-camera" class="filmstrip-camera-select hidden" aria-label="Filter by camera model">
+                  <option value="">All Cameras</option>
+                </select>
+              </div>
               <span id="browser-storage-badge" class="badge-browser-storage hidden"
                 title="This browser stores edits in session cache. Open in Chrome, Edge, or another Chromium-based browser to automatically persist .xmp sidecars directly to disk.">
                 Session Cache • Use Chrome for .xmp on disk

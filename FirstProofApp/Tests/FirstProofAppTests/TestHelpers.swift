@@ -10,7 +10,9 @@ extension PhotoRecord {
         id: Int64 = 1,
         path: String,
         rating: Int32? = nil,
-        status: String = "unset"
+        status: String = "unset",
+        cameraMake: String? = "Canon",
+        cameraModel: String? = "Canon EOS 60D"
     ) -> PhotoRecord {
         let name = URL(fileURLWithPath: path).lastPathComponent
         return PhotoRecord(
@@ -19,8 +21,8 @@ extension PhotoRecord {
             fileName: name,
             fileSize: 1024 * 1024,
             modifiedTime: 1700000000,
-            cameraMake: "Canon",
-            cameraModel: "Canon EOS 60D",
+            cameraMake: cameraMake,
+            cameraModel: cameraModel,
             lensModel: "EF 50mm f/1.8",
             iso: 100,
             aperture: 1.8,

@@ -6,6 +6,7 @@ import FirstProofBridge
 extension AppViewModel {
     // MARK: - Scope Switching
     public func selectScope(_ scope: LibraryScope, preferredPhotoPath: String? = nil) {
+        self.cameraFilter = nil
         self.currentScope = scope
         switch scope {
         case .mainLibrary:
@@ -135,8 +136,15 @@ extension AppViewModel {
             return
         }
         
+        self.activeScanGeneration &+= 1
+        let scanGeneration = self.activeScanGeneration
         self.isScanning = true
         self.scanningStatusMessage = "Scanning \(isMain ? "Main Library" : URL(fileURLWithPath: folderPath).lastPathComponent)..."
+        self.indexingProgressCompleted = 0
+        self.indexingProgressTotal = 0
+        self.indexingPhase = "Scanning folder..."
+        self.lastIncrementalRefreshTime = 0
+        self.isIncrementalRefreshRunning = false
         
         // Save any pending edits and cleanly checkpoint current catalog before changing directory
         saveCurrentEdits()
@@ -189,8 +197,9 @@ extension AppViewModel {
                 
                 // 2. Background Batched Directory Indexer
                 guard !Task.isCancelled else { return }
+                let tracker = makeIndexProgressTracker(database: database, scanGeneration: scanGeneration)
                 let (count, finalPhotos) = await Task.detached(priority: .userInitiated) { () -> (UInt32, [PhotoRecord]) in
-                    let indexedCount = database.indexFolder(folderPath: folderPath)
+                    let indexedCount = database.indexFolderWithProgress(folderPath: folderPath, progress: tracker)
                     let all = database.getAllPhotos()
                     return (indexedCount, all)
                 }.value
@@ -203,6 +212,9 @@ extension AppViewModel {
                 self.photos = finalPhotos
                 self.isScanning = false
                 self.scanningStatusMessage = nil
+                self.indexingProgressCompleted = 0
+                self.indexingProgressTotal = 0
+                self.indexingPhase = ""
                 if let target = preferredPhotoPath,
                    let match = finalPhotos.first(where: { $0.filePath == target || URL(fileURLWithPath: $0.filePath).lastPathComponent == target }) {
                     self.selectPhoto(match)
@@ -224,14 +236,18 @@ extension AppViewModel {
                 do {
                     let retryDb = try FirstProofDatabase.open(dbPath: catalogPath)
                     self.db = retryDb
+                    let retryTracker = makeIndexProgressTracker(database: retryDb, scanGeneration: scanGeneration)
                     let freshPhotos = await Task.detached(priority: .userInitiated) { () -> [PhotoRecord] in
-                        _ = retryDb.indexFolder(folderPath: folderPath)
+                        _ = retryDb.indexFolderWithProgress(folderPath: folderPath, progress: retryTracker)
                         return retryDb.getAllPhotos()
                     }.value
                     guard !Task.isCancelled else { return }
                     self.photos = freshPhotos
                     self.isScanning = false
                     self.scanningStatusMessage = nil
+                    self.indexingProgressCompleted = 0
+                    self.indexingProgressTotal = 0
+                    self.indexingPhase = ""
                     if let first = freshPhotos.first {
                         self.selectPhoto(first)
                     }
@@ -242,6 +258,9 @@ extension AppViewModel {
                 self.photos = []
                 self.isScanning = false
                 self.scanningStatusMessage = nil
+                self.indexingProgressCompleted = 0
+                self.indexingProgressTotal = 0
+                self.indexingPhase = ""
             }
         }
     }
@@ -307,21 +326,91 @@ extension AppViewModel {
         } else {
             self.cachedOriginalPhotos = photos
         }
+        refreshCameraCounts()
         applyDisplayFilters()
     }
-    
+
+    public func refreshCameraCounts() {
+        self.cameraCounts = computeCameraCounts(photos: cachedOriginalPhotos, rawOnly: rawOnlyFilter)
+    }
+
     public func applyDisplayFilters() {
-        if ratingFilter == nil && statusFilter == nil {
-            self.filteredPhotos = self.cachedOriginalPhotos
+        self.filteredPhotos = filterCatalogPhotos(
+            photos: cachedOriginalPhotos,
+            ratingFilter: ratingFilter.map(Int32.init),
+            statusFilter: statusFilter,
+            cameraFilter: cameraFilter,
+            rawOnly: rawOnlyFilter
+        )
+    }
+
+    public func clearAllFilters() {
+        ratingFilter = nil
+        statusFilter = nil
+        cameraFilter = nil
+    }
+
+    public func reconcileSelectionAfterFilterChange() {
+        let visiblePaths = Set(filteredPhotos.map(\.filePath))
+        selectedPhotoPaths = selectedPhotoPaths.intersection(visiblePaths)
+
+        guard let current = selectedPhoto else { return }
+        if let directMatch = filteredPhotos.first(where: { $0.filePath == current.filePath }) {
+            self.selectedPhoto = directMatch
+            return
+        }
+
+        let targetDir = URL(fileURLWithPath: current.filePath).deletingLastPathComponent().path
+        let targetStem = canonicalNormalizedStem(for: current.filePath)
+        if let stemMatch = filteredPhotos.first(where: {
+            let dir = URL(fileURLWithPath: $0.filePath).deletingLastPathComponent().path
+            let stem = canonicalNormalizedStem(for: $0.filePath)
+            return dir == targetDir && stem == targetStem
+        }) {
+            self.selectPhoto(stemMatch)
+        } else if let first = filteredPhotos.first {
+            self.selectPhoto(first)
         } else {
-            self.filteredPhotos = self.cachedOriginalPhotos.filter { photo in
-                if let rating = ratingFilter, photo.rating != Int32(rating) {
-                    return false
+            self.selectedPhoto = nil
+            self.previewImage = nil
+            self.rawPreviewRecord = nil
+            self.binnedRawRecord = nil
+            self.isIntermediatePreviewActive = false
+            self.currentGainMapRecord = nil
+        }
+    }
+
+    private func makeIndexProgressTracker(
+        database: FirstProofDatabase,
+        scanGeneration: UInt64
+    ) -> IndexProgressTracker {
+        IndexProgressTracker { [weak self] completed, total, phase in
+            DispatchQueue.main.async {
+                guard let self = self,
+                      self.activeScanGeneration == scanGeneration,
+                      self.isScanning else { return }
+                self.indexingProgressCompleted = Int(completed)
+                self.indexingProgressTotal = Int(total)
+                if !phase.isEmpty {
+                    self.indexingPhase = phase
                 }
-                if let status = statusFilter, photo.status != status {
-                    return false
+                let now = CFAbsoluteTimeGetCurrent()
+                if completed > 0 && completed < total,
+                   !self.isIncrementalRefreshRunning,
+                   now - self.lastIncrementalRefreshTime >= 0.6 {
+                    self.lastIncrementalRefreshTime = now
+                    self.isIncrementalRefreshRunning = true
+                    Task { [weak self] in
+                        guard let self = self else { return }
+                        let partialPhotos = await Task.detached(priority: .utility) {
+                            database.getAllPhotos()
+                        }.value
+                        self.isIncrementalRefreshRunning = false
+                        guard self.activeScanGeneration == scanGeneration,
+                              self.isScanning else { return }
+                        self.photos = partialPhotos
+                    }
                 }
-                return true
             }
         }
     }
@@ -481,4 +570,14 @@ public func canonicalNormalizedStem(for path: String) -> String {
         if !changed { break }
     }
     return s
+}
+
+private final class IndexProgressTracker: IndexProgressCallback, @unchecked Sendable {
+    let handler: (UInt32, UInt32, String) -> Void
+    init(_ handler: @escaping (UInt32, UInt32, String) -> Void) {
+        self.handler = handler
+    }
+    func onProgress(completed: UInt32, total: UInt32, phase: String) {
+        handler(completed, total, phase)
+    }
 }

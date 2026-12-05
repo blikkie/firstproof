@@ -791,4 +791,11 @@ This archive tracks completed stories and features moved from the active backlog
   - Added `@media (max-width: 900px) and (orientation: landscape)` 2-column split (`55%` canvas + `48px` filmstrip left, `45%` sticky-tab scrollable inspector right) with single-row compact header, `⋯` overflow menu, and floating `ORIG` pill, and extended mobile initial histogram collapse in `web/src/main.ts` to cover landscape phones.
   - Wired `ResizeObserver` on `#canvas-wrapper` inside `CanvasViewportController.ts` to update canvas DPR dimensions cleanly (guarding zero-sized hidden states) and re-clamp pan offsets across portrait <-> landscape rotations.
 
+---
+
+## 10. Epic 16: Dependency Chain Modernization & Security Hygiene
+- **Wave 1 (`23.1`)**: Migrated `.github/workflows/release.yml` and `.github/workflows/pages.yml` to Node 24–native actions (`actions/checkout@v7`, `actions/upload-artifact@v7`, `actions/download-artifact@v8`, `actions/setup-node@v7` with Node 24, `actions/upload-pages-artifact@v5`, `actions/deploy-pages@v5`, `softprops/action-gh-release@v3`), bumped `rusqlite` (`0.31.0` -> `0.43.0`, resolving `RUSTSEC-2026-0459` / `CVE-2026-119375`) and yanked `lcms2` (`6.2.0` -> `6.3.0`), and cleared yanked transitive `pin-project-lite 0.2.17`.
+- **Wave 2 (`23.2`)**: Upgraded `web/package.json` devDependencies (`vite` 8, `vitest` 5, `happy-dom` 21, `@biomejs/biome` 2.6, `typescript` 7) on Node 24 LTS and resolved all 11 `npm audit` findings.
+- **Wave 3 (`23.3`)**: Bumped lagging Rust crates (`roxmltree` `0.21.2`, `glam` `0.34`, `kamadak-exif` `0.6.2`, `naga` `31.0.1`, `img-parts` `0.4.2`), removed unused `getrandom 0.2` from `firstproof-wasm`, and replaced direct `chrono` usage in `firstproof-core` with `jiff` (`1.1`). (`uniffi 0.33` paired with Android Gradle verification and upstream transitive `chrono` via `rawler` remain tracked as deferred follow-ups in [backlog.md](backlog.md).)
+
 

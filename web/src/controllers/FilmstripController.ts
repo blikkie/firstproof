@@ -5,13 +5,25 @@ import {
   decodeExifOrientation,
   readExifOrientationFromBlob,
 } from '../utils/exifReader';
+import { formatCameraDisplayName } from '../utils/metadataHeader';
 import type { WasmBridge } from '../WasmBridge';
+
+export interface CameraCountEntry {
+  cameraName: string;
+  count: number;
+}
 
 export interface FilmstripDelegate {
   onSelectPhoto: (
     idx: number,
     centerFilmstrip: boolean,
     keepMultiSelection: boolean,
+  ) => void;
+  onClearSelection?: () => void;
+  onFilterStateChanged?: (
+    visibleCount: number,
+    totalCount: number,
+    cameraCounts: CameraCountEntry[],
   ) => void;
 }
 
@@ -32,6 +44,10 @@ export class FilmstripController {
   > = new Map();
   private thumbCache: Map<number, string> = new Map(); // idx -> Blob URL
   private thumbLoadingSet: Set<number> = new Set();
+  private entryCameraNames: Map<number, string> = new Map();
+  private rawOnlyFilter: boolean = false;
+  private cameraFilter: string | null = null;
+  private visibleIndices: number[] = [];
 
   private observer: IntersectionObserver | null = null;
   private thumbnailQueue: number[] = [];
@@ -98,14 +114,179 @@ export class FilmstripController {
   }
 
   public getSelectedPhotos(): PhotoFileEntry[] {
+    const visibleSet = new Set(this.visibleIndices);
     if (this.selectedIndices.size > 1) {
-      const sorted = Array.from(this.selectedIndices).sort((a, b) => a - b);
+      const sorted = Array.from(this.selectedIndices)
+        .filter((i) => visibleSet.has(i))
+        .sort((a, b) => a - b);
       return sorted.map((i) => this.fileEntries[i]).filter(Boolean);
     }
-    if (this.activeIdx >= 0 && this.activeIdx < this.fileEntries.length) {
+    if (
+      this.activeIdx >= 0 &&
+      this.activeIdx < this.fileEntries.length &&
+      visibleSet.has(this.activeIdx)
+    ) {
       return [this.fileEntries[this.activeIdx]];
     }
     return [];
+  }
+
+  public getRawOnlyFilter(): boolean {
+    return this.rawOnlyFilter;
+  }
+
+  public getCameraFilter(): string | null {
+    return this.cameraFilter;
+  }
+
+  public getVisibleCount(): number {
+    return this.visibleIndices.length;
+  }
+
+  public getVisibleIndices(): number[] {
+    return [...this.visibleIndices];
+  }
+
+  public getCameraCounts(): CameraCountEntry[] {
+    const counts = new Map<string, number>();
+    for (let i = 0; i < this.fileEntries.length; i++) {
+      if (
+        this.rawOnlyFilter &&
+        !FolderIntake.isRawExtension(this.fileEntries[i].name)
+      ) {
+        continue;
+      }
+      const camera = this.entryCameraNames.get(i);
+      if (camera) {
+        counts.set(camera, (counts.get(camera) ?? 0) + 1);
+      }
+    }
+
+    return Array.from(counts.entries())
+      .map(([cameraName, count]) => ({ cameraName, count }))
+      .sort((a, b) => {
+        if (b.count !== a.count) return b.count - a.count;
+        const lowerCmp = a.cameraName
+          .toLowerCase()
+          .localeCompare(b.cameraName.toLowerCase());
+        return lowerCmp !== 0
+          ? lowerCmp
+          : a.cameraName.localeCompare(b.cameraName);
+      });
+  }
+
+  public setRawOnlyFilter(rawOnly: boolean): void {
+    if (this.rawOnlyFilter === rawOnly) return;
+    this.rawOnlyFilter = rawOnly;
+    this.applyFilters();
+  }
+
+  public setCameraFilter(cameraName: string | null): void {
+    const normalized = cameraName?.trim() || null;
+    if (this.cameraFilter === normalized) return;
+    this.cameraFilter = normalized;
+    this.applyFilters();
+  }
+
+  public setEntryCameraName(idx: number, cameraName: string | null): void {
+    if (idx < 0 || idx >= this.fileEntries.length) return;
+    const normalized = cameraName?.trim() || null;
+    const prev = this.entryCameraNames.get(idx) ?? null;
+    if (prev === normalized) return;
+    if (normalized) {
+      this.entryCameraNames.set(idx, normalized);
+    } else {
+      this.entryCameraNames.delete(idx);
+    }
+    if (this.cameraFilter !== null) {
+      this.applyFilters();
+    } else {
+      this.delegate.onFilterStateChanged?.(
+        this.visibleIndices.length,
+        this.fileEntries.length,
+        this.getCameraCounts(),
+      );
+    }
+  }
+
+  private matchesFilters(idx: number): boolean {
+    const entry = this.fileEntries[idx];
+    if (!entry) return false;
+    if (this.rawOnlyFilter && !FolderIntake.isRawExtension(entry.name)) {
+      return false;
+    }
+    if (this.cameraFilter !== null) {
+      const cam = this.entryCameraNames.get(idx);
+      if (cam !== this.cameraFilter) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private updateCountBadge(): void {
+    if (!this.countBadge) return;
+    const total = this.fileEntries.length;
+    if (total === 0) {
+      this.countBadge.innerText = '0 Photos Loaded';
+      return;
+    }
+    const visible = this.visibleIndices.length;
+    if (this.rawOnlyFilter || this.cameraFilter !== null) {
+      this.countBadge.innerText = `${visible} of ${total} Photos`;
+    } else {
+      this.countBadge.innerText = `${total} ${total === 1 ? 'Photo' : 'Photos'} Loaded`;
+    }
+  }
+
+  private applyFilters(emitSelectionOnHide: boolean = true): void {
+    const nextVisible: number[] = [];
+    for (let i = 0; i < this.fileEntries.length; i++) {
+      const visible = this.matchesFilters(i);
+      if (visible) {
+        nextVisible.push(i);
+      }
+      const cardEl = document.getElementById(`thumb-card-${i}`);
+      if (cardEl) {
+        cardEl.classList.toggle('hidden', !visible);
+      }
+    }
+    this.visibleIndices = nextVisible;
+    const visibleSet = new Set(nextVisible);
+
+    // Prune hidden entries from multi-selection
+    for (const selIdx of Array.from(this.selectedIndices)) {
+      if (!visibleSet.has(selIdx)) {
+        this.selectedIndices.delete(selIdx);
+      }
+    }
+
+    // Re-anchor active photo if currently hidden
+    if (
+      emitSelectionOnHide &&
+      this.activeIdx >= 0 &&
+      !visibleSet.has(this.activeIdx)
+    ) {
+      if (nextVisible.length > 0) {
+        const fallbackIdx = nextVisible[0];
+        this.updateCardSelectionClasses();
+        this.delegate.onSelectPhoto(fallbackIdx, true, false);
+      } else {
+        this.activeIdx = -1;
+        this.selectedIndices.clear();
+        this.updateCardSelectionClasses();
+        this.delegate.onClearSelection?.();
+      }
+    } else {
+      this.updateCardSelectionClasses();
+    }
+
+    this.updateCountBadge();
+    this.delegate.onFilterStateChanged?.(
+      this.visibleIndices.length,
+      this.fileEntries.length,
+      this.getCameraCounts(),
+    );
   }
 
   public loadPhotos(
@@ -116,13 +297,13 @@ export class FilmstripController {
     this.fileEntries = entries;
     this.activeIdx = -1;
     this.selectedIndices.clear();
+    this.entryCameraNames.clear();
+    this.cameraFilter = null;
+    this.visibleIndices = entries.map((_, i) => i);
     this.loaderService.clearPrewarmed();
 
     if (this.emptyState) {
       this.emptyState.classList.add('hidden');
-    }
-    if (this.countBadge) {
-      this.countBadge.innerText = `${entries.length} ${entries.length === 1 ? 'Photo' : 'Photos'} Loaded`;
     }
 
     // Revoke previous session Blob URLs to avoid memory leaks
@@ -185,9 +366,12 @@ export class FilmstripController {
         } else if (e.shiftKey && this.activeIdx >= 0) {
           const start = Math.min(this.activeIdx, idx);
           const end = Math.max(this.activeIdx, idx);
+          const visibleSet = new Set(this.visibleIndices);
           this.selectedIndices.clear();
           for (let i = start; i <= end; i++) {
-            this.selectedIndices.add(i);
+            if (visibleSet.has(i)) {
+              this.selectedIndices.add(i);
+            }
           }
           this.updateCardSelectionClasses();
           this.delegate.onSelectPhoto(idx, false, true);
@@ -214,15 +398,22 @@ export class FilmstripController {
       }
     }
 
-    // Select initial photo
-    if (entries.length > 0) {
-      let initialIdx = 0;
+    this.applyFilters(false);
+
+    // Select initial visible photo
+    if (this.visibleIndices.length > 0) {
+      let initialIdx = this.visibleIndices[0];
       if (initialPhotoName) {
-        const found = entries.findIndex((e) => e.name === initialPhotoName);
+        const visibleSet = new Set(this.visibleIndices);
+        const found = entries.findIndex(
+          (e, i) => visibleSet.has(i) && e.name === initialPhotoName,
+        );
         if (found >= 0) initialIdx = found;
       }
       this.selectIndex(initialIdx, true, false);
       this.delegate.onSelectPhoto(initialIdx, true, false);
+    } else if (entries.length > 0) {
+      this.delegate.onClearSelection?.();
     }
   }
 
@@ -247,23 +438,27 @@ export class FilmstripController {
   }
 
   public selectNext(wrap: boolean = false): void {
-    if (this.fileEntries.length === 0) return;
-    let nextIdx = this.activeIdx + 1;
-    if (nextIdx >= this.fileEntries.length) {
-      nextIdx = wrap ? 0 : this.fileEntries.length - 1;
+    if (this.visibleIndices.length === 0) return;
+    const pos = this.visibleIndices.indexOf(this.activeIdx);
+    let nextPos = pos >= 0 ? pos + 1 : 0;
+    if (nextPos >= this.visibleIndices.length) {
+      nextPos = wrap ? 0 : this.visibleIndices.length - 1;
     }
-    if (nextIdx !== this.activeIdx) {
+    const nextIdx = this.visibleIndices[nextPos];
+    if (nextIdx !== undefined && nextIdx !== this.activeIdx) {
       this.delegate.onSelectPhoto(nextIdx, true, false);
     }
   }
 
   public selectPrevious(wrap: boolean = false): void {
-    if (this.fileEntries.length === 0) return;
-    let prevIdx = this.activeIdx - 1;
-    if (prevIdx < 0) {
-      prevIdx = wrap ? this.fileEntries.length - 1 : 0;
+    if (this.visibleIndices.length === 0) return;
+    const pos = this.visibleIndices.indexOf(this.activeIdx);
+    let prevPos = pos >= 0 ? pos - 1 : 0;
+    if (prevPos < 0) {
+      prevPos = wrap ? this.visibleIndices.length - 1 : 0;
     }
-    if (prevIdx !== this.activeIdx) {
+    const prevIdx = this.visibleIndices[prevPos];
+    if (prevIdx !== undefined && prevIdx !== this.activeIdx) {
       this.delegate.onSelectPhoto(prevIdx, true, false);
     }
   }
@@ -457,6 +652,7 @@ export class FilmstripController {
       let cardRot = 0;
       let cardFlipH = false;
       let cardFlipV = false;
+      let discoveredCameraName: string | null = null;
 
       const file = await FolderIntake.getEntryFile(entry);
       if (bailIfStale()) return;
@@ -473,6 +669,7 @@ export class FilmstripController {
             cardRot = cached.rotation ?? 0;
             cardFlipH = cached.flipH ?? false;
             cardFlipV = cached.flipV ?? false;
+            discoveredCameraName = cached.cameraName ?? null;
           }
           createdBlobUrl = previewUrl;
         }
@@ -495,6 +692,10 @@ export class FilmstripController {
         cardRot = exifOri.rotation;
         cardFlipH = exifOri.flipH;
         cardFlipV = exifOri.flipV;
+        discoveredCameraName = formatCameraDisplayName(
+          preview.metadata?.camera_make,
+          preview.metadata?.camera_model,
+        );
 
         const sidecarXml = await FolderIntake.readSidecarFromDisk(entry);
         if (bailIfStale()) return;
@@ -517,6 +718,7 @@ export class FilmstripController {
           rotation: cardRot,
           flipH: cardFlipH,
           flipV: cardFlipV,
+          cameraName: discoveredCameraName ?? undefined,
         });
         if (bailIfStale()) return;
       } else if (!this.cardRotations.has(idx)) {
@@ -547,6 +749,9 @@ export class FilmstripController {
       }
 
       if (bailIfStale()) return;
+      if (discoveredCameraName) {
+        this.setEntryCameraName(idx, discoveredCameraName);
+      }
       this.setThumbnailImage(idx, previewUrl);
       createdBlobUrl = null;
 

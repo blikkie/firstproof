@@ -2,66 +2,23 @@
 
 This document strictly tracks pending and deferred features calibrated against our core philosophy: **"Pure capture. Honest color. Zero digital plastic. Print & web first."**
 
-> **Note**: For completed stories, see [completed.md](completed.md). For color pipeline specifications, see [color_pipeline.md](../architecture/color_pipeline.md). For web architecture, see [web_architecture.md](../architecture/web_architecture.md).
+> **Note**: For completed stories (including Epic 16 Dependency Modernization), see [completed.md](completed.md). For color pipeline specifications, see [color_pipeline.md](../architecture/color_pipeline.md). For web architecture, see [web_architecture.md](../architecture/web_architecture.md).
 
 ---
 
-## 🚀 Immediate Next Up
-1. **Epic 16: Dependency Chain Modernization & Security Hygiene** (Wave 1–3 below).
-2. **Milestone 6: Local Peer-to-Peer Wi-Fi Sync Bridge & Desktop Pairing**:
-   - Ephemeral QR code pairing with First Proof macOS desktop (Ed25519 / mTLS) and mDNS/NSD discovery (`_firstproof._tcp`).
-   - Bidirectional differential sync of master RAW captures and `.xmp` culling state over local Wi-Fi without cloud intermediaries.
-3. **macOS Desktop Release Packaging & Notarization** (Epic 13 in `execution_checklist.md`).
-4. **Story 5.1: First Proof Local Peer-to-Peer Sync Bridge & Cloud Liberation** (Post-v1).
+## Immediate Next Up
+*Active focus is on the macOS desktop darkroom, Web darkroom, and shared Rust core/color engine. Android app development and macOS notarization/app-store distribution are intentionally paused (tracked under **Deferred / On Hold** below).*
+
+1. **Story 5.3: Hardware Filtering, Manual Collections & Dynamic Smart Albums** — Per-camera sidebar scoping, grid "RAW Only" toggle, manual print-sequence albums, and SQL-compiled smart albums.
+2. **Story 5.2: Light-Touch Video Cataloging & Metadata Ingestion** — Chronological mixed-media indexing, AVKit playback, non-destructive `.xmp` culling sidecars, and external NLE handoff.
+3. **Story 5.4: Cross-Platform Offline Search, Geotagging & Face Clustering** — Time-proximity geotagging, offline Rust object search, archival map view, and MWG/IPTC face regions.
+4. **Story 5.5: Optical Notch & Spectral Illuminant Modeling** — Virtual didymium/FL-D optical filters and narrow-band hue de-spiking for gas-discharge lighting.
+5. **Story 5.1 (Desktop / Cloud Liberation subset): Interactive Google Photos Picker Ingest** — On-demand Picker API import with quiet transcode telemetry (local mobile P2P bridge portion paused with Android).
+6. **Story 5.7: Web Darkroom Contact Sheet Grid & Library Drawer** — Dedicated Contact Sheet Grid mode and collapsible Library Drawer on Web Darkroom (desktop + mobile) for albums, print sequencing, and Smart Albums.
 
 ---
 
-## Epic 16: Dependency Chain Modernization & Security Hygiene
-
-### Wave 1 — GitHub Actions Node 24 Migration & Rust Security/Yanked Fixes
-- Migrate `.github/workflows/release.yml` and `.github/workflows/pages.yml` off Node 20–targeting actions (`actions/checkout@v7`, `actions/upload-artifact@v7`, `actions/download-artifact@v8`, `actions/setup-node@v7` with `node-version: 24`, `actions/upload-pages-artifact@v5`, `actions/deploy-pages@v5`, `softprops/action-gh-release@v3`).
-- Bump `rusqlite` (`0.31.0` -> `0.43.0`) to resolve `RUSTSEC-2026-0459` (`libsqlite3-sys` SQLite `CVE-2026-119375`, CVSS 6.8), bump yanked `lcms2` (`6.2.0` -> `6.3.0`), and run `cargo update` to clear yanked transitive `pin-project-lite 0.2.17`.
-
-### Wave 2 — Web Dev Toolchain & Node 24 Modernization
-- Upgrade `web/package.json` devDependencies (`vite` `5.4.21` -> `8.x`, `vitest` `2.1.9` -> `5.x`, `happy-dom` `20.14.5` -> `21.x`, `@biomejs/biome` `2.5.15` -> `2.6.x`, `typescript` `5.9.3` -> `7.x`) and evaluate removing `vite-plugin-top-level-await` (pulls vulnerable `uuid <11.1.1`) to clear all 11 `npm audit` findings (2 critical, 4 high, 5 moderate).
-- Align local and CI Node runtime on Node 24 LTS.
-
-### Wave 3 — Remaining Rust Crate Modernization & Unmaintained Replacements
-- Done: Bumped `roxmltree` (`0.21.2`), `glam` (`0.34`), `kamadak-exif` (`0.6.2`), `naga` (`31.0.1`), and `img-parts` (`0.4.2`), dropped dead `getrandom 0.2` from `firstproof-wasm`, and replaced direct `chrono` usage in `firstproof-core` with `jiff` (`1.1`).
-- Remaining follow-up: Upgrade `uniffi` (`0.32` -> `0.33.0`) on Linux alongside Android Gradle Kotlin verification, and drop transitive `chrono` (`RUSTSEC-2026-0543`) once upstream `rawler` removes it.
-
----
-
-## Phase 5: Post-v1 & Long-Term Vision
-
-### 5.1 First Proof Local Peer-to-Peer Sync Bridge & Cloud Liberation (Post-v1)
-- **Google Photos Reality & Liberation via Takeout**:
-  - Acknowledge Google Photos as a locked, read-restricted walled garden: official APIs forbid background library crawling and remote media deletion/trashing.
-  - Liberation relies on the high-fidelity **Google Takeout Ingest Bridge** (Story 5): parsing JSON sidecars, resolving truncated filenames, and consolidating metadata into canonical `.xmp` sidecars on the local disk.
-- **Interactive Google Photos Picker Ingest**:
-  - On-demand modal import invoking the official Google Photos Picker API (`photospicker.mediaitems.readonly`), allowing the photographer to pull specific shoots, albums, or date ranges into First Proof.
-  - Streams original binary assets directly to catalog storage via `baseUrl=d`, ingesting full in-camera embedded EXIF (shutter, aperture, ISO, lens) and native GPS directly into SQLite and canonical `.xmp` sidecars.
-  - **Quiet Transcode / Storage-Saver Telemetry**: If Google returns an asset as a lossy JPEG rather than the camera's original RAW format (indicating Google "Storage Saver" downsampling), display a subtle, quiet badge in the import summary and metadata inspector (e.g., `Transcoded JPEG` in muted slate `#888888`), maintaining honest optical transparency without intrusive modal warnings.
-- **Serverless Local Peer-to-Peer Mobile Bridge (Future First Proof Mobile Companion)**:
-  - **Zero-Cloud, Zero-Hosting Invariant**: No intermediary relay servers, central databases, or cloud accounts. Transfers occur at line speed over the local network (LAN / Wi-Fi).
-  - **Cryptographic Device Pairing (Same-User Authentication)**:
-    - Desktop app generates an ephemeral QR code encoding a local Ed25519 public key fingerprint and LAN connection parameters.
-    - Mobile app scans the QR code to establish mutual TLS (mTLS) with public key pinning saved in the system Keychain.
-    - Local network discovery via Bonjour / mDNS (`_firstproof._tcp`); sync only proceeds if both endpoints mutually prove ownership of the paired keypair.
-  - **Differential Sync**:
-    - Streams new RAW captures from mobile camera roll to desktop catalog storage.
-    - Synchronizes non-destructive culling state (star ratings `1`..`5`, pick/reject flags `P`/`X`) bidirectionally directly into catalog records and XMP sidecars without touching cloud storage.
-
-### 5.2 Light-Touch Video Cataloging & Metadata Ingestion (Post-v2)
-- **Unified Mixed-Media Chronology**:
-  - Index camera video clips (`.mov`, `.mp4`, `.m4v`) into the catalog database so hybrid photo/video shoots appear in exact chronological sequence alongside RAW frames.
-- **Hardware-Accelerated In-Canvas Playback (AVKit / AVFoundation)**:
-  - Spacebar playback, J/K/L shuttle scrubbing, video duration/frame-rate overlays, and sub-millisecond poster-frame thumbnail caching.
-- **Culling & XMP Metadata Support**:
-  - Full support for single-key star ratings (`1`..`5`), pick/reject flags (`P`/`X`), keywords, captions, and title metadata stored in adjacent `.xmp` sidecars (`clip.mp4.xmp`) without touching immutable master video files.
-- **Strict Anti-Bloat Invariant (Zero Video Editing)**:
-  - Explicit non-goal: No video grading, color adjustments, cutting, or re-encoding. Master video files remain completely read-only.
-  - Dedicated "Open in External NLE / Player" shortcut (`Cmd+Return`) to hand off clips directly to QuickTime, DaVinci Resolve, or Final Cut Pro.
+## Active Backlog (Desktop, Web & Core Engine)
 
 ### 5.3 Hardware Filtering, Manual Collections & Dynamic Smart Albums (Post-v1)
 - **Per-Camera Sidebar Line Items & Grid Format Triage**:
@@ -73,6 +30,18 @@ This document strictly tracks pending and deferred features calibrated against o
 - **Dynamic Smart Albums (Tonal & Curation Predicate Engine)**:
   - Fast, SQL-compiled smart queries matching any/all rules: Rating (`>= 4★`), Status (`Pick`), Date Range, Camera Model, Lens, Focal Length, and Edit State (`Has Edits`).
   - Streamlines pre-print proofing (e.g. "All 4★+ picks taken on 50mm between Oct–Dec").
+- **Platform Scope**: Shared predicate AST, XMP collection sync, and SQLite indexing live in `firstproof-engine` / `firstproof-core`. Full sidebar, manual album drag-and-drop sequencing, and Smart Album builder UI ship first on macOS Native; Web Darkroom keeps lightweight filmstrip triage (`All Formats | RAW Only` + camera filter) until **Story 5.7** introduces the Web Contact Sheet Grid & Library Drawer.
+
+### 5.2 Light-Touch Video Cataloging & Metadata Ingestion (Post-v2)
+- **Unified Mixed-Media Chronology**:
+  - Index camera video clips (`.mov`, `.mp4`, `.m4v`) into the catalog database so hybrid photo/video shoots appear in exact chronological sequence alongside RAW frames.
+- **Hardware-Accelerated In-Canvas Playback (AVKit / AVFoundation)**:
+  - Spacebar playback, J/K/L shuttle scrubbing, video duration/frame-rate overlays, and sub-millisecond poster-frame thumbnail caching.
+- **Culling & XMP Metadata Support**:
+  - Full support for single-key star ratings (`1`..`5`), pick/reject flags (`P`/`X`), keywords, captions, and title metadata stored in adjacent `.xmp` sidecars (`clip.mp4.xmp`) without touching immutable master video files.
+- **Strict Anti-Bloat Invariant (Zero Video Editing)**:
+  - Explicit non-goal: No video grading, color adjustments, cutting, or re-encoding. Master video files remain completely read-only.
+  - Dedicated "Open in External NLE / Player" shortcut (`Cmd+Return`) to hand off clips directly to QuickTime, DaVinci Resolve, or Final Cut Pro.
 
 ### 5.4 Cross-Platform Offline Search, Geotagging & Face Clustering (Post-v1 / Post-v2)
 - **Time-Proximity Geotagging ("Borrow GPS from Mobile")**:
@@ -102,37 +71,27 @@ This document strictly tracks pending and deferred features calibrated against o
   - **Virtual Optical Notch Filtering**: Emulate physical chemical glass filters (such as didymium/neodymium glass that sharply absorbs the $580\text{–}590\,\text{nm}$ sodium doublet, or analog FL-D/FL-W magenta glass) to selectively suppress line-emission spikes without distorting continuous adjacent spectral channels.
   - **Targeted Hue-Band De-Spiking**: Parametric narrow-band chromaticity qualifiers in the color engine that can gently attenuate saturated line-emission spikes toward natural warm amber/tungsten, anchored to known physical emission wavelengths.
 
-### 5.6 Foldable Ergonomics & Waist-Level "TLR" Flex Mode (Post-v1 / Exploratory)
-- **Waist-Level "Twin-Lens Reflex" (TLR) Flex Mode (Clamshells & Book Foldables Bent ~90°)**:
-  - **Physical Hip/Waist Ergonometrics**: Emulates the shooting stance of a classic Rolleiflex 2.8F or Hasselblad 500C for candid street and environmental portraiture without lifting the camera to eye level.
-  - **Bottom Horizontal Display (Looking Down)**: Acts as the dedicated optical ground-glass viewfinder. The photographer looks directly downward from the hip into an edge-to-edge 3:4 / 1:1 preview with zero control clutter.
-  - **Top Vertical Display (Facing Upward / Towards Photographer)**: Houses the pro manual controls, Ansel Adams Zone System telemetry, exposure ladder, and tactile shutter/lock deck, perfectly positioned for thumb adjustment while resting stably in the hands.
-- **Unfolded Inner Display (~6:5) Side-by-Side Rangefinder Layout**:
-  - Automatically routes to an expanded dual-pane layout when unfolded: 3:4 viewfinder on the left, tactile darkroom deck and film memo card on the right, reminiscent of digital medium format backs.
-- **Pragmatic YAGNI Gate**:
-  - Deferred until real-world user adoption warrants it. Rely strictly on standard Android `WindowSizeClass` and Jetpack WindowManager posture abstractions (`FoldingFeature`) when building, avoiding vendor-specific SDK bloat.
+### 5.1 Cloud Liberation & Google Photos Ingest (Post-v1)
+- **Google Photos Reality & Liberation via Takeout**:
+  - Acknowledge Google Photos as a locked, read-restricted walled garden: official APIs forbid background library crawling and remote media deletion/trashing.
+  - Liberation relies on the high-fidelity **Google Takeout Ingest Bridge** (Story 5): parsing JSON sidecars, resolving truncated filenames, and consolidating metadata into canonical `.xmp` sidecars on the local disk.
+- **Interactive Google Photos Picker Ingest**:
+  - On-demand modal import invoking the official Google Photos Picker API (`photospicker.mediaitems.readonly`), allowing the photographer to pull specific shoots, albums, or date ranges into First Proof.
+  - Streams original binary assets directly to catalog storage via `baseUrl=d`, ingesting full in-camera embedded EXIF (shutter, aperture, ISO, lens) and native GPS directly into SQLite and canonical `.xmp` sidecars.
+  - **Quiet Transcode / Storage-Saver Telemetry**: If Google returns an asset as a lossy JPEG rather than the camera's original RAW format (indicating Google "Storage Saver" downsampling), display a subtle, quiet badge in the import summary and metadata inspector (e.g., `Transcoded JPEG` in muted slate `#888888`), maintaining honest optical transparency without intrusive modal warnings.
+- **Serverless Local Peer-to-Peer Mobile Bridge**: Parked under **Deferred / On Hold** below alongside Android camera companion work.
 
-### 5.6 Epic: First Proof Android Camera App — Pure Optical Capture & Tactile Darkroom
-*Brings the quiet presence, tactile pleasure, and deliberate pace of manual camera craft to mobile devices: "Pure capture. Honest color. Zero digital plastic."*
-
-> **Completed Milestones**: Milestones 1–5 (Low-Level Sensor Interop & Pure RAW Capture, Real-Time AgX Filmic Viewfinder & Photochemical Chemistry, Tactile Rangefinder UI & Pro Controls, Sensitometric Metering & Ansel Adams Zone System Assistant, and Integrated Mobile Darkroom Parity Increments 0–7) have been archived to [completed.md](completed.md#8-android-camera-app--pure-optical-capture--tactile-viewfinder).
-
-#### Active Architectural Milestones & Increments
-
-- **Milestone 6: Local Peer-to-Peer Wi-Fi Sync Bridge & Desktop Companion (P2)**
-  - **Cryptographic Device Pairing**: Desktop generates ephemeral QR code encoding local Ed25519 public key and connection parameters. Mobile pairs via mutual TLS (mTLS) with public key pinning.
-  - **Local Network Discovery**: Discovery via mDNS / NSD (`_firstproof._tcp`) without cloud servers or relay accounts.
-  - **Bidirectional Differential Sync**: Line-speed wireless sync of master `.dng` captures and non-destructive `.xmp` culling state directly into First Proof desktop catalogs.
-
-#### Test & Verification Strategy (The Computational Sensor Protocol)
-*In accordance with First Proof's Harness Engineering invariant ("Agent = Model + Harness"): quality is enforced by deterministic computational sensors, not prompt self-critique.*
-
-- **Milestone 6 Test Harness (mTLS P2P Handshake & Differential Sync)**:
-  - **mTLS P2P Handshake Integration Test**: Local loopback test establishing TLS connection between mobile client and mock desktop server using Ed25519 keypinning and verifying bidirectional file sync.
+### 5.7 Web Darkroom Contact Sheet Grid & Library Drawer (Post-v1)
+- **Dedicated Contact Sheet Grid View Mode**:
+  - Add a Grid / Loupe view switcher to the Web Darkroom (desktop & mobile) matching the macOS `CanvasView` workflow, replacing single-frame-only navigation when triaging or sequencing larger shoots.
+- **Collapsible Library Drawer**:
+  - Surface per-camera browsing, Manual Albums with drag-and-drop custom print sequence ordering, and Dynamic Smart Albums inside a dedicated collapsible drawer without crowding the 28 px filmstrip header.
+- **Shared WASM Predicate & Collection Reuse**:
+  - Compile the canonical `firstproof-engine` Smart Album predicate AST and `.xmp` collection serialization directly via `firstproof-wasm`, keeping rule semantics and XMP roundtripping identical to macOS Native.
 
 ---
 
-## Phase 6: Modern Platform Architecture & macOS 27 Alignment (P2)
+## Phase 6: Modern Platform Architecture & macOS 27 Alignment (Gated on macOS 27 GA)
 
 ### 6.1 Minimum Deployment Target Bump (N-2 Window on macOS 27 Launch)
 - **Target Bump & Toolchain Modernization**:
@@ -146,3 +105,47 @@ This document strictly tracks pending and deferred features calibrated against o
 - **Anti-Slop Guardrail (Rejection of "Liquid Glass" Translucency)**:
   - Proactively reject refractive translucent materials ("liquid glass") in inspector sidebars or canvas chrome.
   - Maintain First Proof's strict opaque, matte dark slate palette (`#181818` / `#1E1E1E`). Desktop wallpaper or background window radiance must never bleed into the photographer's peripheral vision and distort neutral chromatic adaptation.
+
+---
+
+## Deferred / On Hold (Android & Notarization / App Store Pause)
+*These initiatives are intentionally deprioritized to avoid app-store review and notarization friction while focusing on desktop, web, and core engine capabilities.*
+
+### Epic 13: macOS Desktop Release Packaging & Notarization
+- Compile `libfirstproof_core.a` static archive with release optimization flags.
+- Generate Swift bridge bindings via `uniffi-bindgen`.
+- Build release `.app` bundle via Xcode / `xcodebuild`.
+- Apple Developer ID Application codesigning (`codesign --deep --strict`).
+- Apple `notarytool` submission and ticket stapling (`xcrun stapler staple`).
+- Compressed `.dmg` disk image and `.zip` distribution archive generation.
+
+### Epic 14 (Remaining): Android Camera App — Milestone 6 & Foldable Ergonomics
+*Brings the quiet presence, tactile pleasure, and deliberate pace of manual camera craft to mobile devices: "Pure capture. Honest color. Zero digital plastic."*
+
+> **Completed Milestones**: Milestones 1–5 (Low-Level Sensor Interop & Pure RAW Capture, Real-Time AgX Filmic Viewfinder & Photochemical Chemistry, Tactile Rangefinder UI & Pro Controls, Sensitometric Metering & Ansel Adams Zone System Assistant, and Integrated Mobile Darkroom Parity Increments 0–7) have been archived to [completed.md](completed.md#8-android-camera-app--pure-optical-capture--tactile-viewfinder).
+
+- **Milestone 6: Local Peer-to-Peer Wi-Fi Sync Bridge & Desktop Companion (On Hold)**
+  - **Zero-Cloud, Zero-Hosting Invariant**: No intermediary relay servers, central databases, or cloud accounts. Transfers occur at line speed over the local network (LAN / Wi-Fi).
+  - **Cryptographic Device Pairing (Same-User Authentication)**:
+    - Desktop app generates an ephemeral QR code encoding a local Ed25519 public key fingerprint and LAN connection parameters.
+    - Mobile app scans the QR code to establish mutual TLS (mTLS) with public key pinning saved in the system Keychain.
+    - Local network discovery via Bonjour / mDNS / NSD (`_firstproof._tcp`); sync only proceeds if both endpoints mutually prove ownership of the paired keypair.
+  - **Bidirectional Differential Sync**:
+    - Streams new master RAW captures (`.dng`) from mobile camera roll to desktop catalog storage.
+    - Synchronizes non-destructive culling state (star ratings `1`..`5`, pick/reject flags `P`/`X`) bidirectionally directly into catalog records and `.xmp` sidecars without touching cloud storage.
+  - **Test Harness (`mTLS P2P Handshake & Differential Sync`)**:
+    - Local loopback integration test establishing a TLS connection between mobile client and mock desktop server using Ed25519 keypinning and verifying bidirectional file sync.
+
+- **Foldable Ergonomics & Waist-Level "TLR" Flex Mode (On Hold / Exploratory)**
+  - **Waist-Level "Twin-Lens Reflex" (TLR) Flex Mode (Clamshells & Book Foldables Bent ~90°)**:
+    - **Physical Hip/Waist Ergonomics**: Emulates the shooting stance of a classic Rolleiflex 2.8F or Hasselblad 500C for candid street and environmental portraiture without lifting the camera to eye level.
+    - **Bottom Horizontal Display (Looking Down)**: Acts as the dedicated optical ground-glass viewfinder. The photographer looks directly downward from the hip into an edge-to-edge 3:4 / 1:1 preview with zero control clutter.
+    - **Top Vertical Display (Facing Upward / Towards Photographer)**: Houses the pro manual controls, Ansel Adams Zone System telemetry, exposure ladder, and tactile shutter/lock deck, perfectly positioned for thumb adjustment while resting stably in the hands.
+  - **Unfolded Inner Display (~6:5) Side-by-Side Rangefinder Layout**:
+    - Automatically routes to an expanded dual-pane layout when unfolded: 3:4 viewfinder on the left, tactile darkroom deck and film memo card on the right, reminiscent of digital medium format backs.
+  - **Pragmatic YAGNI Gate**:
+    - Deferred until real-world user adoption warrants it. Rely strictly on standard Android `WindowSizeClass` and Jetpack WindowManager posture abstractions (`FoldingFeature`) when building, avoiding vendor-specific SDK bloat.
+
+### Deferred Dependency Follow-Ups (from Epic 16)
+- Upgrade `uniffi` (`0.32` -> `0.33.0`) on Linux alongside Android Gradle Kotlin verification when Android work resumes.
+- Drop transitive `chrono` (`RUSTSEC-2026-0543`) once upstream `rawler` removes it.

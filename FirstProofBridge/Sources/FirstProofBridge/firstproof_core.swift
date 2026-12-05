@@ -667,13 +667,19 @@ public protocol FirstProofDatabaseProtocol: AnyObject, Sendable {
     
     func getAllPhotos()  -> [PhotoRecord]
     
+    func getCameraCounts(rawOnly: Bool)  -> [CameraCountRecord]
+    
     func getMasterPhotos()  -> [PhotoRecord]
     
     func getPhoto(filePath: String)  -> PhotoRecord?
     
+    func getStalePhotoCount()  -> UInt32
+    
     func importToLibrary(sourcePathsOrFolders: [String], destinationFolder: String, options: ImportOptionsRecord, progress: ImportProgressCallback?) throws  -> ImportReportRecord
     
     func indexFolder(folderPath: String)  -> UInt32
+    
+    func indexFolderWithProgress(folderPath: String, progress: IndexProgressCallback?)  -> UInt32
     
     func updatePhotoMetadata(filePath: String, title: String?, description: String?, creator: String?, copyright: String?, keywords: String?)  -> Bool
     
@@ -792,6 +798,16 @@ open func getAllPhotos() -> [PhotoRecord]  {
 })
 }
     
+open func getCameraCounts(rawOnly: Bool) -> [CameraCountRecord]  {
+    return try!  FfiConverterSequenceTypeCameraCountRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_firstproofdatabase_get_camera_counts(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(rawOnly),uniffiCallStatus
+    )
+})
+}
+    
 open func getMasterPhotos() -> [PhotoRecord]  {
     return try!  FfiConverterSequenceTypePhotoRecord.lift(try! rustCall() {
         uniffiCallStatus in
@@ -807,6 +823,15 @@ open func getPhoto(filePath: String) -> PhotoRecord?  {
     uniffi_firstproof_core_fn_method_firstproofdatabase_get_photo(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(filePath),uniffiCallStatus
+    )
+})
+}
+    
+open func getStalePhotoCount() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_firstproofdatabase_get_stale_photo_count(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -830,6 +855,17 @@ open func indexFolder(folderPath: String) -> UInt32  {
     uniffi_firstproof_core_fn_method_firstproofdatabase_index_folder(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(folderPath),uniffiCallStatus
+    )
+})
+}
+    
+open func indexFolderWithProgress(folderPath: String, progress: IndexProgressCallback?) -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_firstproofdatabase_index_folder_with_progress(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(folderPath),
+        FfiConverterOptionCallbackInterfaceIndexProgressCallback.lower(progress),uniffiCallStatus
     )
 })
 }
@@ -3277,6 +3313,145 @@ public func FfiConverterCallbackInterfaceImportProgressCallback_lower(_ v: Impor
     return FfiConverterCallbackInterfaceImportProgressCallback.lower(v)
 }
 
+
+
+
+public protocol IndexProgressCallback: AnyObject, Sendable {
+    
+    func onProgress(completed: UInt32, total: UInt32, phase: String) 
+    
+}
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceIndexProgressCallback {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceIndexProgressCallback = UniffiVTableCallbackInterfaceIndexProgressCallback(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterCallbackInterfaceIndexProgressCallback.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface IndexProgressCallback: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterCallbackInterfaceIndexProgressCallback.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface IndexProgressCallback: handle missing in uniffiClone")
+            }
+        },
+        onProgress: { (
+            uniffiHandle: UInt64,
+            completed: UInt32,
+            total: UInt32,
+            phase: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterCallbackInterfaceIndexProgressCallback.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.onProgress(
+                     completed: try FfiConverterUInt32.lift(completed),
+                     total: try FfiConverterUInt32.lift(total),
+                     phase: try FfiConverterString.lift(phase)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceIndexProgressCallback> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceIndexProgressCallback>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitIndexProgressCallback() {
+    uniffi_firstproof_core_fn_init_callback_vtable_indexprogresscallback(UniffiCallbackInterfaceIndexProgressCallback.vtablePtr)
+}
+
+// FfiConverter protocol for callback interfaces
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterCallbackInterfaceIndexProgressCallback {
+    fileprivate static let handleMap = UniffiHandleMap<IndexProgressCallback>()
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+extension FfiConverterCallbackInterfaceIndexProgressCallback : FfiConverter {
+    typealias SwiftType = IndexProgressCallback
+    typealias FfiType = UInt64
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func lift(_ handle: UInt64) throws -> SwiftType {
+        try handleMap.get(handle: handle)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func lower(_ v: SwiftType) -> UInt64 {
+        return handleMap.insert(obj: v)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(v))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterCallbackInterfaceIndexProgressCallback_lift(_ handle: UInt64) throws -> IndexProgressCallback {
+    return try FfiConverterCallbackInterfaceIndexProgressCallback.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterCallbackInterfaceIndexProgressCallback_lower(_ v: IndexProgressCallback) -> UInt64 {
+    return FfiConverterCallbackInterfaceIndexProgressCallback.lower(v)
+}
+
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
@@ -3928,6 +4103,30 @@ fileprivate struct FfiConverterOptionCallbackInterfaceImportProgressCallback: Ff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionCallbackInterfaceIndexProgressCallback: FfiConverterRustBuffer {
+    typealias SwiftType = IndexProgressCallback?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterCallbackInterfaceIndexProgressCallback.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterCallbackInterfaceIndexProgressCallback.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceFloat: FfiConverterRustBuffer {
     typealias SwiftType = [Float]
 
@@ -4203,6 +4402,31 @@ fileprivate struct FfiConverterSequenceTypeAdjustmentDescriptor: FfiConverterRus
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCameraCountRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [CameraCountRecord]
+
+    public static func write(_ value: [CameraCountRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCameraCountRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CameraCountRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CameraCountRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCameraCountRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCurvePointRecord: FfiConverterRustBuffer {
     typealias SwiftType = [CurvePointRecord]
 
@@ -4304,6 +4528,15 @@ public func computeAutoWhiteBalanceFromBuffer(width: UInt32, height: UInt32, dat
         FfiConverterUInt32.lower(width),
         FfiConverterUInt32.lower(height),
         FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+public func computeCameraCounts(photos: [PhotoRecord], rawOnly: Bool) -> [CameraCountRecord]  {
+    return try!  FfiConverterSequenceTypeCameraCountRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_compute_camera_counts(
+        FfiConverterSequenceTypePhotoRecord.lower(photos),
+        FfiConverterBool.lower(rawOnly),uniffiCallStatus
     )
 })
 }
@@ -4569,6 +4802,18 @@ public func extractUltraHdrGainMap(filePath: String) -> GainMapRecord?  {
     )
 })
 }
+public func filterCatalogPhotos(photos: [PhotoRecord], ratingFilter: Int32?, statusFilter: String?, cameraFilter: String?, rawOnly: Bool) -> [PhotoRecord]  {
+    return try!  FfiConverterSequenceTypePhotoRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_filter_catalog_photos(
+        FfiConverterSequenceTypePhotoRecord.lower(photos),
+        FfiConverterOptionInt32.lower(ratingFilter),
+        FfiConverterOptionString.lower(statusFilter),
+        FfiConverterOptionString.lower(cameraFilter),
+        FfiConverterBool.lower(rawOnly),uniffiCallStatus
+    )
+})
+}
 public func filterDerivativeClones(photos: [PhotoRecord]) -> [PhotoRecord]  {
     return try!  FfiConverterSequenceTypePhotoRecord.lift(try! rustCall() {
         uniffiCallStatus in
@@ -4582,6 +4827,15 @@ public func findDuplicateClusters(photos: [PhotoRecord]) -> [DuplicateClusterRec
         uniffiCallStatus in
     uniffi_firstproof_core_fn_func_find_duplicate_clusters(
         FfiConverterSequenceTypePhotoRecord.lower(photos),uniffiCallStatus
+    )
+})
+}
+public func formatCameraDisplayName(make: String?, model: String?) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_format_camera_display_name(
+        FfiConverterOptionString.lower(make),
+        FfiConverterOptionString.lower(model),uniffiCallStatus
     )
 })
 }
@@ -4718,6 +4972,14 @@ public func importToLibrary(sourcePathsOrFolders: [String], destinationFolder: S
         FfiConverterString.lower(destinationFolder),
         FfiConverterTypeImportOptionsRecord_lower(options),
         FfiConverterOptionCallbackInterfaceImportProgressCallback.lower(progress),uniffiCallStatus
+    )
+})
+}
+public func isRawFilePath(path: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_is_raw_file_path(
+        FfiConverterString.lower(path),uniffiCallStatus
     )
 })
 }
@@ -4879,6 +5141,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_compute_auto_white_balance_from_buffer() != 31814) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_func_compute_camera_counts() != 41512) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_func_compute_ev_histogram() != 27206) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4948,10 +5213,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_extract_ultra_hdr_gain_map() != 2543) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_func_filter_catalog_photos() != 36265) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_func_filter_derivative_clones() != 40323) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_find_duplicate_clusters() != 38012) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_format_camera_display_name() != 56430) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_generate_soft_proof_3d_lut() != 35783) {
@@ -4997,6 +5268,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_import_to_library() != 37991) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_is_raw_file_path() != 56202) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_load_cube_lut() != 20872) {
@@ -5053,16 +5327,25 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_all_photos() != 62926) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_camera_counts() != 46173) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_master_photos() != 61251) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_photo() != 965) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_stale_photo_count() != 28706) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_method_firstproofdatabase_import_to_library() != 27949) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_firstproofdatabase_index_folder() != 62499) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_index_folder_with_progress() != 43336) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_firstproofdatabase_update_photo_metadata() != 6185) {
@@ -5098,9 +5381,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_method_importprogresscallback_on_progress() != 13419) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_method_indexprogresscallback_on_progress() != 37647) {
+        return InitializationResult.apiChecksumMismatch
+    }
 
     uniffiCallbackInitDngProgressCallback()
     uniffiCallbackInitImportProgressCallback()
+    uniffiCallbackInitIndexProgressCallback()
     uniffiEnsureFirstproofEngineInitialized()
     return InitializationResult.ok
 }()

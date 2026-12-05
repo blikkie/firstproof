@@ -777,6 +777,60 @@ public func FfiConverterTypeAllCurvesLutRecord_lower(_ value: AllCurvesLutRecord
 }
 
 
+public struct CameraCountRecord: Equatable, Hashable {
+    public var cameraName: String
+    public var count: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(cameraName: String, count: UInt32) {
+        self.cameraName = cameraName
+        self.count = count
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CameraCountRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCameraCountRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CameraCountRecord {
+        return
+            try CameraCountRecord(
+                cameraName: FfiConverterString.read(from: &buf), 
+                count: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CameraCountRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.cameraName, into: &buf)
+        FfiConverterUInt32.write(value.count, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCameraCountRecord_lift(_ buf: RustBuffer) throws -> CameraCountRecord {
+    return try FfiConverterTypeCameraCountRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCameraCountRecord_lower(_ value: CameraCountRecord) -> RustBuffer {
+    return FfiConverterTypeCameraCountRecord.lower(value)
+}
+
+
 public struct CurvePointRecord: Equatable, Hashable {
     public var x: Float
     public var y: Float

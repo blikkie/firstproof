@@ -13,6 +13,7 @@ export interface CachedThumbnail {
   rotation?: number;
   flipH?: boolean;
   flipV?: boolean;
+  cameraName?: string;
 }
 
 export class ThumbnailCacheStore {

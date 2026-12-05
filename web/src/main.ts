@@ -23,7 +23,10 @@ import { ToneCurveWidget } from './ToneCurveWidget';
 import { isDebugMode } from './utils/debug';
 import { getDefaultEdits, hasModifications } from './utils/edits';
 import { decodeExifOrientation } from './utils/exifReader';
-import { updateMetadataHeaderElements } from './utils/metadataHeader';
+import {
+  formatCameraDisplayName,
+  updateMetadataHeaderElements,
+} from './utils/metadataHeader';
 import {
   type AutoAdjustmentsResult,
   type EditSettingsPayload,
@@ -75,6 +78,11 @@ class DarkroomApp {
   private activeSourceImage: CanvasImageSource | null = null;
   private activeSourceW: number = 0;
   private activeSourceH: number = 0;
+  private lastCameraSelectSignature: string = '';
+  private pendingCameraSelectRefresh: {
+    totalCount: number;
+    cameraCounts: Array<{ cameraName: string; count: number }>;
+  } | null = null;
 
   private elements: Record<string, HTMLElement> = {};
 
@@ -215,6 +223,12 @@ class DarkroomApp {
       {
         onSelectPhoto: (idx, centerFilmstrip, keepMultiSelection) => {
           this.selectPhoto(idx, centerFilmstrip, keepMultiSelection);
+        },
+        onClearSelection: () => {
+          this.clearActivePhotoDisplay();
+        },
+        onFilterStateChanged: (_visibleCount, totalCount, cameraCounts) => {
+          this.syncFilmstripFilterUI(totalCount, cameraCounts);
         },
       },
     );
@@ -480,6 +494,10 @@ class DarkroomApp {
       'developing-spinner',
       'filmstrip-count',
       'filmstrip-scroll',
+      'filmstrip-filter-controls',
+      'btn-filter-all-formats',
+      'btn-filter-raw-only',
+      'select-filter-camera',
       'meta-filename',
       'meta-dimensions',
       'meta-camera',
@@ -768,6 +786,25 @@ class DarkroomApp {
       this.rotateImage(90),
     );
 
+    // Filmstrip Hardware & Format Filters (Story 5.3)
+    this.elements['btn-filter-all-formats']?.addEventListener('click', () => {
+      this.filmstripController.setRawOnlyFilter(false);
+    });
+    this.elements['btn-filter-raw-only']?.addEventListener('click', () => {
+      this.filmstripController.setRawOnlyFilter(true);
+    });
+    this.elements['select-filter-camera']?.addEventListener('change', (e) => {
+      const val = (e.target as HTMLSelectElement).value;
+      this.filmstripController.setCameraFilter(val || null);
+    });
+    this.elements['select-filter-camera']?.addEventListener('blur', () => {
+      if (this.pendingCameraSelectRefresh) {
+        const pending = this.pendingCameraSelectRefresh;
+        this.pendingCameraSelectRefresh = null;
+        this.syncFilmstripFilterUI(pending.totalCount, pending.cameraCounts);
+      }
+    });
+
     // Auto Tone Button
     this.elements['btn-auto-tone']?.addEventListener('click', () =>
       this.applyAutoTone(),
@@ -991,6 +1028,13 @@ class DarkroomApp {
         if (requestId !== this.selectRequestId) return;
 
         this.currentMetadata = frame.preview.metadata;
+        const discoveredCamera = formatCameraDisplayName(
+          frame.preview.metadata?.camera_make,
+          frame.preview.metadata?.camera_model,
+        );
+        if (discoveredCamera) {
+          this.filmstripController.setEntryCameraName(idx, discoveredCamera);
+        }
         const baselineSharpness =
           frame.preview.metadata?.baseline_sharpness ?? 1.0;
         this.renderer.setBaselineSharpness(baselineSharpness);
@@ -1078,6 +1122,115 @@ class DarkroomApp {
         }
       }
     }, delay);
+  }
+
+  private clearActivePhotoDisplay() {
+    this.selectRequestId++;
+    if (this.selectDebounceTimer) {
+      clearTimeout(this.selectDebounceTimer);
+      this.selectDebounceTimer = null;
+    }
+    this.elements['developing-spinner']?.classList.add('hidden');
+    if (this.isCropActive) {
+      this.cropController.hide();
+      this.isCropActive = false;
+      this.elements['btn-crop-tool']?.classList.remove('active');
+    }
+    this.viewportController.resetZoom();
+
+    this.activeLinearData = null;
+    this.activeLinearW = 0;
+    this.activeLinearH = 0;
+    this.activeSourceImage = null;
+    this.activeSourceW = 0;
+    this.activeSourceH = 0;
+    this.currentMetadata = {};
+    this.currentLensCoefficients = null;
+    this.renderer.setLensCoefficients(null);
+    this.renderer.clearCanvas();
+
+    const hasEntries = this.filmstripController.getEntries().length > 0;
+    if (this.elements['meta-filename']) {
+      this.elements['meta-filename'].innerText = hasEntries
+        ? 'No Matching Photos'
+        : 'No Photo Selected';
+    }
+    for (const id of [
+      'meta-dimensions',
+      'meta-camera',
+      'meta-iso',
+      'meta-aperture',
+      'meta-shutter',
+    ]) {
+      if (this.elements[id]) {
+        this.elements[id].innerText = '—';
+      }
+    }
+  }
+
+  private syncFilmstripFilterUI(
+    totalCount: number,
+    cameraCounts: Array<{ cameraName: string; count: number }>,
+  ) {
+    const controls = this.elements['filmstrip-filter-controls'];
+    if (controls) {
+      controls.classList.toggle('hidden', totalCount === 0);
+    }
+
+    const rawOnly = this.filmstripController.getRawOnlyFilter();
+    const allBtn = this.elements['btn-filter-all-formats'];
+    const rawBtn = this.elements['btn-filter-raw-only'];
+    if (allBtn) {
+      allBtn.classList.toggle('active', !rawOnly);
+      allBtn.setAttribute('aria-pressed', (!rawOnly).toString());
+    }
+    if (rawBtn) {
+      rawBtn.classList.toggle('active', rawOnly);
+      rawBtn.setAttribute('aria-pressed', rawOnly.toString());
+    }
+
+    const selectEl = this.elements['select-filter-camera'] as
+      | HTMLSelectElement
+      | undefined;
+    if (selectEl) {
+      const activeCamera = this.filmstripController.getCameraFilter();
+      const displayCounts = [...cameraCounts];
+      if (
+        activeCamera &&
+        !displayCounts.some((c) => c.cameraName === activeCamera)
+      ) {
+        displayCounts.push({ cameraName: activeCamera, count: 0 });
+      }
+
+      if (document.activeElement === selectEl) {
+        this.pendingCameraSelectRefresh = { totalCount, cameraCounts };
+        return;
+      }
+
+      const signature = `${activeCamera ?? ''}||${displayCounts
+        .map((c) => `${c.cameraName}:${c.count}`)
+        .join('|')}`;
+      if (signature === this.lastCameraSelectSignature) {
+        return;
+      }
+      this.lastCameraSelectSignature = signature;
+
+      selectEl.classList.toggle('hidden', displayCounts.length === 0);
+      selectEl.innerHTML = '';
+
+      const allOption = document.createElement('option');
+      allOption.value = '';
+      allOption.textContent = 'All Cameras';
+      selectEl.appendChild(allOption);
+
+      for (const item of displayCounts) {
+        const opt = document.createElement('option');
+        opt.value = item.cameraName;
+        opt.textContent = `${item.cameraName} (${item.count})`;
+        selectEl.appendChild(opt);
+      }
+      selectEl.value = activeCamera ?? '';
+    }
   }
 
   public recomputeCurrentLensCoefficients(): void {

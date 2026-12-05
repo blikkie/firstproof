@@ -391,6 +391,62 @@ body.darkroom-body {
   gap: 0.6rem;
 }
 
+.filmstrip-filter-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.filmstrip-filter-controls.hidden {
+  display: none;
+}
+
+.filmstrip-segmented {
+  display: inline-flex;
+  align-items: center;
+  background-color: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.filmstrip-seg-btn {
+  appearance: none;
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 0.14rem 0.55rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.filmstrip-seg-btn:hover {
+  color: var(--text-main);
+}
+
+.filmstrip-seg-btn.active {
+  background-color: rgba(255, 255, 255, 0.14);
+  color: var(--text-main);
+}
+
+.filmstrip-camera-select {
+  background-color: var(--bg-input);
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  font-size: 0.68rem;
+  padding: 0.16rem 0.45rem;
+  max-width: 190px;
+}
+
+.filmstrip-camera-select.hidden {
+  display: none;
+}
+
 .badge-browser-storage {
   display: inline-flex;
   align-items: center;
@@ -435,6 +491,10 @@ body.darkroom-body {
 
 .thumb-card:hover {
   border-color: var(--border-light);
+}
+
+.thumb-card.hidden {
+  display: none;
 }
 
 .thumb-card.active {

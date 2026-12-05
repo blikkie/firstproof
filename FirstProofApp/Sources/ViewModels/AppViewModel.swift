@@ -255,6 +255,9 @@ public final class AppViewModel {
     public var isExternalVolume: Bool = false
     public var isScanning: Bool = false
     public var scanningStatusMessage: String? = nil
+    public var indexingProgressCompleted: Int = 0
+    public var indexingProgressTotal: Int = 0
+    public var indexingPhase: String = ""
     
     // Main Library Path (~/Pictures/First Proof Library)
     public var mainLibraryPath: String {
@@ -299,6 +302,9 @@ public final class AppViewModel {
     @ObservationIgnored var activeDecodeToken: UUID = UUID()
     @ObservationIgnored var activeDecodeTask: Task<Void, Never>? = nil
     @ObservationIgnored var activeCatalogTask: Task<Void, Never>? = nil
+    @ObservationIgnored var activeScanGeneration: UInt64 = 0
+    @ObservationIgnored var lastIncrementalRefreshTime: CFAbsoluteTime = 0
+    @ObservationIgnored var isIncrementalRefreshRunning: Bool = false
     @ObservationIgnored public var captureThumbnailSnapshot: (() -> NSImage?)? = nil
     @ObservationIgnored public var captureIntermediateSnapshot: (() -> NSImage?)? = nil
     @ObservationIgnored public var cachedHasCustomEdits: Bool? = nil
@@ -424,11 +430,11 @@ public final class AppViewModel {
     
     public var selectedPhotoIsRaw: Bool {
         guard let path = selectedPhoto?.filePath else { return false }
-        let ext = URL(fileURLWithPath: path).pathExtension.lowercased()
-        return ["cr2", "cr3", "nef", "arw", "dng", "orf", "rw2", "raf", "pef", "raw"].contains(ext)
+        return isRawFilePath(path: path)
     }
     
     // MARK: - Filters
+    public internal(set) var cameraCounts: [CameraCountRecord] = []
     public var ratingFilter: Int? = nil {
         didSet {
             applyDisplayFilters()
@@ -438,6 +444,46 @@ public final class AppViewModel {
         didSet {
             applyDisplayFilters()
         }
+    }
+    public var cameraFilter: String? = nil {
+        didSet {
+            applyDisplayFilters()
+            reconcileSelectionAfterFilterChange()
+        }
+    }
+    public var rawOnlyFilter: Bool = UserDefaults.standard.bool(forKey: "rawOnlyFilter") {
+        didSet {
+            UserDefaults.standard.set(rawOnlyFilter, forKey: "rawOnlyFilter")
+            refreshCameraCounts()
+            applyDisplayFilters()
+            reconcileSelectionAfterFilterChange()
+        }
+    }
+
+    public static func visibleSidebarCameras(
+        from cameraCounts: [CameraCountRecord],
+        activeFilter: String?,
+        showAll: Bool,
+        limit: Int = 5
+    ) -> (displayed: [CameraCountRecord], totalCount: Int, hasOverflow: Bool) {
+        var all = cameraCounts
+        if let active = activeFilter,
+           !all.contains(where: { $0.cameraName == active }) {
+            all.append(CameraCountRecord(cameraName: active, count: 0))
+        }
+
+        let totalCount = all.count
+        if showAll || totalCount <= limit {
+            return (all, totalCount, totalCount > limit)
+        }
+
+        var displayed = Array(all.prefix(limit))
+        if let active = activeFilter,
+           !displayed.contains(where: { $0.cameraName == active }),
+           let match = all.first(where: { $0.cameraName == active }) {
+            displayed.append(match)
+        }
+        return (displayed, totalCount, true)
     }
     public var hideDerivativeClones: Bool = UserDefaults.standard.object(forKey: "hideDerivativeClones") as? Bool ?? true {
         didSet {

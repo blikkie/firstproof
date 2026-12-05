@@ -7,64 +7,68 @@ public struct LibrarySidebarView: View {
     @Environment(AppViewModel.self) private var viewModel
     @State private var hoveredFolderPath: String? = nil
     @State private var isDropTargeted: Bool = false
+    @AppStorage("sidebarCamerasExpanded") private var isCamerasExpanded: Bool = true
+    @State private var showAllCameras: Bool = false
     
     public init() {}
     
     public var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            // MARK: - 1. Main Library Section
-            VStack(alignment: .leading, spacing: 6) {
-                Text("MAIN LIBRARY")
-                    .font(.caption2)
-                    .fontWeight(.bold)
-                    .foregroundColor(.secondary)
-                    .padding(.horizontal, 12)
-                
-                let isMainSelected = viewModel.currentScope == .mainLibrary
-                
-                Button(action: {
-                    viewModel.ratingFilter = nil
-                    viewModel.statusFilter = nil
-                    viewModel.selectScope(.mainLibrary)
-                }) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "photo.stack.fill")
-                            .foregroundColor(isMainSelected ? .accentColor : .secondary)
-                            .font(.subheadline)
+        VStack(alignment: .leading, spacing: 0) {
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    // MARK: - 1. Main Library Section
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("MAIN LIBRARY")
+                            .font(.caption2)
+                            .fontWeight(.bold)
+                            .foregroundColor(.secondary)
+                            .padding(.horizontal, 12)
                         
-                        Text("All Photos")
-                            .font(.subheadline)
-                            .fontWeight(isMainSelected && viewModel.ratingFilter == nil && viewModel.statusFilter == nil ? .semibold : .regular)
+                        let isMainSelected = viewModel.currentScope == .mainLibrary
+                        let hasNoSidebarFilters = viewModel.ratingFilter == nil && viewModel.statusFilter == nil && viewModel.cameraFilter == nil
                         
-                        Spacer()
-                        
-                        if isMainSelected {
-                            Text("\(viewModel.photos.count)")
-                                .font(.caption2)
-                                .foregroundColor(.secondary)
+                        Button(action: {
+                            viewModel.clearAllFilters()
+                            viewModel.selectScope(.mainLibrary)
+                        }) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "photo.stack.fill")
+                                    .foregroundColor(isMainSelected ? .accentColor : .secondary)
+                                    .font(.subheadline)
+                                
+                                Text("All Photos")
+                                    .font(.subheadline)
+                                    .fontWeight(isMainSelected && hasNoSidebarFilters ? .semibold : .regular)
+                                
+                                Spacer()
+                                
+                                if isMainSelected {
+                                    Text("\(viewModel.photos.count)")
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(isMainSelected && hasNoSidebarFilters ? Color.accentColor.opacity(0.18) : Color.clear)
+                            .cornerRadius(6)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 4)
+                        .contextMenu {
+                            Button("Cull Duplicates in Library...") {
+                                viewModel.promptCullDuplicates(for: nil)
+                            }
+                            Divider()
+                            Button("Reveal in Finder") {
+                                NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: viewModel.mainLibraryPath)
+                            }
                         }
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(isMainSelected && viewModel.ratingFilter == nil && viewModel.statusFilter == nil ? Color.accentColor.opacity(0.18) : Color.clear)
-                    .cornerRadius(6)
-                }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 4)
-                .contextMenu {
-                    Button("Cull Duplicates in Library...") {
-                        viewModel.promptCullDuplicates(for: nil)
-                    }
+                    .padding(.top, 10)
+                    
                     Divider()
-                    Button("Reveal in Finder") {
-                        NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: viewModel.mainLibraryPath)
-                    }
-                }
-            }
-            .padding(.top, 10)
-            
-            Divider()
-                .padding(.horizontal, 8)
+                        .padding(.horizontal, 8)
             
             // MARK: - 2. Project Sessions Section
             VStack(alignment: .leading, spacing: 6) {
@@ -137,6 +141,128 @@ public struct LibrarySidebarView: View {
             
             Divider()
                 .padding(.horizontal, 8)
+            
+            // MARK: - 2.5 Cameras Section
+            let cameraState = AppViewModel.visibleSidebarCameras(
+                from: viewModel.cameraCounts,
+                activeFilter: viewModel.cameraFilter,
+                showAll: showAllCameras,
+                limit: 5
+            )
+            if cameraState.totalCount > 0 {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Button(action: {
+                            withAnimation(.easeInOut(duration: 0.15)) {
+                                isCamerasExpanded.toggle()
+                            }
+                        }) {
+                            HStack(spacing: 4) {
+                                Image(systemName: isCamerasExpanded ? "chevron.down" : "chevron.right")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundColor(.secondary)
+                                    .frame(width: 10)
+                                Text("CAMERAS (\(cameraState.totalCount))")
+                                    .font(.caption2)
+                                    .fontWeight(.bold)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+
+                        if viewModel.isScanning {
+                            Text("Updating…")
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                        }
+
+                        Spacer()
+                        if viewModel.cameraFilter != nil {
+                            Button("Clear") {
+                                viewModel.cameraFilter = nil
+                            }
+                            .font(.caption2)
+                            .foregroundColor(.accentColor)
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+
+                    if isCamerasExpanded {
+                        ForEach(cameraState.displayed, id: \.cameraName) { entry in
+                            let isCameraSelected = viewModel.cameraFilter == entry.cameraName
+                            Button(action: {
+                                viewModel.cameraFilter = isCameraSelected ? nil : entry.cameraName
+                            }) {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "camera.fill")
+                                        .foregroundColor(isCameraSelected ? .accentColor : .secondary)
+                                        .font(.caption)
+                                    Text(entry.cameraName)
+                                        .font(.subheadline)
+                                        .fontWeight(isCameraSelected ? .semibold : .regular)
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
+                                    Spacer()
+                                    Text("\(entry.count)")
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(isCameraSelected ? Color.accentColor.opacity(0.18) : Color.clear)
+                                .cornerRadius(6)
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.horizontal, 4)
+                        }
+
+                        if cameraState.hasOverflow {
+                            Button(action: {
+                                showAllCameras.toggle()
+                            }) {
+                                Text(showAllCameras ? "Show fewer" : "Show all \(cameraState.totalCount) cameras…")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 2)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    } else if let active = viewModel.cameraFilter {
+                        let activeCount = viewModel.cameraCounts.first(where: { $0.cameraName == active })?.count ?? 0
+                        Button(action: {
+                            viewModel.cameraFilter = nil
+                        }) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "camera.fill")
+                                    .foregroundColor(.accentColor)
+                                    .font(.caption2)
+                                Text(active)
+                                    .font(.caption)
+                                    .fontWeight(.semibold)
+                                    .lineLimit(1)
+                                Spacer()
+                                Text("\(activeCount)")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(Color.accentColor.opacity(0.16))
+                            .cornerRadius(6)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 4)
+                    }
+                }
+
+                Divider()
+                    .padding(.horizontal, 8)
+            }
             
             // MARK: - 3. Filters & Culling Section
             VStack(alignment: .leading, spacing: 6) {
@@ -221,8 +347,11 @@ public struct LibrarySidebarView: View {
                 .buttonStyle(.plain)
                 .padding(.horizontal, 4)
             }
+                }
+                .padding(.bottom, 12)
+            }
             
-            Spacer()
+            Spacer(minLength: 0)
             
             // MARK: - Footer Progress Indicators
             if viewModel.isImporting {
@@ -274,15 +403,44 @@ public struct LibrarySidebarView: View {
                 .padding(.horizontal, 8)
                 .padding(.bottom, 8)
             } else if viewModel.isScanning {
-                HStack(spacing: 8) {
-                    ProgressView()
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .foregroundColor(.accentColor)
+                            .font(.caption2)
+                        Text(viewModel.indexingProgressTotal > 0
+                             ? "\(viewModel.indexingPhase) (\(viewModel.indexingProgressCompleted)/\(viewModel.indexingProgressTotal))"
+                             : (viewModel.scanningStatusMessage ?? "Scanning..."))
+                            .font(.caption2)
+                            .fontWeight(.medium)
+                            .lineLimit(1)
+                        Spacer()
+                        if viewModel.indexingProgressTotal > 0 && viewModel.indexingProgressCompleted > 0 {
+                            let pct = Int((Double(viewModel.indexingProgressCompleted) / Double(max(1, viewModel.indexingProgressTotal))) * 100)
+                            Text("\(pct)%")
+                                .font(.system(.caption2, design: .monospaced))
+                                .foregroundColor(.secondary)
+                        }
+                    }
+
+                    if viewModel.indexingProgressTotal > 0 {
+                        ProgressView(
+                            value: Double(viewModel.indexingProgressCompleted),
+                            total: Double(max(1, viewModel.indexingProgressTotal))
+                        )
+                        .progressViewStyle(.linear)
                         .controlSize(.small)
-                    Text(viewModel.scanningStatusMessage ?? "Scanning...")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
+                    } else {
+                        ProgressView()
+                            .progressViewStyle(.linear)
+                            .controlSize(.small)
+                    }
                 }
                 .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Color.accentColor.opacity(0.08))
+                .cornerRadius(6)
+                .padding(.horizontal, 8)
                 .padding(.bottom, 8)
             }
         }
@@ -359,8 +517,7 @@ private struct SessionItemRowView: View {
         .contentShape(Rectangle())
         .onTapGesture {
             if isAvailable {
-                viewModel.ratingFilter = nil
-                viewModel.statusFilter = nil
+                viewModel.clearAllFilters()
                 viewModel.selectScope(.session(folderPath: folderPath))
             }
         }
