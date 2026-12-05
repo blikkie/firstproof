@@ -1,8 +1,10 @@
 [package]
 name = "firstproof-core"
-version = "0.9.0"
-edition = "2021"
+version.workspace = true
+edition.workspace = true
 license.workspace = true
+authors.workspace = true
+repository.workspace = true
 
 [lints]
 workspace = true
@@ -28,7 +30,6 @@ glam = "0.34"
 palette = "0.7"
 xmp-writer = "0.3"
 img-parts = "0.4.2"
-bayer = "0.1.5"
 lcms2 = { version = "6.3.0", features = ["static"] }
 sha2 = "0.10"
 jiff = "1.1"

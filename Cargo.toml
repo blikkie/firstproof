@@ -45,6 +45,3 @@ opt-level = 3
 [profile.dev.package.jxl-oxide]
 opt-level = 3
 
-[profile.dev.package.bayer]
-opt-level = 3
-

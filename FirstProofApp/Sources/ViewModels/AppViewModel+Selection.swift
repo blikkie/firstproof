@@ -472,8 +472,8 @@ extension AppViewModel {
                 }
             } else {
                 // Non-RAW Workflow: Standard master images (PNG, TIFF, JPEG)
-                let (preview, gainMap) = await Task.detached(priority: .userInitiated) { () -> (NSImage?, GainMapRecord?) in
-                    var preview: NSImage? = nil
+                let (cgPreview, gainMap) = await Task.detached(priority: .userInitiated) { () -> (CGImage?, GainMapRecord?) in
+                    var cgPreview: CGImage? = nil
                     var gainMap: GainMapRecord? = nil
                     
                     let ext = (photo.filePath as NSString).pathExtension.lowercased()
@@ -485,17 +485,16 @@ extension AppViewModel {
                     
                     let url = URL(fileURLWithPath: photo.filePath) as CFURL
                     if let src = CGImageSourceCreateWithURL(url, nil) {
-                        if let cgThumb = CGImageSourceCreateImageAtIndex(src, 0, nil) {
-                            preview = NSImage(cgImage: cgThumb, size: NSSize(width: cgThumb.width, height: cgThumb.height))
-                        }
+                        cgPreview = CGImageSourceCreateImageAtIndex(src, 0, nil)
                     }
-                    return (preview, gainMap)
+                    return (cgPreview, gainMap)
                 }.value
                 
                 guard !Task.isCancelled, self.activeDecodeToken == token else { return }
                 if self.selectedPhoto?.filePath == photo.filePath {
                     self.currentGainMapRecord = gainMap
-                    if let finalImage = preview {
+                    if let cgImage = cgPreview {
+                        let finalImage = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
                         self.previewImage = finalImage
                         ThumbnailCache.shared.setImage(finalImage, for: photo.filePath)
                     }

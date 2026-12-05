@@ -164,13 +164,15 @@ public final class ThumbnailCache {
         }
         
         let targetURL = diskCacheURL.appendingPathComponent("\(key).jpg")
+        let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
         
         queue.addOperation { [weak self] in
             guard let self = self else { return }
-            if let tiff = image.tiffRepresentation,
-               let rep = NSBitmapImageRep(data: tiff),
-               let jpegData = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.90]) {
-                try? jpegData.write(to: targetURL, options: .atomic)
+            if let cgImage {
+                let rep = NSBitmapImageRep(cgImage: cgImage)
+                if let jpegData = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.90]) {
+                    try? jpegData.write(to: targetURL, options: .atomic)
+                }
             }
             self.enforceDiskCacheLimitIfNeeded()
         }
@@ -192,14 +194,16 @@ public final class ThumbnailCache {
         // 2. Persist to disk on background queue
         let targetURL = diskCacheURL.appendingPathComponent("\(key).jpg")
         let baseURL = diskCacheURL.appendingPathComponent("\(baseKey).jpg")
+        let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
         queue.addOperation { [weak self] in
             guard let self = self else { return }
-            if let tiff = image.tiffRepresentation,
-               let rep = NSBitmapImageRep(data: tiff),
-               let jpegData = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.85]) {
-                try? jpegData.write(to: targetURL, options: .atomic)
-                if targetURL != baseURL {
-                    try? jpegData.write(to: baseURL, options: .atomic)
+            if let cgImage {
+                let rep = NSBitmapImageRep(cgImage: cgImage)
+                if let jpegData = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.85]) {
+                    try? jpegData.write(to: targetURL, options: .atomic)
+                    if targetURL != baseURL {
+                        try? jpegData.write(to: baseURL, options: .atomic)
+                    }
                 }
             }
             self.enforceDiskCacheLimitIfNeeded()
