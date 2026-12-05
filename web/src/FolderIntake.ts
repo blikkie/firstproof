@@ -4,7 +4,6 @@ interface FileSystemHandlePermissionDescriptor {
 
 export interface FileSystemDirectoryHandleExtended
   extends FileSystemDirectoryHandle {
-  values(): AsyncIterableIterator<FileSystemHandle>;
   queryPermission?(
     descriptor?: FileSystemHandlePermissionDescriptor,
   ): Promise<PermissionState>;

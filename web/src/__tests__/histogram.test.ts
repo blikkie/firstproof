@@ -5,8 +5,8 @@ import type { EvHistogramRecord } from '../WasmBridge';
 describe('HistogramWidget (Sensitometric EV Zone Histogram Parity)', () => {
   let container: HTMLElement;
   let widget: HistogramWidget;
-  let onToggleClippingOverlay: ReturnType<typeof vi.fn>;
-  let onToggleCollapse: ReturnType<typeof vi.fn>;
+  let onToggleClippingOverlay: ReturnType<typeof vi.fn<() => void>>;
+  let onToggleCollapse: ReturnType<typeof vi.fn<(collapsed: boolean) => void>>;
 
   const mockRecord: EvHistogramRecord = {
     bins_luminance: new Array(120).fill(0.1),
@@ -25,8 +25,8 @@ describe('HistogramWidget (Sensitometric EV Zone Histogram Parity)', () => {
     container = document.createElement('div');
     document.body.appendChild(container);
 
-    onToggleClippingOverlay = vi.fn();
-    onToggleCollapse = vi.fn();
+    onToggleClippingOverlay = vi.fn<() => void>();
+    onToggleCollapse = vi.fn<(collapsed: boolean) => void>();
 
     widget = new HistogramWidget(container, {
       onToggleClippingOverlay,

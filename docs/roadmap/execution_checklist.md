@@ -120,6 +120,6 @@
     - `[x]` 22.4 Increment 4: Landscape phone / compact tablet 2-column split and `viewport-fit=cover` safe-area insets
 - `[ ]` 23. Epic 16: Dependency Chain Modernization & Security Hygiene (P1)
     - `[x]` 23.1 Wave 1: Migrate GitHub Actions (`release.yml`, `pages.yml`) to Node 24–native majors (`checkout@v7`, `upload-artifact@v7`, `download-artifact@v8`, `setup-node@v7`/Node 24, `upload-pages-artifact@v5`, `deploy-pages@v5`, `action-gh-release@v3`), bump `rusqlite` (`RUSTSEC-2026-0459`) & yanked `lcms2`, and clear yanked `pin-project-lite`
-    - `[ ]` 23.2 Wave 2: Upgrade Web dev toolchain (`vite`, `vitest`, `happy-dom`, `@biomejs/biome`, `typescript`, Node 24) and evaluate dropping `vite-plugin-top-level-await` to clear all 11 `npm audit` vulnerabilities
+    - `[x]` 23.2 Wave 2: Upgrade Web dev toolchain (`vite`, `vitest`, `happy-dom`, `@biomejs/biome`, `typescript`, Node 24) and evaluate dropping `vite-plugin-top-level-await` to clear all 11 `npm audit` vulnerabilities
     - `[ ]` 23.3 Wave 3: Bump remaining lagging Rust crates (`roxmltree`, `glam`, `kamadak-exif`, `getrandom`, `uniffi`, `naga`, `img-parts`) and plan replacement for unmaintained `chrono` (`RUSTSEC-2026-0543`)
 

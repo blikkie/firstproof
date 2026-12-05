@@ -3,7 +3,7 @@ import { ToneCurveWidget } from '../ToneCurveWidget';
 
 describe('ToneCurveWidget Touch Pointer Events', () => {
   let canvas: HTMLCanvasElement;
-  let onChange: ReturnType<typeof vi.fn>;
+  let onChange: ReturnType<typeof vi.fn<() => void>>;
   let widget: ToneCurveWidget;
 
   beforeEach(() => {
@@ -25,7 +25,7 @@ describe('ToneCurveWidget Touch Pointer Events', () => {
       toJSON: () => {},
     } as DOMRect);
 
-    onChange = vi.fn();
+    onChange = vi.fn<() => void>();
     widget = new ToneCurveWidget(canvas, onChange);
   });
 

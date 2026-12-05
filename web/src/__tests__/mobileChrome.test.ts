@@ -7,11 +7,11 @@ import {
 describe('MobileChromeController', () => {
   let controller: MobileChromeController;
   let delegate: MobileChromeDelegate;
-  let onOriginalPeekChange: ReturnType<typeof vi.fn>;
-  let onLoadSampleShoot: ReturnType<typeof vi.fn>;
-  let onToggleMetadata: ReturnType<typeof vi.fn>;
-  let onRotate: ReturnType<typeof vi.fn>;
-  let onOpenParityAudit: ReturnType<typeof vi.fn>;
+  let onOriginalPeekChange: ReturnType<typeof vi.fn<(active: boolean) => void>>;
+  let onLoadSampleShoot: ReturnType<typeof vi.fn<() => void>>;
+  let onToggleMetadata: ReturnType<typeof vi.fn<() => void>>;
+  let onRotate: ReturnType<typeof vi.fn<(deltaDeg: number) => void>>;
+  let onOpenParityAudit: ReturnType<typeof vi.fn<() => void>>;
 
   let canvasWrapper: HTMLElement;
   let canvasOrigPill: HTMLButtonElement;
@@ -51,11 +51,11 @@ describe('MobileChromeController', () => {
       'mobile-overflow-menu',
     ) as HTMLElement;
 
-    onOriginalPeekChange = vi.fn();
-    onLoadSampleShoot = vi.fn();
-    onToggleMetadata = vi.fn();
-    onRotate = vi.fn();
-    onOpenParityAudit = vi.fn();
+    onOriginalPeekChange = vi.fn<(active: boolean) => void>();
+    onLoadSampleShoot = vi.fn<() => void>();
+    onToggleMetadata = vi.fn<() => void>();
+    onRotate = vi.fn<(deltaDeg: number) => void>();
+    onOpenParityAudit = vi.fn<() => void>();
 
     delegate = {
       onOriginalPeekChange,
