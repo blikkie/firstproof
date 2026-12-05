@@ -1,40 +1,48 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>First Proof: RAW Darkroom for macOS, WebAssembly, and CLI</title>
-  <meta name="description" content="Local-first RAW darkroom grounded in optics and film chemistry, with natural highlight roll-off, 11 film emulsions, and bundled lens calibration on macOS, WebAssembly, and CLI." />
+  <meta name="description"
+    content="Local-first RAW darkroom grounded in optics and film chemistry, with natural highlight roll-off, 11 film emulsions, and bundled lens calibration on macOS, WebAssembly, and CLI." />
 
   <!-- Open Graph / Social Previews (Slack, Discord, iMessage, Twitter) -->
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://firstproof.photo/" />
   <meta property="og:title" content="First Proof: RAW Darkroom for macOS, WebAssembly, and CLI" />
-  <meta property="og:description" content="RAW development grounded in optics and film chemistry. Natural color out of the box, full darkroom control when you want it, 100% local." />
+  <meta property="og:description"
+    content="RAW development grounded in optics and film chemistry. Natural color out of the box, full darkroom control when you want it, 100% local." />
   <meta property="og:image" content="https://firstproof.photo/assets/comparison_firstproof.jpg" />
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:url" content="https://firstproof.photo/" />
   <meta name="twitter:title" content="First Proof: RAW Darkroom for macOS, WebAssembly, and CLI" />
-  <meta name="twitter:description" content="RAW development grounded in optics and film chemistry. Natural color out of the box, full darkroom control when you want it, 100% local." />
+  <meta name="twitter:description"
+    content="RAW development grounded in optics and film chemistry. Natural color out of the box, full darkroom control when you want it, 100% local." />
   <meta name="twitter:image" content="https://firstproof.photo/assets/comparison_firstproof.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet">
   <link rel="stylesheet" href="/src/style.css" />
 </head>
+
 <body class="darkroom-body">
   <div id="app" class="app-layout">
     <!-- Top Header -->
     <header class="app-header">
       <div class="header-brand">
         <div class="brand-logo">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="2" y="3" width="20" height="18" rx="3"/>
-            <rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/>
-            <path d="M2 12h2"/>
-            <path d="M20 12h2"/>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
+            stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="20" height="18" rx="3" />
+            <rect x="6.5" y="6.5" width="11" height="11" rx="1.5" />
+            <path d="M2 12h2" />
+            <path d="M20 12h2" />
           </svg>
         </div>
         <div class="brand-titles">
@@ -56,95 +64,176 @@
         <a href="#engine" class="nav-link">Engine</a>
         <a href="#downloads" class="nav-link">Downloads</a>
         <button id="btn-header-launch-darkroom" class="btn btn-primary btn-sm" type="button">Open Darkroom</button>
-        <a href="https://github.com/blikkie/firstproof" target="_blank" rel="noopener noreferrer" class="btn btn-icon" aria-label="GitHub Repository" title="GitHub Repository">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
+        <a href="https://github.com/blikkie/firstproof" target="_blank" rel="noopener noreferrer" class="btn btn-icon"
+          aria-label="GitHub Repository" title="GitHub Repository">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <path
+              d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22" />
+          </svg>
         </a>
       </div>
 
       <!-- Darkroom Header Actions -->
       <div id="darkroom-header-actions" class="header-actions hidden">
         <button id="btn-open-folder" class="btn btn-primary" type="button" title="Open local folder of RAW/JPEG photos">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <path
+              d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
+          </svg>
           <span class="btn-text">Open Folder...</span>
         </button>
         <button id="btn-open-photos" class="btn btn-secondary" type="button" title="Open individual RAW/JPEG photo(s)">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+            <circle cx="9" cy="9" r="2" />
+            <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+          </svg>
           <span class="btn-text">Open<span class="desktop-only-text"> Photo...</span></span>
         </button>
-        <button id="btn-sample-photos" class="btn btn-secondary header-secondary-action" type="button" title="Load sample shoot with 5 real-world RAW challenge frames">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+        <button id="btn-sample-photos" class="btn btn-secondary header-secondary-action" type="button"
+          title="Load sample shoot with 5 real-world RAW challenge frames">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <path
+              d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
+          </svg>
           <span class="btn-text">Sample Shoot</span>
         </button>
         <input type="file" id="file-input-fallback" webkitdirectory directory multiple style="display: none;" />
-        <input type="file" id="file-input-photos" accept=".dng,.raw,.cr2,.cr3,.nef,.arw,.rw2,.orf,.pef,.raf,.jpg,.jpeg,.png,.tif,.tiff,image/*" multiple style="display: none;" />
+        <input type="file" id="file-input-photos"
+          accept=".dng,.raw,.cr2,.cr3,.nef,.arw,.rw2,.orf,.pef,.raf,.jpg,.jpeg,.png,.tif,.tiff,image/*" multiple
+          style="display: none;" />
 
-        <button id="btn-original-peek" class="btn btn-secondary header-secondary-action" type="button" aria-pressed="false" title="Press & Hold \ to compare original as-shot frame">
+        <button id="btn-original-peek" class="btn btn-secondary header-secondary-action" type="button"
+          aria-pressed="false" title="Press & Hold \ to compare original as-shot frame">
           Original<span class="shortcut-hint"> (\)</span>
         </button>
 
         <button id="btn-crop-tool" class="btn btn-secondary" type="button" title="Interactive Crop & Straighten (C)">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+            <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+          </svg>
           <span class="btn-text">Crop<span class="shortcut-hint"> (C)</span></span>
         </button>
 
-        <button id="btn-toggle-metadata" class="btn btn-secondary header-secondary-action" type="button" aria-expanded="false" aria-controls="metadata-sidebar" title="Toggle Metadata Sidebar (I)">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+        <button id="btn-toggle-metadata" class="btn btn-secondary header-secondary-action" type="button"
+          aria-expanded="false" aria-controls="metadata-sidebar" title="Toggle Metadata Sidebar (I)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M12 16v-4" />
+            <path d="M12 8h.01" />
+          </svg>
           <span class="btn-text">Info<span class="shortcut-hint"> (I)</span></span>
         </button>
 
         <div class="header-btn-group header-secondary-action">
-          <button id="btn-rotate-ccw" class="btn btn-icon" type="button" aria-label="Rotate 90° counter-clockwise" title="Rotate 90° CCW ([)">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          <button id="btn-rotate-ccw" class="btn btn-icon" type="button" aria-label="Rotate 90° counter-clockwise"
+            title="Rotate 90° CCW ([)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+              <path d="M3 3v5h5" />
+            </svg>
           </button>
-          <button id="btn-rotate-cw" class="btn btn-icon" type="button" aria-label="Rotate 90° clockwise" title="Rotate 90° CW (])">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.85.99 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+          <button id="btn-rotate-cw" class="btn btn-icon" type="button" aria-label="Rotate 90° clockwise"
+            title="Rotate 90° CW (])">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.85.99 6.74 2.74L21 8" />
+              <path d="M21 3v5h-5" />
+            </svg>
           </button>
         </div>
 
         <button id="btn-export-proof" class="btn btn-secondary" type="button" title="Export Photo (Cmd+E)">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/>
-            <polyline points="16 6 12 2 8 6"/>
-            <line x1="12" y1="2" x2="12" y2="15"/>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+            <polyline points="16 6 12 2 8 6" />
+            <line x1="12" y1="2" x2="12" y2="15" />
           </svg>
           <span class="btn-text">Export<span class="desktop-only-text">...</span></span>
         </button>
 
-        <button id="btn-parity-audit" class="btn btn-secondary header-secondary-action" type="button" title="Audit Dual-Engine GL vs Export Parity">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+        <button id="btn-parity-audit" class="btn btn-secondary header-secondary-action" type="button"
+          title="Audit Dual-Engine GL vs Export Parity">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+          </svg>
           Parity Audit
         </button>
 
-        <button id="btn-shortcuts" class="btn btn-icon header-secondary-action" type="button" aria-label="Keyboard shortcuts" title="Keyboard Shortcuts">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM6 3a3 3 0 0 0-3 3v12a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/></svg>
+        <button id="btn-shortcuts" class="btn btn-icon header-secondary-action" type="button"
+          aria-label="Keyboard shortcuts" title="Keyboard Shortcuts">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <path
+              d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM6 3a3 3 0 0 0-3 3v12a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z" />
+          </svg>
         </button>
 
         <div id="mobile-overflow-wrapper" class="mobile-overflow-wrapper">
-          <button id="btn-mobile-overflow" class="btn btn-secondary mobile-overflow-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="mobile-overflow-menu" aria-label="More darkroom tools">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+          <button id="btn-mobile-overflow" class="btn btn-secondary mobile-overflow-trigger" type="button"
+            aria-haspopup="menu" aria-expanded="false" aria-controls="mobile-overflow-menu"
+            aria-label="More darkroom tools">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="1" />
+              <circle cx="19" cy="12" r="1" />
+              <circle cx="5" cy="12" r="1" />
+            </svg>
           </button>
           <div id="mobile-overflow-menu" class="mobile-overflow-menu hidden" role="menu">
             <button id="menu-sample-photos" class="overflow-menu-item" type="button" role="menuitem">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                aria-hidden="true">
+                <path
+                  d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
+              </svg>
               <span>Sample Shoot</span>
             </button>
             <button id="menu-toggle-metadata" class="overflow-menu-item" type="button" role="menuitem">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                aria-hidden="true">
+                <circle cx="12" cy="12" r="10" />
+                <path d="M12 16v-4" />
+                <path d="M12 8h.01" />
+              </svg>
               <span>Photo Info</span>
             </button>
             <div class="overflow-menu-divider" role="separator"></div>
             <div class="overflow-menu-rotate-row" role="group" aria-label="Rotate photo">
-              <button id="menu-rotate-ccw" class="overflow-menu-item overflow-menu-rotate-btn" type="button" role="menuitem" aria-label="Rotate 90° counter-clockwise">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+              <button id="menu-rotate-ccw" class="overflow-menu-item overflow-menu-rotate-btn" type="button"
+                role="menuitem" aria-label="Rotate 90° counter-clockwise">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  aria-hidden="true">
+                  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                  <path d="M3 3v5h5" />
+                </svg>
                 <span>90°</span>
               </button>
-              <button id="menu-rotate-cw" class="overflow-menu-item overflow-menu-rotate-btn" type="button" role="menuitem" aria-label="Rotate 90° clockwise">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.85.99 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+              <button id="menu-rotate-cw" class="overflow-menu-item overflow-menu-rotate-btn" type="button"
+                role="menuitem" aria-label="Rotate 90° clockwise">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  aria-hidden="true">
+                  <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.85.99 6.74 2.74L21 8" />
+                  <path d="M21 3v5h-5" />
+                </svg>
                 <span>90°</span>
               </button>
             </div>
             <button id="menu-parity-audit" class="overflow-menu-item hidden" type="button" role="menuitem">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                aria-hidden="true">
+                <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+              </svg>
               <span>Parity Audit</span>
             </button>
           </div>
@@ -162,19 +251,36 @@
           </div>
           <h2 class="hero-headline">RAW development grounded in optics and film chemistry.</h2>
           <p class="hero-lead">
-            Rather than pushing frames toward synthetic digital punch, or opening flat and asking you to wrestle a stack of technical modules, First Proof puts the heavy lifting into an opinionated, film-inspired baseline: wide-gamut linear color, gentle highlight roll-off, and automatic lens calibration. A well-exposed shot looks right the moment it opens, with RGB tone curves, split toning, perspective geometry, 11 film emulsions, and 7 darkroom print processes ready when you want to take it further.
+            Rather than pushing frames toward a synthetic digital punch, or opening a flat looking image and asking you
+            to wrestle a stack of technical modules, First Proof puts the heavy lifting into an opinionated,
+            film-inspired baseline: wide-gamut linear color, gentle highlight roll-off, and automatic lens calibration
+            (if you want it). A well-exposed shot looks right the moment it opens, with RGB tone curves, split toning,
+            perspective geometry, 11 film emulsions, and 7 darkroom print processes ready if you want to spend extra
+            time tweaking.
           </p>
           <div class="hero-actions">
             <button id="btn-hero-launch-darkroom" class="btn btn-primary btn-lg" type="button">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                aria-hidden="true">
+                <polygon points="5 3 19 12 5 21 5 3" />
+              </svg>
               Open Web Darkroom
             </button>
             <button id="btn-hero-sample-shoot" class="btn btn-secondary btn-lg" type="button">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                aria-hidden="true">
+                <path
+                  d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
+              </svg>
               Load 5-RAW Sample Shoot
             </button>
             <a href="#downloads" class="btn btn-secondary btn-lg">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
               Download for macOS
             </a>
           </div>
@@ -200,7 +306,10 @@
             <h3 class="editorial-stance-title">No AI in the darkroom.</h3>
           </div>
           <p class="editorial-stance-body">
-            You will not find generative fill, sky replacements, neural denoise, or AI masking anywhere in First Proof. We believe AI has no place in the creative process of photography. There is a place for retouching tools when you need to paint out a stray trashcan; this simply is not that tool. Every slider here maps directly to optics, sensor math, or chemical darkroom behavior, so every pixel you export came through your lens.
+            You will not find generative fill, sky replacements, neural denoise, or AI masking anywhere in First Proof.
+            We believe AI has no place in the creative process of photography. There is a place for retouching tools
+            when you need to paint out a stray trashcan; this simply is not that tool. Every slider here maps directly
+            to optics, sensor math, or chemical darkroom behavior, so every pixel you export came through your lens.
           </p>
         </aside>
 
@@ -211,7 +320,8 @@
               <span class="editorial-section-eyebrow">Optical Baseline</span>
               <h3 class="editorial-section-title">In-Camera JPEG vs. First Proof (RAW)</h3>
               <p class="editorial-section-subtitle">
-                Developed from the 14-bit RAW file, preserving natural sky hues, smooth bright highlights, and unsharpened wood grain.
+                Developed from the 14-bit RAW file, preserving natural sky hues, smooth bright highlights, and
+                unsharpened wood grain.
               </p>
             </div>
             <div class="comparison-toolbar">
@@ -221,7 +331,8 @@
                   <button id="btn-compare-split" class="comparison-btn active" type="button">Split (50 / 50)</button>
                   <button id="btn-compare-firstproof" class="comparison-btn" type="button">First Proof</button>
                 </div>
-                <button class="btn btn-secondary btn-sm" type="button" data-action="load-sample-shoot" data-sample-photo="_MG_3731.dng">
+                <button class="btn btn-secondary btn-sm" type="button" data-action="load-sample-shoot"
+                  data-sample-photo="_MG_3731.dng">
                   Develop _MG_3731.dng →
                 </button>
               </div>
@@ -251,20 +362,15 @@
                 </div>
               </div>
 
-              <div
-                id="optical-comparison-viewer"
-                class="comparison-viewer"
-                role="slider"
-                tabindex="0"
+              <div id="optical-comparison-viewer" class="comparison-viewer" role="slider" tabindex="0"
                 aria-label="Comparison split position between in-camera JPEG and First Proof RAW render"
-                aria-valuemin="0"
-                aria-valuemax="100"
-                aria-valuenow="50"
-              >
+                aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
                 <!-- Background: First Proof Master -->
-                <img src="/assets/comparison_firstproof.jpg" alt="First Proof RAW render" class="comparison-layer comparison-layer-after" />
+                <img src="/assets/comparison_firstproof.jpg" alt="First Proof RAW render"
+                  class="comparison-layer comparison-layer-after" />
                 <!-- Foreground: Camera Cooked JPEG -->
-                <img src="/assets/comparison_camera_jpeg.jpg" alt="In-Camera baked 8-bit JPEG" class="comparison-layer comparison-layer-before" />
+                <img src="/assets/comparison_camera_jpeg.jpg" alt="In-Camera baked 8-bit JPEG"
+                  class="comparison-layer comparison-layer-before" />
                 <!-- Divider Line & Handle -->
                 <div id="comparison-divider" class="comparison-divider">
                   <div class="comparison-handle" aria-hidden="true">◂ ▸</div>
@@ -298,19 +404,23 @@
               <div class="comparison-readout-item">
                 <h4 class="note-title">True sky &amp; water hue</h4>
                 <p class="note-body">
-                  Camera JPEGs push blue skies toward cyan for punch. Working directly on linear sensor light in a wide color space keeps skies and water reflections true to what was there.
+                  Camera JPEGs push blue skies toward cyan for punch. Working directly on linear sensor light in a wide
+                  color space keeps skies and water reflections true to what was there.
                 </p>
               </div>
               <div class="comparison-readout-item">
                 <h4 class="note-title">Filmic highlight roll-off</h4>
                 <p class="note-body">
-                  Instead of clipping bright colors into harsh neon, our opinionated AgX-based tone mapper gently desaturates highlights toward white like physical film, so the vermilion torii gate and blossoms keep their form.
+                  Instead of clipping bright colors into harsh neon, our opinionated AgX-based tone mapper gently
+                  desaturates highlights toward white like physical film, so the vermilion torii gate and blossoms keep
+                  their form.
                 </p>
               </div>
               <div class="comparison-readout-item">
                 <h4 class="note-title">Clean, unsharpened detail</h4>
                 <p class="note-body">
-                  Direction-aware RAW demosaicing (RCD) resolves bark, timber, and distant branches cleanly without artificial edge halos or JPEG smearing.
+                  Direction-aware RAW demosaicing (RCD) resolves bark, timber, and distant branches cleanly without
+                  artificial edge halos or JPEG smearing.
                 </p>
               </div>
             </div>
@@ -323,19 +433,19 @@
             <span class="editorial-section-eyebrow">Emulsion &amp; Darkroom Chemistry</span>
             <h3 class="editorial-section-title">Real film curves, coupler matrices, and darkroom papers.</h3>
             <p class="editorial-section-subtitle">
-              Most film presets bolt a lookup table onto the tail end of an already-compressed image. First Proof evaluates published film density curves, dye-layer interactions, and grain in linear scene light before tone mapping, then prints onto modeled darkroom papers. Switch stocks below to compare five renders from a single Canon EOS 60D RAW file.
+              Most film presets bolt a lookup table onto the tail end of an already-compressed image. First Proof
+              evaluates published film density curves, dye-layer interactions, and grain in linear scene light before
+              tone mapping, then prints onto modeled darkroom papers. Switch stocks below to compare five renders from a
+              single Canon EOS 60D RAW file.
             </p>
           </div>
 
           <div id="emulsion-showcase" class="emulsion-showcase">
             <div class="emulsion-stage-card">
               <div class="emulsion-stage-frame">
-                <img
-                  id="emulsion-showcase-img"
-                  src="/assets/emulsions/proof_agx.jpg"
+                <img id="emulsion-showcase-img" src="/assets/emulsions/proof_agx.jpg"
                   alt="Canon EOS 60D RAW frame developed with First Proof's default filmic baseline"
-                  class="emulsion-stage-img"
-                />
+                  class="emulsion-stage-img" />
               </div>
               <div class="emulsion-stage-meta">
                 <div class="emulsion-stage-exif">
@@ -349,22 +459,20 @@
                 </div>
               </div>
               <p id="emulsion-recipe-summary" class="emulsion-stage-summary">
-                First Proof's built-in filmic baseline (an opinionated layer built on AgX) with zero adjustments: clean neutral whites, unclipped bricks, and natural shadow roll-off before any film stock is applied.
+                First Proof's built-in filmic baseline (an opinionated layer built on AgX) with zero adjustments: clean
+                neutral whites, unclipped bricks, and natural shadow roll-off before any film stock is applied.
               </p>
             </div>
 
             <div class="emulsion-rail-wrapper">
-              <div id="emulsion-proof-list" class="emulsion-proof-list" role="group" aria-label="Film and print chemistry proofs">
-                <button
-                  type="button"
-                  class="emulsion-proof-option active"
-                  aria-pressed="true"
+              <div id="emulsion-proof-list" class="emulsion-proof-list" role="group"
+                aria-label="Film and print chemistry proofs">
+                <button type="button" class="emulsion-proof-option active" aria-pressed="true"
                   data-proof-src="/assets/emulsions/proof_agx.jpg"
                   data-proof-alt="Canon EOS 60D RAW frame developed with First Proof's default filmic baseline"
                   data-proof-stock="First Proof Baseline"
                   data-proof-process="Opinionated Filmic Default · Wide-Gamut Linear"
-                  data-proof-summary="First Proof's built-in filmic baseline (an opinionated layer built on AgX) with zero adjustments: clean neutral whites, unclipped bricks, and natural shadow roll-off before any film stock is applied."
-                >
+                  data-proof-summary="First Proof's built-in filmic baseline (an opinionated layer built on AgX) with zero adjustments: clean neutral whites, unclipped bricks, and natural shadow roll-off before any film stock is applied.">
                   <div class="option-header">
                     <span class="option-name">First Proof Baseline</span>
                     <span class="option-tag">Default Render</span>
@@ -372,16 +480,11 @@
                   <p class="option-desc">Natural contrast and gentle highlight roll-off with every slider at zero.</p>
                 </button>
 
-                <button
-                  type="button"
-                  class="emulsion-proof-option"
-                  aria-pressed="false"
+                <button type="button" class="emulsion-proof-option" aria-pressed="false"
                   data-proof-src="/assets/emulsions/proof_chrome50.jpg"
                   data-proof-alt="Canon EOS 60D RAW frame developed with Ashigara Chrome 50 E-6 slide emulsion"
-                  data-proof-stock="Ashigara Chrome 50"
-                  data-proof-process="E-6 Reversal Slide · Deep Blacks"
-                  data-proof-summary="Higher-contrast slide response with deep shadow density, richer primaries, and crisp separation across brick and painted wood."
-                >
+                  data-proof-stock="Ashigara Chrome 50" data-proof-process="E-6 Reversal Slide · Deep Blacks"
+                  data-proof-summary="Higher-contrast slide response with deep shadow density, richer primaries, and crisp separation across brick and painted wood.">
                   <div class="option-header">
                     <span class="option-name">Ashigara Chrome 50</span>
                     <span class="option-tag">E-6 Reversal</span>
@@ -389,16 +492,12 @@
                   <p class="option-desc">Tighter reversal contrast slope with saturated daylight primaries.</p>
                 </button>
 
-                <button
-                  type="button"
-                  class="emulsion-proof-option"
-                  aria-pressed="false"
+                <button type="button" class="emulsion-proof-option" aria-pressed="false"
                   data-proof-src="/assets/emulsions/proof_portra400.jpg"
                   data-proof-alt="Canon EOS 60D RAW frame developed with Rochester Portrait 400 C-41 emulsion and 35mm grain"
                   data-proof-stock="Rochester Portrait 400"
                   data-proof-process="C-41 Color Negative · 35mm Physical Grain"
-                  data-proof-summary="Intentionally restrained C-41 portrait negative: softens midtone contrast, calms saturated reds via dye-coupler interaction, and adds 35mm silver grain without a synthetic orange tint."
-                >
+                  data-proof-summary="Intentionally restrained C-41 portrait negative: softens midtone contrast, calms saturated reds via dye-coupler interaction, and adds 35mm silver grain without a synthetic orange tint.">
                   <div class="option-header">
                     <span class="option-name">Rochester Portrait 400</span>
                     <span class="option-tag">C-41 Negative · 35mm</span>
@@ -406,16 +505,12 @@
                   <p class="option-desc">Deliberately subtle C-41 latitude, calm reds, and 35mm silver grain.</p>
                 </button>
 
-                <button
-                  type="button"
-                  class="emulsion-proof-option"
-                  aria-pressed="false"
+                <button type="button" class="emulsion-proof-option" aria-pressed="false"
                   data-proof-src="/assets/emulsions/proof_baryta.jpg"
                   data-proof-alt="Canon EOS 60D RAW frame developed with Mobberley Silver 400 through an Orange 16 filter onto Baryta Silver Gelatin"
                   data-proof-stock="Mobberley 400 + Baryta Paper"
                   data-proof-process="Panchromatic B&amp;W · Orange 16 Filter · Silver Gelatin"
-                  data-proof-summary="Maps spectral sensor primaries through an optical Orange 16 lens filter before exposure onto fiber-base Baryta silver gelatin chemistry."
-                >
+                  data-proof-summary="Maps spectral sensor primaries through an optical Orange 16 lens filter before exposure onto fiber-base Baryta silver gelatin chemistry.">
                   <div class="option-header">
                     <span class="option-name">Mobberley 400 · Baryta Paper</span>
                     <span class="option-tag">Monochrome Print</span>
@@ -423,16 +518,11 @@
                   <p class="option-desc">Orange-filtered luminance separation paired with silver gelatin fiber.</p>
                 </button>
 
-                <button
-                  type="button"
-                  class="emulsion-proof-option"
-                  aria-pressed="false"
+                <button type="button" class="emulsion-proof-option" aria-pressed="false"
                   data-proof-src="/assets/emulsions/proof_cyanotype.jpg"
                   data-proof-alt="Canon EOS 60D RAW frame printed as a Prussian Blue Cyanotype"
-                  data-proof-stock="Prussian Blue Cyanotype"
-                  data-proof-process="Ferric Iron-Salt Contact Print"
-                  data-proof-summary="UV-sensitized ferric ammonium citrate tone mapping and paper reflectance model, anchoring deep indigo shadows against pale paper highlights."
-                >
+                  data-proof-stock="Prussian Blue Cyanotype" data-proof-process="Ferric Iron-Salt Contact Print"
+                  data-proof-summary="UV-sensitized ferric ammonium citrate tone mapping and paper reflectance model, anchoring deep indigo shadows against pale paper highlights.">
                   <div class="option-header">
                     <span class="option-name">Prussian Blue Cyanotype</span>
                     <span class="option-tag">Alternative Process</span>
@@ -442,8 +532,10 @@
               </div>
 
               <div class="emulsion-cta-box">
-                <p>Open this exact <code>_MG_1422.dng</code> frame in the live WebGL darkroom to scrub sliders, grain scale, and paper grade yourself.</p>
-                <button class="btn btn-secondary btn-sm full-width" type="button" data-action="load-sample-shoot" data-sample-photo="_MG_1422.dng" data-initial-tab="emulsion">
+                <p>Open this exact <code>_MG_1422.dng</code> frame in the live WebGL darkroom to scrub sliders, grain
+                  scale, and paper grade yourself.</p>
+                <button class="btn btn-secondary btn-sm full-width" type="button" data-action="load-sample-shoot"
+                  data-sample-photo="_MG_1422.dng" data-initial-tab="emulsion">
                   Develop Sample RAW in Browser →
                 </button>
               </div>
@@ -476,7 +568,8 @@
             <span class="editorial-section-eyebrow">Engine &amp; Architecture</span>
             <h3 class="editorial-section-title">One linear pipeline from Bayer mosaic to archival print.</h3>
             <p class="editorial-section-subtitle">
-              Every viewport shader and offline export executes the same color science model, written in Rust and canonical WGSL with zero synthetic AI pixel generation.
+              Every viewport shader and offline export executes the same color science model, written in Rust and
+              canonical WGSL with zero synthetic AI pixel generation.
             </p>
           </div>
 
@@ -520,28 +613,37 @@
               <span class="accomplishment-index">01 · Dual-Engine Parity</span>
               <h4 class="accomplishment-title">Shared Rust Core &amp; Transpiled Shaders</h4>
               <p class="accomplishment-body">
-                Core color math lives in pure-Rust <code>firstproof-engine</code>, while viewport shaders are authored once in canonical WGSL and transpiled via Naga to Apple Metal and WebGL 2, verified continuously with GPU-vs-CPU parity checks.
+                Core color math lives in pure-Rust <code>firstproof-engine</code>, while viewport shaders are authored
+                once in canonical WGSL and transpiled via Naga to Apple Metal and WebGL 2, verified continuously with
+                GPU-vs-CPU parity checks.
               </p>
             </div>
             <div class="accomplishment-card">
               <span class="accomplishment-index">02 · Culling vs. Archival Fidelity</span>
               <h4 class="accomplishment-title">Binned Viewport Culling, Wall-Print Exports</h4>
               <p class="accomplishment-body">
-                Culling cuts corners intelligently: 2×2 Bayer box binning and GPU texture caching keep frame transitions near-instant on native Apple Silicon (multi-core), while keeping the single-threaded browser darkroom responsive once decoded. Archival exports cut nothing, running full directional RCD demosaicing and LittleCMS 16-bit output.
+                Culling cuts corners intelligently: 2×2 Bayer box binning and GPU texture caching keep frame transitions
+                near-instant on native Apple Silicon (multi-core), while keeping the single-threaded browser darkroom
+                responsive once decoded. Archival exports cut nothing, running full directional RCD demosaicing and
+                LittleCMS 16-bit output.
               </p>
             </div>
             <div class="accomplishment-card">
               <span class="accomplishment-index">03 · Bundled Calibration</span>
               <h4 class="accomplishment-title">1,000+ Cameras &amp; 1,500+ Calibrated Lenses</h4>
               <p class="accomplishment-body">
-                Ships with an offline Lensfun calibration bundle for automatic geometric distortion, chromatic aberration, and peripheral falloff correction alongside sensor-derived auto-tone and longitudinal defringing.
+                Ships with an offline Lensfun calibration bundle for automatic geometric distortion, chromatic
+                aberration, and peripheral falloff correction alongside sensor-derived auto-tone and longitudinal
+                defringing.
               </p>
             </div>
             <div class="accomplishment-card">
               <span class="accomplishment-index">04 · Non-Destructive Sovereignty</span>
               <h4 class="accomplishment-title">Local Directories &amp; Open XMP Sidecars</h4>
               <p class="accomplishment-body">
-                No cloud uploads, accounts, or locked databases. Edits, tone curves, flags, star ratings, and IPTC/Dublin Core fields synchronize to plain-text <code>.xmp</code> sidecars directly alongside your negatives.
+                No cloud uploads, accounts, or locked databases. Edits, tone curves, flags, star ratings, and
+                IPTC/Dublin Core fields synchronize to plain-text <code>.xmp</code> sidecars directly alongside your
+                negatives.
               </p>
             </div>
           </div>
@@ -563,7 +665,11 @@
               <div class="download-card-header">
                 <div class="download-icon-group">
                   <div class="download-icon" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+                      <circle cx="9" cy="9" r="2" />
+                      <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+                    </svg>
                   </div>
                   <div class="download-title-group">
                     <h4 class="download-title">First Proof for macOS</h4>
@@ -577,34 +683,56 @@
               </p>
               <ul class="download-features">
                 <li>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
                   2×2 Bayer burst culling &amp; 120 Hz ProMotion scrubbing
                 </li>
                 <li>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
                   16-bit RCD demosaicing &amp; LittleCMS ICC soft proofing
                 </li>
                 <li>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
                   Bundled Lensfun calibration &amp; <code>.xmp</code> sidecar sync
                 </li>
               </ul>
               <div class="download-card-footer">
-                <a href="https://github.com/blikkie/firstproof/releases/download/v0.8.1/FirstProof-0.8.1-macos-arm64.dmg" class="btn btn-primary full-width download-cta-link">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <a href="https://github.com/blikkie/firstproof/releases/download/v0.8.1/FirstProof-0.8.1-macos-arm64.dmg"
+                  class="btn btn-primary full-width download-cta-link">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
                   Download macOS DMG
                 </a>
                 <div class="checksum-box">
-                  <span class="checksum-label">SHA256:</span>c13a7f55fc9e70841b7b15fbc2bb05b3e36c9e100fc292e802bc37271cf7caef
+                  <span
+                    class="checksum-label">SHA256:</span>c13a7f55fc9e70841b7b15fbc2bb05b3e36c9e100fc292e802bc37271cf7caef
                 </div>
                 <details class="download-install-note">
                   <summary class="install-note-summary">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      aria-hidden="true">
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="12" y1="8" x2="12" y2="12" />
+                      <line x1="12" y1="16" x2="12.01" y2="16" />
+                    </svg>
                     <span>First-launch Gatekeeper instructions (unnotarized build)</span>
                   </summary>
                   <div class="install-note-body">
                     <p>
-                      Ad-hoc signed without an Apple Developer ID. Right-click <strong>FirstProof.app</strong> and choose <strong>Open</strong>, or clear quarantine in Terminal:
+                      Ad-hoc signed without an Apple Developer ID. Right-click <strong>FirstProof.app</strong> and
+                      choose <strong>Open</strong>, or clear quarantine in Terminal:
                     </p>
                     <div class="install-cli-snippet">
                       <code>xattr -cr /Applications/FirstProof.app</code>
@@ -619,7 +747,10 @@
               <div class="download-card-header">
                 <div class="download-icon-group">
                   <div class="download-icon" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <polyline points="4 17 10 11 4 5" />
+                      <line x1="12" y1="19" x2="20" y2="19" />
+                    </svg>
                   </div>
                   <div class="download-title-group">
                     <h4 class="download-title">First Proof CLI</h4>
@@ -635,12 +766,19 @@
 firstproof-cli proof-matrix frame.dng --out-dir ./proofs
 firstproof-cli inspect frame.cr2</code></pre>
               <div class="download-card-footer">
-                <a href="https://github.com/blikkie/firstproof/releases/download/v0.8.1/firstproof-cli-0.8.1-macos-arm64.tar.gz" class="btn btn-secondary full-width download-cta-link">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <a href="https://github.com/blikkie/firstproof/releases/download/v0.8.1/firstproof-cli-0.8.1-macos-arm64.tar.gz"
+                  class="btn btn-secondary full-width download-cta-link">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
                   Download CLI Tarball
                 </a>
                 <div class="checksum-box">
-                  <span class="checksum-label">SHA256:</span>8c546f83848f692eabac9051146e7279b5d40a7f347d5973c2e0e7a96cbda090
+                  <span
+                    class="checksum-label">SHA256:</span>8c546f83848f692eabac9051146e7279b5d40a7f347d5973c2e0e7a96cbda090
                 </div>
               </div>
             </div>
@@ -650,7 +788,12 @@ firstproof-cli inspect frame.cr2</code></pre>
               <div class="download-card-header">
                 <div class="download-icon-group">
                   <div class="download-icon" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="2" y1="12" x2="22" y2="12" />
+                      <path
+                        d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+                    </svg>
                   </div>
                   <div class="download-title-group">
                     <h4 class="download-title">WebAssembly Darkroom</h4>
@@ -660,19 +803,29 @@ firstproof-cli inspect frame.cr2</code></pre>
                 <span class="download-badge">Zero Install</span>
               </div>
               <p class="download-desc">
-                The Rust RAW engine compiled to WebAssembly, paired with live WebGL 2 shaders and touch pinch/pan gestures.
+                The Rust RAW engine compiled to WebAssembly, paired with live WebGL 2 shaders and touch pinch/pan
+                gestures.
               </p>
               <ul class="download-features">
                 <li>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
                   Streams local folders directly via File System Access API
                 </li>
                 <li>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
                   Live RGB histogram, tone curves, crop, and XMP sidecar write-back
                 </li>
                 <li>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
                   Exports 16-bit TIFF or JPEG; photos never leave your device
                 </li>
               </ul>
@@ -694,45 +847,65 @@ firstproof-cli inspect frame.cr2</code></pre>
             <span class="editorial-section-eyebrow">Acknowledgments</span>
             <h3 class="editorial-section-title">Grounded in Published Science &amp; Open Tooling</h3>
             <p class="editorial-section-subtitle">
-              Built directly on decades of open color research, reverse-engineered sensor formats, and sensitometric literature.
+              First Proof stands on decades of published sensitometry, open color science, and community-maintained
+              RAW and lens tooling.
             </p>
           </div>
 
           <div class="lineage-grid">
             <div class="lineage-card">
-              <h4 class="lineage-pioneer">Film &amp; Paper Chemists</h4>
-              <span class="lineage-domain">Sensitometry &amp; Emulsion Chemistry</span>
+              <h4 class="lineage-pioneer">Published Film Sensitometry</h4>
+              <span class="lineage-domain">Emulsion &amp; Paper Datasheets</span>
               <p class="lineage-desc">
-                Kodak, Fujifilm, Ilford, and Agfa for decades of published D-log H characteristic curves, DIR coupler data, and paper reflectance sheets.
+                For decades, Kodak, Fujifilm, Ilford, and Agfa published D-log H characteristic curves, DIR coupler
+                data, and paper reflectance specs. Without those technical papers and datasheets, modeling film
+                chemistry at this quality and speed would not have been possible.
               </p>
             </div>
             <div class="lineage-card">
-              <h4 class="lineage-pioneer">Troy Sobotka</h4>
-              <span class="lineage-domain">AgX Filmic Color Science</span>
+              <h4 class="lineage-pioneer">AgX Color Science</h4>
+              <span class="lineage-domain">Open-Domain Filmic Tone Mapping</span>
               <p class="lineage-desc">
-                Open-domain filmic tone mapping and highlight desaturation matrices that preserve hue integrity in wide-gamut Linear Rec.2020 imagery.
+                Open-domain filmic picture formation and highlight desaturation matrices that preserve hue integrity in
+                wide-gamut Linear Rec.2020 imagery.
               </p>
+              <a class="lineage-link" href="https://github.com/sobotka/AgX" target="_blank" rel="noopener noreferrer">
+                github.com/sobotka/AgX ↗
+              </a>
             </div>
             <div class="lineage-card">
-              <h4 class="lineage-pioneer">Marti Maria</h4>
-              <span class="lineage-domain">LittleCMS (lcms2)</span>
+              <h4 class="lineage-pioneer">LittleCMS (lcms2)</h4>
+              <span class="lineage-domain">ICC Color Management</span>
               <p class="lineage-desc">
-                Author and maintainer of LittleCMS, powering archival ICC profile transforms and soft proofing accuracy across print targets.
+                Open-source color management engine powering archival ICC profile transforms and soft proofing accuracy
+                across print targets.
               </p>
+              <a class="lineage-link" href="https://www.littlecms.com/" target="_blank" rel="noopener noreferrer">
+                littlecms.com ↗
+              </a>
             </div>
             <div class="lineage-card">
-              <h4 class="lineage-pioneer">Dave Coffin &amp; RAW Maintainers</h4>
-              <span class="lineage-domain">dcraw, libraw &amp; rawler</span>
+              <h4 class="lineage-pioneer">Open RAW Decoding</h4>
+              <span class="lineage-domain">rawler · dcraw · Community Specs</span>
               <p class="lineage-desc">
-                Decades of reverse-engineering proprietary sensor formats so photographers retain access to raw Bayer data without vendor lock-in.
+                Decades of open-source reverse-engineering of proprietary camera formats—carrying forward the lineage
+                of dcraw into modern Rust via rawler—so photographers retain direct access to raw Bayer data without
+                vendor lock-in.
               </p>
+              <a class="lineage-link" href="https://github.com/dnglab/dnglab" target="_blank" rel="noopener noreferrer">
+                github.com/dnglab/dnglab ↗
+              </a>
             </div>
             <div class="lineage-card">
-              <h4 class="lineage-pioneer">Torsten Bronger &amp; Lensfun</h4>
-              <span class="lineage-domain">Lens Calibration Database</span>
+              <h4 class="lineage-pioneer">Lensfun Database</h4>
+              <span class="lineage-domain">Open Lens Calibration</span>
               <p class="lineage-desc">
-                Community-maintained distortion, vignetting, and transverse chromatic aberration models for more than 1,500 lenses.
+                Community-maintained distortion, vignetting, and transverse chromatic aberration models for more than
+                1,500 lenses, bundled offline under CC-BY-SA 3.0.
               </p>
+              <a class="lineage-link" href="https://github.com/lensfun/lensfun" target="_blank" rel="noopener noreferrer">
+                github.com/lensfun/lensfun ↗
+              </a>
             </div>
           </div>
         </section>
@@ -765,7 +938,8 @@ firstproof-cli inspect frame.cr2</code></pre>
       <aside class="metadata-sidebar hidden" id="metadata-sidebar">
         <div class="metadata-sidebar-header">
           <span class="metadata-sidebar-title">Photo Metadata</span>
-          <button id="btn-close-metadata" class="btn-close-sidebar" type="button" title="Close Metadata (I)" aria-label="Close Photo Metadata">×</button>
+          <button id="btn-close-metadata" class="btn-close-sidebar" type="button" title="Close Metadata (I)"
+            aria-label="Close Photo Metadata">×</button>
         </div>
         <div class="metadata-sidebar-scroll">
           <div class="panel-section">
@@ -810,7 +984,8 @@ firstproof-cli inspect frame.cr2</code></pre>
             </div>
             <div class="control-row">
               <label for="meta-input-caption">Caption</label>
-              <textarea id="meta-input-caption" class="textarea-input" placeholder="Description / Caption..."></textarea>
+              <textarea id="meta-input-caption" class="textarea-input"
+                placeholder="Description / Caption..."></textarea>
             </div>
             <div class="control-row">
               <label for="meta-input-creator">Creator</label>
@@ -828,15 +1003,17 @@ firstproof-cli inspect frame.cr2</code></pre>
       <main class="viewport-main">
         <div class="canvas-wrapper" id="canvas-wrapper">
           <canvas id="darkroom-canvas"></canvas>
-          
+
           <!-- Floating Zoom Badge -->
-          <div id="zoom-badge" class="zoom-badge" title="Double click or press Z to toggle 100% Zoom (1:1 Resolution)">Fit</div>
+          <div id="zoom-badge" class="zoom-badge" title="Double click or press Z to toggle 100% Zoom (1:1 Resolution)">
+            Fit</div>
 
           <!-- Floating Peek Badge -->
           <div id="peek-badge" class="peek-badge hidden"></div>
 
           <!-- Floating Canvas Original-Peek Hold Pill (Mobile Touch Ergonomics) -->
-          <button id="btn-canvas-orig-peek" class="canvas-orig-pill hidden" type="button" aria-label="Press and hold to view original as-shot frame" aria-pressed="false">ORIG</button>
+          <button id="btn-canvas-orig-peek" class="canvas-orig-pill hidden" type="button"
+            aria-label="Press and hold to view original as-shot frame" aria-pressed="false">ORIG</button>
 
           <!-- Interactive Crop Overlay -->
           <div id="crop-overlay" class="crop-overlay hidden">
@@ -853,7 +1030,7 @@ firstproof-cli inspect frame.cr2</code></pre>
               <line id="crop-grid-v1" class="crop-grid-line" />
               <line id="crop-grid-v2" class="crop-grid-line" />
               <rect id="crop-box-border" class="crop-box-border" />
-              
+
               <!-- 4 Corner L-Brackets (18x18, 3.5px stroke - Mac App Parity) -->
               <path id="handle-tl" class="crop-handle-corner" />
               <path id="handle-tr" class="crop-handle-corner" />
@@ -871,8 +1048,9 @@ firstproof-cli inspect frame.cr2</code></pre>
 
           <!-- Floating Straighten Rotation HUD Pill (Mac App Parity) -->
           <div id="straighten-hud" class="straighten-hud hidden">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
             </svg>
             <span id="straighten-hud-value">Straighten: +0.0°</span>
           </div>
@@ -890,28 +1068,42 @@ firstproof-cli inspect frame.cr2</code></pre>
 
             <div class="crop-toolbar-divider"></div>
 
-            <button id="btn-crop-flip" class="btn-crop-action" type="button" title="Flip Aspect Orientation between Landscape and Portrait (X)">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+            <button id="btn-crop-flip" class="btn-crop-action" type="button"
+              title="Flip Aspect Orientation between Landscape and Portrait (X)">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                aria-hidden="true">
+                <path
+                  d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                <line x1="12" y1="22.08" x2="12" y2="12" />
+              </svg>
               Flip<span class="shortcut-hint"> (X)</span>
             </button>
 
             <div class="crop-toolbar-divider"></div>
 
             <div class="crop-toolbar-straighten" title="Straighten angle (-45° to +45°). Double-click to reset.">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21.5 2v6h-6"/><path d="M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
-              <input type="range" id="crop-toolbar-straighten-slider" aria-label="Straighten angle" min="-45" max="45" step="0.1" value="0" class="crop-straighten-slider">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                aria-hidden="true">
+                <path d="M21.5 2v6h-6" />
+                <path d="M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
+              </svg>
+              <input type="range" id="crop-toolbar-straighten-slider" aria-label="Straighten angle" min="-45" max="45"
+                step="0.1" value="0" class="crop-straighten-slider">
               <span id="crop-toolbar-straighten-val" class="crop-straighten-val">+0.0°</span>
             </div>
 
             <div class="crop-toolbar-divider"></div>
 
-            <button id="btn-crop-reset" class="btn-crop-action" type="button" title="Reset crop and rotation to full frame">Reset</button>
+            <button id="btn-crop-reset" class="btn-crop-action" type="button"
+              title="Reset crop and rotation to full frame">Reset</button>
 
             <div class="crop-toolbar-divider"></div>
 
-            <button id="btn-crop-done" class="btn-crop-done" type="button" title="Commit Crop and exit (Return)">Done<span class="shortcut-hint"> ↵</span></button>
+            <button id="btn-crop-done" class="btn-crop-done" type="button"
+              title="Commit Crop and exit (Return)">Done<span class="shortcut-hint"> ↵</span></button>
           </div>
-          
+
           <!-- Developing / Decoding Spinner Overlay -->
           <div id="developing-spinner" class="spinner-overlay hidden">
             <div class="spinner"></div>
@@ -923,9 +1115,9 @@ firstproof-cli inspect frame.cr2</code></pre>
             <div class="empty-state-card">
               <div class="empty-icon">
                 <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                  <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>
-                  <circle cx="9" cy="9" r="2"/>
-                  <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
+                  <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+                  <circle cx="9" cy="9" r="2" />
+                  <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
                 </svg>
               </div>
               <h2>Open a RAW Shoot or Photo</h2>
@@ -933,45 +1125,55 @@ firstproof-cli inspect frame.cr2</code></pre>
               <div class="empty-actions">
                 <button id="btn-empty-open-photos" class="btn btn-primary btn-lg">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>
-                    <circle cx="9" cy="9" r="2"/>
-                    <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
+                    <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+                    <circle cx="9" cy="9" r="2" />
+                    <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
                   </svg>
                   Open Photo(s)...
                 </button>
                 <button id="btn-empty-open" class="btn btn-secondary btn-lg btn-folder-desktop">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/>
+                    <path
+                      d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
                   </svg>
                   Open Shoot Folder
                 </button>
-                <button id="btn-empty-sample-shoot" class="btn btn-secondary btn-lg" title="Load sample shoot with 5 real-world RAW challenge frames">
+                <button id="btn-empty-sample-shoot" class="btn btn-secondary btn-lg"
+                  title="Load sample shoot with 5 real-world RAW challenge frames">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
-                    <path d="M5 3v4"/>
-                    <path d="M19 17v4"/>
-                    <path d="M3 5h4"/>
-                    <path d="M17 19h4"/>
+                    <path
+                      d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
+                    <path d="M5 3v4" />
+                    <path d="M19 17v4" />
+                    <path d="M3 5h4" />
+                    <path d="M17 19h4" />
                   </svg>
                   Give me images to play with
                 </button>
               </div>
-              <p class="empty-subtext">No RAW files on hand? Click &ldquo;Give me images to play with&rdquo; to test 5 real-world challenge scenes with full AgX color science.</p>
+              <p class="empty-subtext">No RAW files on hand? Click &ldquo;Give me images to play with&rdquo; to test 5
+                real-world challenge scenes with full AgX color science.</p>
               <div id="browser-folder-access-hint" class="browser-access-hint hidden">
                 <div class="hint-header">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <circle cx="12" cy="12" r="10"/>
-                    <line x1="12" y1="16" x2="12" y2="12"/>
-                    <line x1="12" y1="8" x2="12.01" y2="8"/>
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="12" y1="16" x2="12" y2="12" />
+                    <line x1="12" y1="8" x2="12.01" y2="8" />
                   </svg>
                   <span>Sidecar Persistence Tip</span>
                 </div>
                 <p class="hint-text">
-                  Your current browser does not support direct folder write access. For automatic, non-destructive <strong>.xmp sidecar persistence</strong> directly into your shoot folder on disk, we recommend opening First Proof in <strong>Google Chrome</strong>, <strong>Microsoft Edge</strong>, or another Chromium-based browser.
+                  Your current browser does not support direct folder write access. For automatic, non-destructive
+                  <strong>.xmp sidecar persistence</strong> directly into your shoot folder on disk, we recommend
+                  opening First Proof in <strong>Google Chrome</strong>, <strong>Microsoft Edge</strong>, or another
+                  Chromium-based browser.
                 </p>
               </div>
               <div class="zero-tracking-pill">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg>
                 Zero tracking • On-device RAM • Non-destructive .xmp sidecars
               </div>
             </div>
@@ -983,7 +1185,8 @@ firstproof-cli inspect frame.cr2</code></pre>
           <div class="filmstrip-header">
             <div class="filmstrip-header-left">
               <span id="filmstrip-count" class="filmstrip-count">0 Photos Loaded</span>
-              <span id="browser-storage-badge" class="badge-browser-storage hidden" title="This browser stores edits in session cache. Open in Chrome, Edge, or another Chromium-based browser to automatically persist .xmp sidecars directly to disk.">
+              <span id="browser-storage-badge" class="badge-browser-storage hidden"
+                title="This browser stores edits in session cache. Open in Chrome, Edge, or another Chromium-based browser to automatically persist .xmp sidecars directly to disk.">
                 Session Cache • Use Chrome for .xmp on disk
               </span>
             </div>
@@ -1004,10 +1207,14 @@ firstproof-cli inspect frame.cr2</code></pre>
             <span id="meta-dimensions" class="meta-dimensions">—</span>
           </div>
           <div class="meta-exif-grid">
-            <div class="exif-badge camera-badge"><span class="exif-label">CAMERA</span><span id="meta-camera" class="exif-val">—</span></div>
-            <div class="exif-badge"><span class="exif-label">ISO</span><span id="meta-iso" class="exif-val">—</span></div>
-            <div class="exif-badge"><span class="exif-label">APERTURE</span><span id="meta-aperture" class="exif-val">—</span></div>
-            <div class="exif-badge"><span class="exif-label">SHUTTER</span><span id="meta-shutter" class="exif-val">—</span></div>
+            <div class="exif-badge camera-badge"><span class="exif-label">CAMERA</span><span id="meta-camera"
+                class="exif-val">—</span></div>
+            <div class="exif-badge"><span class="exif-label">ISO</span><span id="meta-iso" class="exif-val">—</span>
+            </div>
+            <div class="exif-badge"><span class="exif-label">APERTURE</span><span id="meta-aperture"
+                class="exif-val">—</span></div>
+            <div class="exif-badge"><span class="exif-label">SHUTTER</span><span id="meta-shutter"
+                class="exif-val">—</span></div>
           </div>
         </div>
 
@@ -1032,25 +1239,68 @@ firstproof-cli inspect frame.cr2</code></pre>
         <!-- Segmented Workspace Tab Bar -->
         <div class="workspace-tab-bar" id="workspace-tab-bar">
           <div class="segmented-control" role="tablist" aria-label="Darkroom workspace panels">
-            <button id="seg-tab-develop" class="seg-btn active" data-tab="develop" type="button" role="tab" aria-selected="true" aria-controls="tab-develop" title="Develop, Tone & Color (Cmd+1)">
-              <svg class="seg-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/><circle cx="8" cy="6" r="2" fill="currentColor"/><circle cx="16" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/></svg>
+            <button id="seg-tab-develop" class="seg-btn active" data-tab="develop" type="button" role="tab"
+              aria-selected="true" aria-controls="tab-develop" title="Develop, Tone & Color (Cmd+1)">
+              <svg class="seg-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2" aria-hidden="true">
+                <line x1="4" x2="20" y1="12" y2="12" />
+                <line x1="4" x2="20" y1="6" y2="6" />
+                <line x1="4" x2="20" y1="18" y2="18" />
+                <circle cx="8" cy="6" r="2" fill="currentColor" />
+                <circle cx="16" cy="12" r="2" fill="currentColor" />
+                <circle cx="10" cy="18" r="2" fill="currentColor" />
+              </svg>
               <span class="seg-label">Develop</span>
             </button>
-            <button id="seg-tab-emulsion" class="seg-btn" data-tab="emulsion" type="button" role="tab" aria-selected="false" aria-controls="tab-emulsion" title="Film Stock & Darkroom Media (Cmd+2)">
-              <svg class="seg-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 7.5h4"/><path d="M3 12h18"/><path d="M3 16.5h4"/><path d="M17 3v18"/><path d="M17 7.5h4"/><path d="M17 16.5h4"/></svg>
+            <button id="seg-tab-emulsion" class="seg-btn" data-tab="emulsion" type="button" role="tab"
+              aria-selected="false" aria-controls="tab-emulsion" title="Film Stock & Darkroom Media (Cmd+2)">
+              <svg class="seg-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2" aria-hidden="true">
+                <rect width="18" height="18" x="3" y="3" rx="2" />
+                <path d="M7 3v18" />
+                <path d="M3 7.5h4" />
+                <path d="M3 12h18" />
+                <path d="M3 16.5h4" />
+                <path d="M17 3v18" />
+                <path d="M17 7.5h4" />
+                <path d="M17 16.5h4" />
+              </svg>
               <span class="seg-label">Emulsion</span>
             </button>
-            <button id="seg-tab-detail" class="seg-btn" data-tab="detail" type="button" role="tab" aria-selected="false" aria-controls="tab-detail" title="Detail & Sharpening (Cmd+3)">
-              <svg class="seg-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><line x1="12" x2="12" y1="2" y2="5"/><line x1="12" x2="12" y1="19" y2="22"/><line x1="2" x2="5" y1="12" y2="12"/><line x1="19" x2="22" y1="12" y2="12"/></svg>
+            <button id="seg-tab-detail" class="seg-btn" data-tab="detail" type="button" role="tab" aria-selected="false"
+              aria-controls="tab-detail" title="Detail & Sharpening (Cmd+3)">
+              <svg class="seg-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" />
+                <circle cx="12" cy="12" r="3" />
+                <line x1="12" x2="12" y1="2" y2="5" />
+                <line x1="12" x2="12" y1="19" y2="22" />
+                <line x1="2" x2="5" y1="12" y2="12" />
+                <line x1="19" x2="22" y1="12" y2="12" />
+              </svg>
               <span class="seg-label">Detail</span>
             </button>
-            <button id="seg-tab-optics" class="seg-btn" data-tab="optics" type="button" role="tab" aria-selected="false" aria-controls="tab-optics" title="Optics & Lens Corrections (Cmd+4)">
-              <svg class="seg-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="M2 12h2"/><path d="M20 12h2"/></svg>
+            <button id="seg-tab-optics" class="seg-btn" data-tab="optics" type="button" role="tab" aria-selected="false"
+              aria-controls="tab-optics" title="Optics & Lens Corrections (Cmd+4)">
+              <svg class="seg-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2" />
+                <path d="M12 20v2" />
+                <path d="M2 12h2" />
+                <path d="M20 12h2" />
+              </svg>
               <span class="seg-label">Optics</span>
             </button>
           </div>
-          <button id="btn-reset-all" class="btn btn-secondary seg-reset-btn" type="button" title="Reset All Edits to As-Shot (Cmd+Shift+R)">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          <button id="btn-reset-all" class="btn btn-secondary seg-reset-btn" type="button"
+            title="Reset All Edits to As-Shot (Cmd+Shift+R)">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+              aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+              <path d="M3 3v5h5" />
+            </svg>
             <span>Reset</span>
           </button>
         </div>
@@ -1076,8 +1326,14 @@ firstproof-cli inspect frame.cr2</code></pre>
                     <option value="Flash">Flash / Studio Strobe (5500 K)</option>
                     <option value="Custom">Custom Kelvin</option>
                   </select>
-                  <button id="btn-wb-eyedropper" class="btn btn-secondary btn-icon" type="button" aria-label="White balance eyedropper" title="White Balance Eyedropper (W)">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m14 2 6 6-4 4-2-2-4 4-2-2 4-4-2-2Z"/><path d="m2 22 5-5"/><path d="M11 11 2 20"/></svg>
+                  <button id="btn-wb-eyedropper" class="btn btn-secondary btn-icon" type="button"
+                    aria-label="White balance eyedropper" title="White Balance Eyedropper (W)">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      aria-hidden="true">
+                      <path d="m14 2 6 6-4 4-2-2-4 4-2-2 4-4-2-2Z" />
+                      <path d="m2 22 5-5" />
+                      <path d="M11 11 2 20" />
+                    </svg>
                   </button>
                 </div>
               </div>
@@ -1094,7 +1350,9 @@ firstproof-cli inspect frame.cr2</code></pre>
             <div class="panel-section">
               <div class="section-header">
                 <span class="section-title">Tone & Exposure</span>
-                <button id="btn-auto-tone" class="btn btn-secondary btn-sm" type="button" title="Auto Tone: Conservative exposure and contrast (Cmd+U)" style="padding: 2px 8px; font-size: 11px;">Auto</button>
+                <button id="btn-auto-tone" class="btn btn-secondary btn-sm" type="button"
+                  title="Auto Tone: Conservative exposure and contrast (Cmd+U)"
+                  style="padding: 2px 8px; font-size: 11px;">Auto</button>
               </div>
               <div class="slider-row">
                 <label for="slider-exposure">Exposure <span id="val-exposure" class="slider-val">0.00 EV</span></label>
@@ -1116,8 +1374,13 @@ firstproof-cli inspect frame.cr2</code></pre>
                 <label for="slider-whites">Whites <span id="val-whites" class="slider-val">0</span></label>
                 <div class="row-with-btn">
                   <input type="range" id="slider-whites" min="-100" max="100" step="1" value="0" />
-                  <button id="btn-white-point-picker" class="btn btn-secondary btn-icon" type="button" aria-label="White point picker" title="White Point Picker">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="#ffffff"/><circle cx="12" cy="12" r="3" fill="#000000"/></svg>
+                  <button id="btn-white-point-picker" class="btn btn-secondary btn-icon" type="button"
+                    aria-label="White point picker" title="White Point Picker">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      aria-hidden="true">
+                      <circle cx="12" cy="12" r="8" fill="#ffffff" />
+                      <circle cx="12" cy="12" r="3" fill="#000000" />
+                    </svg>
                   </button>
                 </div>
               </div>
@@ -1125,8 +1388,13 @@ firstproof-cli inspect frame.cr2</code></pre>
                 <label for="slider-blacks">Blacks <span id="val-blacks" class="slider-val">0</span></label>
                 <div class="row-with-btn">
                   <input type="range" id="slider-blacks" min="-100" max="100" step="1" value="0" />
-                  <button id="btn-black-point-picker" class="btn btn-secondary btn-icon" type="button" aria-label="Black point picker" title="Black Point Picker">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="#111111"/><circle cx="12" cy="12" r="3" fill="#ffffff"/></svg>
+                  <button id="btn-black-point-picker" class="btn btn-secondary btn-icon" type="button"
+                    aria-label="Black point picker" title="Black Point Picker">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      aria-hidden="true">
+                      <circle cx="12" cy="12" r="8" fill="#111111" />
+                      <circle cx="12" cy="12" r="3" fill="#ffffff" />
+                    </svg>
                   </button>
                 </div>
               </div>
@@ -1143,7 +1411,8 @@ firstproof-cli inspect frame.cr2</code></pre>
               <div class="curve-widget-container">
                 <canvas id="curve-canvas" width="240" height="240"></canvas>
               </div>
-              <button id="btn-reset-curve" class="btn btn-secondary btn-sm full-width" type="button">Reset Channel Curve</button>
+              <button id="btn-reset-curve" class="btn btn-secondary btn-sm full-width" type="button">Reset Channel
+                Curve</button>
             </div>
 
             <div class="panel-section">
@@ -1173,23 +1442,28 @@ firstproof-cli inspect frame.cr2</code></pre>
               </summary>
               <div class="disclosure-content">
                 <div class="slider-row">
-                  <label for="slider-shadow-hue">Shadow Hue <span id="val-shadow-hue" class="slider-val">215°</span></label>
+                  <label for="slider-shadow-hue">Shadow Hue <span id="val-shadow-hue"
+                      class="slider-val">215°</span></label>
                   <input type="range" id="slider-shadow-hue" min="0" max="360" step="1" value="215" />
                 </div>
                 <div class="slider-row">
-                  <label for="slider-shadow-sat">Shadow Saturation <span id="val-shadow-sat" class="slider-val">0</span></label>
+                  <label for="slider-shadow-sat">Shadow Saturation <span id="val-shadow-sat"
+                      class="slider-val">0</span></label>
                   <input type="range" id="slider-shadow-sat" min="0" max="100" step="1" value="0" />
                 </div>
                 <div class="slider-row">
-                  <label for="slider-highlight-hue">Highlight Hue <span id="val-highlight-hue" class="slider-val">45°</span></label>
+                  <label for="slider-highlight-hue">Highlight Hue <span id="val-highlight-hue"
+                      class="slider-val">45°</span></label>
                   <input type="range" id="slider-highlight-hue" min="0" max="360" step="1" value="45" />
                 </div>
                 <div class="slider-row">
-                  <label for="slider-highlight-sat">Highlight Saturation <span id="val-highlight-sat" class="slider-val">0</span></label>
+                  <label for="slider-highlight-sat">Highlight Saturation <span id="val-highlight-sat"
+                      class="slider-val">0</span></label>
                   <input type="range" id="slider-highlight-sat" min="0" max="100" step="1" value="0" />
                 </div>
                 <div class="slider-row">
-                  <label for="slider-split-balance">Balance <span id="val-split-balance" class="slider-val">0</span></label>
+                  <label for="slider-split-balance">Balance <span id="val-split-balance"
+                      class="slider-val">0</span></label>
                   <input type="range" id="slider-split-balance" min="-100" max="100" step="1" value="0" />
                 </div>
               </div>
@@ -1218,7 +1492,8 @@ firstproof-cli inspect frame.cr2</code></pre>
                 </select>
               </div>
               <div class="slider-row hidden" id="row-emulsion-exp">
-                <label for="slider-emulsion-exp">Emulsion Exposure <span id="val-emulsion-exp" class="slider-val">+0.00 EV</span></label>
+                <label for="slider-emulsion-exp">Emulsion Exposure <span id="val-emulsion-exp" class="slider-val">+0.00
+                    EV</span></label>
                 <input type="range" id="slider-emulsion-exp" min="-2.0" max="2.0" step="0.1" value="0.0" />
               </div>
               <div class="control-row hidden" id="row-remjet-backing">
@@ -1248,15 +1523,18 @@ firstproof-cli inspect frame.cr2</code></pre>
                 <option value="SynthesizePhysical">Enabled</option>
               </select>
               <div class="slider-row hidden" id="row-grain-size">
-                <label for="slider-grain-size">Grain Size (ISO Speed) <span id="val-grain-size" class="slider-val">1.00x</span></label>
+                <label for="slider-grain-size">Grain Size (ISO Speed) <span id="val-grain-size"
+                    class="slider-val">1.00x</span></label>
                 <input type="range" id="slider-grain-size" min="0.2" max="3.0" step="0.05" value="1.0" />
               </div>
               <div class="slider-row hidden" id="row-grain-amount">
-                <label for="slider-grain-amount">Grain Amount (Contrast) <span id="val-grain-amount" class="slider-val">1.00x</span></label>
+                <label for="slider-grain-amount">Grain Amount (Contrast) <span id="val-grain-amount"
+                    class="slider-val">1.00x</span></label>
                 <input type="range" id="slider-grain-amount" min="0.0" max="2.0" step="0.05" value="1.0" />
               </div>
               <div class="slider-row hidden" id="row-grain-scale" style="display:none;">
-                <label for="slider-grain-scale">Grain Scale <span id="val-grain-scale" class="slider-val">1.00x</span></label>
+                <label for="slider-grain-scale">Grain Scale <span id="val-grain-scale"
+                    class="slider-val">1.00x</span></label>
                 <input type="range" id="slider-grain-scale" min="0.5" max="2.0" step="0.05" value="1.0" />
               </div>
             </div>
@@ -1289,11 +1567,13 @@ firstproof-cli inspect frame.cr2</code></pre>
               </div>
               <div id="section-print-media-sliders" class="hidden">
                 <div class="slider-row">
-                  <label for="slider-paper-grade">Paper Grade <span id="val-paper-grade" class="slider-val">0.0</span></label>
+                  <label for="slider-paper-grade">Paper Grade <span id="val-paper-grade"
+                      class="slider-val">0.0</span></label>
                   <input type="range" id="slider-paper-grade" min="-2.0" max="2.0" step="0.1" value="0.0" />
                 </div>
                 <div class="slider-row">
-                  <label for="slider-process-depth">Process Depth <span id="val-process-depth" class="slider-val">100%</span></label>
+                  <label for="slider-process-depth">Process Depth <span id="val-process-depth"
+                      class="slider-val">100%</span></label>
                   <input type="range" id="slider-process-depth" min="0" max="100" step="1" value="100" />
                 </div>
               </div>
@@ -1305,15 +1585,18 @@ firstproof-cli inspect frame.cr2</code></pre>
             <div class="panel-section">
               <span class="section-title">Sensor Sharpening</span>
               <div class="slider-row">
-                <label for="slider-sharpen-amount">Amount <span id="val-sharpen-amount" class="slider-val">0</span></label>
+                <label for="slider-sharpen-amount">Amount <span id="val-sharpen-amount"
+                    class="slider-val">0</span></label>
                 <input type="range" id="slider-sharpen-amount" min="0" max="100" step="1" value="0" />
               </div>
               <div class="slider-row">
-                <label for="slider-sharpen-radius">Radius <span id="val-sharpen-radius" class="slider-val">1.0 px</span></label>
+                <label for="slider-sharpen-radius">Radius <span id="val-sharpen-radius" class="slider-val">1.0
+                    px</span></label>
                 <input type="range" id="slider-sharpen-radius" min="0.5" max="3.0" step="0.1" value="1.0" />
               </div>
               <div class="slider-row">
-                <label for="slider-sharpen-masking">Masking <span id="val-sharpen-masking" class="slider-val">0</span></label>
+                <label for="slider-sharpen-masking">Masking <span id="val-sharpen-masking"
+                    class="slider-val">0</span></label>
                 <input type="range" id="slider-sharpen-masking" min="0" max="100" step="1" value="0" />
               </div>
             </div>
@@ -1321,7 +1604,8 @@ firstproof-cli inspect frame.cr2</code></pre>
             <div class="panel-section">
               <span class="section-title">Noise Reduction</span>
               <div class="slider-row">
-                <label for="slider-noise-reduction">Luminance Noise <span id="val-noise-reduction" class="slider-val">0</span></label>
+                <label for="slider-noise-reduction">Luminance Noise <span id="val-noise-reduction"
+                    class="slider-val">0</span></label>
                 <input type="range" id="slider-noise-reduction" min="0" max="100" step="1" value="0" />
               </div>
             </div>
@@ -1352,18 +1636,24 @@ firstproof-cli inspect frame.cr2</code></pre>
                   <span class="toggle-slider"></span>
                 </label>
               </div>
-              <div id="lens-calibration-telemetry" class="lens-calibration-card" style="margin-top: 8px; padding: 6px 8px; font-size: 10px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 4px; display: none;">
-                <div id="lens-telemetry-model" style="font-weight: 500; margin-bottom: 3px; color: var(--text-primary, #e2e8f0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></div>
-                <div id="lens-telemetry-distortion" style="color: var(--text-secondary, #94a3b8); font-size: 9px;"></div>
+              <div id="lens-calibration-telemetry" class="lens-calibration-card"
+                style="margin-top: 8px; padding: 6px 8px; font-size: 10px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 4px; display: none;">
+                <div id="lens-telemetry-model"
+                  style="font-weight: 500; margin-bottom: 3px; color: var(--text-primary, #e2e8f0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                </div>
+                <div id="lens-telemetry-distortion" style="color: var(--text-secondary, #94a3b8); font-size: 9px;">
+                </div>
                 <div id="lens-telemetry-tca" style="color: var(--text-secondary, #94a3b8); font-size: 9px;"></div>
-                <div id="lens-telemetry-vignetting" style="color: var(--text-secondary, #94a3b8); font-size: 9px;"></div>
+                <div id="lens-telemetry-vignetting" style="color: var(--text-secondary, #94a3b8); font-size: 9px;">
+                </div>
               </div>
             </div>
 
             <div class="panel-section">
               <span class="section-title">Longitudinal Defringe</span>
               <div class="slider-row">
-                <label for="slider-defringe-amount">Defringe <span id="val-defringe-amount" class="slider-val">0</span></label>
+                <label for="slider-defringe-amount">Defringe <span id="val-defringe-amount"
+                    class="slider-val">0</span></label>
                 <input type="range" id="slider-defringe-amount" min="0" max="100" step="1" value="0" />
               </div>
             </div>
@@ -1371,7 +1661,8 @@ firstproof-cli inspect frame.cr2</code></pre>
             <div class="panel-section">
               <span class="section-title">About Calibration</span>
               <p class="export-desc-text" style="padding-left: 0; margin-top: 4px;">
-                Lens profiles are derived from Lensfun under CC-BY-SA 3.0. Corrections execute in Linear Rec.2020 wide-gamut optical space.
+                Lens profiles are derived from Lensfun under CC-BY-SA 3.0. Corrections execute in Linear Rec.2020
+                wide-gamut optical space.
               </p>
             </div>
           </div>
@@ -1389,21 +1680,66 @@ firstproof-cli inspect frame.cr2</code></pre>
       </div>
       <div class="modal-body">
         <table class="shortcuts-table">
-          <tr><td><kbd>I</kbd></td><td>Toggle Photo Metadata Sidebar</td></tr>
-          <tr><td><kbd>Cmd</kbd>+<kbd>1</kbd> .. <kbd>4</kbd></td><td>Switch Inspector Tabs (Develop, Emulsion, Detail, Optics)</td></tr>
-          <tr><td><kbd>Z</kbd> / Double Click</td><td>Toggle 100% Zoom (1:1 Sensor Resolution)</td></tr>
-          <tr><td><kbd>C</kbd></td><td>Toggle Interactive Crop & Straighten Tool</td></tr>
-          <tr><td><kbd>[</kbd> / <kbd>]</kbd></td><td>Rotate 90° CCW / CW (Camera EXIF Orientation)</td></tr>
-          <tr><td><kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd></td><td>Reset All Edits to As-Shot</td></tr>
-          <tr><td><kbd>Cmd</kbd>+<kbd>E</kbd></td><td>Export Photo... (JPEG / TIFF)</td></tr>
-          <tr><td><kbd>1</kbd> .. <kbd>5</kbd></td><td>Set Star Rating (1 to 5 Stars)</td></tr>
-          <tr><td><kbd>0</kbd></td><td>Clear Star Rating</td></tr>
-          <tr><td><kbd>P</kbd></td><td>Set Pick Flag</td></tr>
-          <tr><td><kbd>X</kbd></td><td>Set Reject Flag</td></tr>
-          <tr><td><kbd>U</kbd></td><td>Unflag Photo</td></tr>
-          <tr><td><kbd>\</kbd></td><td>Press & Hold for As-Shot Original Peek</td></tr>
-          <tr><td><kbd>←</kbd> / <kbd>→</kbd></td><td>Navigate Previous / Next Photo</td></tr>
-          <tr><td><kbd>↑</kbd> / <kbd>↓</kbd></td><td>Adjust Focused Dropdown or Slider</td></tr>
+          <tr>
+            <td><kbd>I</kbd></td>
+            <td>Toggle Photo Metadata Sidebar</td>
+          </tr>
+          <tr>
+            <td><kbd>Cmd</kbd>+<kbd>1</kbd> .. <kbd>4</kbd></td>
+            <td>Switch Inspector Tabs (Develop, Emulsion, Detail, Optics)</td>
+          </tr>
+          <tr>
+            <td><kbd>Z</kbd> / Double Click</td>
+            <td>Toggle 100% Zoom (1:1 Sensor Resolution)</td>
+          </tr>
+          <tr>
+            <td><kbd>C</kbd></td>
+            <td>Toggle Interactive Crop & Straighten Tool</td>
+          </tr>
+          <tr>
+            <td><kbd>[</kbd> / <kbd>]</kbd></td>
+            <td>Rotate 90° CCW / CW (Camera EXIF Orientation)</td>
+          </tr>
+          <tr>
+            <td><kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd></td>
+            <td>Reset All Edits to As-Shot</td>
+          </tr>
+          <tr>
+            <td><kbd>Cmd</kbd>+<kbd>E</kbd></td>
+            <td>Export Photo... (JPEG / TIFF)</td>
+          </tr>
+          <tr>
+            <td><kbd>1</kbd> .. <kbd>5</kbd></td>
+            <td>Set Star Rating (1 to 5 Stars)</td>
+          </tr>
+          <tr>
+            <td><kbd>0</kbd></td>
+            <td>Clear Star Rating</td>
+          </tr>
+          <tr>
+            <td><kbd>P</kbd></td>
+            <td>Set Pick Flag</td>
+          </tr>
+          <tr>
+            <td><kbd>X</kbd></td>
+            <td>Set Reject Flag</td>
+          </tr>
+          <tr>
+            <td><kbd>U</kbd></td>
+            <td>Unflag Photo</td>
+          </tr>
+          <tr>
+            <td><kbd>\</kbd></td>
+            <td>Press & Hold for As-Shot Original Peek</td>
+          </tr>
+          <tr>
+            <td><kbd>←</kbd> / <kbd>→</kbd></td>
+            <td>Navigate Previous / Next Photo</td>
+          </tr>
+          <tr>
+            <td><kbd>↑</kbd> / <kbd>↓</kbd></td>
+            <td>Adjust Focused Dropdown or Slider</td>
+          </tr>
         </table>
       </div>
     </div>
@@ -1415,14 +1751,16 @@ firstproof-cli inspect frame.cr2</code></pre>
       <!-- Header -->
       <div class="export-modal-header">
         <div class="export-header-title-group">
-          <svg class="export-header-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/>
-            <polyline points="16 6 12 2 8 6"/>
-            <line x1="12" y1="2" x2="12" y2="15"/>
+          <svg class="export-header-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2">
+            <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+            <polyline points="16 6 12 2 8 6" />
+            <line x1="12" y1="2" x2="12" y2="15" />
           </svg>
           <div class="export-header-text">
             <h3 id="export-modal-title" class="export-title">Export Photo</h3>
-            <span id="export-modal-subtitle" class="export-subtitle hidden">Multi-core parallel processing via Rayon engine</span>
+            <span id="export-modal-subtitle" class="export-subtitle hidden">Multi-core parallel processing via Rayon
+              engine</span>
           </div>
         </div>
         <button id="btn-cancel-export-header" class="btn btn-secondary btn-sm" type="button">Cancel</button>
@@ -1436,10 +1774,12 @@ firstproof-cli inspect frame.cr2</code></pre>
         <div class="export-form-group">
           <div class="export-dest-header">
             <label class="export-group-label">Destination Folder:</label>
-            <button id="btn-export-reset-dest" class="btn-link-action hidden" type="button">Reset to ~/Downloads</button>
+            <button id="btn-export-reset-dest" class="btn-link-action hidden" type="button">Reset to
+              ~/Downloads</button>
           </div>
           <div class="export-dest-row">
-            <div id="export-destination-display" class="export-dest-path" title="Browser downloads folder or chosen directory">
+            <div id="export-destination-display" class="export-dest-path"
+              title="Browser downloads folder or chosen directory">
               ~/Downloads (Browser Default)
             </div>
             <button id="btn-export-browse" class="btn btn-secondary btn-sm" type="button">Choose Folder...</button>
@@ -1483,7 +1823,8 @@ firstproof-cli inspect frame.cr2</code></pre>
         <div class="export-form-group" id="export-fidelity-group">
           <label class="export-group-label">Render Fidelity &amp; Precision:</label>
           <div class="export-format-segmented" id="export-demosaic-segmented">
-            <button type="button" class="segmented-btn active" data-quality="Standard">Standard (PPG / Hamilton-Adams)</button>
+            <button type="button" class="segmented-btn active" data-quality="Standard">Standard (PPG /
+              Hamilton-Adams)</button>
             <button type="button" class="segmented-btn" data-quality="Archival">Archival (AMaZE / RCD)</button>
           </div>
           <span id="export-demosaic-hint" class="export-caption hidden">
@@ -1491,7 +1832,8 @@ firstproof-cli inspect frame.cr2</code></pre>
           </span>
 
           <span class="export-caption" style="color: var(--text-dim); font-size: 0.72rem; margin-top: 4px;">
-            * Multi-pass RCD demosaicing runs in-browser WebAssembly. Native macOS desktop is hardware-accelerated via multi-core Rayon.
+            * Multi-pass RCD demosaicing runs in-browser WebAssembly. Native macOS desktop is hardware-accelerated via
+            multi-core Rayon.
           </span>
         </div>
 
@@ -1508,7 +1850,8 @@ firstproof-cli inspect frame.cr2</code></pre>
 
             <div id="export-custom-dim-row" class="export-custom-dim hidden">
               <span class="export-caption">Max Dimension (px):</span>
-              <input type="number" id="export-custom-dim-input" class="text-input custom-dim-input" value="2048" min="64" max="16384" />
+              <input type="number" id="export-custom-dim-input" class="text-input custom-dim-input" value="2048"
+                min="64" max="16384" />
             </div>
           </div>
         </div>
@@ -1533,4 +1876,5 @@ firstproof-cli inspect frame.cr2</code></pre>
 
   <script type="module" src="/src/main.ts"></script>
 </body>
+
 </html>

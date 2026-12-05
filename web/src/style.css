@@ -4063,6 +4063,26 @@ kbd {
   margin: 0;
 }
 
+.lineage-link {
+  margin-top: auto;
+  padding-top: 0.45rem;
+  font-size: 0.74rem;
+  font-family: var(--font-mono);
+  color: var(--accent-silver);
+  text-decoration: none;
+  align-self: flex-start;
+  transition: color 0.15s ease, opacity 0.15s ease;
+  opacity: 0.85;
+}
+
+.lineage-link:hover,
+.lineage-link:focus-visible {
+  color: var(--text-main);
+  opacity: 1;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 /* --- Editorial Footer --- */
 .editorial-footer {
   border-top: 1px solid var(--border-color);
