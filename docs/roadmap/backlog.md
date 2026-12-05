@@ -7,11 +7,28 @@ This document strictly tracks pending and deferred features calibrated against o
 ---
 
 ## 🚀 Immediate Next Up
-1. **Milestone 6: Local Peer-to-Peer Wi-Fi Sync Bridge & Desktop Pairing**:
+1. **Epic 16: Dependency Chain Modernization & Security Hygiene** (Wave 1–3 below).
+2. **Milestone 6: Local Peer-to-Peer Wi-Fi Sync Bridge & Desktop Pairing**:
    - Ephemeral QR code pairing with First Proof macOS desktop (Ed25519 / mTLS) and mDNS/NSD discovery (`_firstproof._tcp`).
    - Bidirectional differential sync of master RAW captures and `.xmp` culling state over local Wi-Fi without cloud intermediaries.
-2. **macOS Desktop Release Packaging & Notarization** (Epic 13 in `execution_checklist.md`).
-3. **Story 5.1: First Proof Local Peer-to-Peer Sync Bridge & Cloud Liberation** (Post-v1).
+3. **macOS Desktop Release Packaging & Notarization** (Epic 13 in `execution_checklist.md`).
+4. **Story 5.1: First Proof Local Peer-to-Peer Sync Bridge & Cloud Liberation** (Post-v1).
+
+---
+
+## Epic 16: Dependency Chain Modernization & Security Hygiene
+
+### Wave 1 — GitHub Actions Node 24 Migration & Rust Security/Yanked Fixes
+- Migrate `.github/workflows/release.yml` and `.github/workflows/pages.yml` off Node 20–targeting actions (`actions/checkout@v7`, `actions/upload-artifact@v7`, `actions/download-artifact@v8`, `actions/setup-node@v7` with `node-version: 24`, `actions/upload-pages-artifact@v5`, `actions/deploy-pages@v5`, `softprops/action-gh-release@v3`).
+- Bump `rusqlite` (`0.31.0` -> `0.43.0`) to resolve `RUSTSEC-2026-0459` (`libsqlite3-sys` SQLite `CVE-2026-119375`, CVSS 6.8), bump yanked `lcms2` (`6.2.0` -> `6.3.0`), and run `cargo update` to clear yanked transitive `pin-project-lite 0.2.17`.
+
+### Wave 2 — Web Dev Toolchain & Node 24 Modernization
+- Upgrade `web/package.json` devDependencies (`vite` `5.4.21` -> `8.x`, `vitest` `2.1.9` -> `5.x`, `happy-dom` `20.14.5` -> `21.x`, `@biomejs/biome` `2.5.15` -> `2.6.x`, `typescript` `5.9.3` -> `7.x`) and evaluate removing `vite-plugin-top-level-await` (pulls vulnerable `uuid <11.1.1`) to clear all 11 `npm audit` findings (2 critical, 4 high, 5 moderate).
+- Align local and CI Node runtime on Node 24 LTS.
+
+### Wave 3 — Remaining Rust Crate Modernization & Unmaintained Replacements
+- Bump lagging direct Rust crates (`roxmltree`, `glam`, `kamadak-exif`, `getrandom`, `uniffi`, `naga`, `img-parts`) with full dual-engine and Naga shader parity verification.
+- Evaluate replacing unmaintained `chrono` (`RUSTSEC-2026-0543`) with `jiff` or `time`.
 
 ---
 

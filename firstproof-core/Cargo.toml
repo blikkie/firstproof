@@ -17,7 +17,7 @@ firstproof-engine = { path = "../firstproof-engine", features = ["uniffi"] }
 uniffi = { version = "0.32", features = ["cli"] }
 rawler = "0.8"
 kamadak-exif = "0.5.5"
-rusqlite = { version = "0.31.0", features = ["bundled"] }
+rusqlite = { version = "0.43.0", features = ["bundled"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 roxmltree = "0.19.0"
@@ -29,7 +29,7 @@ palette = "0.7"
 xmp-writer = "0.3"
 img-parts = "0.4.0"
 bayer = "0.1.5"
-lcms2 = { version = "6.2.0", features = ["static"] }
+lcms2 = { version = "6.3.0", features = ["static"] }
 sha2 = "0.10"
 chrono = "0.4"
 log = "0.4"
