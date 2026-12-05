@@ -10,13 +10,13 @@ workspace = true
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-roxmltree = "0.19.0"
+roxmltree = "0.21.2"
 xmp-writer = "0.3"
-kamadak-exif = "0.5.5"
-glam = "0.27"
+kamadak-exif = "0.6.2"
+glam = "0.34"
 rawler = "0.8"
 uniffi = { version = "0.32", optional = true }
-naga = { version = "30.0.1", features = ["wgsl-in", "msl-out", "glsl-out", "wgsl-out"] }
+naga = { version = "31.0.1", features = ["wgsl-in", "msl-out", "glsl-out", "wgsl-out"] }
 
 [features]
 default = []

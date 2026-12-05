@@ -282,7 +282,9 @@ pub(crate) fn write_archival_dng_with_metadata<P: AsRef<Path>, W: Write + Seek>(
         .add_tag(TiffCommonTag::Software, &params.software_name);
     dng.root_ifd_mut().add_tag(
         ExifTag::ModifyDate,
-        chrono::Local::now().format("%Y:%m:%d %H:%M:%S").to_string(),
+        jiff::ZonedDateTime::now()
+            .strftime("%Y:%m:%d %H:%M:%S")
+            .to_string(),
     );
 
     dng.close()

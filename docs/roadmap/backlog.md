@@ -27,8 +27,8 @@ This document strictly tracks pending and deferred features calibrated against o
 - Align local and CI Node runtime on Node 24 LTS.
 
 ### Wave 3 — Remaining Rust Crate Modernization & Unmaintained Replacements
-- Bump lagging direct Rust crates (`roxmltree`, `glam`, `kamadak-exif`, `getrandom`, `uniffi`, `naga`, `img-parts`) with full dual-engine and Naga shader parity verification.
-- Evaluate replacing unmaintained `chrono` (`RUSTSEC-2026-0543`) with `jiff` or `time`.
+- Done: Bumped `roxmltree` (`0.21.2`), `glam` (`0.34`), `kamadak-exif` (`0.6.2`), `naga` (`31.0.1`), and `img-parts` (`0.4.2`), dropped dead `getrandom 0.2` from `firstproof-wasm`, and replaced direct `chrono` usage in `firstproof-core` with `jiff` (`1.1`).
+- Remaining follow-up: Upgrade `uniffi` (`0.32` -> `0.33.0`) on Linux alongside Android Gradle Kotlin verification, and drop transitive `chrono` (`RUSTSEC-2026-0543`) once upstream `rawler` removes it.
 
 ---
 
