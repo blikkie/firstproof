@@ -1199,6 +1199,64 @@ public object FfiConverterTypeAdjustmentDescriptor: FfiConverterRustBuffer<Adjus
 
 
 
+data class AlbumRecord (
+    var `id`: kotlin.Long
+    , 
+    var `name`: kotlin.String
+    , 
+    var `description`: kotlin.String?
+    , 
+    var `photoCount`: kotlin.UInt
+    , 
+    var `createdAt`: kotlin.Long
+    , 
+    var `updatedAt`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAlbumRecord: FfiConverterRustBuffer<AlbumRecord> {
+    override fun read(buf: ByteBuffer): AlbumRecord {
+        return AlbumRecord(
+            FfiConverterLong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AlbumRecord) = (
+            FfiConverterLong.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalString.allocationSize(value.`description`) +
+            FfiConverterUInt.allocationSize(value.`photoCount`) +
+            FfiConverterLong.allocationSize(value.`createdAt`) +
+            FfiConverterLong.allocationSize(value.`updatedAt`)
+    )
+
+    override fun write(value: AlbumRecord, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`description`, buf)
+            FfiConverterUInt.write(value.`photoCount`, buf)
+            FfiConverterLong.write(value.`createdAt`, buf)
+            FfiConverterLong.write(value.`updatedAt`, buf)
+    }
+}
+
+
+
 data class AllCurvesLutRecord (
     var `master`: List<kotlin.Float>
     , 
@@ -1242,6 +1300,82 @@ public object FfiConverterTypeAllCurvesLutRecord: FfiConverterRustBuffer<AllCurv
             FfiConverterSequenceFloat.write(value.`red`, buf)
             FfiConverterSequenceFloat.write(value.`green`, buf)
             FfiConverterSequenceFloat.write(value.`blue`, buf)
+    }
+}
+
+
+
+data class CameraCountRecord (
+    var `cameraName`: kotlin.String
+    , 
+    var `count`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCameraCountRecord: FfiConverterRustBuffer<CameraCountRecord> {
+    override fun read(buf: ByteBuffer): CameraCountRecord {
+        return CameraCountRecord(
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CameraCountRecord) = (
+            FfiConverterString.allocationSize(value.`cameraName`) +
+            FfiConverterUInt.allocationSize(value.`count`)
+    )
+
+    override fun write(value: CameraCountRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`cameraName`, buf)
+            FfiConverterUInt.write(value.`count`, buf)
+    }
+}
+
+
+
+data class CollectionMembership (
+    var `albumName`: kotlin.String
+    , 
+    var `position`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCollectionMembership: FfiConverterRustBuffer<CollectionMembership> {
+    override fun read(buf: ByteBuffer): CollectionMembership {
+        return CollectionMembership(
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CollectionMembership) = (
+            FfiConverterString.allocationSize(value.`albumName`) +
+            FfiConverterUInt.allocationSize(value.`position`)
+    )
+
+    override fun write(value: CollectionMembership, buf: ByteBuffer) {
+            FfiConverterString.write(value.`albumName`, buf)
+            FfiConverterUInt.write(value.`position`, buf)
     }
 }
 
@@ -1808,6 +1942,8 @@ public object FfiConverterTypeImageMetadataRecord: FfiConverterRustBuffer<ImageM
 
 
 data class LensCorrectionCoefficients (
+    var `matchedModel`: kotlin.String?
+    , 
     var `distortion`: List<kotlin.Float>
     , 
     var `tca`: List<kotlin.Float>
@@ -1837,6 +1973,7 @@ data class LensCorrectionCoefficients (
 public object FfiConverterTypeLensCorrectionCoefficients: FfiConverterRustBuffer<LensCorrectionCoefficients> {
     override fun read(buf: ByteBuffer): LensCorrectionCoefficients {
         return LensCorrectionCoefficients(
+            FfiConverterOptionalString.read(buf),
             FfiConverterSequenceFloat.read(buf),
             FfiConverterSequenceFloat.read(buf),
             FfiConverterSequenceFloat.read(buf),
@@ -1848,6 +1985,7 @@ public object FfiConverterTypeLensCorrectionCoefficients: FfiConverterRustBuffer
     }
 
     override fun allocationSize(value: LensCorrectionCoefficients) = (
+            FfiConverterOptionalString.allocationSize(value.`matchedModel`) +
             FfiConverterSequenceFloat.allocationSize(value.`distortion`) +
             FfiConverterSequenceFloat.allocationSize(value.`tca`) +
             FfiConverterSequenceFloat.allocationSize(value.`vignetting`) +
@@ -1858,6 +1996,7 @@ public object FfiConverterTypeLensCorrectionCoefficients: FfiConverterRustBuffer
     )
 
     override fun write(value: LensCorrectionCoefficients, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`matchedModel`, buf)
             FfiConverterSequenceFloat.write(value.`distortion`, buf)
             FfiConverterSequenceFloat.write(value.`tca`, buf)
             FfiConverterSequenceFloat.write(value.`vignetting`, buf)
@@ -1996,6 +2135,102 @@ public object FfiConverterTypeRawLinearResultRecord: FfiConverterRustBuffer<RawL
 
 
 
+data class SmartAlbumQuery (
+    var `matchMode`: MatchMode
+    , 
+    var `rules`: List<PredicateRule>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSmartAlbumQuery: FfiConverterRustBuffer<SmartAlbumQuery> {
+    override fun read(buf: ByteBuffer): SmartAlbumQuery {
+        return SmartAlbumQuery(
+            FfiConverterTypeMatchMode.read(buf),
+            FfiConverterSequenceTypePredicateRule.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SmartAlbumQuery) = (
+            FfiConverterTypeMatchMode.allocationSize(value.`matchMode`) +
+            FfiConverterSequenceTypePredicateRule.allocationSize(value.`rules`)
+    )
+
+    override fun write(value: SmartAlbumQuery, buf: ByteBuffer) {
+            FfiConverterTypeMatchMode.write(value.`matchMode`, buf)
+            FfiConverterSequenceTypePredicateRule.write(value.`rules`, buf)
+    }
+}
+
+
+
+data class SmartAlbumRecord (
+    var `id`: kotlin.Long
+    , 
+    var `name`: kotlin.String
+    , 
+    var `query`: SmartAlbumQuery
+    , 
+    var `matchCount`: kotlin.UInt
+    , 
+    var `createdAt`: kotlin.Long
+    , 
+    var `updatedAt`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSmartAlbumRecord: FfiConverterRustBuffer<SmartAlbumRecord> {
+    override fun read(buf: ByteBuffer): SmartAlbumRecord {
+        return SmartAlbumRecord(
+            FfiConverterLong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeSmartAlbumQuery.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SmartAlbumRecord) = (
+            FfiConverterLong.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterTypeSmartAlbumQuery.allocationSize(value.`query`) +
+            FfiConverterUInt.allocationSize(value.`matchCount`) +
+            FfiConverterLong.allocationSize(value.`createdAt`) +
+            FfiConverterLong.allocationSize(value.`updatedAt`)
+    )
+
+    override fun write(value: SmartAlbumRecord, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterTypeSmartAlbumQuery.write(value.`query`, buf)
+            FfiConverterUInt.write(value.`matchCount`, buf)
+            FfiConverterLong.write(value.`createdAt`, buf)
+            FfiConverterLong.write(value.`updatedAt`, buf)
+    }
+}
+
+
+
 data class ToneCurvesRecord (
     var `master`: List<CurvePointRecord>
     , 
@@ -2106,6 +2341,8 @@ data class XmpData (
     var `asShotTemperature`: kotlin.Float?
     , 
     var `asShotTint`: kotlin.Float?
+    , 
+    var `collections`: List<CollectionMembership>
     
 ){
     
@@ -2134,6 +2371,7 @@ public object FfiConverterTypeXmpData: FfiConverterRustBuffer<XmpData> {
             FfiConverterTypeEditSettings.read(buf),
             FfiConverterOptionalFloat.read(buf),
             FfiConverterOptionalFloat.read(buf),
+            FfiConverterSequenceTypeCollectionMembership.read(buf),
         )
     }
 
@@ -2149,7 +2387,8 @@ public object FfiConverterTypeXmpData: FfiConverterRustBuffer<XmpData> {
             FfiConverterOptionalDouble.allocationSize(value.`longitude`) +
             FfiConverterTypeEditSettings.allocationSize(value.`edits`) +
             FfiConverterOptionalFloat.allocationSize(value.`asShotTemperature`) +
-            FfiConverterOptionalFloat.allocationSize(value.`asShotTint`)
+            FfiConverterOptionalFloat.allocationSize(value.`asShotTint`) +
+            FfiConverterSequenceTypeCollectionMembership.allocationSize(value.`collections`)
     )
 
     override fun write(value: XmpData, buf: ByteBuffer) {
@@ -2165,8 +2404,46 @@ public object FfiConverterTypeXmpData: FfiConverterRustBuffer<XmpData> {
             FfiConverterTypeEditSettings.write(value.`edits`, buf)
             FfiConverterOptionalFloat.write(value.`asShotTemperature`, buf)
             FfiConverterOptionalFloat.write(value.`asShotTint`, buf)
+            FfiConverterSequenceTypeCollectionMembership.write(value.`collections`, buf)
     }
 }
+
+
+
+
+enum class CatalogSortOrder {
+    
+    DATE_NEWEST,
+    DATE_OLDEST,
+    FILE_NAME,
+    RATING_DESCENDING,
+    CUSTOM_SEQUENCE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCatalogSortOrder: FfiConverterRustBuffer<CatalogSortOrder> {
+    override fun read(buf: ByteBuffer) = try {
+        CatalogSortOrder.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CatalogSortOrder) = 4UL
+
+    override fun write(value: CatalogSortOrder, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
 
 
 
@@ -2400,6 +2677,40 @@ public object FfiConverterTypeEnlargerFilterMode: FfiConverterRustBuffer<Enlarge
 
 
 
+enum class EqualityOp {
+    
+    IS,
+    IS_NOT;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEqualityOp: FfiConverterRustBuffer<EqualityOp> {
+    override fun read(buf: ByteBuffer) = try {
+        EqualityOp.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: EqualityOp) = 4UL
+
+    override fun write(value: EqualityOp, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
 enum class ExportColorSpace {
     
     SRGB,
@@ -2460,6 +2771,383 @@ public object FfiConverterTypeExportRenderingIntent: FfiConverterRustBuffer<Expo
 
     override fun write(value: ExportRenderingIntent, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class MatchMode {
+    
+    ALL,
+    ANY;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMatchMode: FfiConverterRustBuffer<MatchMode> {
+    override fun read(buf: ByteBuffer) = try {
+        MatchMode.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: MatchMode) = 4UL
+
+    override fun write(value: MatchMode, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class NumericOp {
+    
+    EQ,
+    GTE,
+    LTE,
+    UNRATED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNumericOp: FfiConverterRustBuffer<NumericOp> {
+    override fun read(buf: ByteBuffer) = try {
+        NumericOp.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: NumericOp) = 4UL
+
+    override fun write(value: NumericOp, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+sealed class PredicateRule {
+    
+    data class Rating(
+        val `op`: uniffi.firstproof_engine.NumericOp, 
+        val `value`: kotlin.Int) : PredicateRule()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Status(
+        val `op`: uniffi.firstproof_engine.EqualityOp, 
+        val `value`: kotlin.String) : PredicateRule()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Camera(
+        val `op`: uniffi.firstproof_engine.StringMatchOp, 
+        val `value`: kotlin.String) : PredicateRule()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Lens(
+        val `op`: uniffi.firstproof_engine.StringMatchOp, 
+        val `value`: kotlin.String) : PredicateRule()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class FocalLength(
+        val `minMm`: kotlin.Float?, 
+        val `maxMm`: kotlin.Float?) : PredicateRule()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class CaptureDate(
+        val `startUnix`: kotlin.Long?, 
+        val `endUnix`: kotlin.Long?) : PredicateRule()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class HasEdits(
+        val `value`: kotlin.Boolean) : PredicateRule()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class RawOnly(
+        val `value`: kotlin.Boolean) : PredicateRule()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Keyword(
+        val `op`: uniffi.firstproof_engine.StringMatchOp, 
+        val `value`: kotlin.String) : PredicateRule()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class InAlbum(
+        val `albumName`: kotlin.String, 
+        val `negate`: kotlin.Boolean) : PredicateRule()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePredicateRule : FfiConverterRustBuffer<PredicateRule>{
+    override fun read(buf: ByteBuffer): PredicateRule {
+        return when(buf.getInt()) {
+            1 -> PredicateRule.Rating(
+                FfiConverterTypeNumericOp.read(buf),
+                FfiConverterInt.read(buf),
+                )
+            2 -> PredicateRule.Status(
+                FfiConverterTypeEqualityOp.read(buf),
+                FfiConverterString.read(buf),
+                )
+            3 -> PredicateRule.Camera(
+                FfiConverterTypeStringMatchOp.read(buf),
+                FfiConverterString.read(buf),
+                )
+            4 -> PredicateRule.Lens(
+                FfiConverterTypeStringMatchOp.read(buf),
+                FfiConverterString.read(buf),
+                )
+            5 -> PredicateRule.FocalLength(
+                FfiConverterOptionalFloat.read(buf),
+                FfiConverterOptionalFloat.read(buf),
+                )
+            6 -> PredicateRule.CaptureDate(
+                FfiConverterOptionalLong.read(buf),
+                FfiConverterOptionalLong.read(buf),
+                )
+            7 -> PredicateRule.HasEdits(
+                FfiConverterBoolean.read(buf),
+                )
+            8 -> PredicateRule.RawOnly(
+                FfiConverterBoolean.read(buf),
+                )
+            9 -> PredicateRule.Keyword(
+                FfiConverterTypeStringMatchOp.read(buf),
+                FfiConverterString.read(buf),
+                )
+            10 -> PredicateRule.InAlbum(
+                FfiConverterString.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: PredicateRule): ULong = when(value) {
+        is PredicateRule.Rating -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeNumericOp.allocationSize(value.`op`)
+                + FfiConverterInt.allocationSize(value.`value`)
+            )
+        }
+        is PredicateRule.Status -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeEqualityOp.allocationSize(value.`op`)
+                + FfiConverterString.allocationSize(value.`value`)
+            )
+        }
+        is PredicateRule.Camera -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeStringMatchOp.allocationSize(value.`op`)
+                + FfiConverterString.allocationSize(value.`value`)
+            )
+        }
+        is PredicateRule.Lens -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeStringMatchOp.allocationSize(value.`op`)
+                + FfiConverterString.allocationSize(value.`value`)
+            )
+        }
+        is PredicateRule.FocalLength -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterOptionalFloat.allocationSize(value.`minMm`)
+                + FfiConverterOptionalFloat.allocationSize(value.`maxMm`)
+            )
+        }
+        is PredicateRule.CaptureDate -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterOptionalLong.allocationSize(value.`startUnix`)
+                + FfiConverterOptionalLong.allocationSize(value.`endUnix`)
+            )
+        }
+        is PredicateRule.HasEdits -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterBoolean.allocationSize(value.`value`)
+            )
+        }
+        is PredicateRule.RawOnly -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterBoolean.allocationSize(value.`value`)
+            )
+        }
+        is PredicateRule.Keyword -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeStringMatchOp.allocationSize(value.`op`)
+                + FfiConverterString.allocationSize(value.`value`)
+            )
+        }
+        is PredicateRule.InAlbum -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`albumName`)
+                + FfiConverterBoolean.allocationSize(value.`negate`)
+            )
+        }
+    }
+
+    override fun write(value: PredicateRule, buf: ByteBuffer) {
+        when(value) {
+            is PredicateRule.Rating -> {
+                buf.putInt(1)
+                FfiConverterTypeNumericOp.write(value.`op`, buf)
+                FfiConverterInt.write(value.`value`, buf)
+                Unit
+            }
+            is PredicateRule.Status -> {
+                buf.putInt(2)
+                FfiConverterTypeEqualityOp.write(value.`op`, buf)
+                FfiConverterString.write(value.`value`, buf)
+                Unit
+            }
+            is PredicateRule.Camera -> {
+                buf.putInt(3)
+                FfiConverterTypeStringMatchOp.write(value.`op`, buf)
+                FfiConverterString.write(value.`value`, buf)
+                Unit
+            }
+            is PredicateRule.Lens -> {
+                buf.putInt(4)
+                FfiConverterTypeStringMatchOp.write(value.`op`, buf)
+                FfiConverterString.write(value.`value`, buf)
+                Unit
+            }
+            is PredicateRule.FocalLength -> {
+                buf.putInt(5)
+                FfiConverterOptionalFloat.write(value.`minMm`, buf)
+                FfiConverterOptionalFloat.write(value.`maxMm`, buf)
+                Unit
+            }
+            is PredicateRule.CaptureDate -> {
+                buf.putInt(6)
+                FfiConverterOptionalLong.write(value.`startUnix`, buf)
+                FfiConverterOptionalLong.write(value.`endUnix`, buf)
+                Unit
+            }
+            is PredicateRule.HasEdits -> {
+                buf.putInt(7)
+                FfiConverterBoolean.write(value.`value`, buf)
+                Unit
+            }
+            is PredicateRule.RawOnly -> {
+                buf.putInt(8)
+                FfiConverterBoolean.write(value.`value`, buf)
+                Unit
+            }
+            is PredicateRule.Keyword -> {
+                buf.putInt(9)
+                FfiConverterTypeStringMatchOp.write(value.`op`, buf)
+                FfiConverterString.write(value.`value`, buf)
+                Unit
+            }
+            is PredicateRule.InAlbum -> {
+                buf.putInt(10)
+                FfiConverterString.write(value.`albumName`, buf)
+                FfiConverterBoolean.write(value.`negate`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 }
 
@@ -2605,6 +3293,41 @@ public object FfiConverterTypeScaleMode: FfiConverterRustBuffer<ScaleMode> {
     override fun allocationSize(value: ScaleMode) = 4UL
 
     override fun write(value: ScaleMode, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class StringMatchOp {
+    
+    CONTAINS,
+    EQUALS,
+    NOT_CONTAINS;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStringMatchOp: FfiConverterRustBuffer<StringMatchOp> {
+    override fun read(buf: ByteBuffer) = try {
+        StringMatchOp.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: StringMatchOp) = 4UL
+
+    override fun write(value: StringMatchOp, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -2943,6 +3666,34 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCollectionMembership: FfiConverterRustBuffer<List<CollectionMembership>> {
+    override fun read(buf: ByteBuffer): List<CollectionMembership> {
+        val len = buf.getInt()
+        return List<CollectionMembership>(len) {
+            FfiConverterTypeCollectionMembership.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CollectionMembership>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCollectionMembership.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CollectionMembership>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCollectionMembership.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeCurvePointRecord: FfiConverterRustBuffer<List<CurvePointRecord>> {
     override fun read(buf: ByteBuffer): List<CurvePointRecord> {
         val len = buf.getInt()
@@ -2961,6 +3712,34 @@ public object FfiConverterSequenceTypeCurvePointRecord: FfiConverterRustBuffer<L
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeCurvePointRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypePredicateRule: FfiConverterRustBuffer<List<PredicateRule>> {
+    override fun read(buf: ByteBuffer): List<PredicateRule> {
+        val len = buf.getInt()
+        return List<PredicateRule>(len) {
+            FfiConverterTypePredicateRule.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<PredicateRule>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypePredicateRule.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<PredicateRule>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypePredicateRule.write(it, buf)
         }
     }
 }

@@ -90,6 +90,7 @@ class DarkroomGlUniformPackerTest {
         )
 
         val ptlensCoeffs = LensCorrectionCoefficientsRecord(
+            matchedModel = "Test 24-70mm f/2.8",
             distortion = listOf(0.012f, -0.034f, 0.005f, 1.0f),
             tca = listOf(1.0004f, 0.9996f, 0.0001f, -0.0002f, 0.00003f, -0.00004f),
             vignetting = listOf(-0.65f, 0.42f, -0.15f),

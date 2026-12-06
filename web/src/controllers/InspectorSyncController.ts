@@ -1060,22 +1060,36 @@ export class InspectorSyncController {
     if (card && modelEl && distEl && tcaEl && vigEl) {
       if (
         coeffs &&
-        (coeffs.has_distortion ||
+        (coeffs.matched_model ||
+          coeffs.has_distortion ||
           coeffs.has_tca ||
           coeffs.has_vignetting ||
           lensModel)
       ) {
         card.style.display = 'block';
-        modelEl.textContent = lensModel ? lensModel : 'Calibrated Lens';
-        distEl.textContent = coeffs.has_distortion
-          ? `Distortion: ${coeffs.distortion_model.toUpperCase()}`
-          : 'Distortion: None';
-        tcaEl.textContent = coeffs.has_tca
-          ? 'Lateral CA: Calibrated'
-          : 'Lateral CA: Uncalibrated (Use Defringe)';
-        vigEl.textContent = coeffs.has_vignetting
-          ? 'Vignetting: Calibrated'
-          : 'Vignetting: Uncalibrated';
+        if (coeffs.matched_model) {
+          modelEl.textContent = `Profile: ${coeffs.matched_model}`;
+          distEl.style.display = '';
+          tcaEl.style.display = '';
+          vigEl.style.display = '';
+          distEl.textContent = coeffs.has_distortion
+            ? `Distortion: ${coeffs.distortion_model.toUpperCase()}`
+            : 'Distortion: None';
+          tcaEl.textContent = coeffs.has_tca
+            ? 'Lateral CA: Calibrated'
+            : 'Lateral CA: Uncalibrated (Use Defringe)';
+          vigEl.textContent = coeffs.has_vignetting
+            ? 'Vignetting: Calibrated'
+            : 'Vignetting: Uncalibrated';
+        } else {
+          modelEl.textContent = lensModel || 'Unknown Lens';
+          distEl.style.display = '';
+          distEl.textContent = 'No Lensfun profile found';
+          tcaEl.style.display = 'none';
+          tcaEl.textContent = '';
+          vigEl.style.display = 'none';
+          vigEl.textContent = '';
+        }
       } else {
         card.style.display = 'none';
       }

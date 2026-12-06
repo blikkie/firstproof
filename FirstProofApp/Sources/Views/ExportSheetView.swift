@@ -353,6 +353,7 @@ public struct ExportSheetView: View {
         let tcaOn = viewModel.tcaCorrectionEnabled && c.hasTca
         if distOn || tcaOn {
             return LensCorrectionCoefficientsRecord(
+                matchedModel: c.matchedModel,
                 distortion: c.distortion,
                 tca: c.tca,
                 vignetting: c.vignetting,

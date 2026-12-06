@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 #[derive(uniffi::Record, Clone, Debug)]
 pub struct LensCorrectionCoefficientsRecord {
+    pub matched_model: Option<String>,
     pub distortion: Vec<f32>,
     pub tca: Vec<f32>,
     pub vignetting: Vec<f32>,
@@ -15,6 +16,7 @@ pub struct LensCorrectionCoefficientsRecord {
 impl From<lensfun::LensCorrectionCoefficients> for LensCorrectionCoefficientsRecord {
     fn from(c: lensfun::LensCorrectionCoefficients) -> Self {
         Self {
+            matched_model: c.matched_model,
             distortion: c.distortion.to_vec(),
             tca: c.tca.to_vec(),
             vignetting: c.vignetting.to_vec(),

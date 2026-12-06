@@ -799,6 +799,7 @@ describe('Controller & First-Responder Architecture', () => {
       // 2. Calibrated Lensfun record
       controller.updateLensCorrectionUI(
         {
+          matched_model: 'Canon EF 24-70mm f/2.8L II USM',
           distortion: [0.02964, 0, 0, 0],
           tca: [1.0002, 1.00005, 0, 0, 0, 0],
           vignetting: [-0.8, 0.2, 0],
@@ -807,14 +808,14 @@ describe('Controller & First-Responder Architecture', () => {
           has_tca: true,
           has_vignetting: true,
         },
-        'Canon EF 24-70mm f/2.8L II USM',
+        'EF 24-70mm f/2.8L II USM',
       );
       expect(toggleDist.disabled).toBe(false);
       expect(toggleTca.disabled).toBe(false);
       expect(toggleVig.disabled).toBe(false);
       expect(card.style.display).toBe('block');
       expect(document.getElementById('lens-telemetry-model')?.textContent).toBe(
-        'Canon EF 24-70mm f/2.8L II USM',
+        'Profile: Canon EF 24-70mm f/2.8L II USM',
       );
       expect(
         document.getElementById('lens-telemetry-distortion')?.textContent,
@@ -825,6 +826,31 @@ describe('Controller & First-Responder Architecture', () => {
       expect(
         document.getElementById('lens-telemetry-vignetting')?.textContent,
       ).toBe('Vignetting: Calibrated');
+
+      // 3. Uncalibrated lens reports honest status instead of falling back
+      controller.updateLensCorrectionUI(
+        {
+          matched_model: null,
+          distortion: [0, 0, 0, 0],
+          tca: [1, 1],
+          vignetting: [0, 0, 0],
+          distortion_model: 'poly3',
+          has_distortion: false,
+          has_tca: false,
+          has_vignetting: false,
+        },
+        'EF28mm f/2.8 IS USM',
+      );
+      expect(toggleDist.disabled).toBe(true);
+      expect(toggleTca.disabled).toBe(true);
+      expect(toggleVig.disabled).toBe(true);
+      expect(card.style.display).toBe('block');
+      expect(document.getElementById('lens-telemetry-model')?.textContent).toBe(
+        'EF28mm f/2.8 IS USM',
+      );
+      expect(
+        document.getElementById('lens-telemetry-distortion')?.textContent,
+      ).toBe('No Lensfun profile found');
     });
   });
 

@@ -177,36 +177,46 @@ public struct OpticsGeometryWorkspaceView: View {
                 
                 if let coeff = viewModel.lensCoefficients {
                     VStack(alignment: .leading, spacing: 2) {
-                        if let lens = viewModel.selectedPhoto?.lensModel, !lens.isEmpty {
-                            Text(lens)
+                        if let matched = coeff.matchedModel, !matched.isEmpty {
+                            Text("Profile: \(matched)")
                                 .font(.caption2)
                                 .foregroundColor(.secondary)
                                 .lineLimit(1)
-                        }
-                        if coeff.hasDistortion {
-                            Text("Distortion Model: \(coeff.distortionModel.uppercased())")
-                                .font(.system(size: 9))
-                                .foregroundColor(.secondary.opacity(0.8))
+                            if coeff.hasDistortion {
+                                Text("Distortion Model: \(coeff.distortionModel.uppercased())")
+                                    .font(.system(size: 9))
+                                    .foregroundColor(.secondary.opacity(0.8))
+                            } else {
+                                Text("Distortion Model: None")
+                                    .font(.system(size: 9))
+                                    .foregroundColor(.secondary.opacity(0.8))
+                            }
+                            if coeff.hasTca {
+                                Text("Lateral CA: Calibrated")
+                                    .font(.system(size: 9))
+                                    .foregroundColor(.secondary.opacity(0.8))
+                            } else {
+                                Text("Lateral CA: Uncalibrated (Use Defringe)")
+                                    .font(.system(size: 9))
+                                    .foregroundColor(.secondary.opacity(0.8))
+                            }
+                            if coeff.hasVignetting {
+                                Text("Vignetting: Calibrated")
+                                    .font(.system(size: 9))
+                                    .foregroundColor(.secondary.opacity(0.8))
+                            } else {
+                                Text("Vignetting: Uncalibrated")
+                                    .font(.system(size: 9))
+                                    .foregroundColor(.secondary.opacity(0.8))
+                            }
                         } else {
-                            Text("Distortion Model: None")
-                                .font(.system(size: 9))
-                                .foregroundColor(.secondary.opacity(0.8))
-                        }
-                        if coeff.hasTca {
-                            Text("Lateral CA: Calibrated")
-                                .font(.system(size: 9))
-                                .foregroundColor(.secondary.opacity(0.8))
-                        } else {
-                            Text("Lateral CA: Uncalibrated (Use Defringe)")
-                                .font(.system(size: 9))
-                                .foregroundColor(.secondary.opacity(0.8))
-                        }
-                        if coeff.hasVignetting {
-                            Text("Vignetting: Calibrated")
-                                .font(.system(size: 9))
-                                .foregroundColor(.secondary.opacity(0.8))
-                        } else {
-                            Text("Vignetting: Uncalibrated")
+                            if let lens = viewModel.selectedPhoto?.lensModel, !lens.isEmpty {
+                                Text(lens)
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Text("No Lensfun profile found")
                                 .font(.system(size: 9))
                                 .foregroundColor(.secondary.opacity(0.8))
                         }

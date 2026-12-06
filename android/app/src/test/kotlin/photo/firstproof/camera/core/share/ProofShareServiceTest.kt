@@ -43,6 +43,7 @@ class ProofShareServiceTest {
         assertNotEquals(baseSig, ProofShareService.exportCacheSignature(baseEdits, baseOptions.copy(demosaicQuality = DemosaicQuality.ARCHIVAL)))
 
         val calibratedLens = LensCorrectionCoefficientsRecord(
+            matchedModel = "Test 24-70mm f/2.8",
             distortion = listOf(0.01f, -0.02f, 0.0f, 0.0f),
             tca = listOf(1.0f, 1.0f),
             vignetting = listOf(-0.4f, 0.1f, 0.0f),

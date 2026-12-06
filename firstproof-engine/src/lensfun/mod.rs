@@ -54,6 +54,7 @@ pub struct Lens {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LensCorrectionCoefficients {
+    pub matched_model: Option<String>,
     pub distortion: Vec<f32>,
     pub tca: Vec<f32>,
     pub vignetting: Vec<f32>,
@@ -66,6 +67,7 @@ pub struct LensCorrectionCoefficients {
 impl Default for LensCorrectionCoefficients {
     fn default() -> Self {
         Self {
+            matched_model: None,
             distortion: vec![0.0, 0.0, 0.0, 0.0],
             tca: vec![1.0, 1.0],
             vignetting: vec![0.0, 0.0, 0.0],
@@ -246,6 +248,8 @@ impl LensfunDatabase {
     }
 
     /// Finds a matching lens given camera information, lens string, and optional focal length.
+    /// Returns `None` when no profile matches the optical designation rather than substituting
+    /// an unrelated lens on the same mount.
     pub fn find_lens(
         &self,
         camera_make: &str,
@@ -253,43 +257,78 @@ impl LensfunDatabase {
         lens_model: &str,
         focal_length: Option<f32>,
     ) -> Option<&Lens> {
+        const OPTICAL_QUALIFIER_TOKENS: &[&str] = &[
+            "is", "usm", "stm", "macro", "ii", "iii", "iv", "vr", "os", "vc", "do", "hsm", "l",
+        ];
+
         let norm_lens = normalize_str(lens_model);
         if norm_lens.is_empty() {
             return None;
         }
+        let query_tokens: Vec<&str> = norm_lens.split_whitespace().collect();
 
-        let mut candidates: Vec<&Lens> = self
+        let mut candidates: Vec<(&Lens, usize)> = self
             .lenses
             .iter()
-            .filter(|l| {
+            .filter_map(|l| {
                 let l_model = normalize_str(&l.model);
-                l_model.contains(&norm_lens) || norm_lens.contains(&l_model)
+                if !(l_model.contains(&norm_lens) || norm_lens.contains(&l_model)) {
+                    return None;
+                }
+                let model_tokens: Vec<&str> = l_model.split_whitespace().collect();
+                let qualifier_mismatch = OPTICAL_QUALIFIER_TOKENS.iter().any(|tok| {
+                    query_tokens.contains(tok) != model_tokens.contains(tok)
+                });
+                if qualifier_mismatch {
+                    return None;
+                }
+                if let Some(focal) = focal_length {
+                    if focal < l.min_focal - 0.5 || focal > l.max_focal + 0.5 {
+                        return None;
+                    }
+                }
+                let len_diff = l_model.len().abs_diff(norm_lens.len());
+                Some((l, len_diff))
             })
             .collect();
 
-        // If no match found by lens_model, attempt matching camera maker & focal length bounds
         if candidates.is_empty() {
-            if let Some(cam) = self.find_camera(camera_make, camera_model) {
-                let cam_mount = normalize_str(&cam.mount);
-                candidates = self
-                    .lenses
-                    .iter()
-                    .filter(|l| {
-                        l.mounts
-                            .iter()
-                            .any(|m| normalize_str(m) == cam_mount)
-                    })
-                    .collect();
-            }
+            return None;
         }
 
-        if let Some(focal) = focal_length {
-            candidates
-                .into_iter()
-                .find(|l| focal >= l.min_focal - 0.5 && focal <= l.max_focal + 0.5)
-        } else {
-            candidates.into_iter().next()
-        }
+        let camera = self.find_camera(camera_make, camera_model);
+        let cam_mount = camera.map(|c| normalize_str(&c.mount));
+
+        candidates.sort_by(|(la, diff_a), (lb, diff_b)| {
+            let mount_penalty = |lens: &Lens| -> u8 {
+                let Some(ref cm) = cam_mount else {
+                    return 0;
+                };
+                if lens.mounts.iter().any(|m| normalize_str(m) == *cm) {
+                    0
+                } else if cm.starts_with("canon ef")
+                    && lens.mounts.iter().any(|m| normalize_str(m) == "canon ef")
+                {
+                    1
+                } else {
+                    2
+                }
+            };
+
+            let crop_diff = |lens: &Lens| -> i64 {
+                let Some(cam) = camera else {
+                    return 0;
+                };
+                ((cam.crop_factor - lens.crop_factor).abs() * 1000.0).round() as i64
+            };
+
+            mount_penalty(la)
+                .cmp(&mount_penalty(lb))
+                .then_with(|| diff_a.cmp(diff_b))
+                .then_with(|| crop_diff(la).cmp(&crop_diff(lb)))
+        });
+
+        candidates.into_iter().next().map(|(l, _)| l)
     }
 
     /// Resolves correction coefficients for distortion, TCA, and vignetting for a given shot.
@@ -306,7 +345,10 @@ impl LensfunDatabase {
             None => return LensCorrectionCoefficients::default(),
         };
 
-        let mut res = LensCorrectionCoefficients::default();
+        let mut res = LensCorrectionCoefficients {
+            matched_model: Some(lens.model.clone()),
+            ..LensCorrectionCoefficients::default()
+        };
 
         // 1. Resolve Distortion (closest focal length)
         if !lens.distortion_calib.is_empty() {
@@ -602,38 +644,4 @@ fn normalize_str(s: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_parse_xml_and_matching() {
-        let db = LensfunDatabase::new();
-
-        assert!(db.cameras.len() >= 4);
-        assert!(db.lenses.len() >= 3);
-
-        let cam = db.find_camera("Canon", "5D Mark IV").expect("Camera should match");
-        assert_eq!(cam.maker, "Canon");
-
-        let lens = db
-            .find_lens("Canon", "Canon EOS 5D Mark IV", "EF 24-70mm f/2.8L II USM", Some(24.0))
-            .expect("Lens should match");
-        assert_eq!(lens.maker, "Canon");
-
-        let coeffs = db.resolve_coefficients("Canon", "5D Mark IV", "EF 24-70mm f/2.8L II USM", 24.0, Some(2.8));
-        assert!(coeffs.has_distortion);
-        assert_eq!(coeffs.distortion[0], 0.02964);
-        assert_eq!(coeffs.distortion_model, "ptlens");
-        assert!(coeffs.has_tca);
-        assert!((coeffs.tca[0] - 1.0002104).abs() < 1e-6); // vr
-        assert!((coeffs.tca[1] - 1.0000529).abs() < 1e-6); // vb
-        assert!((coeffs.tca[2] - (-0.0000220)).abs() < 1e-7); // br
-        assert!(coeffs.has_vignetting);
-        
-        // Test user's Canon EOS 60D + EF28mm f/2.8 setup
-        let coeffs_60d = db.resolve_coefficients("Canon", "Canon EOS 60D", "EF28mm f/2.8", 28.0, Some(2.8));
-        assert!(coeffs_60d.has_distortion);
-        assert!((coeffs_60d.distortion[0] - 0.007228).abs() < 1e-4);
-        assert_eq!(coeffs_60d.distortion_model, "ptlens");
-    }
-}
+mod tests;

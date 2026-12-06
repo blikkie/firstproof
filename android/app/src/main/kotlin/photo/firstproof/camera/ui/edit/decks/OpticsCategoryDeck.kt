@@ -95,7 +95,9 @@ fun OpticsCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
         Text("CALIBRATION TELEMETRY", color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
         Spacer(modifier = Modifier.height(8.dp))
 
-        val lensLabel = state.activeExif?.lensModel?.trim()?.takeIf { it.isNotEmpty() }
+        val matchedProfile = coeffs?.matchedModel?.trim()?.takeIf { it.isNotEmpty() }
+        val lensLabel = matchedProfile?.let { "Profile: $it" }
+            ?: state.activeExif?.lensModel?.trim()?.takeIf { it.isNotEmpty() }
             ?: state.activeExif?.cameraModel?.trim()?.takeIf { it.isNotEmpty() }
             ?: "No Lens Profile"
         Column(
@@ -115,18 +117,25 @@ fun OpticsCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            CalibrationTelemetryRow(
-                label = "DISTORTION",
-                value = if (hasDistortion) coeffs.distortionModel.uppercase() else "None"
-            )
-            CalibrationTelemetryRow(
-                label = "LATERAL CA",
-                value = if (hasTca) "Calibrated" else "Uncalibrated (Use Defringe)"
-            )
-            CalibrationTelemetryRow(
-                label = "VIGNETTING",
-                value = if (hasVignetting) "Calibrated" else "Uncalibrated"
-            )
+            if (matchedProfile != null) {
+                CalibrationTelemetryRow(
+                    label = "DISTORTION",
+                    value = if (hasDistortion) coeffs.distortionModel.uppercase() else "None"
+                )
+                CalibrationTelemetryRow(
+                    label = "LATERAL CA",
+                    value = if (hasTca) "Calibrated" else "Uncalibrated (Use Defringe)"
+                )
+                CalibrationTelemetryRow(
+                    label = "VIGNETTING",
+                    value = if (hasVignetting) "Calibrated" else "Uncalibrated"
+                )
+            } else {
+                CalibrationTelemetryRow(
+                    label = "STATUS",
+                    value = "No Lensfun profile found"
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(14.dp))

@@ -2421,6 +2421,7 @@ public func FfiConverterTypeImportReportRecord_lower(_ value: ImportReportRecord
 
 
 public struct LensCorrectionCoefficientsRecord: Equatable, Hashable {
+    public var matchedModel: String?
     public var distortion: [Float]
     public var tca: [Float]
     public var vignetting: [Float]
@@ -2431,7 +2432,8 @@ public struct LensCorrectionCoefficientsRecord: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(distortion: [Float], tca: [Float], vignetting: [Float], distortionModel: String, hasDistortion: Bool, hasTca: Bool, hasVignetting: Bool) {
+    public init(matchedModel: String?, distortion: [Float], tca: [Float], vignetting: [Float], distortionModel: String, hasDistortion: Bool, hasTca: Bool, hasVignetting: Bool) {
+        self.matchedModel = matchedModel
         self.distortion = distortion
         self.tca = tca
         self.vignetting = vignetting
@@ -2457,6 +2459,7 @@ public struct FfiConverterTypeLensCorrectionCoefficientsRecord: FfiConverterRust
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LensCorrectionCoefficientsRecord {
         return
             try LensCorrectionCoefficientsRecord(
+                matchedModel: FfiConverterOptionString.read(from: &buf), 
                 distortion: FfiConverterSequenceFloat.read(from: &buf), 
                 tca: FfiConverterSequenceFloat.read(from: &buf), 
                 vignetting: FfiConverterSequenceFloat.read(from: &buf), 
@@ -2468,6 +2471,7 @@ public struct FfiConverterTypeLensCorrectionCoefficientsRecord: FfiConverterRust
     }
 
     public static func write(_ value: LensCorrectionCoefficientsRecord, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.matchedModel, into: &buf)
         FfiConverterSequenceFloat.write(value.distortion, into: &buf)
         FfiConverterSequenceFloat.write(value.tca, into: &buf)
         FfiConverterSequenceFloat.write(value.vignetting, into: &buf)

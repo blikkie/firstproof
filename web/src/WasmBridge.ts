@@ -63,6 +63,7 @@ export type CurvePoint = CurvePointRecord;
 export type EvaluatedLut = AllCurvesLutRecord;
 
 export interface LensCorrectionCoefficients {
+  matched_model?: string | null;
   distortion: number[];
   tca: number[];
   vignetting: number[];

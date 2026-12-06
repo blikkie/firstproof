@@ -130,7 +130,7 @@ else
                 if [[ "$file" =~ ^firstproof-engine/ ]]; then
                     RUN_WASM=1
                 fi
-                if [[ "$file" =~ ^firstproof-core/src/(ffi/|uniffi/|db/mod\.rs|lib\.rs) || "$file" =~ ^firstproof-engine/src/(settings\.rs|catalog/|modes\.rs) ]]; then
+                if [[ "$file" =~ ^firstproof-core/src/(ffi/|uniffi/|db/mod\.rs|lib\.rs) || "$file" =~ ^firstproof-engine/src/(settings\.rs|catalog/|modes\.rs|lensfun/) ]]; then
                     RUN_SWIFT=1
                     RUN_ANDROID=1
                 fi
