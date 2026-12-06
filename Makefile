@@ -2,7 +2,7 @@
 
 ARCH := $(shell uname -m)
 UNAME_S := $(shell uname -s)
-VERSION ?= 0.9.0
+VERSION ?= 0.10.0
 ifeq ($(UNAME_S),Darwin)
 	HOST_DYLIB_EXT := dylib
 	ifeq ($(ARCH),arm64)

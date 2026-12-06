@@ -57,20 +57,20 @@ def bump_all(next_version: str):
     # 1. Root Cargo.toml
     def root_cargo(txt):
         return re.sub(
-            r'(\[workspace\.package\][\s\S]*?version\s*=\s*)"([^"]+)"',
+            r'(\[workspace\.package\](?:\n(?!\[)[^\n]*)*\nversion\s*=\s*)"([^"]+)"',
             rf'\g<1>"{next_version}"',
             txt,
             count=1
         )
     update_file(ROOT_DIR / "Cargo.toml", root_cargo)
 
-    # 2. Member crates Cargo.toml
+    # 2. Member crates Cargo.toml (skip crates inheriting version.workspace = true)
     member_crates = ["firstproof-core", "firstproof-engine", "firstproof-wasm"]
     for crate in member_crates:
         crate_toml = ROOT_DIR / crate / "Cargo.toml"
         def crate_fn(txt):
             return re.sub(
-                r'(\[package\][\s\S]*?version\s*=\s*)"([^"]+)"',
+                r'(\[package\](?:\n(?!\[)[^\n]*)*\nversion\s*=\s*)"([^"]+)"',
                 rf'\g<1>"{next_version}"',
                 txt,
                 count=1
