@@ -9,6 +9,7 @@ public struct LibrarySidebarView: View {
     @State private var isDropTargeted: Bool = false
     @State private var dropTargetedAlbumId: Int64? = nil
     @AppStorage("sidebarAlbumsExpanded") private var isAlbumsExpanded: Bool = true
+    @AppStorage("sidebarSmartAlbumsExpanded") private var isSmartAlbumsExpanded: Bool = true
     @AppStorage("sidebarCamerasExpanded") private var isCamerasExpanded: Bool = true
     @State private var showAllCameras: Bool = false
     
@@ -27,7 +28,7 @@ public struct LibrarySidebarView: View {
                             .foregroundColor(.secondary)
                             .padding(.horizontal, 12)
                         
-                        let isMainSelected = viewModel.currentScope == .mainLibrary && viewModel.activeAlbumId == nil
+                        let isMainSelected = viewModel.currentScope == .mainLibrary && viewModel.activeAlbumId == nil && viewModel.activeSmartAlbumId == nil
                         let hasNoSidebarFilters = viewModel.ratingFilter == nil && viewModel.statusFilter == nil && viewModel.cameraFilter == nil
                         
                         Button(action: {
@@ -261,6 +262,106 @@ public struct LibrarySidebarView: View {
                                 Divider()
                                 Button("Delete Album", role: .destructive) {
                                     viewModel.deleteAlbum(id: album.id)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Divider()
+                .padding(.horizontal, 8)
+
+            // MARK: - 2.4 Smart Albums Section
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Button(action: {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            isSmartAlbumsExpanded.toggle()
+                        }
+                    }) {
+                        HStack(spacing: 4) {
+                            Image(systemName: isSmartAlbumsExpanded ? "chevron.down" : "chevron.right")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundColor(.secondary)
+                                .frame(width: 10)
+                            Text("SMART ALBUMS (\(viewModel.smartAlbums.count))")
+                                .font(.caption2)
+                                .fontWeight(.bold)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer()
+
+                    Button(action: {
+                        viewModel.presentNewSmartAlbumSheet()
+                    }) {
+                        Image(systemName: "plus.circle.fill")
+                            .font(.subheadline)
+                            .foregroundColor(.accentColor)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Create New Smart Album")
+                }
+                .padding(.horizontal, 12)
+
+                if isSmartAlbumsExpanded {
+                    if viewModel.smartAlbums.isEmpty {
+                        Button(action: {
+                            viewModel.presentNewSmartAlbumSheet()
+                        }) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "gearshape.2")
+                                Text("New Smart Album...")
+                            }
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 4)
+                    } else {
+                        ForEach(viewModel.smartAlbums, id: \.id) { smartAlbum in
+                            let isSmartSelected = viewModel.activeSmartAlbumId == smartAlbum.id
+                            Button(action: {
+                                viewModel.openSmartAlbum(smartAlbum.id)
+                            }) {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "gearshape.2.fill")
+                                        .foregroundColor(isSmartSelected ? .accentColor : .secondary)
+                                        .font(.caption)
+                                    Text(smartAlbum.name)
+                                        .font(.subheadline)
+                                        .fontWeight(isSmartSelected ? .semibold : .regular)
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
+                                    Spacer()
+                                    Text("\(smartAlbum.matchCount)")
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(isSmartSelected ? Color.accentColor.opacity(0.18) : Color.clear)
+                                .cornerRadius(6)
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.horizontal, 4)
+                            .contextMenu {
+                                Button("Edit Rules...") {
+                                    viewModel.presentEditSmartAlbumSheet(smartAlbum)
+                                }
+                                Button("Duplicate Smart Album") {
+                                    if let copy = viewModel.duplicateSmartAlbum(smartAlbum) {
+                                        viewModel.openSmartAlbum(copy.id)
+                                    }
+                                }
+                                Divider()
+                                Button("Delete Smart Album", role: .destructive) {
+                                    viewModel.deleteSmartAlbum(id: smartAlbum.id)
                                 }
                             }
                         }
@@ -579,6 +680,10 @@ public struct LibrarySidebarView: View {
             AlbumEditorSheetView()
                 .environment(viewModel)
         }
+        .sheet(isPresented: $bindableViewModel.isSmartAlbumEditorPresented) {
+            SmartAlbumEditorSheetView()
+                .environment(viewModel)
+        }
         .alert(
             "Reset Custom Sequence?",
             isPresented: Binding(
@@ -611,7 +716,7 @@ private struct SessionItemRowView: View {
     }
     
     private var isSelected: Bool {
-        viewModel.currentScope == .session(folderPath: folderPath) && viewModel.activeAlbumId == nil
+        viewModel.currentScope == .session(folderPath: folderPath) && viewModel.activeAlbumId == nil && viewModel.activeSmartAlbumId == nil
     }
     
     private var isExt: Bool {

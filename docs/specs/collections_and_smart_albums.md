@@ -1,6 +1,6 @@
 # Tech Spec: Manual Albums, Custom Print Sequencing & Dynamic Smart Albums (Story 5.3 Increments 2–3)
 
-## Status: Approved — Increment 2 Complete; Increment 3 Pending
+## Status: Complete (Increments 2–3)
 **Scope**: `firstproof-engine`, `firstproof-core`, `firstproof-wasm`, `FirstProofApp`, `web/` (XMP preservation), `docs/adr/`
 **Related Docs**:
 - [ADR-0005: XMP Sidecars as Archival Truth, SQLite as Ephemeral Index](../adr/0005-xmp-sidecars-archival-truth-sqlite-ephemeral-index.md)

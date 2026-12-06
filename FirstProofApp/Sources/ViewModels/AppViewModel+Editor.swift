@@ -391,6 +391,7 @@ extension AppViewModel {
                 }
                 syncXmp(for: target.path, rating: targetRating, status: nil, edits: nil)
             }
+            refreshSmartAlbumsIfPresent()
             
         case .status(let targets):
             guard let db = db else { return }
@@ -405,6 +406,7 @@ extension AppViewModel {
                 }
                 syncXmp(for: target.path, rating: nil, status: targetStatus, edits: nil)
             }
+            refreshSmartAlbumsIfPresent()
         }
     }
     

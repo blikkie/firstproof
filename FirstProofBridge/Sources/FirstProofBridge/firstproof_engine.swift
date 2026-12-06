@@ -1743,6 +1743,130 @@ public func FfiConverterTypeRawLinearResultRecord_lower(_ value: RawLinearResult
 }
 
 
+public struct SmartAlbumQuery: Equatable, Hashable {
+    public var matchMode: MatchMode
+    public var rules: [PredicateRule]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(matchMode: MatchMode, rules: [PredicateRule]) {
+        self.matchMode = matchMode
+        self.rules = rules
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SmartAlbumQuery: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSmartAlbumQuery: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SmartAlbumQuery {
+        return
+            try SmartAlbumQuery(
+                matchMode: FfiConverterTypeMatchMode.read(from: &buf), 
+                rules: FfiConverterSequenceTypePredicateRule.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SmartAlbumQuery, into buf: inout [UInt8]) {
+        FfiConverterTypeMatchMode.write(value.matchMode, into: &buf)
+        FfiConverterSequenceTypePredicateRule.write(value.rules, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSmartAlbumQuery_lift(_ buf: RustBuffer) throws -> SmartAlbumQuery {
+    return try FfiConverterTypeSmartAlbumQuery.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSmartAlbumQuery_lower(_ value: SmartAlbumQuery) -> RustBuffer {
+    return FfiConverterTypeSmartAlbumQuery.lower(value)
+}
+
+
+public struct SmartAlbumRecord: Equatable, Hashable {
+    public var id: Int64
+    public var name: String
+    public var query: SmartAlbumQuery
+    public var matchCount: UInt32
+    public var createdAt: Int64
+    public var updatedAt: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: Int64, name: String, query: SmartAlbumQuery, matchCount: UInt32, createdAt: Int64, updatedAt: Int64) {
+        self.id = id
+        self.name = name
+        self.query = query
+        self.matchCount = matchCount
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SmartAlbumRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSmartAlbumRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SmartAlbumRecord {
+        return
+            try SmartAlbumRecord(
+                id: FfiConverterInt64.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                query: FfiConverterTypeSmartAlbumQuery.read(from: &buf), 
+                matchCount: FfiConverterUInt32.read(from: &buf), 
+                createdAt: FfiConverterInt64.read(from: &buf), 
+                updatedAt: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SmartAlbumRecord, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterTypeSmartAlbumQuery.write(value.query, into: &buf)
+        FfiConverterUInt32.write(value.matchCount, into: &buf)
+        FfiConverterInt64.write(value.createdAt, into: &buf)
+        FfiConverterInt64.write(value.updatedAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSmartAlbumRecord_lift(_ buf: RustBuffer) throws -> SmartAlbumRecord {
+    return try FfiConverterTypeSmartAlbumRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSmartAlbumRecord_lower(_ value: SmartAlbumRecord) -> RustBuffer {
+    return FfiConverterTypeSmartAlbumRecord.lower(value)
+}
+
+
 public struct ToneCurvesRecord: Equatable, Hashable {
     public var master: [CurvePointRecord]
     public var red: [CurvePointRecord]
@@ -2598,6 +2722,72 @@ public func FfiConverterTypeEnlargerFilterMode_lower(_ value: EnlargerFilterMode
 
 
 
+public enum EqualityOp: Equatable, Hashable {
+    
+    case `is`
+    case isNot
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension EqualityOp: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEqualityOp: FfiConverterRustBuffer {
+    typealias SwiftType = EqualityOp
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EqualityOp {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .`is`
+        
+        case 2: return .isNot
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: EqualityOp, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .`is`:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .isNot:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEqualityOp_lift(_ buf: RustBuffer) throws -> EqualityOp {
+    return try FfiConverterTypeEqualityOp.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEqualityOp_lower(_ value: EqualityOp) -> RustBuffer {
+    return FfiConverterTypeEqualityOp.lower(value)
+}
+
+
+
+
 public enum ExportColorSpace: Equatable, Hashable {
     
     case srgb
@@ -2725,6 +2915,312 @@ public func FfiConverterTypeExportRenderingIntent_lift(_ buf: RustBuffer) throws
 #endif
 public func FfiConverterTypeExportRenderingIntent_lower(_ value: ExportRenderingIntent) -> RustBuffer {
     return FfiConverterTypeExportRenderingIntent.lower(value)
+}
+
+
+
+
+public enum MatchMode: Equatable, Hashable {
+    
+    case all
+    case any
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MatchMode: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMatchMode: FfiConverterRustBuffer {
+    typealias SwiftType = MatchMode
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MatchMode {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .all
+        
+        case 2: return .any
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: MatchMode, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .all:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .any:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMatchMode_lift(_ buf: RustBuffer) throws -> MatchMode {
+    return try FfiConverterTypeMatchMode.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMatchMode_lower(_ value: MatchMode) -> RustBuffer {
+    return FfiConverterTypeMatchMode.lower(value)
+}
+
+
+
+
+public enum NumericOp: Equatable, Hashable {
+    
+    case eq
+    case gte
+    case lte
+    case unrated
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension NumericOp: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNumericOp: FfiConverterRustBuffer {
+    typealias SwiftType = NumericOp
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NumericOp {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .eq
+        
+        case 2: return .gte
+        
+        case 3: return .lte
+        
+        case 4: return .unrated
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: NumericOp, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .eq:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .gte:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .lte:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .unrated:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNumericOp_lift(_ buf: RustBuffer) throws -> NumericOp {
+    return try FfiConverterTypeNumericOp.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNumericOp_lower(_ value: NumericOp) -> RustBuffer {
+    return FfiConverterTypeNumericOp.lower(value)
+}
+
+
+
+
+public enum PredicateRule: Equatable, Hashable {
+    
+    case rating(op: NumericOp, value: Int32
+    )
+    case status(op: EqualityOp, value: String
+    )
+    case camera(op: StringMatchOp, value: String
+    )
+    case lens(op: StringMatchOp, value: String
+    )
+    case focalLength(minMm: Float?, maxMm: Float?
+    )
+    case captureDate(startUnix: Int64?, endUnix: Int64?
+    )
+    case hasEdits(value: Bool
+    )
+    case rawOnly(value: Bool
+    )
+    case keyword(op: StringMatchOp, value: String
+    )
+    case inAlbum(albumName: String, negate: Bool
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PredicateRule: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePredicateRule: FfiConverterRustBuffer {
+    typealias SwiftType = PredicateRule
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PredicateRule {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .rating(op: try FfiConverterTypeNumericOp.read(from: &buf), value: try FfiConverterInt32.read(from: &buf)
+        )
+        
+        case 2: return .status(op: try FfiConverterTypeEqualityOp.read(from: &buf), value: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .camera(op: try FfiConverterTypeStringMatchOp.read(from: &buf), value: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 4: return .lens(op: try FfiConverterTypeStringMatchOp.read(from: &buf), value: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 5: return .focalLength(minMm: try FfiConverterOptionFloat.read(from: &buf), maxMm: try FfiConverterOptionFloat.read(from: &buf)
+        )
+        
+        case 6: return .captureDate(startUnix: try FfiConverterOptionInt64.read(from: &buf), endUnix: try FfiConverterOptionInt64.read(from: &buf)
+        )
+        
+        case 7: return .hasEdits(value: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 8: return .rawOnly(value: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 9: return .keyword(op: try FfiConverterTypeStringMatchOp.read(from: &buf), value: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 10: return .inAlbum(albumName: try FfiConverterString.read(from: &buf), negate: try FfiConverterBool.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PredicateRule, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .rating(op,value):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypeNumericOp.write(op, into: &buf)
+            FfiConverterInt32.write(value, into: &buf)
+            
+        
+        case let .status(op,value):
+            writeInt(&buf, Int32(2))
+            FfiConverterTypeEqualityOp.write(op, into: &buf)
+            FfiConverterString.write(value, into: &buf)
+            
+        
+        case let .camera(op,value):
+            writeInt(&buf, Int32(3))
+            FfiConverterTypeStringMatchOp.write(op, into: &buf)
+            FfiConverterString.write(value, into: &buf)
+            
+        
+        case let .lens(op,value):
+            writeInt(&buf, Int32(4))
+            FfiConverterTypeStringMatchOp.write(op, into: &buf)
+            FfiConverterString.write(value, into: &buf)
+            
+        
+        case let .focalLength(minMm,maxMm):
+            writeInt(&buf, Int32(5))
+            FfiConverterOptionFloat.write(minMm, into: &buf)
+            FfiConverterOptionFloat.write(maxMm, into: &buf)
+            
+        
+        case let .captureDate(startUnix,endUnix):
+            writeInt(&buf, Int32(6))
+            FfiConverterOptionInt64.write(startUnix, into: &buf)
+            FfiConverterOptionInt64.write(endUnix, into: &buf)
+            
+        
+        case let .hasEdits(value):
+            writeInt(&buf, Int32(7))
+            FfiConverterBool.write(value, into: &buf)
+            
+        
+        case let .rawOnly(value):
+            writeInt(&buf, Int32(8))
+            FfiConverterBool.write(value, into: &buf)
+            
+        
+        case let .keyword(op,value):
+            writeInt(&buf, Int32(9))
+            FfiConverterTypeStringMatchOp.write(op, into: &buf)
+            FfiConverterString.write(value, into: &buf)
+            
+        
+        case let .inAlbum(albumName,negate):
+            writeInt(&buf, Int32(10))
+            FfiConverterString.write(albumName, into: &buf)
+            FfiConverterBool.write(negate, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePredicateRule_lift(_ buf: RustBuffer) throws -> PredicateRule {
+    return try FfiConverterTypePredicateRule.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePredicateRule_lower(_ value: PredicateRule) -> RustBuffer {
+    return FfiConverterTypePredicateRule.lower(value)
 }
 
 
@@ -3035,6 +3531,79 @@ public func FfiConverterTypeScaleMode_lift(_ buf: RustBuffer) throws -> ScaleMod
 #endif
 public func FfiConverterTypeScaleMode_lower(_ value: ScaleMode) -> RustBuffer {
     return FfiConverterTypeScaleMode.lower(value)
+}
+
+
+
+
+public enum StringMatchOp: Equatable, Hashable {
+    
+    case contains
+    case equals
+    case notContains
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension StringMatchOp: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStringMatchOp: FfiConverterRustBuffer {
+    typealias SwiftType = StringMatchOp
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StringMatchOp {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .contains
+        
+        case 2: return .equals
+        
+        case 3: return .notContains
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: StringMatchOp, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .contains:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .equals:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .notContains:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStringMatchOp_lift(_ buf: RustBuffer) throws -> StringMatchOp {
+    return try FfiConverterTypeStringMatchOp.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStringMatchOp_lower(_ value: StringMatchOp) -> RustBuffer {
+    return FfiConverterTypeStringMatchOp.lower(value)
 }
 
 
@@ -3479,6 +4048,31 @@ fileprivate struct FfiConverterSequenceTypeCurvePointRecord: FfiConverterRustBuf
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCurvePointRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePredicateRule: FfiConverterRustBuffer {
+    typealias SwiftType = [PredicateRule]
+
+    public static func write(_ value: [PredicateRule], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePredicateRule.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PredicateRule] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PredicateRule]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePredicateRule.read(from: &buf))
         }
         return seq
     }

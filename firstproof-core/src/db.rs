@@ -1,6 +1,11 @@
-use firstproof_engine::{AlbumRecord, CatalogSortOrder, CollectionMembership};
+use firstproof_engine::{
+    normalize_catalog_status, AlbumRecord, CatalogSortOrder, CollectionMembership, EqualityOp,
+    MatchMode, NumericOp, PredicateRule, SmartAlbumQuery, SmartAlbumRecord, StringMatchOp,
+    RAW_SENSOR_EXTENSIONS,
+};
 use rayon::prelude::*;
-use rusqlite::{params, Connection, OptionalExtension, Result};
+use rusqlite::types::Value as SqlValue;
+use rusqlite::{params, params_from_iter, Connection, OptionalExtension, Result, Row};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -23,12 +28,19 @@ const INDEX_CHUNK_SIZE: usize = 150;
 struct CollectionsManifest {
     version: u32,
     albums: Vec<AlbumManifestEntry>,
+    smart_albums: Vec<SmartAlbumManifestEntry>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct AlbumManifestEntry {
     name: String,
     description: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct SmartAlbumManifestEntry {
+    name: String,
+    query: SmartAlbumQuery,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -153,8 +165,8 @@ impl Database {
             db_path: Some(db_path.to_path_buf()),
         };
         db.init_schema()?;
-        if let Err(err) = db.restore_album_descriptions_from_manifest() {
-            eprintln!("Warning: failed to restore album descriptions from manifest: {err}");
+        if let Err(err) = db.restore_from_collections_manifest() {
+            eprintln!("Warning: failed to restore collections from manifest: {err}");
         }
 
         // If a legacy LumenBox catalog exists, migrate records safely using pure SQL ATTACH
@@ -289,7 +301,15 @@ impl Database {
              CREATE INDEX IF NOT EXISTS idx_album_photos_order
                  ON album_photos(album_id, position ASC, file_path ASC);
              CREATE INDEX IF NOT EXISTS idx_album_photos_file_path
-                 ON album_photos(file_path);",
+                 ON album_photos(file_path);
+
+             CREATE TABLE IF NOT EXISTS smart_albums (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                 query_json TEXT NOT NULL,
+                 created_at INTEGER NOT NULL,
+                 updated_at INTEGER NOT NULL
+             );",
         )?;
         let _ = conn.execute("ALTER TABLE albums ADD COLUMN description TEXT;", []);
 
@@ -637,7 +657,9 @@ impl Database {
             }
         }
 
-        let _ = self.restore_album_descriptions_from_manifest();
+        if let Err(err) = self.restore_from_collections_manifest() {
+            eprintln!("Warning: failed to restore collections from manifest: {err}");
+        }
 
         Ok(total_candidates)
     }
@@ -975,36 +997,7 @@ impl Database {
              FROM photos ORDER BY taken_time DESC, file_name ASC",
         )?;
 
-        let photo_iter = stmt.query_map([], |row| {
-            Ok(PhotoRecord {
-                id: row.get(0)?,
-                file_path: row.get(1)?,
-                file_name: row.get(2)?,
-                file_size: row.get(3)?,
-                modified_time: row.get(4)?,
-                camera_make: row.get(5)?,
-                camera_model: row.get(6)?,
-                lens_model: row.get(7)?,
-                iso: row.get(8)?,
-                aperture: row.get(9)?,
-                shutter_speed: row.get(10)?,
-                focal_length: row.get(11)?,
-                taken_time: row.get(12)?,
-                latitude: row.get(13)?,
-                longitude: row.get(14)?,
-                title: row.get(15)?,
-                description: row.get(16)?,
-                creator: row.get(17)?,
-                copyright: row.get(18)?,
-                keywords: row.get(19)?,
-                rating: row.get(20)?,
-                status: row.get(21)?,
-                has_xmp: row.get::<_, i32>(22)? != 0,
-                has_takeout: row.get::<_, i32>(23)? != 0,
-                created_at: row.get(24)?,
-                updated_at: row.get(25)?,
-            })
-        })?;
+        let photo_iter = stmt.query_map([], photo_record_from_row)?;
 
         let mut photos = Vec::new();
         for p in photo_iter {
@@ -1083,7 +1076,7 @@ impl Database {
         let Some(manifest_path) = self.collections_manifest_path() else {
             return Ok(());
         };
-        let albums = {
+        let (albums, smart_albums) = {
             let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
             let mut stmt = conn
                 .prepare("SELECT name, description FROM albums ORDER BY LOWER(name) ASC")
@@ -1100,12 +1093,32 @@ impl Database {
             for row in rows.flatten() {
                 list.push(row);
             }
-            list
+            drop(stmt);
+
+            let mut stmt_smart = conn
+                .prepare("SELECT name, query_json FROM smart_albums ORDER BY LOWER(name) ASC")
+                .map_err(std::io::Error::other)?;
+            let smart_rows = stmt_smart
+                .query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
+                .map_err(std::io::Error::other)?;
+            let mut smart_list = Vec::new();
+            for item in smart_rows.flatten() {
+                if let Ok(query) = serde_json::from_str::<SmartAlbumQuery>(&item.1) {
+                    smart_list.push(SmartAlbumManifestEntry {
+                        name: item.0,
+                        query,
+                    });
+                }
+            }
+            (list, smart_list)
         };
 
         let manifest = CollectionsManifest {
-            version: 1,
+            version: 2,
             albums,
+            smart_albums,
         };
         if let Some(parent) = manifest_path.parent() {
             fs::create_dir_all(parent)?;
@@ -1117,7 +1130,7 @@ impl Database {
         Ok(())
     }
 
-    fn restore_album_descriptions_from_manifest(&self) -> Result<()> {
+    fn restore_from_collections_manifest(&self) -> Result<()> {
         let Some(manifest_path) = self.collections_manifest_path() else {
             return Ok(());
         };
@@ -1127,17 +1140,31 @@ impl Database {
         let Ok(manifest) = serde_json::from_str::<CollectionsManifest>(&raw) else {
             return Ok(());
         };
+        let now = current_timestamp();
         let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let tx = conn.transaction()?;
         {
-            let mut stmt = tx.prepare_cached(
+            let mut stmt_album = tx.prepare_cached(
                 "UPDATE albums SET description = ?1 WHERE name = ?2 AND (description IS NULL OR description = '')",
             )?;
             for entry in manifest.albums {
                 if let Some(desc) = entry.description {
                     if !desc.trim().is_empty() {
-                        stmt.execute(params![desc, entry.name])?;
+                        stmt_album.execute(params![desc, entry.name])?;
                     }
+                }
+            }
+
+            let mut stmt_smart = tx.prepare_cached(
+                "INSERT OR IGNORE INTO smart_albums (name, query_json, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)",
+            )?;
+            for entry in manifest.smart_albums {
+                let trimmed = entry.name.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                if let Ok(query_json) = serde_json::to_string(&entry.query) {
+                    stmt_smart.execute(params![trimmed, query_json, now])?;
                 }
             }
         }
@@ -1246,6 +1273,41 @@ impl Database {
                     .map_err(|e| e.to_string())?;
                 for r in rows.flatten() {
                     paths.push(r);
+                }
+                drop(stmt);
+
+                // Propagate renamed album to any InAlbum Smart Album predicates
+                let mut stmt_smart = conn
+                    .prepare("SELECT id, query_json FROM smart_albums")
+                    .map_err(|e| e.to_string())?;
+                let smart_rows = stmt_smart
+                    .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))
+                    .map_err(|e| e.to_string())?;
+                let mut updates: Vec<(i64, String)> = Vec::new();
+                for row in smart_rows.flatten() {
+                    if let Ok(mut q) = serde_json::from_str::<SmartAlbumQuery>(&row.1) {
+                        let mut dirty = false;
+                        for rule in &mut q.rules {
+                            if let PredicateRule::InAlbum { album_name, .. } = rule {
+                                if album_name.trim().eq_ignore_ascii_case(&old_name) {
+                                    *album_name = trimmed.to_string();
+                                    dirty = true;
+                                }
+                            }
+                        }
+                        if dirty {
+                            if let Ok(updated_json) = serde_json::to_string(&q) {
+                                updates.push((row.0, updated_json));
+                            }
+                        }
+                    }
+                }
+                drop(stmt_smart);
+                for (sa_id, updated_json) in updates {
+                    let _ = conn.execute(
+                        "UPDATE smart_albums SET query_json = ?1, updated_at = ?2 WHERE id = ?3",
+                        params![updated_json, now, sa_id],
+                    );
                 }
             }
             (old_name, paths)
@@ -1568,41 +1630,186 @@ impl Database {
              ORDER BY ap.position ASC, p.file_path ASC",
         )?;
 
-        let photo_iter = stmt.query_map(params![album_id], |row| {
-            Ok(PhotoRecord {
-                id: row.get(0)?,
-                file_path: row.get(1)?,
-                file_name: row.get(2)?,
-                file_size: row.get(3)?,
-                modified_time: row.get(4)?,
-                camera_make: row.get(5)?,
-                camera_model: row.get(6)?,
-                lens_model: row.get(7)?,
-                iso: row.get(8)?,
-                aperture: row.get(9)?,
-                shutter_speed: row.get(10)?,
-                focal_length: row.get(11)?,
-                taken_time: row.get(12)?,
-                latitude: row.get(13)?,
-                longitude: row.get(14)?,
-                title: row.get(15)?,
-                description: row.get(16)?,
-                creator: row.get(17)?,
-                copyright: row.get(18)?,
-                keywords: row.get(19)?,
-                rating: row.get(20)?,
-                status: row.get(21)?,
-                has_xmp: row.get::<_, i32>(22)? != 0,
-                has_takeout: row.get::<_, i32>(23)? != 0,
-                created_at: row.get(24)?,
-                updated_at: row.get(25)?,
-            })
-        })?;
+        let photo_iter = stmt.query_map(params![album_id], photo_record_from_row)?;
 
         let mut photos = Vec::new();
         for p in photo_iter {
             photos.push(p?);
         }
+        Ok(photos)
+    }
+
+    pub fn get_distinct_lenses(&self) -> Result<Vec<String>> {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = conn.prepare(
+            "SELECT DISTINCT TRIM(lens_model)
+             FROM photos
+             WHERE lens_model IS NOT NULL AND TRIM(lens_model) != ''
+             ORDER BY LOWER(TRIM(lens_model)) ASC",
+        )?;
+        let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+        let mut lenses = Vec::new();
+        for row in rows {
+            lenses.push(row?);
+        }
+        Ok(lenses)
+    }
+
+    pub fn list_smart_albums(&self) -> Result<Vec<SmartAlbumRecord>> {
+        let raw_rows: Vec<(i64, String, String, i64, i64)> = {
+            let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            let mut stmt = conn.prepare(
+                "SELECT id, name, query_json, created_at, updated_at
+                 FROM smart_albums
+                 ORDER BY LOWER(name) ASC, name ASC",
+            )?;
+            let rows = stmt.query_map([], |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                ))
+            })?;
+            let mut list = Vec::new();
+            for row in rows {
+                list.push(row?);
+            }
+            list
+        };
+
+        let mut records = Vec::with_capacity(raw_rows.len());
+        for (id, name, query_json, created_at, updated_at) in raw_rows {
+            let query: SmartAlbumQuery = serde_json::from_str(&query_json).unwrap_or(SmartAlbumQuery {
+                match_mode: MatchMode::All,
+                rules: Vec::new(),
+            });
+            let match_count = self.count_smart_album_matches(&query, false).unwrap_or(0);
+            records.push(SmartAlbumRecord {
+                id,
+                name,
+                query,
+                match_count,
+                created_at,
+                updated_at,
+            });
+        }
+        Ok(records)
+    }
+
+    pub fn save_smart_album(
+        &self,
+        id: Option<i64>,
+        name: &str,
+        query: &SmartAlbumQuery,
+    ) -> std::result::Result<SmartAlbumRecord, String> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            return Err("Smart album name cannot be empty".to_string());
+        }
+        let query_json =
+            serde_json::to_string(query).map_err(|e| format!("Failed to encode smart album query: {e}"))?;
+        let now = current_timestamp();
+
+        let (saved_id, created_at) = {
+            let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(existing_id) = id {
+                let updated = conn
+                    .execute(
+                        "UPDATE smart_albums SET name = ?1, query_json = ?2, updated_at = ?3 WHERE id = ?4",
+                        params![trimmed, query_json, now, existing_id],
+                    )
+                    .map_err(|e| format!("Failed to update smart album '{}': {}", trimmed, e))?;
+                if updated == 0 {
+                    return Err(format!("Smart album {} not found", existing_id));
+                }
+                let created: i64 = conn
+                    .query_row(
+                        "SELECT created_at FROM smart_albums WHERE id = ?1",
+                        params![existing_id],
+                        |r| r.get(0),
+                    )
+                    .unwrap_or(now);
+                (existing_id, created)
+            } else {
+                conn.execute(
+                    "INSERT INTO smart_albums (name, query_json, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)",
+                    params![trimmed, query_json, now],
+                )
+                .map_err(|e| format!("Failed to create smart album '{}': {}", trimmed, e))?;
+                (conn.last_insert_rowid(), now)
+            }
+        };
+
+        if let Err(err) = self.write_collections_manifest() {
+            eprintln!("Warning: failed to write collections manifest: {err}");
+        }
+        let match_count = self.count_smart_album_matches(query, false).unwrap_or(0);
+        Ok(SmartAlbumRecord {
+            id: saved_id,
+            name: trimmed.to_string(),
+            query: query.clone(),
+            match_count,
+            created_at,
+            updated_at: now,
+        })
+    }
+
+    pub fn delete_smart_album(&self, smart_album_id: i64) -> std::result::Result<(), String> {
+        {
+            let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            conn.execute(
+                "DELETE FROM smart_albums WHERE id = ?1",
+                params![smart_album_id],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        if let Err(err) = self.write_collections_manifest() {
+            eprintln!("Warning: failed to write collections manifest: {err}");
+        }
+        Ok(())
+    }
+
+    pub fn count_smart_album_matches(&self, query: &SmartAlbumQuery, raw_only: bool) -> Result<u32> {
+        let (where_sql, bind_params) = compile_smart_album_where(query, raw_only);
+        let sql = format!("SELECT COUNT(*) FROM photos p WHERE {where_sql}");
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = conn.prepare(&sql)?;
+        let count: i64 = stmt.query_row(params_from_iter(bind_params), |row| row.get(0))?;
+        Ok(count.max(0) as u32)
+    }
+
+    pub fn query_smart_album(
+        &self,
+        query: &SmartAlbumQuery,
+        raw_only: bool,
+        sort_order: CatalogSortOrder,
+    ) -> Result<Vec<PhotoRecord>> {
+        let (where_sql, bind_params) = compile_smart_album_where(query, raw_only);
+        let sql = format!(
+            "SELECT p.id, p.file_path, p.file_name, p.file_size, p.modified_time,
+                    p.camera_make, p.camera_model, p.lens_model, p.iso, p.aperture, p.shutter_speed, p.focal_length,
+                    p.taken_time, p.latitude, p.longitude, p.title, p.description, p.creator, p.copyright, p.keywords, p.rating, p.status,
+                    p.has_xmp, p.has_takeout, p.created_at, p.updated_at
+             FROM photos p
+             WHERE {where_sql}"
+        );
+        let mut photos = {
+            let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            let mut stmt = conn.prepare(&sql)?;
+            let photo_iter = stmt.query_map(params_from_iter(bind_params), photo_record_from_row)?;
+            let mut list = Vec::new();
+            for row in photo_iter {
+                list.push(row?);
+            }
+            list
+        };
+        let resolved_sort = match sort_order {
+            CatalogSortOrder::CustomSequence => CatalogSortOrder::DateNewest,
+            other => other,
+        };
+        sort_photo_records(&mut photos, resolved_sort, &[]);
         Ok(photos)
     }
 
@@ -3512,6 +3719,215 @@ pub fn sort_photo_records(
     }
 }
 
+fn photo_record_from_row(row: &Row<'_>) -> Result<PhotoRecord> {
+    Ok(PhotoRecord {
+        id: row.get(0)?,
+        file_path: row.get(1)?,
+        file_name: row.get(2)?,
+        file_size: row.get(3)?,
+        modified_time: row.get(4)?,
+        camera_make: row.get(5)?,
+        camera_model: row.get(6)?,
+        lens_model: row.get(7)?,
+        iso: row.get(8)?,
+        aperture: row.get(9)?,
+        shutter_speed: row.get(10)?,
+        focal_length: row.get(11)?,
+        taken_time: row.get(12)?,
+        latitude: row.get(13)?,
+        longitude: row.get(14)?,
+        title: row.get(15)?,
+        description: row.get(16)?,
+        creator: row.get(17)?,
+        copyright: row.get(18)?,
+        keywords: row.get(19)?,
+        rating: row.get(20)?,
+        status: row.get(21)?,
+        has_xmp: row.get::<_, i32>(22)? != 0,
+        has_takeout: row.get::<_, i32>(23)? != 0,
+        created_at: row.get(24)?,
+        updated_at: row.get(25)?,
+    })
+}
+
+fn sql_is_raw_expr(file_name_col: &str) -> String {
+    let checks: Vec<String> = RAW_SENSOR_EXTENSIONS
+        .iter()
+        .map(|ext| format!("LOWER(COALESCE({file_name_col}, '')) LIKE '%.{ext}'"))
+        .collect();
+    format!("({})", checks.join(" OR "))
+}
+
+fn compile_string_match_clause(
+    trimmed_expr: &str,
+    op: StringMatchOp,
+    raw_value: &str,
+    params: &mut Vec<SqlValue>,
+) -> String {
+    let needle = raw_value.trim();
+    if needle.is_empty() {
+        return "1 = 1".to_string();
+    }
+    params.push(SqlValue::Text(needle.to_ascii_lowercase()));
+    match op {
+        StringMatchOp::Contains => format!("INSTR(LOWER({trimmed_expr}), ?) > 0"),
+        StringMatchOp::Equals => format!("LOWER({trimmed_expr}) = ?"),
+        StringMatchOp::NotContains => format!("INSTR(LOWER({trimmed_expr}), ?) = 0"),
+    }
+}
+
+fn compile_predicate_rule(rule: &PredicateRule, params: &mut Vec<SqlValue>) -> String {
+    match rule {
+        PredicateRule::Rating { op, value } => match op {
+            NumericOp::Unrated => "COALESCE(p.rating, 0) = 0".to_string(),
+            NumericOp::Eq => {
+                params.push(SqlValue::Integer(*value as i64));
+                "COALESCE(p.rating, 0) = ?".to_string()
+            }
+            NumericOp::Gte => {
+                params.push(SqlValue::Integer(*value as i64));
+                "COALESCE(p.rating, 0) >= ?".to_string()
+            }
+            NumericOp::Lte => {
+                params.push(SqlValue::Integer(*value as i64));
+                "COALESCE(p.rating, 0) <= ?".to_string()
+            }
+        },
+        PredicateRule::Status { op, value } => {
+            let target = normalize_catalog_status(value);
+            params.push(SqlValue::Text(target.to_string()));
+            let normalized_col = "CASE WHEN LOWER(TRIM(COALESCE(p.status, ''))) = 'pick' THEN 'pick' WHEN LOWER(TRIM(COALESCE(p.status, ''))) = 'reject' THEN 'reject' ELSE 'none' END";
+            match op {
+                EqualityOp::Is => format!("({normalized_col}) = ?"),
+                EqualityOp::IsNot => format!("({normalized_col}) != ?"),
+            }
+        }
+        PredicateRule::Camera { op, value } => {
+            let camera_expr = "CASE \
+                WHEN TRIM(COALESCE(p.camera_make, '')) != '' AND TRIM(COALESCE(p.camera_model, '')) != '' THEN \
+                    CASE WHEN INSTR(LOWER(TRIM(p.camera_model)), LOWER(TRIM(p.camera_make))) > 0 \
+                         THEN TRIM(p.camera_model) \
+                         ELSE TRIM(p.camera_make) || ' ' || TRIM(p.camera_model) \
+                    END \
+                WHEN TRIM(COALESCE(p.camera_model, '')) != '' THEN TRIM(p.camera_model) \
+                WHEN TRIM(COALESCE(p.camera_make, '')) != '' THEN TRIM(p.camera_make) \
+                ELSE '' END";
+            compile_string_match_clause(&format!("({camera_expr})"), *op, value, params)
+        }
+        PredicateRule::Lens { op, value } => {
+            compile_string_match_clause("TRIM(COALESCE(p.lens_model, ''))", *op, value, params)
+        }
+        PredicateRule::FocalLength { min_mm, max_mm } => {
+            if min_mm.is_none() && max_mm.is_none() {
+                return "1 = 1".to_string();
+            }
+            let mut parts = vec!["p.focal_length IS NOT NULL".to_string()];
+            if let Some(min) = min_mm {
+                params.push(SqlValue::Real(*min as f64));
+                parts.push("p.focal_length >= ?".to_string());
+            }
+            if let Some(max) = max_mm {
+                params.push(SqlValue::Real(*max as f64));
+                parts.push("p.focal_length <= ?".to_string());
+            }
+            format!("({})", parts.join(" AND "))
+        }
+        PredicateRule::CaptureDate {
+            start_unix,
+            end_unix,
+        } => {
+            if start_unix.is_none() && end_unix.is_none() {
+                return "1 = 1".to_string();
+            }
+            let mut parts = vec!["p.taken_time IS NOT NULL".to_string()];
+            if let Some(start) = start_unix {
+                params.push(SqlValue::Integer(*start));
+                parts.push("p.taken_time >= ?".to_string());
+            }
+            if let Some(end) = end_unix {
+                params.push(SqlValue::Integer(*end));
+                parts.push("p.taken_time <= ?".to_string());
+            }
+            format!("({})", parts.join(" AND "))
+        }
+        PredicateRule::HasEdits { value } => {
+            if *value {
+                "p.has_edits != 0".to_string()
+            } else {
+                "p.has_edits = 0".to_string()
+            }
+        }
+        PredicateRule::RawOnly { value } => {
+            let expr = sql_is_raw_expr("p.file_name");
+            if *value {
+                expr
+            } else {
+                format!("NOT {expr}")
+            }
+        }
+        PredicateRule::Keyword { op, value } => {
+            let needle = value.trim();
+            if needle.is_empty() {
+                return "1 = 1".to_string();
+            }
+            params.push(SqlValue::Text(needle.to_ascii_lowercase()));
+            match op {
+                StringMatchOp::Contains => "INSTR(LOWER(COALESCE(p.keywords, '')), ?) > 0".to_string(),
+                StringMatchOp::NotContains => "INSTR(LOWER(COALESCE(p.keywords, '')), ?) = 0".to_string(),
+                StringMatchOp::Equals => "EXISTS (\
+                    WITH RECURSIVE _kw(tok, rest) AS (\
+                        SELECT '', COALESCE(p.keywords, '') || ',' \
+                        UNION ALL \
+                        SELECT TRIM(SUBSTR(rest, 1, INSTR(rest, ',') - 1)), SUBSTR(rest, INSTR(rest, ',') + 1) \
+                        FROM _kw \
+                        WHERE rest != ''\
+                    ) \
+                    SELECT 1 FROM _kw WHERE tok != '' AND LOWER(tok) = ?\
+                )"
+                .to_string(),
+            }
+        }
+        PredicateRule::InAlbum { album_name, negate } => {
+            let target = album_name.trim();
+            if target.is_empty() {
+                return "1 = 1".to_string();
+            }
+            params.push(SqlValue::Text(target.to_string()));
+            let clause = "EXISTS (SELECT 1 FROM album_photos ap INNER JOIN albums a ON a.id = ap.album_id WHERE ap.file_path = p.file_path AND a.name = ? COLLATE NOCASE)";
+            if *negate {
+                format!("NOT {clause}")
+            } else {
+                clause.to_string()
+            }
+        }
+    }
+}
+
+fn compile_smart_album_where(query: &SmartAlbumQuery, raw_only: bool) -> (String, Vec<SqlValue>) {
+    let mut params = Vec::new();
+    let base_clause = if query.rules.is_empty() {
+        "1 = 1".to_string()
+    } else {
+        let joiner = match query.match_mode {
+            MatchMode::All => " AND ",
+            MatchMode::Any => " OR ",
+        };
+        let clauses: Vec<String> = query
+            .rules
+            .iter()
+            .map(|r| compile_predicate_rule(r, &mut params))
+            .collect();
+        format!("({})", clauses.join(joiner))
+    };
+
+    if raw_only {
+        let raw_expr = sql_is_raw_expr("p.file_name");
+        (format!("({base_clause}) AND {raw_expr}"), params)
+    } else {
+        (base_clause, params)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4441,6 +4857,200 @@ mod tests {
         assert!(rebuilt.list_albums().unwrap().is_empty());
         assert!(xmp::read_xmp_file(&p1).unwrap().collections.is_empty());
         assert!(xmp::read_xmp_file(&p2).unwrap().collections.is_empty());
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_smart_albums_sql_in_memory_parity_and_manifest_recovery() {
+        let temp_dir =
+            std::env::temp_dir().join(format!("firstproof_smart_album_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+
+        let p1 = temp_dir.join("DSC_0001.ARW");
+        let p2 = temp_dir.join("IMG_0002.JPG");
+        let p3 = temp_dir.join("DSC_0003.DNG");
+        let p4 = temp_dir.join("IMG_0004.RAF");
+        for p in [&p1, &p2, &p3, &p4] {
+            let mut f = File::create(p).unwrap();
+            f.write_all(b"dummy").unwrap();
+        }
+
+        let catalog_db = Database::resolve_catalog_path(&temp_dir, false);
+        let db = Database::open(&catalog_db).unwrap();
+        db.index_folder(&temp_dir).unwrap();
+
+        let s1 = p1.to_string_lossy().to_string();
+        let s2 = p2.to_string_lossy().to_string();
+        let s3 = p3.to_string_lossy().to_string();
+        let s4 = p4.to_string_lossy().to_string();
+
+        // Populate rich fixture metadata across RAW/JPEG, ratings, flags, lenses, keywords, edits
+        {
+            let conn = db.conn.lock().unwrap();
+            conn.execute(
+                "UPDATE photos SET camera_make='Sony', camera_model='ILCE-7M4', lens_model='FE 35mm F1.4 GM', focal_length=35.0, taken_time=1750000000, keywords='travel, kyoto, 100%_raw', rating=5, status='Pick', has_edits=1 WHERE file_path=?1",
+                params![s1],
+            ).unwrap();
+            conn.execute(
+                "UPDATE photos SET camera_make='Canon', camera_model='Canon EOS R5', lens_model='RF50mm F1.2 L USM', focal_length=50.0, taken_time=1760000000, keywords='portrait, kyoto_night', rating=4, status='None', has_edits=0 WHERE file_path=?1",
+                params![s2],
+            ).unwrap();
+            conn.execute(
+                "UPDATE photos SET camera_make='Leica', camera_model='Q2', lens_model='Summilux 28 f/1.7', focal_length=28.0, taken_time=1770000000, keywords='street', rating=NULL, status='Reject', has_edits=1 WHERE file_path=?1",
+                params![s3],
+            ).unwrap();
+            conn.execute(
+                "UPDATE photos SET camera_make='FUJIFILM', camera_model='X100V', lens_model='Fujinon 23mm f/2', focal_length=23.0, taken_time=1780000000, keywords=''' ; DROP TABLE photos;--', rating=3, status='Pick', has_edits=0 WHERE file_path=?1",
+                params![s4],
+            ).unwrap();
+        }
+
+        let album = db.create_album("Print Selection", None).unwrap();
+        db.add_photos_to_album(album.id, &[s1.clone(), s3.clone()])
+            .unwrap();
+
+        let album_map: HashMap<String, Vec<String>> = [
+            (s1.clone(), vec!["Print Selection".to_string()]),
+            (s2.clone(), vec![]),
+            (s3.clone(), vec!["Print Selection".to_string()]),
+            (s4.clone(), vec![]),
+        ]
+        .into_iter()
+        .collect();
+
+        let all_photos = db.get_all_photos().unwrap();
+        let edited_flags: HashMap<String, bool> = [
+            (s1.clone(), true),
+            (s2.clone(), false),
+            (s3.clone(), true),
+            (s4.clone(), false),
+        ]
+        .into_iter()
+        .collect();
+
+        let assert_sql_matches_memory = |query: &SmartAlbumQuery, raw_only: bool| {
+            let sql_paths: Vec<String> = db
+                .query_smart_album(query, raw_only, CatalogSortOrder::FileName)
+                .unwrap()
+                .into_iter()
+                .map(|p| p.file_path)
+                .collect();
+            let count = db.count_smart_album_matches(query, raw_only).unwrap();
+            assert_eq!(count as usize, sql_paths.len());
+
+            let mut mem_paths: Vec<String> = all_photos
+                .iter()
+                .filter(|p| {
+                    if raw_only && !firstproof_engine::is_raw_file_path(&p.file_path) {
+                        return false;
+                    }
+                    let albums = album_map.get(&p.file_path).map(Vec::as_slice).unwrap_or(&[]);
+                    let view = firstproof_engine::SmartAlbumPhotoView {
+                        file_path: &p.file_path,
+                        camera_make: p.camera_make.as_deref(),
+                        camera_model: p.camera_model.as_deref(),
+                        lens_model: p.lens_model.as_deref(),
+                        focal_length: p.focal_length,
+                        taken_time: p.taken_time,
+                        keywords: p.keywords.as_deref(),
+                        rating: p.rating,
+                        status: &p.status,
+                        has_edits: *edited_flags.get(&p.file_path).unwrap_or(&false),
+                        album_names: albums,
+                    };
+                    firstproof_engine::evaluate_smart_album_query(query, &view)
+                })
+                .map(|p| p.file_path.clone())
+                .collect();
+            mem_paths.sort();
+            assert_eq!(sql_paths, mem_paths, "Parity mismatch for query {:?}", query);
+            sql_paths
+        };
+
+        // 1. Compound AND across Rating, Status, Camera, Lens, FocalLength, Date, Edits, Raw, Keyword::Equals, InAlbum
+        let compound = SmartAlbumQuery {
+            match_mode: MatchMode::All,
+            rules: vec![
+                PredicateRule::Rating { op: NumericOp::Gte, value: 4 },
+                PredicateRule::Status { op: EqualityOp::Is, value: "pick".to_string() },
+                PredicateRule::Camera { op: StringMatchOp::Contains, value: "Sony".to_string() },
+                PredicateRule::Lens { op: StringMatchOp::Equals, value: "FE 35mm F1.4 GM".to_string() },
+                PredicateRule::FocalLength { min_mm: Some(28.0), max_mm: Some(40.0) },
+                PredicateRule::CaptureDate { start_unix: Some(1740000000), end_unix: Some(1760000000) },
+                PredicateRule::HasEdits { value: true },
+                PredicateRule::RawOnly { value: true },
+                PredicateRule::Keyword { op: StringMatchOp::Equals, value: "kyoto".to_string() },
+                PredicateRule::InAlbum { album_name: "print selection".to_string(), negate: false },
+            ],
+        };
+        assert_eq!(assert_sql_matches_memory(&compound, false), vec![s1.clone()]);
+
+        // 2. Literal SQL LIKE wildcards & SQL-injection payloads
+        let wildcard_query = SmartAlbumQuery {
+            match_mode: MatchMode::All,
+            rules: vec![PredicateRule::Keyword {
+                op: StringMatchOp::Contains,
+                value: "100%_raw".to_string(),
+            }],
+        };
+        assert_eq!(assert_sql_matches_memory(&wildcard_query, false), vec![s1.clone()]);
+
+        let injection_query = SmartAlbumQuery {
+            match_mode: MatchMode::All,
+            rules: vec![PredicateRule::Keyword {
+                op: StringMatchOp::Equals,
+                value: "' ; DROP TABLE photos;--".to_string(),
+            }],
+        };
+        assert_eq!(assert_sql_matches_memory(&injection_query, false), vec![s4.clone()]);
+
+        // 3. OR composition + Unrated + Not in Album + raw_only=true toggle
+        let or_query = SmartAlbumQuery {
+            match_mode: MatchMode::Any,
+            rules: vec![
+                PredicateRule::Rating { op: NumericOp::Unrated, value: 0 },
+                PredicateRule::InAlbum { album_name: "Print Selection".to_string(), negate: true },
+            ],
+        };
+        assert_eq!(
+            assert_sql_matches_memory(&or_query, false),
+            vec![s3.clone(), s2.clone(), s4.clone()]
+        );
+        assert_eq!(
+            assert_sql_matches_memory(&or_query, true),
+            vec![s3.clone(), s4.clone()]
+        );
+
+        // 4. Persist Smart Album, test distinct lenses helper, rename referenced manual album -> rule auto-updates
+        let saved = db.save_smart_album(None, "Edited Print Picks", &compound).unwrap();
+        assert_eq!(saved.match_count, 1);
+        assert_eq!(db.get_distinct_lenses().unwrap().len(), 4);
+
+        db.update_album(album.id, "Exhibition Run", None).unwrap();
+        let reloaded_smart = db.list_smart_albums().unwrap();
+        assert_eq!(reloaded_smart.len(), 1);
+        assert!(matches!(
+            reloaded_smart[0].query.rules.last(),
+            Some(PredicateRule::InAlbum { album_name, negate: false }) if album_name == "Exhibition Run"
+        ));
+
+        // 5. Wipe catalog.db & re-index -> Smart Album + InAlbum match recovers via collections.json + XMP
+        drop(db);
+        let _ = fs::remove_file(&catalog_db);
+        let _ = fs::remove_file(format!("{}-wal", catalog_db.display()));
+        let _ = fs::remove_file(format!("{}-shm", catalog_db.display()));
+
+        let rebuilt = Database::open(&catalog_db).unwrap();
+        rebuilt.index_folder(&temp_dir).unwrap();
+        let recovered = rebuilt.list_smart_albums().unwrap();
+        assert_eq!(recovered.len(), 1);
+        assert_eq!(recovered[0].name, "Edited Print Picks");
+
+        // Deleting Smart Album removes it from SQLite & manifest
+        rebuilt.delete_smart_album(recovered[0].id).unwrap();
+        assert!(rebuilt.list_smart_albums().unwrap().is_empty());
 
         let _ = fs::remove_dir_all(&temp_dir);
     }

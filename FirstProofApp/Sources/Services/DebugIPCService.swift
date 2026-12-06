@@ -262,6 +262,25 @@ public final class DebugIPCService {
                 "photoCount": Int(album.photoCount),
             ]
         }
+        result["activeSmartAlbumId"] = vm.activeSmartAlbumId.map { $0 as Any } ?? NSNull()
+        if let activeSmart = vm.activeSmartAlbum {
+            result["activeSmartAlbum"] = [
+                "id": activeSmart.id,
+                "name": activeSmart.name,
+                "matchCount": Int(activeSmart.matchCount),
+                "ruleCount": activeSmart.query.rules.count,
+            ]
+        } else {
+            result["activeSmartAlbum"] = NSNull()
+        }
+        result["smartAlbums"] = vm.smartAlbums.map { smart -> [String: Any] in
+            [
+                "id": smart.id,
+                "name": smart.name,
+                "matchCount": Int(smart.matchCount),
+                "ruleCount": smart.query.rules.count,
+            ]
+        }
 
         let sortKey: String
         switch vm.sortOrder {

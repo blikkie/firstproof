@@ -18,6 +18,7 @@ struct AlbumCollectionTests {
         let savedRawOnly = defaults.object(forKey: "rawOnlyFilter")
         let savedHideClones = defaults.object(forKey: "hideDerivativeClones")
         let savedLastAlbums = defaults.object(forKey: "lastActiveAlbumPerScope")
+        let savedLastSmartAlbums = defaults.object(forKey: "lastActiveSmartAlbumPerScope")
         let savedLastPhotos = defaults.object(forKey: "lastActivePhotoPerScope")
         defer {
             if let savedRawOnly {
@@ -34,6 +35,11 @@ struct AlbumCollectionTests {
                 defaults.set(savedLastAlbums, forKey: "lastActiveAlbumPerScope")
             } else {
                 defaults.removeObject(forKey: "lastActiveAlbumPerScope")
+            }
+            if let savedLastSmartAlbums {
+                defaults.set(savedLastSmartAlbums, forKey: "lastActiveSmartAlbumPerScope")
+            } else {
+                defaults.removeObject(forKey: "lastActiveSmartAlbumPerScope")
             }
             if let savedLastPhotos {
                 defaults.set(savedLastPhotos, forKey: "lastActivePhotoPerScope")

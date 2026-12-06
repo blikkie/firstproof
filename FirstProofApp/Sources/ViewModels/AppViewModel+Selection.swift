@@ -551,6 +551,7 @@ extension AppViewModel {
         if let current = selectedPhoto, targetSet.contains(current.filePath) {
             selectedPhoto?.rating = newRating
         }
+        refreshSmartAlbumsIfPresent()
         
         if !transitions.isEmpty {
             let title: String
@@ -605,6 +606,7 @@ extension AppViewModel {
         if let current = selectedPhoto, targetSet.contains(current.filePath) {
             selectedPhoto?.status = newStatus
         }
+        refreshSmartAlbumsIfPresent()
         
         if !transitions.isEmpty {
             let statusLabel: String

@@ -479,6 +479,9 @@ public final class AppViewModel {
     public internal(set) var albums: [AlbumRecord] = []
     public var activeAlbumId: Int64? = nil
     public internal(set) var activeAlbumPhotoOrder: [String] = []
+    public internal(set) var smartAlbums: [SmartAlbumRecord] = []
+    public var activeSmartAlbumId: Int64? = nil
+    public internal(set) var activeSmartAlbumPhotoPaths: Set<String> = []
     public var sortOrder: CatalogSortOrder = .dateNewest {
         didSet {
             if activeAlbumId == nil && sortOrder != .customSequence {
@@ -496,10 +499,17 @@ public final class AppViewModel {
     public var editingAlbum: AlbumRecord? = nil
     public var pendingNewAlbumPhotoPaths: [String] = []
     public var pendingSequenceReset: PendingSequenceReset? = nil
+    public var isSmartAlbumEditorPresented: Bool = false
+    public var editingSmartAlbum: SmartAlbumRecord? = nil
 
     public var activeAlbum: AlbumRecord? {
         guard let id = activeAlbumId else { return nil }
         return albums.first(where: { $0.id == id })
+    }
+
+    public var activeSmartAlbum: SmartAlbumRecord? {
+        guard let id = activeSmartAlbumId else { return nil }
+        return smartAlbums.first(where: { $0.id == id })
     }
 
     public var canReorderActiveAlbum: Bool {
@@ -1057,6 +1067,7 @@ public final class AppViewModel {
             selectedPhoto?.copyright = copyright
             selectedPhoto?.keywords = keywords
         }
+        refreshSmartAlbumsIfPresent()
 
         // Parse keywords array (or empty if cleared)
         let splitKeywords: [String] = keywords?

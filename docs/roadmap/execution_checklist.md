@@ -122,8 +122,8 @@
     - `[x]` 23.1 Wave 1: Migrate GitHub Actions (`release.yml`, `pages.yml`) to Node 24–native majors (`checkout@v7`, `upload-artifact@v7`, `download-artifact@v8`, `setup-node@v7`/Node 24, `upload-pages-artifact@v5`, `deploy-pages@v5`, `action-gh-release@v3`), bump `rusqlite` (`RUSTSEC-2026-0459`) & yanked `lcms2`, and clear yanked `pin-project-lite`
     - `[x]` 23.2 Wave 2: Upgrade Web dev toolchain (`vite`, `vitest`, `happy-dom`, `@biomejs/biome`, `typescript`, Node 24) and evaluate dropping `vite-plugin-top-level-await` to clear all 11 `npm audit` vulnerabilities
     - `[x]` 23.3 Wave 3: Bump lagging Rust crates (`roxmltree`, `glam`, `kamadak-exif`, `naga`, `img-parts`), drop unused `getrandom 0.2`, and replace direct `chrono` with `jiff` (`uniffi 0.33` deferred to Linux/Android Gradle verification; transitive `chrono` tracked via `rawler`)
-- `[ ]` 24. Story 5.3: Hardware Filtering, Manual Collections & Dynamic Smart Albums (P1)
+- `[x]` 24. Story 5.3: Hardware Filtering, Manual Collections & Dynamic Smart Albums (P1)
     - `[x]` 24.1 Increment 1: Shared Rust catalog primitives (`firstproof-engine/src/catalog.rs`), collapsible top-5 `CAMERAS` sidebar, Grid `All Formats | RAW Only` toggle, Web Darkroom filmstrip triage (`RAW Only` + camera filter), and versioned/tiered/chunked SQLite indexer (`metadata_version`, `xmp_mtime`, `has_edits`, `IndexProgressCallback`)
     - `[x]` 24.2 Increment 2: Manual Albums, Custom Print Sequencing (drag-and-drop), and dual `.xmp` collection sync
-    - `[ ]` 24.3 Increment 3: Dynamic Smart Albums SQL/in-memory predicate engine (5.4-ready `EXISTS` & range predicates)
+    - `[x]` 24.3 Increment 3: Dynamic Smart Albums SQL/in-memory predicate engine (5.4-ready `EXISTS` & range predicates)
 

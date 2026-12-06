@@ -798,4 +798,18 @@ This archive tracks completed stories and features moved from the active backlog
 - **Wave 2 (`23.2`)**: Upgraded `web/package.json` devDependencies (`vite` 8, `vitest` 5, `happy-dom` 21, `@biomejs/biome` 2.6, `typescript` 7) on Node 24 LTS and resolved all 11 `npm audit` findings.
 - **Wave 3 (`23.3`)**: Bumped lagging Rust crates (`roxmltree` `0.21.2`, `glam` `0.34`, `kamadak-exif` `0.6.2`, `naga` `31.0.1`, `img-parts` `0.4.2`), removed unused `getrandom 0.2` from `firstproof-wasm`, and replaced direct `chrono` usage in `firstproof-core` with `jiff` (`1.1`). (`uniffi 0.33` paired with Android Gradle verification and upstream transitive `chrono` via `rawler` remain tracked as deferred follow-ups in [backlog.md](backlog.md).)
 
+---
+
+## 11. Story 5.3: Hardware Filtering, Manual Collections & Dynamic Smart Albums
+- **Increment 1 (`24.1`): Hardware Filtering, RAW-Only Triage & Versioned Catalog Indexing**:
+  - Extracted shared Rust catalog primitives into `firstproof-engine/src/catalog.rs` (canonical camera normalization, RAW format detection, filmstrip filter helpers) and integrated them across `firstproof-core`, `firstproof-wasm`, macOS Native (`LibrarySidebarView`, `CanvasView`), and Web Darkroom filmstrip triage.
+  - Upgraded SQLite schema and indexing (`metadata_version`, `xmp_mtime`, `has_edits`, `IndexProgressCallback`) for fast incremental/tiered re-indexing.
+- **Increment 2 (`24.2`): Manual Albums, Custom Print Sequencing & Dual XMP Collection Sync** ([collections_and_smart_albums.md](../specs/collections_and_smart_albums.md), [ADR-0007](../adr/0007-manual-collections-xmp-and-smart-album-recipes.md)):
+  - Added `albums` and `album_photos` tables in `firstproof-core/src/db.rs` with 1000-step gap sequencing and `.firstproof/collections.json` manifest persistence.
+  - Implemented dual `pm:collections` XMP archival sync in Rust/WASM (`xmp/mod.rs`, `firstproof-wasm`) and macOS Native sidebar CRUD, native AppKit `NSCollectionView` drag-and-drop print sequence reordering, `Sort By: Custom Sequence`, and restart active-album persistence.
+- **Increment 3 (`24.3`): Dynamic Smart Albums & 5.4-Ready Predicate Engine** ([collections_and_smart_albums.md](../specs/collections_and_smart_albums.md), [ADR-0007](../adr/0007-manual-collections-xmp-and-smart-album-recipes.md)):
+  - Defined shared UniFFI + Serde Smart Album AST (`MatchMode`, `PredicateRule` covering `Rating`, `Status`, `Camera`, `Lens`, `FocalLength`, `CaptureDate`, `HasEdits`, `RawOnly`, `Keyword`, `InAlbum`, `SmartAlbumQuery`, `SmartAlbumRecord`) and pure Rust evaluator in `firstproof-engine/src/catalog.rs`.
+  - Added `smart_albums` SQLite table, strictly parameterized `compile_smart_album_where` SQL compiler (`INSTR(LOWER(...))` substring matching, `WITH RECURSIVE` exact keyword token matching, 5.4-ready `EXISTS` subquery for `InAlbum`), `.firstproof/collections.json` `version: 2` automatic recovery, and album-rename propagation into `InAlbum` predicates.
+  - Built macOS `SMART ALBUMS` collapsible sidebar section, `SmartAlbumEditorSheetView` interactive rule builder with live match counts, live sidebar/grid refresh on rating/status/metadata/album edits, restart persistence, `DebugIPCService` state exposure, and automated SQL-vs-in-memory parity & Swift tests.
+
 

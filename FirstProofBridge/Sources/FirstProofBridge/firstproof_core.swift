@@ -661,11 +661,15 @@ public protocol FirstProofDatabaseProtocol: AnyObject, Sendable {
     
     func close() 
     
+    func countSmartAlbumMatches(query: SmartAlbumQuery, rawOnly: Bool)  -> UInt32
+    
     func createAlbum(name: String, description: String?) throws  -> AlbumRecord
     
     func deleteAlbum(albumId: Int64) throws 
     
     func deletePhotos(filePaths: [String])  -> UInt32
+    
+    func deleteSmartAlbum(smartAlbumId: Int64) throws 
     
     func exportPortablePackage(sourcePhotoPaths: [String], destinationFolder: String, moveFiles: Bool) throws  -> ExportPackageReport
     
@@ -678,6 +682,8 @@ public protocol FirstProofDatabaseProtocol: AnyObject, Sendable {
     func getAllPhotos()  -> [PhotoRecord]
     
     func getCameraCounts(rawOnly: Bool)  -> [CameraCountRecord]
+    
+    func getDistinctLenses()  -> [String]
     
     func getMasterPhotos()  -> [PhotoRecord]
     
@@ -693,11 +699,17 @@ public protocol FirstProofDatabaseProtocol: AnyObject, Sendable {
     
     func listAlbums()  -> [AlbumRecord]
     
+    func listSmartAlbums()  -> [SmartAlbumRecord]
+    
+    func querySmartAlbum(query: SmartAlbumQuery, rawOnly: Bool, sortOrder: CatalogSortOrder)  -> [PhotoRecord]
+    
     func removePhotosFromAlbum(albumId: Int64, filePaths: [String]) throws  -> UInt32
     
     func reorderAlbumPhotos(albumId: Int64, orderedFilePaths: [String]) throws 
     
     func resetAlbumSequence(albumId: Int64, sortOrder: CatalogSortOrder) throws  -> [PhotoRecord]
+    
+    func saveSmartAlbum(id: Int64?, name: String, query: SmartAlbumQuery) throws  -> SmartAlbumRecord
     
     func updateAlbum(albumId: Int64, name: String, description: String?) throws  -> AlbumRecord
     
@@ -789,6 +801,17 @@ open func close()  {try! rustCall() {
 }
 }
     
+open func countSmartAlbumMatches(query: SmartAlbumQuery, rawOnly: Bool) -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_firstproofdatabase_count_smart_album_matches(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeSmartAlbumQuery_lower(query),
+        FfiConverterBool.lower(rawOnly),uniffiCallStatus
+    )
+})
+}
+    
 open func createAlbum(name: String, description: String?)throws  -> AlbumRecord  {
     return try  FfiConverterTypeAlbumRecord_lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
         uniffiCallStatus in
@@ -817,6 +840,15 @@ open func deletePhotos(filePaths: [String]) -> UInt32  {
         FfiConverterSequenceString.lower(filePaths),uniffiCallStatus
     )
 })
+}
+    
+open func deleteSmartAlbum(smartAlbumId: Int64)throws   {try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_firstproofdatabase_delete_smart_album(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(smartAlbumId),uniffiCallStatus
+    )
+}
 }
     
 open func exportPortablePackage(sourcePhotoPaths: [String], destinationFolder: String, moveFiles: Bool)throws  -> ExportPackageReport  {
@@ -875,6 +907,15 @@ open func getCameraCounts(rawOnly: Bool) -> [CameraCountRecord]  {
     uniffi_firstproof_core_fn_method_firstproofdatabase_get_camera_counts(
             self.uniffiCloneHandle(),
         FfiConverterBool.lower(rawOnly),uniffiCallStatus
+    )
+})
+}
+    
+open func getDistinctLenses() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_firstproofdatabase_get_distinct_lenses(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -950,6 +991,27 @@ open func listAlbums() -> [AlbumRecord]  {
 })
 }
     
+open func listSmartAlbums() -> [SmartAlbumRecord]  {
+    return try!  FfiConverterSequenceTypeSmartAlbumRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_firstproofdatabase_list_smart_albums(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func querySmartAlbum(query: SmartAlbumQuery, rawOnly: Bool, sortOrder: CatalogSortOrder) -> [PhotoRecord]  {
+    return try!  FfiConverterSequenceTypePhotoRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_firstproofdatabase_query_smart_album(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeSmartAlbumQuery_lower(query),
+        FfiConverterBool.lower(rawOnly),
+        FfiConverterTypeCatalogSortOrder_lower(sortOrder),uniffiCallStatus
+    )
+})
+}
+    
 open func removePhotosFromAlbum(albumId: Int64, filePaths: [String])throws  -> UInt32  {
     return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
         uniffiCallStatus in
@@ -978,6 +1040,18 @@ open func resetAlbumSequence(albumId: Int64, sortOrder: CatalogSortOrder)throws 
             self.uniffiCloneHandle(),
         FfiConverterInt64.lower(albumId),
         FfiConverterTypeCatalogSortOrder_lower(sortOrder),uniffiCallStatus
+    )
+})
+}
+    
+open func saveSmartAlbum(id: Int64?, name: String, query: SmartAlbumQuery)throws  -> SmartAlbumRecord  {
+    return try  FfiConverterTypeSmartAlbumRecord_lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_firstproofdatabase_save_smart_album(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionInt64.lower(id),
+        FfiConverterString.lower(name),
+        FfiConverterTypeSmartAlbumQuery_lower(query),uniffiCallStatus
     )
 })
 }
@@ -4626,6 +4700,31 @@ fileprivate struct FfiConverterSequenceTypeCurvePointRecord: FfiConverterRustBuf
         return seq
     }
 }
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [SmartAlbumRecord]
+
+    public static func write(_ value: [SmartAlbumRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSmartAlbumRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SmartAlbumRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SmartAlbumRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSmartAlbumRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
 public func batchConvertCatalogToDng(catalogFolder: String, photoPaths: [String], deleteOriginal: Bool, progress: DngProgressCallback?)throws  -> DngBatchReportRecord  {
     return try  FfiConverterTypeDngBatchReportRecord_lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
         uniffiCallStatus in
@@ -5522,6 +5621,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_method_firstproofdatabase_close() != 28916) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_count_smart_album_matches() != 18899) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_method_firstproofdatabase_create_album() != 22255) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5529,6 +5631,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_firstproofdatabase_delete_photos() != 40984) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_delete_smart_album() != 44769) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_firstproofdatabase_export_portable_package() != 56348) {
@@ -5547,6 +5652,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_camera_counts() != 46173) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_distinct_lenses() != 63969) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_master_photos() != 61251) {
@@ -5570,6 +5678,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_method_firstproofdatabase_list_albums() != 16999) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_list_smart_albums() != 36031) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_query_smart_album() != 19293) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_method_firstproofdatabase_remove_photos_from_album() != 52566) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5577,6 +5691,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_firstproofdatabase_reset_album_sequence() != 21859) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_save_smart_album() != 990) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_firstproofdatabase_update_album() != 44344) {

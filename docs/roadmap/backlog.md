@@ -9,29 +9,16 @@ This document strictly tracks pending and deferred features calibrated against o
 ## Immediate Next Up
 *Active focus is on the macOS desktop darkroom, Web darkroom, and shared Rust core/color engine. Android app development and macOS notarization/app-store distribution are intentionally paused (tracked under **Deferred / On Hold** below).*
 
-1. **Story 5.3: Hardware Filtering, Manual Collections & Dynamic Smart Albums** — Per-camera sidebar scoping, grid "RAW Only" toggle, manual print-sequence albums, and SQL-compiled smart albums.
-2. **Story 5.2: Light-Touch Video Cataloging & Metadata Ingestion** — Chronological mixed-media indexing, AVKit playback, non-destructive `.xmp` culling sidecars, and external NLE handoff.
-3. **Story 5.4: Cross-Platform Offline Search, Geotagging & Face Clustering** — Time-proximity geotagging, offline Rust object search, archival map view, and MWG/IPTC face regions.
-4. **Story 5.5: Optical Notch & Spectral Illuminant Modeling** — Virtual didymium/FL-D optical filters and narrow-band hue de-spiking for gas-discharge lighting.
-5. **Story 5.1 (Desktop / Cloud Liberation subset): Interactive Google Photos Picker Ingest** — On-demand Picker API import with quiet transcode telemetry (local mobile P2P bridge portion paused with Android).
-6. **Story 5.7: Web Darkroom Contact Sheet Grid & Library Drawer** — Dedicated Contact Sheet Grid mode and collapsible Library Drawer on Web Darkroom (desktop + mobile) for albums, print sequencing, and Smart Albums.
-7. **Story 5.8: Narrative Photo Essays & Editorial Sequencing** — Album title & description, interleaved text paragraphs between photos, optional `dc:description` photo captions, and future travel route/map blocks.
+1. **Story 5.2: Light-Touch Video Cataloging & Metadata Ingestion** — Chronological mixed-media indexing, AVKit playback, non-destructive `.xmp` culling sidecars, and external NLE handoff.
+2. **Story 5.4: Cross-Platform Offline Search, Geotagging & Face Clustering** — Time-proximity geotagging, offline Rust object search, archival map view, and MWG/IPTC face regions.
+3. **Story 5.5: Optical Notch & Spectral Illuminant Modeling** — Virtual didymium/FL-D optical filters and narrow-band hue de-spiking for gas-discharge lighting.
+4. **Story 5.1 (Desktop / Cloud Liberation subset): Interactive Google Photos Picker Ingest** — On-demand Picker API import with quiet transcode telemetry (local mobile P2P bridge portion paused with Android).
+5. **Story 5.7: Web Darkroom Contact Sheet Grid & Library Drawer** — Dedicated Contact Sheet Grid mode and collapsible Library Drawer on Web Darkroom (desktop + mobile) for albums, print sequencing, and Smart Albums.
+6. **Story 5.8: Narrative Photo Essays & Editorial Sequencing** — Album title & description, interleaved text paragraphs between photos, optional `dc:description` photo captions, and future travel route/map blocks.
 
 ---
 
 ## Active Backlog (Desktop, Web & Core Engine)
-
-### 5.3 Hardware Filtering, Manual Collections & Dynamic Smart Albums (Post-v1)
-- **Per-Camera Sidebar Line Items & Grid Format Triage**:
-  - **Sidebar Camera List**: Dynamic list of every camera model detected in the current catalog (e.g. `Sony ILCE-7M4 (530)`, `Fujifilm X100V (412)`, `Google Pixel 8 Pro (306)`), allowing instant 1-click scoping by capture device.
-  - **Grid-Level "RAWs Only" Toggle**: An unobtrusive toggle/segmented control in the contact sheet grid header (`[ All Formats | RAW Only ]` or `Hide JPEGs`) that filters out raster JPEGs when the photographer is focused purely on sensor darkroom grading, while keeping in-camera JPEGs accessible whenever needed.
-- **Manual Albums & Custom Print Sequencing**:
-  - Non-destructive album collections (`albums`, `album_photos`) stored in local `.firstproof/catalog.db` with dual XMP collection synchronization.
-  - Support for `Sort By: Custom Sequence` with drag-and-drop reordering for photobook pagination, exhibition layouts, and print runs.
-- **Dynamic Smart Albums (Tonal & Curation Predicate Engine)**:
-  - Fast, SQL-compiled smart queries matching any/all rules: Rating (`>= 4★`), Status (`Pick`), Date Range, Camera Model, Lens, Focal Length, and Edit State (`Has Edits`).
-  - Streamlines pre-print proofing (e.g. "All 4★+ picks taken on 50mm between Oct–Dec").
-- **Platform Scope**: Shared predicate AST, XMP collection sync, and SQLite indexing live in `firstproof-engine` / `firstproof-core`. Full sidebar, manual album drag-and-drop sequencing, and Smart Album builder UI ship first on macOS Native; Web Darkroom keeps lightweight filmstrip triage (`All Formats | RAW Only` + camera filter) until **Story 5.7** introduces the Web Contact Sheet Grid & Library Drawer.
 
 ### 5.2 Light-Touch Video Cataloging & Metadata Ingestion (Post-v2)
 - **Unified Mixed-Media Chronology**:

@@ -29,6 +29,19 @@ struct CanvasView: View {
                         Text(album.name)
                             .font(.subheadline)
                             .fontWeight(.semibold)
+                    } else if let smartAlbum = viewModel.activeSmartAlbum {
+                        Image(systemName: "gearshape.2.fill")
+                            .foregroundColor(.accentColor)
+                            .font(.caption)
+                        Text(smartAlbum.name)
+                            .font(.subheadline)
+                            .fontWeight(.semibold)
+                        Button("Edit Rules") {
+                            viewModel.presentEditSmartAlbumSheet(smartAlbum)
+                        }
+                        .font(.caption2)
+                        .buttonStyle(.plain)
+                        .foregroundColor(.accentColor)
                     } else {
                         switch viewModel.currentScope {
                         case .mainLibrary:

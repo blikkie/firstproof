@@ -25,7 +25,8 @@ pub use lut::LutRecord;
 pub use firstproof_engine::{
     all_adjustments, get_adjustment, kelvin_to_mired_norm, mired_norm_to_kelvin,
     AdjustmentDescriptor, AlbumRecord, CameraCountRecord, CatalogSortOrder, CollectionMembership,
-    ScaleMode, WorkspaceCategory,
+    EqualityOp, MatchMode, NumericOp, PredicateRule, SmartAlbumQuery, SmartAlbumRecord,
+    StringMatchOp, ScaleMode, WorkspaceCategory,
     evaluate_all_curves_lut, evaluate_curve_lut, AllCurvesLutRecord,
     CommandResponse, CropAspectRatioPreset, CurvePointRecord, DarkroomCommand, DemosaicQuality,
     EditDelta, EditSettings, EmulsionArchetype, EmulsionFormat, EmulsionGrainMode,
@@ -897,6 +898,51 @@ impl FirstProofDatabase {
 
     pub fn get_album_photo_paths(&self, album_id: i64) -> Vec<String> {
         self.inner.get_album_photo_paths(album_id).unwrap_or_default()
+    }
+
+    pub fn get_distinct_lenses(&self) -> Vec<String> {
+        self.inner.get_distinct_lenses().unwrap_or_default()
+    }
+
+    pub fn list_smart_albums(&self) -> Vec<SmartAlbumRecord> {
+        self.inner.list_smart_albums().unwrap_or_default()
+    }
+
+    pub fn save_smart_album(
+        &self,
+        id: Option<i64>,
+        name: String,
+        query: SmartAlbumQuery,
+    ) -> Result<SmartAlbumRecord, FirstProofError> {
+        self.inner
+            .save_smart_album(id, &name, &query)
+            .map_err(|reason| FirstProofError::DatabaseError { reason })
+    }
+
+    pub fn delete_smart_album(&self, smart_album_id: i64) -> Result<(), FirstProofError> {
+        self.inner
+            .delete_smart_album(smart_album_id)
+            .map_err(|reason| FirstProofError::DatabaseError { reason })
+    }
+
+    pub fn count_smart_album_matches(&self, query: SmartAlbumQuery, raw_only: bool) -> u32 {
+        self.inner
+            .count_smart_album_matches(&query, raw_only)
+            .unwrap_or(0)
+    }
+
+    pub fn query_smart_album(
+        &self,
+        query: SmartAlbumQuery,
+        raw_only: bool,
+        sort_order: CatalogSortOrder,
+    ) -> Vec<PhotoRecord> {
+        self.inner
+            .query_smart_album(&query, raw_only, sort_order)
+            .unwrap_or_default()
+            .into_iter()
+            .map(Into::into)
+            .collect()
     }
 
     pub fn update_rating_status(&self, file_path: String, rating: Option<i32>, status: String) -> bool {
