@@ -813,3 +813,23 @@ This archive tracks completed stories and features moved from the active backlog
   - Built macOS `SMART ALBUMS` collapsible sidebar section, `SmartAlbumEditorSheetView` interactive rule builder with live match counts, live sidebar/grid refresh on rating/status/metadata/album edits, restart persistence, `DebugIPCService` state exposure, and automated SQL-vs-in-memory parity & Swift tests.
 
 
+---
+
+## 12. Epic 17: Rust & Swift Architectural Modularization & Legacy Purge
+- **Spec & Architecture Decision Record**: [architectural_modularization.md](../specs/architectural_modularization.md), [ADR-0008](../adr/0008-modular-catalog-and-observable-domain-stores.md).
+- **Wave 1 (`25.1`): Pre-Rename Shim Purge, Single-Source-of-Truth Fixes & Injectable Preferences**:
+  - Retired all pre-rename migration shims across SQLite catalog `ATTACH`, XMP namespace fallbacks, thumbnail cache migration, `.gitignore`, and obsolete bootstrap docs.
+  - Delegated `PhotoRecord.isRaw` directly to canonical Rust `isRawFilePath` (all 10 RAW sensor formats) and `EditSettings` defaults to `defaultEditSettings()`; removed dead `migratingLegacyProfiles` no-op shims.
+  - Relocated `ThumbnailCache.swift` into `Services/`, extracted `SmartAutocompleteTextField` into `Views/Components/`, and introduced injectable `CatalogPreferencesStore` (`ephemeral()` `UserDefaults` suite isolation across all 5 Swift catalog test suites).
+- **Wave 2 (`25.2`): Modularize Rust Catalog & SQLite Engine**:
+  - Split `firstproof-engine/src/catalog.rs` (`749`L) into `catalog/{mod.rs, smart_albums.rs, stem.rs}` and promoted pure derivative-suffix/stem normalization into `firstproof-engine`.
+  - Decomposed `firstproof-core/src/db.rs` (`5,023`L) into 10 focused submodules under `firstproof-core/src/db/`: `mod.rs`, `schema.rs`, `manifest.rs`, `indexer.rs`, `photos.rs`, `albums.rs`, `smart_albums.rs`, `duplicates.rs`, `workflows.rs`, and `tests.rs`.
+- **Wave 3 (`25.3`): FFI & WASM Boundary Modularization & Zero-Copy `PhotoRecord`**:
+  - Derived `uniffi::Record` directly on `firstproof_core::db::PhotoRecord`, eliminating 95 lines of duplicate `From` conversions and O(N) vector clones across every catalog query, sort, and filter boundary.
+  - Split `firstproof-core/src/lib.rs` (`1,800`L -> `76`L) into `ffi/{mod.rs, catalog.rs, develop.rs, metadata.rs, optics_luts.rs, workflows.rs}` and `firstproof-wasm/src/lib.rs` (`1,494`L -> `106`L) into `{raw_wasm.rs, export_wasm.rs, develop_wasm.rs, lens_preset_wasm.rs, tests.rs}`.
+- **Wave 4 (`25.4`): Canonical `AppViewModel` `EditSettings` Store & Domain Workflow Controllers**:
+  - Collapsed 48 unpacked slider properties and ~170 lines of `currentEdits`/`applyEdits`/`resetAllSliders` sync boilerplate on `AppViewModel` into a single canonical `public var edits: EditSettings = defaultEditSettings()` backed by `@dynamicMemberLookup` keypath forwarding (enforced by `scripts/anti_slop_sensor.py`).
+  - Extracted 4 `@MainActor @Observable` controllers (`ImportWorkflowController`, `BatchExportController` with `OSAllocatedUnfairLock` cancellation, `DngConversionController`, `DuplicateCullController`), added `updatePhotosInPlace` to bypass redundant FFI `filterDerivativeClones` calls on point metadata edits, and precomputed O(1) `SidebarFilterCounts`.
+- **Wave 5 (`25.5`): Swift View Decomposition & Shared Metadata Formatting**:
+  - Extracted shared `PhotoMetadataFormatting` (`Models/PhotoMetadataFormatting.swift`) with cached `ByteCountFormatter` and unified EXIF/file-size formatting across `MetadataSidebarView`, `MetadataWorkspaceView`, and `CullDuplicatesSheetView`.
+  - Split 1,000-line Swift view files into focused directories: `Views/Grid/{PhotoGridCollectionView, ResizableCollectionView, PhotoGridSupportViews}`, `Views/Canvas/{CanvasView, CanvasToolbarView, DetailMetalCanvasContainer}`, and `Views/Sidebar/{LibrarySidebarView, SidebarScopeChildrenView, SessionItemRowView, SidebarView}`.

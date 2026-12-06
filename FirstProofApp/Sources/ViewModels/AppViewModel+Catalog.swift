@@ -34,7 +34,7 @@ extension AppViewModel {
         self.currentScope = scope
         switch scope {
         case .mainLibrary:
-            UserDefaults.standard.set("main_library", forKey: "lastSelectedScope")
+            preferences.lastSelectedScope = "main_library"
             openDirectory(
                 at: mainLibraryPath,
                 isMain: true,
@@ -43,7 +43,7 @@ extension AppViewModel {
                 restoreSmartAlbumName: targetRestoreSmartAlbum
             )
         case .session(let folderPath):
-            UserDefaults.standard.set(folderPath, forKey: "lastSelectedScope")
+            preferences.lastSelectedScope = folderPath
             openDirectory(
                 at: folderPath,
                 isMain: false,
@@ -58,7 +58,7 @@ extension AppViewModel {
     public func addFolder(at folderPath: String) {
         if !openedFolders.contains(folderPath) {
             openedFolders.append(folderPath)
-            UserDefaults.standard.set(openedFolders, forKey: "openedFolders")
+            preferences.openedFolders = openedFolders
         }
         selectScope(.session(folderPath: folderPath))
     }
@@ -78,7 +78,7 @@ extension AppViewModel {
     
     public func removeFolder(at folderPath: String) {
         openedFolders.removeAll { $0 == folderPath }
-        UserDefaults.standard.set(openedFolders, forKey: "openedFolders")
+        preferences.openedFolders = openedFolders
         
         if case .session(let path) = currentScope, path == folderPath {
             if let next = openedFolders.first(where: { FileManager.default.fileExists(atPath: $0) }) {
@@ -132,50 +132,27 @@ extension AppViewModel {
     
     // MARK: - Last Active Image Tracking Per Library
     public func saveLastActivePhoto(for scope: LibraryScope, path: String) {
-        let key = scopeKey(for: scope)
-        var map = UserDefaults.standard.dictionary(forKey: "lastActivePhotoPerScope") as? [String: String] ?? [:]
-        map[key] = path
-        UserDefaults.standard.set(map, forKey: "lastActivePhotoPerScope")
+        preferences.setLastActivePhoto(scopeKey: scopeKey(for: scope), path: path)
     }
     
     public func lastActivePhoto(for scope: LibraryScope) -> String? {
-        let key = scopeKey(for: scope)
-        let map = UserDefaults.standard.dictionary(forKey: "lastActivePhotoPerScope") as? [String: String] ?? [:]
-        return map[key]
+        preferences.lastActivePhoto(scopeKey: scopeKey(for: scope))
     }
     
     public func saveLastActiveAlbum(for scope: LibraryScope, albumName: String?) {
-        let key = scopeKey(for: scope)
-        var map = UserDefaults.standard.dictionary(forKey: "lastActiveAlbumPerScope") as? [String: String] ?? [:]
-        if let albumName, !albumName.isEmpty {
-            map[key] = albumName
-        } else {
-            map.removeValue(forKey: key)
-        }
-        UserDefaults.standard.set(map, forKey: "lastActiveAlbumPerScope")
+        preferences.setLastActiveAlbum(scopeKey: scopeKey(for: scope), albumName: albumName)
     }
 
     public func lastActiveAlbum(for scope: LibraryScope) -> String? {
-        let key = scopeKey(for: scope)
-        let map = UserDefaults.standard.dictionary(forKey: "lastActiveAlbumPerScope") as? [String: String] ?? [:]
-        return map[key]
+        preferences.lastActiveAlbum(scopeKey: scopeKey(for: scope))
     }
 
     public func saveLastActiveSmartAlbum(for scope: LibraryScope, smartAlbumName: String?) {
-        let key = scopeKey(for: scope)
-        var map = UserDefaults.standard.dictionary(forKey: "lastActiveSmartAlbumPerScope") as? [String: String] ?? [:]
-        if let smartAlbumName, !smartAlbumName.isEmpty {
-            map[key] = smartAlbumName
-        } else {
-            map.removeValue(forKey: key)
-        }
-        UserDefaults.standard.set(map, forKey: "lastActiveSmartAlbumPerScope")
+        preferences.setLastActiveSmartAlbum(scopeKey: scopeKey(for: scope), smartAlbumName: smartAlbumName)
     }
 
     public func lastActiveSmartAlbum(for scope: LibraryScope) -> String? {
-        let key = scopeKey(for: scope)
-        let map = UserDefaults.standard.dictionary(forKey: "lastActiveSmartAlbumPerScope") as? [String: String] ?? [:]
-        return map[key]
+        preferences.lastActiveSmartAlbum(scopeKey: scopeKey(for: scope))
     }
 
     func scopeKey(for scope: LibraryScope) -> String {
@@ -196,7 +173,7 @@ extension AppViewModel {
         restoreSmartAlbumName: String? = nil
     ) {
         if !isMain {
-            UserDefaults.standard.set(folderPath, forKey: "lastOpenedDirectory")
+            preferences.lastOpenedDirectory = folderPath
         }
         self.currentFolderPath = folderPath
         self.isExternalVolume = folderPath.hasPrefix("/Volumes/") && !folderPath.hasPrefix("/Volumes/Macintosh HD")
@@ -450,12 +427,31 @@ extension AppViewModel {
     
     // MARK: - Filtered Photo List & Cache Management
     public func rebuildOriginalPhotosCache() {
+        self.sidebarFilterCounts = SidebarFilterCounts.compute(from: photos)
         if hideDerivativeClones {
             self.cachedOriginalPhotos = filterDerivativeClones(photos: photos)
         } else {
             self.cachedOriginalPhotos = photos
         }
         refreshCameraCounts()
+        applyDisplayFilters()
+    }
+
+    internal func updatePhotosInPlace(_ mutate: (inout PhotoRecord) -> Void) {
+        var nextPhotos = photos
+        for i in nextPhotos.indices {
+            mutate(&nextPhotos[i])
+        }
+        isMutatingPhotosInPlace = true
+        self.photos = nextPhotos
+        isMutatingPhotosInPlace = false
+
+        var nextOriginals = cachedOriginalPhotos
+        for i in nextOriginals.indices {
+            mutate(&nextOriginals[i])
+        }
+        self.cachedOriginalPhotos = nextOriginals
+        self.sidebarFilterCounts = SidebarFilterCounts.compute(from: nextPhotos)
         applyDisplayFilters()
     }
 
@@ -1002,7 +998,7 @@ extension AppViewModel {
         let currentSelected = selectedPhoto
         hideDerivativeClones.toggle()
         if let folder = currentFolderPath {
-            UserDefaults.standard.set(hideDerivativeClones, forKey: "originalsOnly_\(folder)")
+            preferences.setOriginalsOnly(hideDerivativeClones, for: folder)
         }
         
         // If currentSelected was a derivative clone that is now hidden,
@@ -1026,78 +1022,14 @@ extension AppViewModel {
     
     // MARK: - In-Place Duplicate Culling Action (Trash Integration)
     public func promptCullDuplicates(for folderPath: String? = nil) {
-        self.cullScopeFolderPath = folderPath
-        if let folder = folderPath {
-            self.cullScopeName = URL(fileURLWithPath: folder).lastPathComponent
-        } else {
-            self.cullScopeName = "Main Library"
-        }
-        
-        self.isScanningDuplicates = true
-        self.cullClusters = []
-        self.isCullDuplicatesSheetPresented = true
-        
-        Task { [weak self] in
-            guard let self = self else { return }
-            
-            // Gather target photos to scan for duplicates
-            let targetPhotos: [PhotoRecord]
-            if let folder = folderPath {
-                targetPhotos = self.photos.filter { $0.filePath.hasPrefix(folder) }
-            } else {
-                targetPhotos = self.photos
-            }
-            
-            let clusters = await Task.detached(priority: .userInitiated) {
-                findDuplicateClusters(photos: targetPhotos)
-            }.value
-            
-            await MainActor.run {
-                self.cullClusters = clusters.map { DuplicateRowModel(cluster: $0) }
-                self.isScanningDuplicates = false
-            }
-        }
+        cullWorkflow.promptCull(for: folderPath, allPhotos: photos)
     }
-    
+
     public func performCullDuplicates() {
-        var pathsToTrash: [String] = []
-        
-        for cluster in cullClusters where !cluster.isKept {
-            for dup in cluster.duplicates where !dup.isKept {
-                pathsToTrash.append(dup.photo.filePath)
-            }
-        }
-        
-        guard !pathsToTrash.isEmpty else {
-            self.isCullDuplicatesSheetPresented = false
-            return
-        }
-        
-        var trashedPaths: [String] = []
-        let fm = FileManager.default
-        for path in pathsToTrash {
-            let url = URL(fileURLWithPath: path)
-            let xmpUrl = url.appendingPathExtension("xmp")
-            let altSidecarUrl = URL(fileURLWithPath: (path as NSString).deletingPathExtension + ".xmp")
-            
-            do {
-                try fm.trashItem(at: url, resultingItemURL: nil)
-                trashedPaths.append(path)
-                
-                if fm.fileExists(atPath: xmpUrl.path) {
-                    try? fm.trashItem(at: xmpUrl, resultingItemURL: nil)
-                } else if fm.fileExists(atPath: altSidecarUrl.path) {
-                    try? fm.trashItem(at: altSidecarUrl, resultingItemURL: nil)
-                }
-            } catch {
-                print("Failed to trash file \(path): \(error)")
-            }
-        }
-        
-        if !trashedPaths.isEmpty {
-            // Remove from database
+        cullWorkflow.performCull { [weak self] trashedPaths in
+            guard let self else { return }
             _ = self.db?.deletePhotos(filePaths: trashedPaths)
-            
+
             let trashedSet = Set(trashedPaths)
             self.photos.removeAll { trashedSet.contains($0.filePath) }
             self.selectedPhotoPaths.subtract(trashedSet)
@@ -1109,46 +1041,18 @@ extension AppViewModel {
                     self.previewImage = nil
                 }
             }
-            
+
             for path in trashedPaths {
                 ThumbnailCache.shared.removeImage(for: path)
             }
-            
-            rebuildOriginalPhotosCache()
+
+            self.rebuildOriginalPhotosCache()
         }
-        
-        self.isCullDuplicatesSheetPresented = false
     }
 }
 
 public func canonicalNormalizedStem(for path: String) -> String {
-    var s = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent.lowercased()
-    let suffixes = ["_edited", "-edited", "_edit", "-edit", "_export", "-export", "_proof", "-proof"]
-    for _ in 0..<5 {
-        var changed = false
-        for suf in suffixes {
-            if s.hasSuffix(suf) {
-                s = String(s.dropLast(suf.count))
-                changed = true
-            }
-        }
-        if let lastDash = s.lastIndex(of: "-"), lastDash != s.startIndex {
-            let after = s[s.index(after: lastDash)...]
-            if !after.isEmpty && after.allSatisfy(\.isNumber) {
-                s = String(s[..<lastDash])
-                changed = true
-            }
-        }
-        if let lastUnder = s.lastIndex(of: "_"), lastUnder != s.startIndex {
-            let after = s[s.index(after: lastUnder)...]
-            if after.count <= 2 && after.allSatisfy(\.isNumber) {
-                s = String(s[..<lastUnder])
-                changed = true
-            }
-        }
-        if !changed { break }
-    }
-    return s
+    normalizeStem(stem: URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent)
 }
 
 private final class IndexProgressTracker: IndexProgressCallback, @unchecked Sendable {

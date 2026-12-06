@@ -27,7 +27,7 @@ public struct ExportSheetView: View {
 
     private var hasActiveEmulsion: Bool {
         if let photo = viewModel.selectedPhoto {
-            let edits = (photo.filePath == viewModel.selectedPhoto?.filePath) ? viewModel.currentEdits : (readXmp(path: photo.filePath)?.edits.migratingLegacyProfiles ?? .defaultIdentity)
+            let edits = (photo.filePath == viewModel.selectedPhoto?.filePath) ? viewModel.currentEdits : (readXmp(path: photo.filePath)?.edits ?? .defaultIdentity)
             return edits.emulsionArchetype != .none
         }
         return false
@@ -277,7 +277,7 @@ public struct ExportSheetView: View {
                 .appendingPathComponent("\(baseName)_FirstProof.\(ext)")
                 .path
             
-            let edits = (photo.filePath == viewModel.selectedPhoto?.filePath) ? viewModel.currentEdits : (readXmp(path: photo.filePath)?.edits.migratingLegacyProfiles ?? .defaultIdentity)
+            let edits = (photo.filePath == viewModel.selectedPhoto?.filePath) ? viewModel.currentEdits : (readXmp(path: photo.filePath)?.edits ?? .defaultIdentity)
             let lensCoeffs = resolvedLensCoefficients(for: photo)
             
             let dq: DemosaicQuality = (demosaicQualityChoice == "Archival") ? .archival : .standard
@@ -321,7 +321,7 @@ public struct ExportSheetView: View {
                 let outputPath = URL(fileURLWithPath: destination)
                     .appendingPathComponent("\(baseName)_FirstProof.\(ext)")
                     .path
-                let edits = (photo.filePath == viewModel.selectedPhoto?.filePath) ? viewModel.currentEdits : (readXmp(path: photo.filePath)?.edits.migratingLegacyProfiles ?? .defaultIdentity)
+                let edits = (photo.filePath == viewModel.selectedPhoto?.filePath) ? viewModel.currentEdits : (readXmp(path: photo.filePath)?.edits ?? .defaultIdentity)
                 let lensCoeffs = resolvedLensCoefficients(for: photo)
                 
                 items.append(BatchExportItemRecord(
@@ -339,59 +339,8 @@ public struct ExportSheetView: View {
                 ))
             }
             
-            // Set up background queue state
-            viewModel.isBatchExporting = true
-            viewModel.isBatchExportCancelled = false
-            viewModel.batchExportTotalCount = items.count
-            viewModel.batchExportCompletedCount = 0
-            viewModel.batchExportProgress = 0.0
-            viewModel.batchExportStatusText = "Exporting \(items.count) photos in parallel..."
-            
+            viewModel.exportWorkflow.startBatchExport(items: items, destination: destination)
             dismiss()
-            
-            let exportItems = items
-            DispatchQueue.global(qos: .userInitiated).async { [weak viewModel] in
-                guard let vm = viewModel else { return }
-                
-                // Chunk items into slices of 4 so we can provide real-time animated UI progress
-                let chunkSize = 4
-                var allResults: [BatchExportResultRecord] = []
-                let total = exportItems.count
-                var completed = 0
-                
-                for i in stride(from: 0, to: exportItems.count, by: chunkSize) {
-                    if vm.isBatchExportCancelled { break }
-                    let chunk = Array(exportItems[i..<min(i + chunkSize, exportItems.count)])
-                    let chunkResults = exportBatchPhotos(items: chunk)
-                    allResults.append(contentsOf: chunkResults)
-                    completed += chunk.count
-                    
-                    let completedCount = completed
-                    let prog = Double(completedCount) / Double(total)
-                    DispatchQueue.main.async {
-                        vm.batchExportCompletedCount = completedCount
-                        vm.batchExportProgress = prog
-                        vm.batchExportStatusText = "Exporting \(completedCount) of \(total)..."
-                    }
-                }
-                
-                let finalResults = allResults
-                let successCount = finalResults.filter { $0.success }.count
-                DispatchQueue.main.async {
-                    vm.lastBatchExportResults = finalResults
-                    vm.batchExportStatusText = "Finished exporting \(successCount) of \(total) photos"
-                    
-                    if !vm.isBatchExportCancelled {
-                        NotificationService.shared.postBatchExportCompletedNotification(count: successCount, destination: destination)
-                    }
-                    
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
-                        if !vm.isBatchExportCancelled {
-                            vm.isBatchExporting = false
-                        }
-                    }
-                }
-            }
         }
     }
     

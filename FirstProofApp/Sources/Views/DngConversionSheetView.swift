@@ -33,7 +33,7 @@ public struct DngConversionSheetView: View {
                 
                 Spacer()
                 
-                if !viewModel.isConvertingDng && viewModel.dngBatchReport == nil {
+                if !viewModel.dngWorkflow.isConverting && viewModel.dngWorkflow.batchReport == nil {
                     Button("Cancel") {
                         dismiss()
                     }
@@ -43,9 +43,9 @@ public struct DngConversionSheetView: View {
             
             Divider()
             
-            if let report = viewModel.dngBatchReport {
+            if let report = viewModel.dngWorkflow.batchReport {
                 reportView(report)
-            } else if viewModel.isConvertingDng {
+            } else if viewModel.dngWorkflow.isConverting {
                 convertingProgressView
             } else {
                 configurationForm
@@ -126,7 +126,7 @@ public struct DngConversionSheetView: View {
             .background(Color.secondary.opacity(0.06))
             .cornerRadius(6)
             
-            if let errorMsg = viewModel.dngBatchErrorMessage {
+            if let errorMsg = viewModel.dngWorkflow.errorMessage {
                 Text(errorMsg)
                     .font(.caption)
                     .foregroundColor(.red)
@@ -178,21 +178,21 @@ public struct DngConversionSheetView: View {
         VStack(spacing: 16) {
             VStack(spacing: 12) {
                 ProgressView(
-                    value: Double(viewModel.dngProgressCurrent),
-                    total: Double(max(1, viewModel.dngProgressTotal))
+                    value: Double(viewModel.dngWorkflow.progressCurrent),
+                    total: Double(max(1, viewModel.dngWorkflow.progressTotal))
                 )
                 .progressViewStyle(.linear)
                 .frame(maxWidth: 420)
                 
                 HStack {
-                    Text("Transcoding \(viewModel.dngProgressCurrent) of \(viewModel.dngProgressTotal) negatives...")
+                    Text("Transcoding \(viewModel.dngWorkflow.progressCurrent) of \(viewModel.dngWorkflow.progressTotal) negatives...")
                         .font(.system(.subheadline, design: .rounded))
                         .fontWeight(.medium)
                     
                     Spacer()
                     
-                    if viewModel.dngProgressTotal > 0 {
-                        let pct = Int((Double(viewModel.dngProgressCurrent) / Double(max(1, viewModel.dngProgressTotal))) * 100)
+                    if viewModel.dngWorkflow.progressTotal > 0 {
+                        let pct = Int((Double(viewModel.dngWorkflow.progressCurrent) / Double(max(1, viewModel.dngWorkflow.progressTotal))) * 100)
                         Text("\(pct)%")
                             .font(.system(.subheadline, design: .monospaced))
                             .foregroundColor(.secondary)
@@ -200,8 +200,8 @@ public struct DngConversionSheetView: View {
                 }
                 .frame(maxWidth: 420)
                 
-                if !viewModel.dngProgressFileName.isEmpty {
-                    Text(viewModel.dngProgressFileName)
+                if !viewModel.dngWorkflow.progressFileName.isEmpty {
+                    Text(viewModel.dngWorkflow.progressFileName)
                         .font(.system(.caption2, design: .monospaced))
                         .foregroundColor(.secondary)
                         .lineLimit(1)

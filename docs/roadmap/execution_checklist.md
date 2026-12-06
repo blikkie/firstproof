@@ -2,9 +2,8 @@
 
 - `[x]` 1. Documentation & Roadmap Setup
     - `[x]` Create `docs/roadmap/backlog.md` with P1/P2 editing features and Google Photos sync notes
-    - `[x]` Create `docs/roadmap/architecture_notes.md` outlining the UniFFI bridge and Metal shader parameters
-- `[x]` 2. Rust Core (`lumenbox-core`) Initialization
-    - `[x]` Create Cargo workspace and `lumenbox-core` library target
+- `[x]` 2. Rust Core (`firstproof-core`) Initialization
+    - `[x]` Create Cargo workspace and `firstproof-core` library target
     - `[x]` Add dependencies (`uniffi`, `rawloader`, `kamadak-exif`, `rusqlite`, `serde_json`, `roxmltree`)
     - `[x]` Configure basic scaffolding and `UniFFI` configuration
 - `[x]` 3. RAW & Preview Module
@@ -22,12 +21,12 @@
 - `[x]` 6. SQLite Database & Indexer
     - `[x]` Initialize SQLite database schema
     - `[x]` Implement folder scanning indexer (updating database records)
-    - `[x]` Implement portable catalog creator (hidden `.lumenbox` directories on external drives)
+    - `[x]` Implement portable catalog creator (hidden `.firstproof` directories on external drives)
 - `[x]` 7. Lensfun Parser & Core Logic
     - `[x]` Implement XML parser for Lensfun database files
     - `[x]` Implement camera/lens metadata lookup and coefficient resolver
 - `[x]` 8. UniFFI Swift Binding Compile
-    - `[x]` Expose core Rust library endpoints via UniFFI (`LumenBoxCore` interface)
+    - `[x]` Expose core Rust library endpoints via UniFFI (`FirstProofCore` interface)
     - `[x]` Compile static library / `.xcframework` and generate Swift bindings
 - `[x]` 9. SwiftUI macOS App Scaffolding
     - `[x]` Scaffolding Xcode project layout
@@ -126,4 +125,11 @@
     - `[x]` 24.1 Increment 1: Shared Rust catalog primitives (`firstproof-engine/src/catalog.rs`), collapsible top-5 `CAMERAS` sidebar, Grid `All Formats | RAW Only` toggle, Web Darkroom filmstrip triage (`RAW Only` + camera filter), and versioned/tiered/chunked SQLite indexer (`metadata_version`, `xmp_mtime`, `has_edits`, `IndexProgressCallback`)
     - `[x]` 24.2 Increment 2: Manual Albums, Custom Print Sequencing (drag-and-drop), and dual `.xmp` collection sync
     - `[x]` 24.3 Increment 3: Dynamic Smart Albums SQL/in-memory predicate engine (5.4-ready `EXISTS` & range predicates)
+- `[x]` 25. Epic 17: Rust & Swift Architectural Modularization & Legacy Purge ([architectural_modularization.md](../specs/architectural_modularization.md))
+    - `[x]` 25.1 Wave 1: Pre-rename shim purge, `PhotoRecord.isRaw` / `defaultEditSettings()` single-source-of-truth fixes, `ThumbnailCache` & `SmartAutocompleteTextField` relocation, and injectable `CatalogPreferencesStore`
+    - `[x]` 25.2 Wave 2: Split `5,057`-line `firstproof-core/src/db.rs` into focused `db/` submodules and extract pure stem/duplicate primitives to `firstproof-engine/src/catalog/`
+    - `[x]` 25.3 Wave 3: Modularize `firstproof-core/src/lib.rs` (`1,800`L) & `firstproof-wasm/src/lib.rs` (`1,494`L) and deduplicate FFI DTO wrappers
+    - `[x]` 25.4 Wave 4: Tame `AppViewModel` (`edits: EditSettings` canonical struct, extract `Import`/`Export`/`DNG`/`Cull` workflow controllers, eliminate redundant `photos.didSet` FFI recomputations, precompute sidebar filter counts)
+    - `[x]` 25.5 Wave 5: Decompose 1,000-line Swift views (`PhotoGridCollectionView`, `CanvasView`, `LibrarySidebarView`) and unify metadata formatters
+
 

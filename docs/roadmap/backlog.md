@@ -2,7 +2,7 @@
 
 This document strictly tracks pending and deferred features calibrated against our core philosophy: **"Pure capture. Honest color. Zero digital plastic. Print & web first."**
 
-> **Note**: For completed stories (including Epic 16 Dependency Modernization), see [completed.md](completed.md). For color pipeline specifications, see [color_pipeline.md](../architecture/color_pipeline.md). For web architecture, see [web_architecture.md](../architecture/web_architecture.md).
+> **Note**: For completed stories (including Epic 16 Dependency Modernization and Epic 17 Architectural Modularization), see [completed.md](completed.md). For color pipeline specifications, see [color_pipeline.md](../architecture/color_pipeline.md). For web architecture, see [web_architecture.md](../architecture/web_architecture.md).
 
 ---
 

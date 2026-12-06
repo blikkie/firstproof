@@ -11,23 +11,7 @@ import FirstProofBridge
 struct HardwareFilterTests {
 
     private func withCleanViewModel(_ body: (AppViewModel) -> Void) {
-        let defaults = UserDefaults.standard
-        let savedRawOnly = defaults.object(forKey: "rawOnlyFilter")
-        let savedHideClones = defaults.object(forKey: "hideDerivativeClones")
-        defer {
-            if let savedRawOnly {
-                defaults.set(savedRawOnly, forKey: "rawOnlyFilter")
-            } else {
-                defaults.removeObject(forKey: "rawOnlyFilter")
-            }
-            if let savedHideClones {
-                defaults.set(savedHideClones, forKey: "hideDerivativeClones")
-            } else {
-                defaults.removeObject(forKey: "hideDerivativeClones")
-            }
-        }
-
-        let vm = AppViewModel()
+        let vm = AppViewModel(startCatalogScan: false, preferences: .ephemeral())
         vm.hideDerivativeClones = false
         vm.rawOnlyFilter = false
         vm.cameraFilter = nil

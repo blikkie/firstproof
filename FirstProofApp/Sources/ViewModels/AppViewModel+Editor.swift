@@ -7,187 +7,41 @@ import FirstProofBridge
 extension AppViewModel {
     // MARK: - Current Edits Snapshot
     public var currentEdits: EditSettings {
-        EditSettings(
-            exposure: self.exposure,
-            contrast: self.contrast,
-            highlights: self.highlights,
-            shadows: self.shadows,
-            whites: self.whites,
-            blacks: self.blacks,
-            vibrance: self.vibrance,
-            saturation: self.saturation,
-            deepBlue: self.deepBlue,
-            foliage: self.foliage,
-            temperature: self.temperature,
-            tint: self.tint,
-            cropLeft: self.cropLeft,
-            cropTop: self.cropTop,
-            cropRight: self.cropRight,
-            cropBottom: self.cropBottom,
-            cropAngle: self.straightenAngle,
-            perspectiveVertical: self.perspectiveVertical,
-            perspectiveHorizontal: self.perspectiveHorizontal,
-            cropConstrain: self.cropConstrain,
-            rotation: Int32(self.rotationDegrees),
-            flipHorizontal: self.flipHorizontal,
-            flipVertical: self.flipVertical,
-            lutName: self.selectedLutName,
-            lutIntensity: self.lutIntensity,
-            sharpeningAmount: self.sharpeningAmount,
-            sharpeningRadius: self.sharpeningRadius,
-            sharpeningMasking: self.sharpeningMasking,
-            noiseReduction: self.noiseReduction,
-            emulsionGrainMode: self.emulsionGrainMode,
-            grainScale: self.grainScale,
-            grainSize: self.grainSize,
-            grainAmount: self.grainAmount,
-            emulsionArchetype: self.emulsionArchetype,
-            emulsionFormat: self.emulsionFormat,
-            emulsionExposure: self.emulsionExposure,
-            remjetBacking: self.remjetBacking,
-            curves: self.curves,
-            splitToningShadowHue: self.splitToningShadowHue,
-            splitToningShadowSat: self.splitToningShadowSat,
-            splitToningHighlightHue: self.splitToningHighlightHue,
-            splitToningHighlightSat: self.splitToningHighlightSat,
-            splitToningBalance: self.splitToningBalance,
-            printMedia: self.printMedia,
-            enlargerFilter: self.enlargerFilter,
-            printPaperGrade: self.printPaperGrade,
-            printBaseWarmth: self.printBaseWarmth,
-            printProcessDepth: self.printProcessDepth,
-            defringeAmount: self.defringeAmount,
-            lensCorrectionEnabled: self.lensCorrectionEnabled,
-            tcaCorrectionEnabled: self.tcaCorrectionEnabled,
-            vignettingCorrectionEnabled: self.vignettingCorrectionEnabled
-        )
+        edits
     }
 }
 
 extension EditSettings {
-    /// Gracefully migrates legacy/retired closed-domain camera profiles to First Proof's
-    /// open-domain AgX filmic tone mapper.
-    public var migratingLegacyProfiles: EditSettings {
-        return self
+    public static var defaultIdentity: EditSettings {
+        defaultEditSettings()
     }
 
-    public static var defaultIdentity: EditSettings {
-        EditSettings(
-            exposure: 0.0,
-            contrast: 0.0,
-            highlights: 0.0,
-            shadows: 0.0,
-            whites: 0.0,
-            blacks: 0.0,
-            vibrance: 0.0,
-            saturation: 0.0,
-            deepBlue: 0.0,
-            foliage: 0.0,
-            temperature: 5500.0,
-            tint: 0.0,
-            cropLeft: 0.0,
-            cropTop: 0.0,
-            cropRight: 1.0,
-            cropBottom: 1.0,
-            cropAngle: 0.0,
-            perspectiveVertical: 0.0,
-            perspectiveHorizontal: 0.0,
-            cropConstrain: true,
-            rotation: 0,
-            flipHorizontal: false,
-            flipVertical: false,
-            lutName: nil,
-            lutIntensity: 1.0,
-            sharpeningAmount: 0.0,
-            sharpeningRadius: 1.0,
-            sharpeningMasking: 0.0,
-            noiseReduction: 0.0,
-            emulsionGrainMode: .off,
-            grainScale: 1.0,
-            grainSize: 1.0,
-            grainAmount: 1.0,
-            emulsionArchetype: .none,
-            emulsionFormat: .format35mm,
-            emulsionExposure: 0.0,
-            remjetBacking: .intact,
-            curves: ToneCurvesRecord.defaultIdentity,
-            splitToningShadowHue: 215.0,
-            splitToningShadowSat: 0.0,
-            splitToningHighlightHue: 45.0,
-            splitToningHighlightSat: 0.0,
-            splitToningBalance: 0.0,
-            printMedia: .none,
-            enlargerFilter: .neutralPanchromatic,
-            printPaperGrade: 0.0,
-            printBaseWarmth: 0.0,
-            printProcessDepth: 100.0,
-            defringeAmount: 0.0,
-            lensCorrectionEnabled: false,
-            tcaCorrectionEnabled: true,
-            vignettingCorrectionEnabled: false
-        )
+    internal func affectsHistogram(comparedTo other: EditSettings) -> Bool {
+        exposure != other.exposure
+            || contrast != other.contrast
+            || highlights != other.highlights
+            || shadows != other.shadows
+            || whites != other.whites
+            || blacks != other.blacks
+            || cropAngle != other.cropAngle
+            || cropLeft != other.cropLeft
+            || cropTop != other.cropTop
+            || cropRight != other.cropRight
+            || cropBottom != other.cropBottom
+            || lensCorrectionEnabled != other.lensCorrectionEnabled
+            || tcaCorrectionEnabled != other.tcaCorrectionEnabled
+            || vignettingCorrectionEnabled != other.vignettingCorrectionEnabled
     }
 }
 
 extension AppViewModel {
-    public func applyEdits(_ edits: EditSettings) {
-        let edits = edits.migratingLegacyProfiles
-        self.exposure = edits.exposure
-        self.contrast = edits.contrast
-        self.highlights = edits.highlights
-        self.shadows = edits.shadows
-        self.whites = edits.whites
-        self.blacks = edits.blacks
-        self.vibrance = edits.vibrance
-        self.saturation = edits.saturation
-        self.deepBlue = edits.deepBlue
-        self.foliage = edits.foliage
-        self.temperature = edits.temperature
-        self.tint = edits.tint
-        self.cropLeft = edits.cropLeft
-        self.cropTop = edits.cropTop
-        self.cropRight = edits.cropRight
-        self.cropBottom = edits.cropBottom
-        self.straightenAngle = edits.cropAngle
-        self.perspectiveVertical = edits.perspectiveVertical
-        self.perspectiveHorizontal = edits.perspectiveHorizontal
-        self.cropConstrain = edits.cropConstrain
-        self.rotationDegrees = Int(edits.rotation)
-        self.flipHorizontal = edits.flipHorizontal
-        self.flipVertical = edits.flipVertical
-        self.selectedLutName = edits.lutName
-        self.lutIntensity = edits.lutIntensity
-        self.sharpeningAmount = edits.sharpeningAmount
-        self.sharpeningRadius = edits.sharpeningRadius
-        self.sharpeningMasking = edits.sharpeningMasking
-        self.noiseReduction = edits.noiseReduction
-        self.emulsionGrainMode = edits.emulsionGrainMode
-        self.grainScale = edits.grainScale
-        self.grainSize = edits.grainSize
-        self.grainAmount = edits.grainAmount
-        self.emulsionArchetype = edits.emulsionArchetype
-        if edits.emulsionArchetype == .cambridgeDiffusion100 && (edits.emulsionFormat == .super8 || edits.emulsionFormat == .format16mm) {
-            self.emulsionFormat = .format35mm
-        } else {
-            self.emulsionFormat = edits.emulsionFormat
+    public func applyEdits(_ incoming: EditSettings) {
+        var normalized = incoming
+        if normalized.emulsionArchetype == .cambridgeDiffusion100
+            && (normalized.emulsionFormat == .super8 || normalized.emulsionFormat == .format16mm) {
+            normalized.emulsionFormat = .format35mm
         }
-        self.emulsionExposure = edits.emulsionExposure
-        self.remjetBacking = edits.remjetBacking
-        self.curves = edits.curves
-        self.splitToningShadowHue = edits.splitToningShadowHue
-        self.splitToningShadowSat = edits.splitToningShadowSat
-        self.splitToningHighlightHue = edits.splitToningHighlightHue
-        self.splitToningHighlightSat = edits.splitToningHighlightSat
-        self.splitToningBalance = edits.splitToningBalance
-        self.printMedia = edits.printMedia
-        self.enlargerFilter = edits.enlargerFilter
-        self.printPaperGrade = edits.printPaperGrade
-        self.printBaseWarmth = edits.printBaseWarmth
-        self.printProcessDepth = edits.printProcessDepth
-        self.defringeAmount = edits.defringeAmount
-        self.lensCorrectionEnabled = edits.lensCorrectionEnabled
-        self.tcaCorrectionEnabled = edits.tcaCorrectionEnabled
-        self.vignettingCorrectionEnabled = edits.vignettingCorrectionEnabled
+        self.edits = normalized
         self.cachedHasCustomEdits = nil
     }
     
@@ -255,69 +109,69 @@ extension AppViewModel {
             let title: String
             switch slider {
             case .exposure:
-                title = "Exposure (\(String(format: "%.2f EV", exposure)))"
+                title = "Exposure (\(String(format: "%.2f EV", edits.exposure)))"
             case .contrast:
-                title = "Contrast (\(contrast >= 0 ? "+" : "")\(Int(contrast)))"
+                title = "Contrast (\(edits.contrast >= 0 ? "+" : "")\(Int(edits.contrast)))"
             case .highlights:
-                title = "Highlights (\(highlights >= 0 ? "+" : "")\(Int(highlights)))"
+                title = "Highlights (\(edits.highlights >= 0 ? "+" : "")\(Int(edits.highlights)))"
             case .shadows:
-                title = "Shadows (\(shadows >= 0 ? "+" : "")\(Int(shadows)))"
+                title = "Shadows (\(edits.shadows >= 0 ? "+" : "")\(Int(edits.shadows)))"
             case .whites:
-                title = "Whites (\(whites >= 0 ? "+" : "")\(Int(whites)))"
+                title = "Whites (\(edits.whites >= 0 ? "+" : "")\(Int(edits.whites)))"
             case .blacks:
-                title = "Blacks (\(blacks >= 0 ? "+" : "")\(Int(blacks)))"
+                title = "Blacks (\(edits.blacks >= 0 ? "+" : "")\(Int(edits.blacks)))"
             case .vibrance:
-                title = "Vibrance (\(vibrance >= 0 ? "+" : "")\(Int(vibrance)))"
+                title = "Vibrance (\(edits.vibrance >= 0 ? "+" : "")\(Int(edits.vibrance)))"
             case .saturation:
-                title = "Saturation (\(saturation >= 0 ? "+" : "")\(Int(saturation)))"
+                title = "Saturation (\(edits.saturation >= 0 ? "+" : "")\(Int(edits.saturation)))"
             case .deepBlue:
-                title = "Deep Blue (\(deepBlue >= 0 ? "+" : "")\(Int(deepBlue)))"
+                title = "Deep Blue (\(edits.deepBlue >= 0 ? "+" : "")\(Int(edits.deepBlue)))"
             case .foliage:
-                title = "Foliage (\(foliage >= 0 ? "+" : "")\(Int(foliage)))"
+                title = "Foliage (\(edits.foliage >= 0 ? "+" : "")\(Int(edits.foliage)))"
             case .temperature:
-                title = "Temperature (\(Int(temperature)) K)"
+                title = "Temperature (\(Int(edits.temperature)) K)"
             case .tint:
-                title = "Tint (\(tint >= 0 ? "+" : "")\(Int(tint)))"
+                title = "Tint (\(edits.tint >= 0 ? "+" : "")\(Int(edits.tint)))"
             case .straighten:
                 title = "Straighten (\(String(format: "%.1f°", straightenAngle)))"
             case .perspectiveVertical:
-                title = "Perspective V (\(Int(perspectiveVertical)))"
+                title = "Perspective V (\(Int(edits.perspectiveVertical)))"
             case .perspectiveHorizontal:
-                title = "Perspective H (\(Int(perspectiveHorizontal)))"
+                title = "Perspective H (\(Int(edits.perspectiveHorizontal)))"
             case .sharpeningAmount:
-                title = "Sharpening (\(Int(sharpeningAmount)))"
+                title = "Sharpening (\(Int(edits.sharpeningAmount)))"
             case .sharpeningRadius:
-                title = "Sharpening Radius (\(String(format: "%.1f px", sharpeningRadius)))"
+                title = "Sharpening Radius (\(String(format: "%.1f px", edits.sharpeningRadius)))"
             case .sharpeningMasking:
-                title = "Sharpening Masking (\(Int(sharpeningMasking)))"
+                title = "Sharpening Masking (\(Int(edits.sharpeningMasking)))"
             case .noiseReduction:
-                title = "Noise Reduction (\(Int(noiseReduction)))"
+                title = "Noise Reduction (\(Int(edits.noiseReduction)))"
             case .grainScale:
-                title = "Grain Scale (\(String(format: "%.1fx", grainScale)))"
+                title = "Grain Scale (\(String(format: "%.1fx", edits.grainScale)))"
             case .grainSize:
-                title = "Grain Size (\(String(format: "%.2fx", grainSize)))"
+                title = "Grain Size (\(String(format: "%.2fx", edits.grainSize)))"
             case .grainAmount:
-                title = "Grain Amount (\(String(format: "%.2fx", grainAmount)))"
+                title = "Grain Amount (\(String(format: "%.2fx", edits.grainAmount)))"
             case .lutIntensity:
-                title = "LUT Intensity (\(Int(lutIntensity * 100))%)"
+                title = "LUT Intensity (\(Int(edits.lutIntensity * 100))%)"
             case .splitToningShadowHue:
-                title = "Shadow Hue (\(Int(splitToningShadowHue))°)"
+                title = "Shadow Hue (\(Int(edits.splitToningShadowHue))°)"
             case .splitToningShadowSat:
-                title = "Shadow Saturation (\(Int(splitToningShadowSat)))"
+                title = "Shadow Saturation (\(Int(edits.splitToningShadowSat)))"
             case .splitToningHighlightHue:
-                title = "Highlight Hue (\(Int(splitToningHighlightHue))°)"
+                title = "Highlight Hue (\(Int(edits.splitToningHighlightHue))°)"
             case .splitToningHighlightSat:
-                title = "Highlight Saturation (\(Int(splitToningHighlightSat)))"
+                title = "Highlight Saturation (\(Int(edits.splitToningHighlightSat)))"
             case .splitToningBalance:
-                title = "Split Balance (\(splitToningBalance >= 0 ? "+" : "")\(Int(splitToningBalance)))"
+                title = "Split Balance (\(edits.splitToningBalance >= 0 ? "+" : "")\(Int(edits.splitToningBalance)))"
             case .printPaperGrade:
-                title = "Paper Grade (\(String(format: "%+.1f", printPaperGrade)))"
+                title = "Paper Grade (\(String(format: "%+.1f", edits.printPaperGrade)))"
             case .printProcessDepth:
-                title = "Process Depth (\(Int(printProcessDepth))%)"
+                title = "Process Depth (\(Int(edits.printProcessDepth))%)"
             case .defringeAmount:
-                title = "Defringe (\(Int(defringeAmount)))"
+                title = "Defringe (\(Int(edits.defringeAmount)))"
             case .emulsionExposure:
-                title = "Push / Pull EV (\(emulsionExposure >= 0 ? "+" : "")\(String(format: "%.2f", emulsionExposure)) EV)"
+                title = "Push / Pull EV (\(edits.emulsionExposure >= 0 ? "+" : "")\(String(format: "%.2f", edits.emulsionExposure)) EV)"
             }
             endSliderScrub(actionName: title)
         }
@@ -380,31 +234,39 @@ extension AppViewModel {
             
         case .rating(let targets):
             guard let db = db else { return }
+            var ratingByPath: [String: Int32?] = [:]
             for target in targets {
                 let targetRating = isUndo ? target.oldRating : target.newRating
                 _ = db.updateRatingStatusBatch(filePaths: [target.path], rating: targetRating, updateRating: true, status: nil)
-                if let idx = photos.firstIndex(where: { $0.filePath == target.path }) {
-                    photos[idx].rating = targetRating
-                }
+                ratingByPath[target.path] = targetRating
                 if selectedPhoto?.filePath == target.path {
                     selectedPhoto?.rating = targetRating
                 }
                 syncXmp(for: target.path, rating: targetRating, status: nil, edits: nil)
             }
+            updatePhotosInPlace { record in
+                if let next = ratingByPath[record.filePath] {
+                    record.rating = next
+                }
+            }
             refreshSmartAlbumsIfPresent()
             
         case .status(let targets):
             guard let db = db else { return }
+            var statusByPath: [String: String] = [:]
             for target in targets {
                 let targetStatus = isUndo ? target.oldStatus : target.newStatus
                 _ = db.updateRatingStatusBatch(filePaths: [target.path], rating: nil, updateRating: false, status: targetStatus)
-                if let idx = photos.firstIndex(where: { $0.filePath == target.path }) {
-                    photos[idx].status = targetStatus
-                }
+                statusByPath[target.path] = targetStatus
                 if selectedPhoto?.filePath == target.path {
                     selectedPhoto?.status = targetStatus
                 }
                 syncXmp(for: target.path, rating: nil, status: targetStatus, edits: nil)
+            }
+            updatePhotosInPlace { record in
+                if let next = statusByPath[record.filePath] {
+                    record.status = next
+                }
             }
             refreshSmartAlbumsIfPresent()
         }
@@ -503,9 +365,9 @@ extension AppViewModel {
         let origH: CGFloat = isOrthogonal ? dims.width : dims.height
         let originalAspect: CGFloat = origW / max(origH, 1.0)
         
-        let currentW: CGFloat = CGFloat(cropRight - cropLeft)
-        let currentH: CGFloat = CGFloat(cropBottom - cropTop)
-        let center = CGPoint(x: CGFloat(cropLeft + cropRight) / 2.0, y: CGFloat(cropTop + cropBottom) / 2.0)
+        let currentW: CGFloat = CGFloat(edits.cropRight - edits.cropLeft)
+        let currentH: CGFloat = CGFloat(edits.cropBottom - edits.cropTop)
+        let center = CGPoint(x: CGFloat(edits.cropLeft + edits.cropRight) / 2.0, y: CGFloat(edits.cropTop + edits.cropBottom) / 2.0)
         
         let currentPhotoAspect: CGFloat = (currentW / max(currentH, 0.001)) * originalAspect
         let isPortrait = (currentW >= 0.99 && currentH >= 0.99) ? (origW < origH) : (currentPhotoAspect < 1.0)
@@ -534,9 +396,9 @@ extension AppViewModel {
     
     public func flipCropOrientation() {
         let before = currentEdits
-        let currentW: CGFloat = CGFloat(cropRight - cropLeft)
-        let currentH: CGFloat = CGFloat(cropBottom - cropTop)
-        let center = CGPoint(x: CGFloat(cropLeft + cropRight) / 2.0, y: CGFloat(cropTop + cropBottom) / 2.0)
+        let currentW: CGFloat = CGFloat(edits.cropRight - edits.cropLeft)
+        let currentH: CGFloat = CGFloat(edits.cropBottom - edits.cropTop)
+        let center = CGPoint(x: CGFloat(edits.cropLeft + edits.cropRight) / 2.0, y: CGFloat(edits.cropTop + edits.cropBottom) / 2.0)
         
         let isOrthogonal = (rotationDegrees == 90 || rotationDegrees == 270)
         let dims = currentImageDimensions
@@ -587,10 +449,10 @@ extension AppViewModel {
     
     public func resetCrop() {
         let before = currentEdits
-        cropLeft = 0.0
-        cropTop = 0.0
-        cropRight = 1.0
-        cropBottom = 1.0
+        edits.cropLeft = 0.0
+        edits.cropTop = 0.0
+        edits.cropRight = 1.0
+        edits.cropBottom = 1.0
         cropAspectRatioPreset = .original
         registerDiscreteEdit(title: "Reset Crop", before: before)
         notifyThumbnailChanged()
@@ -598,14 +460,14 @@ extension AppViewModel {
     
     public func resetGeometry() {
         let before = currentEdits
-        cropLeft = 0.0
-        cropTop = 0.0
-        cropRight = 1.0
-        cropBottom = 1.0
+        edits.cropLeft = 0.0
+        edits.cropTop = 0.0
+        edits.cropRight = 1.0
+        edits.cropBottom = 1.0
         straightenAngle = 0.0
-        perspectiveVertical = 0.0
-        perspectiveHorizontal = 0.0
-        cropConstrain = true
+        edits.perspectiveVertical = 0.0
+        edits.perspectiveHorizontal = 0.0
+        edits.cropConstrain = true
         cropAspectRatioPreset = .original
         registerDiscreteEdit(title: "Reset Geometry", before: before)
         notifyThumbnailChanged()
@@ -627,14 +489,14 @@ extension AppViewModel {
     
     public func toggleFlipHorizontal() {
         let before = currentEdits
-        flipHorizontal.toggle()
+        edits.flipHorizontal.toggle()
         registerDiscreteEdit(title: "Flip Horizontal", before: before)
         notifyThumbnailChanged()
     }
     
     public func toggleFlipVertical() {
         let before = currentEdits
-        flipVertical.toggle()
+        edits.flipVertical.toggle()
         registerDiscreteEdit(title: "Flip Vertical", before: before)
         notifyThumbnailChanged()
     }
@@ -762,86 +624,86 @@ extension AppViewModel {
         let before = currentEdits
         switch type {
         case .exposure:
-            exposure = 0.0
+            edits.exposure = 0.0
         case .contrast:
-            contrast = 0.0
+            edits.contrast = 0.0
         case .highlights:
-            highlights = 0.0
+            edits.highlights = 0.0
         case .shadows:
-            shadows = 0.0
+            edits.shadows = 0.0
         case .whites:
-            whites = 0.0
+            edits.whites = 0.0
         case .blacks:
-            blacks = 0.0
+            edits.blacks = 0.0
         case .vibrance:
-            vibrance = 0.0
+            edits.vibrance = 0.0
         case .saturation:
-            saturation = 0.0
+            edits.saturation = 0.0
         case .deepBlue:
-            deepBlue = 0.0
+            edits.deepBlue = 0.0
         case .foliage:
-            foliage = 0.0
+            edits.foliage = 0.0
         case .sharpeningAmount:
-            sharpeningAmount = defaultSharpeningAmount
+            edits.sharpeningAmount = defaultSharpeningAmount
         case .sharpeningRadius:
-            sharpeningRadius = defaultSharpeningRadius
+            edits.sharpeningRadius = defaultSharpeningRadius
         case .sharpeningMasking:
-            sharpeningMasking = defaultSharpeningMasking
+            edits.sharpeningMasking = defaultSharpeningMasking
         case .noiseReduction:
-            noiseReduction = defaultNoiseReduction
+            edits.noiseReduction = defaultNoiseReduction
         case .grainScale:
-            grainScale = defaultGrainScale
+            edits.grainScale = defaultGrainScale
         case .grainSize:
-            grainSize = emulsionArchetype != .none ? emulsionArchetype.calibratedGrainDefaults.size : defaultGrainSize
+            edits.grainSize = edits.emulsionArchetype != .none ? edits.emulsionArchetype.calibratedGrainDefaults.size : defaultGrainSize
         case .grainAmount:
-            grainAmount = emulsionArchetype != .none ? emulsionArchetype.calibratedGrainDefaults.amount : defaultGrainAmount
+            edits.grainAmount = edits.emulsionArchetype != .none ? edits.emulsionArchetype.calibratedGrainDefaults.amount : defaultGrainAmount
         case .temperature:
-            temperature = asShotTemperature
+            edits.temperature = asShotTemperature
         case .tint:
-            tint = asShotTint
+            edits.tint = asShotTint
         case .straighten:
             straightenAngle = 0.0
         case .perspectiveVertical:
-            perspectiveVertical = 0.0
+            edits.perspectiveVertical = 0.0
         case .perspectiveHorizontal:
-            perspectiveHorizontal = 0.0
+            edits.perspectiveHorizontal = 0.0
         case .lutIntensity:
-            lutIntensity = defaultLookLutIntensity
+            edits.lutIntensity = defaultLookLutIntensity
         case .splitToningShadowHue, .splitToningShadowSat:
-            splitToningShadowHue = 215.0
-            splitToningShadowSat = 0.0
+            edits.splitToningShadowHue = 215.0
+            edits.splitToningShadowSat = 0.0
             selectedSplitToningPresetId = nil
         case .splitToningHighlightHue, .splitToningHighlightSat:
-            splitToningHighlightHue = 45.0
-            splitToningHighlightSat = 0.0
+            edits.splitToningHighlightHue = 45.0
+            edits.splitToningHighlightSat = 0.0
             selectedSplitToningPresetId = nil
         case .splitToningBalance:
-            splitToningBalance = 0.0
+            edits.splitToningBalance = 0.0
             selectedSplitToningPresetId = nil
         case .printPaperGrade:
-            printPaperGrade = 0.0
+            edits.printPaperGrade = 0.0
         case .printProcessDepth:
-            printProcessDepth = 100.0
+            edits.printProcessDepth = 100.0
         case .defringeAmount:
-            defringeAmount = 0.0
+            edits.defringeAmount = 0.0
         case .emulsionExposure:
-            emulsionExposure = 0.0
+            edits.emulsionExposure = 0.0
         }
         registerDiscreteEdit(title: "Reset \(type.displayName)", before: before)
     }
     
     public func resetSplitToningShadows() {
         let before = currentEdits
-        splitToningShadowHue = 215.0
-        splitToningShadowSat = 0.0
+        edits.splitToningShadowHue = 215.0
+        edits.splitToningShadowSat = 0.0
         selectedSplitToningPresetId = nil
         registerDiscreteEdit(title: "Reset Shadow Tone", before: before)
     }
     
     public func resetSplitToningHighlights() {
         let before = currentEdits
-        splitToningHighlightHue = 45.0
-        splitToningHighlightSat = 0.0
+        edits.splitToningHighlightHue = 45.0
+        edits.splitToningHighlightSat = 0.0
         selectedSplitToningPresetId = nil
         registerDiscreteEdit(title: "Reset Highlight Tone", before: before)
     }
@@ -850,83 +712,42 @@ extension AppViewModel {
         let before = currentEdits
         guard let p = preset else {
             selectedSplitToningPresetId = nil
-            splitToningShadowSat = 0.0
-            splitToningHighlightSat = 0.0
-            splitToningBalance = 0.0
+            edits.splitToningShadowSat = 0.0
+            edits.splitToningHighlightSat = 0.0
+            edits.splitToningBalance = 0.0
             registerDiscreteEdit(title: "Split Toning (Off)", before: before)
             return
         }
         selectedSplitToningPresetId = p.id
-        splitToningShadowHue = p.shadowHue
-        splitToningShadowSat = p.shadowSat
-        splitToningHighlightHue = p.highlightHue
-        splitToningHighlightSat = p.highlightSat
-        splitToningBalance = p.balance
+        edits.splitToningShadowHue = p.shadowHue
+        edits.splitToningShadowSat = p.shadowSat
+        edits.splitToningHighlightHue = p.highlightHue
+        edits.splitToningHighlightSat = p.highlightSat
+        edits.splitToningBalance = p.balance
         registerDiscreteEdit(title: "Split Toning: \(p.name)", before: before)
     }
     
     public func resetAllSliders() {
         let before = currentEdits
-        exposure = 0.0
-        contrast = 0.0
-        highlights = 0.0
-        shadows = 0.0
-        whites = 0.0
-        blacks = 0.0
-        vibrance = 0.0
-        saturation = 0.0
-        deepBlue = 0.0
-        foliage = 0.0
-        sharpeningAmount = defaultSharpeningAmount
-        sharpeningRadius = defaultSharpeningRadius
-        sharpeningMasking = defaultSharpeningMasking
-        noiseReduction = defaultNoiseReduction
-        emulsionArchetype = .none
-        emulsionFormat = .format35mm
-        emulsionExposure = defaultEmulsionExposure
-        emulsionGrainMode = .off
-        grainScale = defaultGrainScale
-        grainSize = defaultGrainSize
-        grainAmount = defaultGrainAmount
-        temperature = asShotTemperature
-        tint = asShotTint
-        straightenAngle = 0.0
-        cropLeft = 0.0
-        cropTop = 0.0
-        cropRight = 1.0
-        cropBottom = 1.0
-        perspectiveVertical = 0.0
-        perspectiveHorizontal = 0.0
-        cropConstrain = true
+        var reset = defaultEditSettings()
+        reset.temperature = asShotTemperature
+        reset.tint = asShotTint
+        reset.rotation = Int32(defaultExifRotation)
+        reset.flipHorizontal = defaultExifFlipH
+        reset.flipVertical = defaultExifFlipV
+        preferences.applyDefaultDevelopPreferences(to: &reset)
+        if let defaultLut = defaultLookLutName, !defaultLut.isEmpty {
+            reset.lutName = defaultLut
+        } else {
+            reset.lutName = nil
+        }
+        reset.lutIntensity = defaultLookLutIntensity
+
         isCropToolActive = false
         cropSessionSnapshot = nil
         cropAspectRatioPreset = .original
-        rotationDegrees = defaultExifRotation
-        remjetBacking = .intact
-        flipHorizontal = defaultExifFlipH
-        flipVertical = defaultExifFlipV
-        if let defaultLut = defaultLookLutName, !defaultLut.isEmpty {
-            selectedLutName = defaultLut
-            lutIntensity = defaultLookLutIntensity
-        } else {
-            selectedLutName = nil
-            lutIntensity = defaultLookLutIntensity
-        }
-        curves = .defaultIdentity
-        splitToningShadowHue = 215.0
-        splitToningShadowSat = 0.0
-        splitToningHighlightHue = 45.0
-        splitToningHighlightSat = 0.0
-        splitToningBalance = 0.0
-        printMedia = .none
-        enlargerFilter = .neutralPanchromatic
-        printPaperGrade = 0.0
-        printBaseWarmth = 0.0
-        printProcessDepth = 100.0
-        defringeAmount = 0.0
-        lensCorrectionEnabled = UserDefaults.standard.object(forKey: "defaultAutoDistortion") as? Bool ?? false
-        tcaCorrectionEnabled = UserDefaults.standard.object(forKey: "defaultAutoTca") as? Bool ?? true
-        vignettingCorrectionEnabled = UserDefaults.standard.object(forKey: "defaultAutoVignetting") as? Bool ?? false
+        selectedSplitToningPresetId = nil
+        applyEdits(reset)
         cachedHasCustomEdits = false
         registerDiscreteEdit(title: "Reset All Edits", before: before)
         notifyThumbnailChanged()
@@ -1063,28 +884,28 @@ extension AppViewModel {
     
     public func toggleCropConstrain() {
         let before = currentEdits
-        cropConstrain.toggle()
-        registerDiscreteEdit(title: cropConstrain ? "Enable Constrain Crop" : "Disable Constrain Crop", before: before)
+        edits.cropConstrain.toggle()
+        registerDiscreteEdit(title: edits.cropConstrain ? "Enable Constrain Crop" : "Disable Constrain Crop", before: before)
     }
     
     public func toggleLensCorrection() {
         let before = currentEdits
-        lensCorrectionEnabled.toggle()
-        registerDiscreteEdit(title: lensCorrectionEnabled ? "Enable Distortion Correction" : "Disable Distortion Correction", before: before)
+        edits.lensCorrectionEnabled.toggle()
+        registerDiscreteEdit(title: edits.lensCorrectionEnabled ? "Enable Distortion Correction" : "Disable Distortion Correction", before: before)
         notifyThumbnailChanged()
     }
     
     public func toggleTcaCorrection() {
         let before = currentEdits
-        tcaCorrectionEnabled.toggle()
-        registerDiscreteEdit(title: tcaCorrectionEnabled ? "Enable CA Correction" : "Disable CA Correction", before: before)
+        edits.tcaCorrectionEnabled.toggle()
+        registerDiscreteEdit(title: edits.tcaCorrectionEnabled ? "Enable CA Correction" : "Disable CA Correction", before: before)
         notifyThumbnailChanged()
     }
     
     public func toggleVignettingCorrection() {
         let before = currentEdits
-        vignettingCorrectionEnabled.toggle()
-        registerDiscreteEdit(title: vignettingCorrectionEnabled ? "Enable Vignetting Correction" : "Disable Vignetting Correction", before: before)
+        edits.vignettingCorrectionEnabled.toggle()
+        registerDiscreteEdit(title: edits.vignettingCorrectionEnabled ? "Enable Vignetting Correction" : "Disable Vignetting Correction", before: before)
         notifyThumbnailChanged()
     }
     
@@ -1262,7 +1083,7 @@ extension AppViewModel {
 
 // MARK: - Emulsion Archetype Grain Defaults
 extension EmulsionArchetype {
-    /// Returns the science-calibrated default `(grainSize, grainAmount)` for this emulsion archetype,
+    /// Returns the science-calibrated default `(edits.grainSize, edits.grainAmount)` for this emulsion archetype,
     /// derived from published ANSI/ISO 10505 diffuse RMS granularity measurements at D = 1.0.
     public var calibratedGrainDefaults: (size: Float, amount: Float) {
         switch self {

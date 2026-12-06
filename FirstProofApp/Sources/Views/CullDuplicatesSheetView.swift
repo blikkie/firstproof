@@ -9,15 +9,15 @@ public struct CullDuplicatesSheetView: View {
     public init() {}
     
     private var allRowsKept: Bool {
-        !viewModel.cullClusters.isEmpty && viewModel.cullClusters.allSatisfy(\.isKept)
+        !viewModel.cullWorkflow.clusters.isEmpty && viewModel.cullWorkflow.clusters.allSatisfy(\.isKept)
     }
     
     private var totalMarkedCount: Int {
-        viewModel.cullClusters.reduce(0) { $0 + $1.markedDuplicatesCount }
+        viewModel.cullWorkflow.clusters.reduce(0) { $0 + $1.markedDuplicatesCount }
     }
     
     private var totalMarkedBytes: Int64 {
-        viewModel.cullClusters.reduce(0) { $0 + $1.markedDuplicatesBytes }
+        viewModel.cullWorkflow.clusters.reduce(0) { $0 + $1.markedDuplicatesBytes }
     }
     
     public var body: some View {
@@ -29,17 +29,17 @@ public struct CullDuplicatesSheetView: View {
                         .font(.title2)
                         .fontWeight(.semibold)
                     
-                    Text("\(viewModel.cullScopeName) — \(viewModel.cullClusters.count) capture sets with duplicate copies")
+                    Text("\(viewModel.cullWorkflow.scopeName) — \(viewModel.cullWorkflow.clusters.count) capture sets with duplicate copies")
                         .font(.subheadline)
                         .foregroundColor(.secondary)
                 }
                 
                 Spacer()
                 
-                if !viewModel.cullClusters.isEmpty {
+                if !viewModel.cullWorkflow.clusters.isEmpty {
                     HStack(spacing: 8) {
                         Button("Keep All (Exempt)") {
-                            for cluster in viewModel.cullClusters {
+                            for cluster in viewModel.cullWorkflow.clusters {
                                 cluster.isKept = true
                                 for dup in cluster.duplicates {
                                     dup.isKept = true
@@ -51,7 +51,7 @@ public struct CullDuplicatesSheetView: View {
                         .help("Exempt all duplicates from deletion")
                         
                         Button("Deselect All (Empty)") {
-                            for cluster in viewModel.cullClusters {
+                            for cluster in viewModel.cullWorkflow.clusters {
                                 cluster.isKept = false
                                 for dup in cluster.duplicates {
                                     dup.isKept = false
@@ -77,7 +77,7 @@ public struct CullDuplicatesSheetView: View {
                     Toggle("", isOn: Binding(
                         get: { allRowsKept },
                         set: { newValue in
-                            for cluster in viewModel.cullClusters {
+                            for cluster in viewModel.cullWorkflow.clusters {
                                 cluster.isKept = newValue
                                 for dup in cluster.duplicates {
                                     dup.isKept = newValue
@@ -117,7 +117,7 @@ public struct CullDuplicatesSheetView: View {
             Divider()
             
             // MARK: - Content Body
-            if viewModel.isScanningDuplicates {
+            if viewModel.cullWorkflow.isScanning {
                 VStack(spacing: 16) {
                     Spacer()
                     ProgressView()
@@ -128,7 +128,7 @@ public struct CullDuplicatesSheetView: View {
                     Spacer()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if viewModel.cullClusters.isEmpty {
+            } else if viewModel.cullWorkflow.clusters.isEmpty {
                 VStack(spacing: 12) {
                     Spacer()
                     Image(systemName: "checkmark.circle.fill")
@@ -136,7 +136,7 @@ public struct CullDuplicatesSheetView: View {
                         .foregroundColor(.green)
                     Text("No Duplicates Found")
                         .font(.headline)
-                    Text("All captures in \(viewModel.cullScopeName) are unique original captures.")
+                    Text("All captures in \(viewModel.cullWorkflow.scopeName) are unique original captures.")
                         .font(.subheadline)
                         .foregroundColor(.secondary)
                     Spacer()
@@ -145,7 +145,7 @@ public struct CullDuplicatesSheetView: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        ForEach(viewModel.cullClusters) { row in
+                        ForEach(viewModel.cullWorkflow.clusters) { row in
                             CullRowView(row: row)
                             Divider()
                                 .padding(.leading, 24)
@@ -186,7 +186,7 @@ public struct CullDuplicatesSheetView: View {
                 Spacer()
                 
                 Button("Cancel") {
-                    viewModel.isCullDuplicatesSheetPresented = false
+                    viewModel.cullWorkflow.isSheetPresented = false
                 }
                 .keyboardShortcut(.escape, modifiers: [])
                 
@@ -210,16 +210,13 @@ public struct CullDuplicatesSheetView: View {
         }
         .frame(minWidth: 920, idealWidth: 1040, minHeight: 560, idealHeight: 680)
         .onKeyPress(.escape) {
-            viewModel.isCullDuplicatesSheetPresented = false
+            viewModel.cullWorkflow.isSheetPresented = false
             return .handled
         }
     }
     
     private func formatByteCount(_ bytes: Int64) -> String {
-        let bcf = ByteCountFormatter()
-        bcf.allowedUnits = [.useAll]
-        bcf.countStyle = .file
-        return bcf.string(fromByteCount: bytes)
+        PhotoMetadataFormatting.formatByteCount(bytes)
     }
 }
 
@@ -357,10 +354,7 @@ struct OriginalCardView: View {
     }
     
     private func formatByteCount(_ bytes: Int64) -> String {
-        let bcf = ByteCountFormatter()
-        bcf.allowedUnits = [.useAll]
-        bcf.countStyle = .file
-        return bcf.string(fromByteCount: bytes)
+        PhotoMetadataFormatting.formatByteCount(bytes)
     }
 }
 
@@ -479,9 +473,6 @@ struct DuplicateCardView: View {
     }
     
     private func formatByteCount(_ bytes: Int64) -> String {
-        let bcf = ByteCountFormatter()
-        bcf.allowedUnits = [.useAll]
-        bcf.countStyle = .file
-        return bcf.string(fromByteCount: bytes)
+        PhotoMetadataFormatting.formatByteCount(bytes)
     }
 }

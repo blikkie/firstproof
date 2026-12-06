@@ -15,7 +15,7 @@ struct MainView: View {
         } detail: {
             VStack(spacing: 0) {
                 // Camera Card Detection Banner
-                if viewModel.isCameraCardBannerPresented, let card = viewModel.detectedCameraCard {
+                if viewModel.importWorkflow.isCameraCardBannerPresented, let card = viewModel.importWorkflow.detectedCameraCard {
                     HStack(spacing: 12) {
                         Image(systemName: "externaldrive.fill.badge.plus")
                             .foregroundColor(.accentColor)
@@ -33,21 +33,21 @@ struct MainView: View {
                         Spacer()
                         
                         Button("Import Photos...") {
-                            viewModel.isCameraCardBannerPresented = false
+                            viewModel.importWorkflow.isCameraCardBannerPresented = false
                             viewModel.promptImport(from: card.path)
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
                         
                         Button("Open as Session") {
-                            viewModel.isCameraCardBannerPresented = false
+                            viewModel.importWorkflow.isCameraCardBannerPresented = false
                             viewModel.addFolder(at: card.path)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         
                         Button(action: {
-                            viewModel.isCameraCardBannerPresented = false
+                            viewModel.importWorkflow.isCameraCardBannerPresented = false
                         }) {
                             Image(systemName: "xmark")
                                 .foregroundColor(.secondary)
@@ -92,7 +92,7 @@ struct MainView: View {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button(action: {
-                        viewModel.isExportSheetPresented = true
+                        viewModel.exportWorkflow.isExportSheetPresented = true
                     }) {
                         Label("Export Rendered Photo...", systemImage: "photo")
                     }
@@ -100,7 +100,7 @@ struct MainView: View {
                     .disabled(viewModel.selectedPhoto == nil)
                     
                     Button(action: {
-                        viewModel.isExportPackageSheetPresented = true
+                        viewModel.exportWorkflow.isExportPackageSheetPresented = true
                     }) {
                         let count = viewModel.selectedPhotoPaths.count
                         Label(count > 1 ? "Export as Portable Package (\(count))..." : "Export as Portable Package...", systemImage: "shippingbox.fill")
@@ -123,19 +123,34 @@ struct MainView: View {
                 .help("Toggle Inspector (Cmd+Option+I)")
             }
         }
-        .sheet(isPresented: $viewModel.isImportSheetPresented) {
+        .sheet(isPresented: Binding(
+            get: { viewModel.importWorkflow.isSheetPresented },
+            set: { viewModel.importWorkflow.isSheetPresented = $0 }
+        )) {
             ImportSheetView()
         }
-        .sheet(isPresented: $viewModel.isExportSheetPresented) {
+        .sheet(isPresented: Binding(
+            get: { viewModel.exportWorkflow.isExportSheetPresented },
+            set: { viewModel.exportWorkflow.isExportSheetPresented = $0 }
+        )) {
             ExportSheetView()
         }
-        .sheet(isPresented: $viewModel.isExportPackageSheetPresented) {
+        .sheet(isPresented: Binding(
+            get: { viewModel.exportWorkflow.isExportPackageSheetPresented },
+            set: { viewModel.exportWorkflow.isExportPackageSheetPresented = $0 }
+        )) {
             ExportPackageSheetView()
         }
-        .sheet(isPresented: $viewModel.isCullDuplicatesSheetPresented) {
+        .sheet(isPresented: Binding(
+            get: { viewModel.cullWorkflow.isSheetPresented },
+            set: { viewModel.cullWorkflow.isSheetPresented = $0 }
+        )) {
             CullDuplicatesSheetView()
         }
-        .sheet(isPresented: $viewModel.isDngConversionSheetPresented) {
+        .sheet(isPresented: Binding(
+            get: { viewModel.dngWorkflow.isSheetPresented },
+            set: { viewModel.dngWorkflow.isSheetPresented = $0 }
+        )) {
             DngConversionSheetView()
         }
         .onAppear {
@@ -175,37 +190,37 @@ struct MainView: View {
             }
             
             // If an export sheet is presented, let Escape dismiss it and don't trigger canvas hotkeys
-            if viewModel.isExportSheetPresented {
+            if viewModel.exportWorkflow.isExportSheetPresented {
                 if event.keyCode == 53 && event.type == .keyDown {
-                    viewModel.isExportSheetPresented = false
+                    viewModel.exportWorkflow.isExportSheetPresented = false
                     return nil
                 }
                 return event
             }
-            if viewModel.isExportPackageSheetPresented {
+            if viewModel.exportWorkflow.isExportPackageSheetPresented {
                 if event.keyCode == 53 && event.type == .keyDown {
-                    viewModel.isExportPackageSheetPresented = false
+                    viewModel.exportWorkflow.isExportPackageSheetPresented = false
                     return nil
                 }
                 return event
             }
-            if viewModel.isCullDuplicatesSheetPresented {
+            if viewModel.cullWorkflow.isSheetPresented {
                 if event.keyCode == 53 && event.type == .keyDown {
-                    viewModel.isCullDuplicatesSheetPresented = false
+                    viewModel.cullWorkflow.isSheetPresented = false
                     return nil
                 }
                 return event
             }
-            if viewModel.isImportSheetPresented {
+            if viewModel.importWorkflow.isSheetPresented {
                 if event.keyCode == 53 && event.type == .keyDown {
-                    viewModel.isImportSheetPresented = false
+                    viewModel.importWorkflow.isSheetPresented = false
                     return nil
                 }
                 return event
             }
-            if viewModel.isDngConversionSheetPresented {
+            if viewModel.dngWorkflow.isSheetPresented {
                 if event.keyCode == 53 && event.type == .keyDown {
-                    viewModel.isDngConversionSheetPresented = false
+                    viewModel.dngWorkflow.isSheetPresented = false
                     return nil
                 }
                 return event

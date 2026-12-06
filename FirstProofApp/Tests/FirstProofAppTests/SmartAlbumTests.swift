@@ -14,40 +14,7 @@ struct SmartAlbumTests {
     private func withTempCatalog(
         _ body: (AppViewModel, FirstProofDatabase, URL, [PhotoRecord]) async throws -> Void
     ) async throws {
-        let defaults = UserDefaults.standard
-        let savedRawOnly = defaults.object(forKey: "rawOnlyFilter")
-        let savedHideClones = defaults.object(forKey: "hideDerivativeClones")
-        let savedLastAlbums = defaults.object(forKey: "lastActiveAlbumPerScope")
-        let savedLastSmartAlbums = defaults.object(forKey: "lastActiveSmartAlbumPerScope")
-        let savedLastPhotos = defaults.object(forKey: "lastActivePhotoPerScope")
-        defer {
-            if let savedRawOnly {
-                defaults.set(savedRawOnly, forKey: "rawOnlyFilter")
-            } else {
-                defaults.removeObject(forKey: "rawOnlyFilter")
-            }
-            if let savedHideClones {
-                defaults.set(savedHideClones, forKey: "hideDerivativeClones")
-            } else {
-                defaults.removeObject(forKey: "hideDerivativeClones")
-            }
-            if let savedLastAlbums {
-                defaults.set(savedLastAlbums, forKey: "lastActiveAlbumPerScope")
-            } else {
-                defaults.removeObject(forKey: "lastActiveAlbumPerScope")
-            }
-            if let savedLastSmartAlbums {
-                defaults.set(savedLastSmartAlbums, forKey: "lastActiveSmartAlbumPerScope")
-            } else {
-                defaults.removeObject(forKey: "lastActiveSmartAlbumPerScope")
-            }
-            if let savedLastPhotos {
-                defaults.set(savedLastPhotos, forKey: "lastActivePhotoPerScope")
-            } else {
-                defaults.removeObject(forKey: "lastActivePhotoPerScope")
-            }
-        }
-
+        let prefs = CatalogPreferencesStore.ephemeral()
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("firstproof_swift_smart_album_tests_\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
@@ -85,7 +52,7 @@ struct SmartAlbumTests {
         )
 
         let all = db.getAllPhotos()
-        let vm = AppViewModel(startCatalogScan: false)
+        let vm = AppViewModel(startCatalogScan: false, preferences: prefs)
         vm.db = db
         vm.hideDerivativeClones = false
         vm.rawOnlyFilter = false
@@ -202,7 +169,7 @@ struct SmartAlbumTests {
             #expect(vm.lastActiveAlbum(for: sessionScope) == nil)
 
             // Relaunch fresh ViewModel with restoreSmartAlbumName
-            let relaunched = AppViewModel(startCatalogScan: false)
+            let relaunched = AppViewModel(startCatalogScan: false, preferences: vm.preferences)
             relaunched.hideDerivativeClones = false
             relaunched.rawOnlyFilter = false
             relaunched.currentScope = sessionScope
@@ -232,7 +199,7 @@ struct SmartAlbumTests {
 
     @Test("availableCameraModels exposes full library cameras even while an album or RAW Only filter is active")
     func testAvailableCameraModelsIgnoresActiveScopeAndRawOnly() {
-        let vm = AppViewModel(startCatalogScan: false)
+        let vm = AppViewModel(startCatalogScan: false, preferences: .ephemeral())
         vm.hideDerivativeClones = false
         vm.rawOnlyFilter = true
         vm.photos = [
@@ -290,7 +257,7 @@ struct SmartAlbumTests {
         """
         #expect(sqlite3_exec(handle, sql, nil, nil, nil) == SQLITE_OK)
 
-        let vm = AppViewModel(startCatalogScan: false)
+        let vm = AppViewModel(startCatalogScan: false, preferences: .ephemeral())
         vm.db = db
         vm.hideDerivativeClones = false
         vm.rawOnlyFilter = false

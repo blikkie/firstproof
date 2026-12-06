@@ -1,209 +1,85 @@
 import Foundation
-import SwiftUI
-import AppKit
 import FirstProofBridge
 
 extension AppViewModel {
-    
     public func startDngConversionFlow(targetPhoto: PhotoRecord? = nil) {
-        if let target = targetPhoto {
-            if target.isProprietaryRaw {
-                self.selectedPhoto = target
-                self.selectedPhotoPaths = [target.filePath]
-            }
+        if let target = targetPhoto, target.isProprietaryRaw {
+            selectedPhoto = target
+            selectedPhotoPaths = [target.filePath]
         }
-        guard !convertibleRawPhotosSelected.isEmpty else { return }
-        self.dngBatchReport = nil
-        self.dngBatchErrorMessage = nil
-        self.dngProgressCurrent = 0
-        self.dngProgressTotal = UInt32(convertibleRawPhotosSelected.count)
-        self.dngProgressFileName = ""
-        self.isDngConversionSheetPresented = true
+        dngWorkflow.present(candidateCount: convertibleRawPhotosSelected.count)
     }
-    
+
     public func executeBatchDngConversion(deleteOriginal: Bool) {
         let targets = convertibleRawPhotosSelected
-        guard !targets.isEmpty else { return }
-        
-        self.isConvertingDng = true
-        self.dngBatchErrorMessage = nil
-        self.dngBatchReport = nil
-        self.dngProgressCurrent = 0
-        self.dngProgressTotal = UInt32(targets.count)
-        self.dngProgressFileName = targets.first.map { URL(fileURLWithPath: $0.filePath).lastPathComponent } ?? ""
-        
         let catalogFolder = currentFolderPath ?? mainLibraryPath
-        let paths = targets.map(\.filePath)
-        
-        let tracker = DngBatchProgressTracker { [weak self] curr, tot, file in
-            DispatchQueue.main.async {
-                self?.dngProgressCurrent = curr
-                self?.dngProgressTotal = tot
-                self?.dngProgressFileName = file
-            }
-        }
-        
-        activeDngConversionTask = Task.detached(priority: .userInitiated) { [weak self] in
-            do {
-                let report = try batchConvertCatalogToDng(
-                    catalogFolder: catalogFolder,
-                    photoPaths: paths,
-                    deleteOriginal: deleteOriginal,
-                    progress: tracker
-                )
-                
-                await self?.finishDngBatchConversion(report: report, deleteOriginal: deleteOriginal)
-            } catch {
-                await self?.failDngBatchConversion(error: error)
-            }
+        dngWorkflow.executeBatchConversion(
+            targets: targets,
+            catalogFolder: catalogFolder,
+            deleteOriginal: deleteOriginal
+        ) { [weak self] report, deleteOrig in
+            self?.reconcileCatalogAfterDngConversion(report: report, deleteOriginal: deleteOrig)
         }
     }
-    
-    @MainActor
-    private func finishDngBatchConversion(report: DngBatchReportRecord, deleteOriginal: Bool) {
-        self.dngBatchReport = report
-        self.isConvertingDng = false
-        
-        // Build path mapping for converted items
+
+    public func cancelDngBatchConversion() {
+        dngWorkflow.cancel()
+    }
+
+    private func reconcileCatalogAfterDngConversion(report: DngBatchReportRecord, deleteOriginal: Bool) {
         var pathMapping: [String: String] = [:]
-        for r in report.reports {
-            pathMapping[r.sourcePath] = r.dngPath
-            
-            // Invalidate thumbnail cache
-            ThumbnailCache.shared.removeImage(for: r.sourcePath)
-            ThumbnailCache.shared.removeImage(for: r.dngPath)
-            NotificationCenter.default.post(name: .thumbnailDidChange, object: r.sourcePath)
-            NotificationCenter.default.post(name: .thumbnailDidChange, object: r.dngPath)
+        var sizeBySource: [String: Int64] = [:]
+        for item in report.reports {
+            pathMapping[item.sourcePath] = item.dngPath
+            sizeBySource[item.sourcePath] = Int64(item.dngSizeBytes)
+            ThumbnailCache.shared.removeImage(for: item.sourcePath)
+            ThumbnailCache.shared.removeImage(for: item.dngPath)
+            NotificationCenter.default.post(name: .thumbnailDidChange, object: item.sourcePath)
+            NotificationCenter.default.post(name: .thumbnailDidChange, object: item.dngPath)
         }
-        
-        // Update photos array in-place or append new DNG records
+
+        let now = Int64(Date().timeIntervalSince1970)
         if deleteOriginal {
             self.photos = self.photos.map { photo in
-                if let newPath = pathMapping[photo.filePath] {
-                    let newName = URL(fileURLWithPath: newPath).lastPathComponent
-                    let rep = report.reports.first(where: { $0.sourcePath == photo.filePath })
-                    let newSize = rep.map { Int64($0.dngSizeBytes) } ?? photo.fileSize
-                    return PhotoRecord(
-                        id: photo.id,
-                        filePath: newPath,
-                        fileName: newName,
-                        fileSize: newSize,
-                        modifiedTime: photo.modifiedTime,
-                        cameraMake: photo.cameraMake,
-                        cameraModel: photo.cameraModel,
-                        lensModel: photo.lensModel,
-                        iso: photo.iso,
-                        aperture: photo.aperture,
-                        shutterSpeed: photo.shutterSpeed,
-                        focalLength: photo.focalLength,
-                        takenTime: photo.takenTime,
-                        latitude: photo.latitude,
-                        longitude: photo.longitude,
-                        title: photo.title,
-                        description: photo.description,
-                        creator: photo.creator,
-                        copyright: photo.copyright,
-                        keywords: photo.keywords,
-                        rating: photo.rating,
-                        status: photo.status,
-                        hasXmp: photo.hasXmp,
-                        hasTakeout: photo.hasTakeout,
-                        createdAt: photo.createdAt,
-                        updatedAt: Int64(Date().timeIntervalSince1970)
-                    )
-                }
-                return photo
+                guard let newPath = pathMapping[photo.filePath] else { return photo }
+                var updated = photo
+                updated.filePath = newPath
+                updated.fileName = URL(fileURLWithPath: newPath).lastPathComponent
+                updated.fileSize = sizeBySource[photo.filePath] ?? photo.fileSize
+                updated.updatedAt = now
+                return updated
             }
         } else {
-            // Non-destructive conversion: original RAW remains in library, new DNG added alongside
-            var newPhotos: [PhotoRecord] = []
+            let existingPaths = Set(self.photos.map(\.filePath))
+            var nextPhotos: [PhotoRecord] = []
+            nextPhotos.reserveCapacity(self.photos.count + pathMapping.count)
             for photo in self.photos {
-                newPhotos.append(photo)
-                if let newPath = pathMapping[photo.filePath] {
-                    if !self.photos.contains(where: { $0.filePath == newPath }) {
-                        let newName = URL(fileURLWithPath: newPath).lastPathComponent
-                        let rep = report.reports.first(where: { $0.sourcePath == photo.filePath })
-                        let newSize = rep.map { Int64($0.dngSizeBytes) } ?? photo.fileSize
-                        let dngRecord = PhotoRecord(
-                            id: 0,
-                            filePath: newPath,
-                            fileName: newName,
-                            fileSize: newSize,
-                            modifiedTime: Int64(Date().timeIntervalSince1970),
-                            cameraMake: photo.cameraMake,
-                            cameraModel: photo.cameraModel,
-                            lensModel: photo.lensModel,
-                            iso: photo.iso,
-                            aperture: photo.aperture,
-                            shutterSpeed: photo.shutterSpeed,
-                            focalLength: photo.focalLength,
-                            takenTime: photo.takenTime,
-                            latitude: photo.latitude,
-                            longitude: photo.longitude,
-                            title: photo.title,
-                            description: photo.description,
-                            creator: photo.creator,
-                            copyright: photo.copyright,
-                            keywords: photo.keywords,
-                            rating: photo.rating,
-                            status: photo.status,
-                            hasXmp: true,
-                            hasTakeout: photo.hasTakeout,
-                            createdAt: Int64(Date().timeIntervalSince1970),
-                            updatedAt: Int64(Date().timeIntervalSince1970)
-                        )
-                        newPhotos.append(dngRecord)
-                    }
+                nextPhotos.append(photo)
+                if let newPath = pathMapping[photo.filePath], !existingPaths.contains(newPath) {
+                    var copy = photo
+                    copy.id = 0
+                    copy.filePath = newPath
+                    copy.fileName = URL(fileURLWithPath: newPath).lastPathComponent
+                    copy.fileSize = sizeBySource[photo.filePath] ?? photo.fileSize
+                    copy.modifiedTime = now
+                    copy.hasXmp = true
+                    copy.createdAt = now
+                    copy.updatedAt = now
+                    nextPhotos.append(copy)
                 }
             }
-            self.photos = newPhotos
+            self.photos = nextPhotos
         }
-        self.updateFilteredPhotos()
-        
-        // Update active selected photo
-        if let cur = self.selectedPhoto, let newPath = pathMapping[cur.filePath] {
-            if let updated = self.photos.first(where: { $0.filePath == newPath }) {
-                self.selectedPhoto = updated
-                self.currentlyLoadedPhotoPath = newPath
-            }
-        }
-        
-        // Update multi-selection set
-        if !self.selectedPhotoPaths.isEmpty {
-            var newSet = Set<String>()
-            for p in self.selectedPhotoPaths {
-                if let mapped = pathMapping[p] {
-                    newSet.insert(mapped)
-                } else {
-                    newSet.insert(p)
-                }
-            }
-            self.selectedPhotoPaths = newSet
-        }
-        
-        self.updateFilteredPhotos()
-    }
-    
-    @MainActor
-    private func failDngBatchConversion(error: Error) {
-        self.dngBatchErrorMessage = "Conversion failed: \(error.localizedDescription)"
-        self.isConvertingDng = false
-    }
-    
-    public func cancelDngBatchConversion() {
-        activeDngConversionTask?.cancel()
-        activeDngConversionTask = nil
-        isConvertingDng = false
-        isDngConversionSheetPresented = false
-    }
-}
 
-final class DngBatchProgressTracker: DngProgressCallback, @unchecked Sendable {
-    let handler: (UInt32, UInt32, String) -> Void
-    init(_ handler: @escaping (UInt32, UInt32, String) -> Void) {
-        self.handler = handler
-    }
-    func onProgress(current: UInt32, total: UInt32, currentFile: String) {
-        handler(current, total, currentFile)
+        if let cur = selectedPhoto,
+           let newPath = pathMapping[cur.filePath],
+           let updated = photos.first(where: { $0.filePath == newPath }) {
+            selectedPhoto = updated
+            currentlyLoadedPhotoPath = newPath
+        }
+
+        if !selectedPhotoPaths.isEmpty {
+            selectedPhotoPaths = Set(selectedPhotoPaths.map { pathMapping[$0] ?? $0 })
+        }
     }
 }

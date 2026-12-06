@@ -9,7 +9,6 @@
 # Generated FFI Binaries
 FirstProofBridge/Sources/FirstProofCoreFFI/include/*.a
 FirstProofBridge/Sources/FirstProofCoreFFI/include/libfirstproof_core.a
-LumenBoxBridge/Sources/LumenBoxCoreFFI/include/*.a
 android/app/src/main/jniLibs/
 
 # Rust

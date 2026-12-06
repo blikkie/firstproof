@@ -490,11 +490,7 @@ pub fn parse_xmp_sidecar(xml: &str) -> Result<XmpData, String> {
 
     let mut data = XmpData::default();
     let get = |ns: &str, name: &str| -> Option<&str> {
-        if ns == "https://firstproof.photo/ns/pm/1.0/" {
-            get_prop(&desc, ns, name).or_else(|| get_prop(&desc, "http://ns.lumenbox.app/pm/1.0/", name))
-        } else {
-            get_prop(&desc, ns, name)
-        }
+        get_prop(&desc, ns, name)
     };
 
     // 1. Standard attributes

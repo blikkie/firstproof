@@ -4725,14 +4725,108 @@ fileprivate struct FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuf
         return seq
     }
 }
-public func batchConvertCatalogToDng(catalogFolder: String, photoPaths: [String], deleteOriginal: Bool, progress: DngProgressCallback?)throws  -> DngBatchReportRecord  {
-    return try  FfiConverterTypeDngBatchReportRecord_lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
+/**
+ * Evaluates the 4 channels of ToneCurvesRecord into four 256-sample LUTs (Master, Red, Green, Blue).
+ */
+public func evaluateAllCurvesLut(curves: ToneCurvesRecord) -> AllCurvesLutRecord  {
+    return try!  FfiConverterTypeAllCurvesLutRecord_lift(try! rustCall() {
         uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_batch_convert_catalog_to_dng(
-        FfiConverterString.lower(catalogFolder),
-        FfiConverterSequenceString.lower(photoPaths),
-        FfiConverterBool.lower(deleteOriginal),
-        FfiConverterOptionCallbackInterfaceDngProgressCallback.lower(progress),uniffiCallStatus
+    uniffi_firstproof_core_fn_func_evaluate_all_curves_lut(
+        FfiConverterTypeToneCurvesRecord_lower(curves),uniffiCallStatus
+    )
+})
+}
+/**
+ * Evaluates an arbitrary set of curve control points into a 256-sample lookup table (LUT)
+ * using the Fritsch-Carlson monotone cubic hermite spline algorithm.
+ */
+public func evaluateCurveLut(points: [CurvePointRecord]) -> [Float]  {
+    return try!  FfiConverterSequenceFloat.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_evaluate_curve_lut(
+        FfiConverterSequenceTypeCurvePointRecord.lower(points),uniffiCallStatus
+    )
+})
+}
+public func computeCameraCounts(photos: [PhotoRecord], rawOnly: Bool) -> [CameraCountRecord]  {
+    return try!  FfiConverterSequenceTypeCameraCountRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_compute_camera_counts(
+        FfiConverterSequenceTypePhotoRecord.lower(photos),
+        FfiConverterBool.lower(rawOnly),uniffiCallStatus
+    )
+})
+}
+public func filterCatalogPhotos(photos: [PhotoRecord], ratingFilter: Int32?, statusFilter: String?, cameraFilter: String?, rawOnly: Bool) -> [PhotoRecord]  {
+    return try!  FfiConverterSequenceTypePhotoRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_filter_catalog_photos(
+        FfiConverterSequenceTypePhotoRecord.lower(photos),
+        FfiConverterOptionInt32.lower(ratingFilter),
+        FfiConverterOptionString.lower(statusFilter),
+        FfiConverterOptionString.lower(cameraFilter),
+        FfiConverterBool.lower(rawOnly),uniffiCallStatus
+    )
+})
+}
+public func filterDerivativeClones(photos: [PhotoRecord]) -> [PhotoRecord]  {
+    return try!  FfiConverterSequenceTypePhotoRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_filter_derivative_clones(
+        FfiConverterSequenceTypePhotoRecord.lower(photos),uniffiCallStatus
+    )
+})
+}
+public func findDuplicateClusters(photos: [PhotoRecord]) -> [DuplicateClusterRecord]  {
+    return try!  FfiConverterSequenceTypeDuplicateClusterRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_find_duplicate_clusters(
+        FfiConverterSequenceTypePhotoRecord.lower(photos),uniffiCallStatus
+    )
+})
+}
+public func formatCameraDisplayName(make: String?, model: String?) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_format_camera_display_name(
+        FfiConverterOptionString.lower(make),
+        FfiConverterOptionString.lower(model),uniffiCallStatus
+    )
+})
+}
+public func isRawFilePath(path: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_is_raw_file_path(
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+public func normalizeStem(stem: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_normalize_stem(
+        FfiConverterString.lower(stem),uniffiCallStatus
+    )
+})
+}
+public func reorderSequencePaths(currentOrder: [String], movingPaths: [String], insertionIndex: UInt32) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_reorder_sequence_paths(
+        FfiConverterSequenceString.lower(currentOrder),
+        FfiConverterSequenceString.lower(movingPaths),
+        FfiConverterUInt32.lower(insertionIndex),uniffiCallStatus
+    )
+})
+}
+public func sortCatalogPhotos(photos: [PhotoRecord], sortOrder: CatalogSortOrder, customOrderPaths: [String]) -> [PhotoRecord]  {
+    return try!  FfiConverterSequenceTypePhotoRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_sort_catalog_photos(
+        FfiConverterSequenceTypePhotoRecord.lower(photos),
+        FfiConverterTypeCatalogSortOrder_lower(sortOrder),
+        FfiConverterSequenceString.lower(customOrderPaths),uniffiCallStatus
     )
 })
 }
@@ -4756,13 +4850,6 @@ public func calculateWhiteBalanceFromSample(r: Float, g: Float, b: Float) -> Whi
         FfiConverterFloat.lower(r),
         FfiConverterFloat.lower(g),
         FfiConverterFloat.lower(b),uniffiCallStatus
-    )
-})
-}
-public func checkConnection() -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_check_connection(uniffiCallStatus
     )
 })
 }
@@ -4805,15 +4892,6 @@ public func computeAutoWhiteBalanceFromBuffer(width: UInt32, height: UInt32, dat
         FfiConverterUInt32.lower(width),
         FfiConverterUInt32.lower(height),
         FfiConverterData.lower(data),uniffiCallStatus
-    )
-})
-}
-public func computeCameraCounts(photos: [PhotoRecord], rawOnly: Bool) -> [CameraCountRecord]  {
-    return try!  FfiConverterSequenceTypeCameraCountRecord.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_compute_camera_counts(
-        FfiConverterSequenceTypePhotoRecord.lower(photos),
-        FfiConverterBool.lower(rawOnly),uniffiCallStatus
     )
 })
 }
@@ -4906,15 +4984,6 @@ public func convertMiredNormToKelvin(norm: Double) -> Double  {
     )
 })
 }
-public func convertRawToDng(inputPath: String, options: DngConvertOptionsRecord)throws  -> DngConvertReportRecord  {
-    return try  FfiConverterTypeDngConvertReportRecord_lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_convert_raw_to_dng(
-        FfiConverterString.lower(inputPath),
-        FfiConverterTypeDngConvertOptionsRecord_lower(options),uniffiCallStatus
-    )
-})
-}
 public func decodeExifOrientation(orientation: UInt32) -> ExifOrientationRecord  {
     return try!  FfiConverterTypeExifOrientationRecord_lift(try! rustCall() {
         uniffiCallStatus in
@@ -4950,14 +5019,6 @@ public func defaultEditSettings() -> EditSettings  {
     )
 })
 }
-public func deleteGlobalLut(idOrPath: String)throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_delete_global_lut(
-        FfiConverterString.lower(idOrPath),uniffiCallStatus
-    )
-})
-}
 public func detectWhiteBalancePreset(temperature: Double, tint: Double, asShotTemp: Double, asShotTint: Double) -> WhiteBalancePreset  {
     return try!  FfiConverterTypeWhiteBalancePreset_lift(try! rustCall() {
         uniffiCallStatus in
@@ -4966,20 +5027,6 @@ public func detectWhiteBalancePreset(temperature: Double, tint: Double, asShotTe
         FfiConverterDouble.lower(tint),
         FfiConverterDouble.lower(asShotTemp),
         FfiConverterDouble.lower(asShotTint),uniffiCallStatus
-    )
-})
-}
-public func discoverColorSyncProfiles() -> [IccProfileRecord]  {
-    return try!  FfiConverterSequenceTypeIccProfileRecord.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_discover_color_sync_profiles(uniffiCallStatus
-    )
-})
-}
-public func discoverGlobalLuts() -> [LutRecord]  {
-    return try!  FfiConverterSequenceTypeLutRecord.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_discover_global_luts(uniffiCallStatus
     )
 })
 }
@@ -5019,6 +5066,279 @@ public func executeDarkroomCommandHeadless(jsonStr: String) -> String  {
     )
 })
 }
+public func getAdjustmentDescriptor(id: String) -> AdjustmentDescriptor?  {
+    return try!  FfiConverterOptionTypeAdjustmentDescriptor.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_get_adjustment_descriptor(
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+public func getAllAdjustments() -> [AdjustmentDescriptor]  {
+    return try!  FfiConverterSequenceTypeAdjustmentDescriptor.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_get_all_adjustments(uniffiCallStatus
+    )
+})
+}
+public func getAsShotWhiteBalance(path: String) -> WhiteBalanceResult?  {
+    return try!  FfiConverterOptionTypeWhiteBalanceResult.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_get_as_shot_white_balance(
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+/**
+ * Returns the full display name for an emulsion archetype and remjet backing mode.
+ */
+public func getEmulsionDisplayName(stock: EmulsionArchetype, remjet: RemjetBackingMode) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_get_emulsion_display_name(
+        FfiConverterTypeEmulsionArchetype_lower(stock),
+        FfiConverterTypeRemjetBackingMode_lower(remjet),uniffiCallStatus
+    )
+})
+}
+/**
+ * Returns the abbreviated short display name for an emulsion archetype and remjet backing mode.
+ */
+public func getEmulsionShortDisplayName(stock: EmulsionArchetype, remjet: RemjetBackingMode) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_get_emulsion_short_display_name(
+        FfiConverterTypeEmulsionArchetype_lower(stock),
+        FfiConverterTypeRemjetBackingMode_lower(remjet),uniffiCallStatus
+    )
+})
+}
+/**
+ * Returns the display name for a print media substrate mode.
+ */
+public func getPrintMediaDisplayName(media: PrintMediaMode) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_get_print_media_display_name(
+        FfiConverterTypePrintMediaMode_lower(media),uniffiCallStatus
+    )
+})
+}
+public func getWhiteBalancePresetValues(preset: WhiteBalancePreset) -> WhiteBalancePresetValuesRecord?  {
+    return try!  FfiConverterOptionTypeWhiteBalancePresetValuesRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_get_white_balance_preset_values(
+        FfiConverterTypeWhiteBalancePreset_lower(preset),uniffiCallStatus
+    )
+})
+}
+public func setActiveHistogramRawBuffer(width: UInt32, height: UInt32, data: Data)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_set_active_histogram_raw_buffer(
+        FfiConverterUInt32.lower(width),
+        FfiConverterUInt32.lower(height),
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+}
+}
+public func extractMetadata(path: String) -> ImageMetadata?  {
+    return try!  FfiConverterOptionTypeImageMetadata.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_extract_metadata(
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+public func extractPreview(path: String) -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_extract_preview(
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+public func extractUltraHdrGainMap(filePath: String) -> GainMapRecord?  {
+    return try!  FfiConverterOptionTypeGainMapRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_extract_ultra_hdr_gain_map(
+        FfiConverterString.lower(filePath),uniffiCallStatus
+    )
+})
+}
+public func hasUltraHdrGainMap(filePath: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_has_ultra_hdr_gain_map(
+        FfiConverterString.lower(filePath),uniffiCallStatus
+    )
+})
+}
+public func matchTakeoutJson(imagePath: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_match_takeout_json(
+        FfiConverterString.lower(imagePath),uniffiCallStatus
+    )
+})
+}
+public func parseTakeoutJson(jsonPath: String) -> TakeoutMetadataRecord?  {
+    return try!  FfiConverterOptionTypeTakeoutMetadataRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_parse_takeout_json(
+        FfiConverterString.lower(jsonPath),uniffiCallStatus
+    )
+})
+}
+public func readXmp(path: String) -> XmpDataRecord?  {
+    return try!  FfiConverterOptionTypeXmpDataRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_read_xmp(
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+public func scanDirectoryForTakeout(dirPath: String) -> [TakeoutMatchRecord]  {
+    return try!  FfiConverterSequenceTypeTakeoutMatchRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_scan_directory_for_takeout(
+        FfiConverterString.lower(dirPath),uniffiCallStatus
+    )
+})
+}
+public func writeXmp(path: String, record: XmpDataRecord) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_write_xmp(
+        FfiConverterString.lower(path),
+        FfiConverterTypeXmpDataRecord_lower(record),uniffiCallStatus
+    )
+})
+}
+public func checkConnection() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_check_connection(uniffiCallStatus
+    )
+})
+}
+public func deleteGlobalLut(idOrPath: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_delete_global_lut(
+        FfiConverterString.lower(idOrPath),uniffiCallStatus
+    )
+})
+}
+public func discoverColorSyncProfiles() -> [IccProfileRecord]  {
+    return try!  FfiConverterSequenceTypeIccProfileRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_discover_color_sync_profiles(uniffiCallStatus
+    )
+})
+}
+public func discoverGlobalLuts() -> [LutRecord]  {
+    return try!  FfiConverterSequenceTypeLutRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_discover_global_luts(uniffiCallStatus
+    )
+})
+}
+public func generateSoftProof3dLut(profileIdOrPath: String, intent: ProofIntent, sourceIsP3: Bool, displayIsP3: Bool, size: UInt32)throws  -> CubeLutRecord  {
+    return try  FfiConverterTypeCubeLutRecord_lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_generate_soft_proof_3d_lut(
+        FfiConverterString.lower(profileIdOrPath),
+        FfiConverterTypeProofIntent_lower(intent),
+        FfiConverterBool.lower(sourceIsP3),
+        FfiConverterBool.lower(displayIsP3),
+        FfiConverterUInt32.lower(size),uniffiCallStatus
+    )
+})
+}
+public func getBuiltinCubeLut(title: String, size: UInt32) -> CubeLutRecord?  {
+    return try!  FfiConverterOptionTypeCubeLutRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_get_builtin_cube_lut(
+        FfiConverterString.lower(title),
+        FfiConverterUInt32.lower(size),uniffiCallStatus
+    )
+})
+}
+public func getBuiltinCubeLutTitles() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_get_builtin_cube_lut_titles(uniffiCallStatus
+    )
+})
+}
+public func getGlobalLutDirPath() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_get_global_lut_dir_path(uniffiCallStatus
+    )
+})
+}
+public func importColorSyncProfile(sourcePath: String)throws  -> IccProfileRecord  {
+    return try  FfiConverterTypeIccProfileRecord_lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_import_color_sync_profile(
+        FfiConverterString.lower(sourcePath),uniffiCallStatus
+    )
+})
+}
+public func importGlobalLut(sourcePath: String)throws  -> LutRecord  {
+    return try  FfiConverterTypeLutRecord_lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_import_global_lut(
+        FfiConverterString.lower(sourcePath),uniffiCallStatus
+    )
+})
+}
+public func loadCubeLut(path: String) -> CubeLutRecord?  {
+    return try!  FfiConverterOptionTypeCubeLutRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_load_cube_lut(
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+public func renameGlobalLut(idOrPath: String, newTitle: String)throws  -> LutRecord  {
+    return try  FfiConverterTypeLutRecord_lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_rename_global_lut(
+        FfiConverterString.lower(idOrPath),
+        FfiConverterString.lower(newTitle),uniffiCallStatus
+    )
+})
+}
+public func resolveCubeLut(nameOrPath: String) -> CubeLutRecord?  {
+    return try!  FfiConverterOptionTypeCubeLutRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_resolve_cube_lut(
+        FfiConverterString.lower(nameOrPath),uniffiCallStatus
+    )
+})
+}
+public func batchConvertCatalogToDng(catalogFolder: String, photoPaths: [String], deleteOriginal: Bool, progress: DngProgressCallback?)throws  -> DngBatchReportRecord  {
+    return try  FfiConverterTypeDngBatchReportRecord_lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_batch_convert_catalog_to_dng(
+        FfiConverterString.lower(catalogFolder),
+        FfiConverterSequenceString.lower(photoPaths),
+        FfiConverterBool.lower(deleteOriginal),
+        FfiConverterOptionCallbackInterfaceDngProgressCallback.lower(progress),uniffiCallStatus
+    )
+})
+}
+public func convertRawToDng(inputPath: String, options: DngConvertOptionsRecord)throws  -> DngConvertReportRecord  {
+    return try  FfiConverterTypeDngConvertReportRecord_lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_convert_raw_to_dng(
+        FfiConverterString.lower(inputPath),
+        FfiConverterTypeDngConvertOptionsRecord_lower(options),uniffiCallStatus
+    )
+})
+}
 public func exportBatchPhotos(items: [BatchExportItemRecord]) -> [BatchExportResultRecord]  {
     return try!  FfiConverterSequenceTypeBatchExportResultRecord.lift(try! rustCall() {
         uniffiCallStatus in
@@ -5055,192 +5375,6 @@ public func exportPortablePackage(sourcePhotoPaths: [String], destinationFolder:
     )
 })
 }
-public func extractMetadata(path: String) -> ImageMetadata?  {
-    return try!  FfiConverterOptionTypeImageMetadata.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_extract_metadata(
-        FfiConverterString.lower(path),uniffiCallStatus
-    )
-})
-}
-public func extractPreview(path: String) -> Data?  {
-    return try!  FfiConverterOptionData.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_extract_preview(
-        FfiConverterString.lower(path),uniffiCallStatus
-    )
-})
-}
-public func extractUltraHdrGainMap(filePath: String) -> GainMapRecord?  {
-    return try!  FfiConverterOptionTypeGainMapRecord.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_extract_ultra_hdr_gain_map(
-        FfiConverterString.lower(filePath),uniffiCallStatus
-    )
-})
-}
-public func filterCatalogPhotos(photos: [PhotoRecord], ratingFilter: Int32?, statusFilter: String?, cameraFilter: String?, rawOnly: Bool) -> [PhotoRecord]  {
-    return try!  FfiConverterSequenceTypePhotoRecord.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_filter_catalog_photos(
-        FfiConverterSequenceTypePhotoRecord.lower(photos),
-        FfiConverterOptionInt32.lower(ratingFilter),
-        FfiConverterOptionString.lower(statusFilter),
-        FfiConverterOptionString.lower(cameraFilter),
-        FfiConverterBool.lower(rawOnly),uniffiCallStatus
-    )
-})
-}
-public func filterDerivativeClones(photos: [PhotoRecord]) -> [PhotoRecord]  {
-    return try!  FfiConverterSequenceTypePhotoRecord.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_filter_derivative_clones(
-        FfiConverterSequenceTypePhotoRecord.lower(photos),uniffiCallStatus
-    )
-})
-}
-public func findDuplicateClusters(photos: [PhotoRecord]) -> [DuplicateClusterRecord]  {
-    return try!  FfiConverterSequenceTypeDuplicateClusterRecord.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_find_duplicate_clusters(
-        FfiConverterSequenceTypePhotoRecord.lower(photos),uniffiCallStatus
-    )
-})
-}
-public func formatCameraDisplayName(make: String?, model: String?) -> String?  {
-    return try!  FfiConverterOptionString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_format_camera_display_name(
-        FfiConverterOptionString.lower(make),
-        FfiConverterOptionString.lower(model),uniffiCallStatus
-    )
-})
-}
-public func generateSoftProof3dLut(profileIdOrPath: String, intent: ProofIntent, sourceIsP3: Bool, displayIsP3: Bool, size: UInt32)throws  -> CubeLutRecord  {
-    return try  FfiConverterTypeCubeLutRecord_lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_generate_soft_proof_3d_lut(
-        FfiConverterString.lower(profileIdOrPath),
-        FfiConverterTypeProofIntent_lower(intent),
-        FfiConverterBool.lower(sourceIsP3),
-        FfiConverterBool.lower(displayIsP3),
-        FfiConverterUInt32.lower(size),uniffiCallStatus
-    )
-})
-}
-public func getAdjustmentDescriptor(id: String) -> AdjustmentDescriptor?  {
-    return try!  FfiConverterOptionTypeAdjustmentDescriptor.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_get_adjustment_descriptor(
-        FfiConverterString.lower(id),uniffiCallStatus
-    )
-})
-}
-public func getAllAdjustments() -> [AdjustmentDescriptor]  {
-    return try!  FfiConverterSequenceTypeAdjustmentDescriptor.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_get_all_adjustments(uniffiCallStatus
-    )
-})
-}
-public func getAsShotWhiteBalance(path: String) -> WhiteBalanceResult?  {
-    return try!  FfiConverterOptionTypeWhiteBalanceResult.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_get_as_shot_white_balance(
-        FfiConverterString.lower(path),uniffiCallStatus
-    )
-})
-}
-public func getBuiltinCubeLut(title: String, size: UInt32) -> CubeLutRecord?  {
-    return try!  FfiConverterOptionTypeCubeLutRecord.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_get_builtin_cube_lut(
-        FfiConverterString.lower(title),
-        FfiConverterUInt32.lower(size),uniffiCallStatus
-    )
-})
-}
-public func getBuiltinCubeLutTitles() -> [String]  {
-    return try!  FfiConverterSequenceString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_get_builtin_cube_lut_titles(uniffiCallStatus
-    )
-})
-}
-/**
- * Returns the full display name for an emulsion archetype and remjet backing mode.
- */
-public func getEmulsionDisplayName(stock: EmulsionArchetype, remjet: RemjetBackingMode) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_get_emulsion_display_name(
-        FfiConverterTypeEmulsionArchetype_lower(stock),
-        FfiConverterTypeRemjetBackingMode_lower(remjet),uniffiCallStatus
-    )
-})
-}
-/**
- * Returns the abbreviated short display name for an emulsion archetype and remjet backing mode.
- */
-public func getEmulsionShortDisplayName(stock: EmulsionArchetype, remjet: RemjetBackingMode) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_get_emulsion_short_display_name(
-        FfiConverterTypeEmulsionArchetype_lower(stock),
-        FfiConverterTypeRemjetBackingMode_lower(remjet),uniffiCallStatus
-    )
-})
-}
-public func getGlobalLutDirPath() -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_get_global_lut_dir_path(uniffiCallStatus
-    )
-})
-}
-/**
- * Returns the display name for a print media substrate mode.
- */
-public func getPrintMediaDisplayName(media: PrintMediaMode) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_get_print_media_display_name(
-        FfiConverterTypePrintMediaMode_lower(media),uniffiCallStatus
-    )
-})
-}
-public func getWhiteBalancePresetValues(preset: WhiteBalancePreset) -> WhiteBalancePresetValuesRecord?  {
-    return try!  FfiConverterOptionTypeWhiteBalancePresetValuesRecord.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_get_white_balance_preset_values(
-        FfiConverterTypeWhiteBalancePreset_lower(preset),uniffiCallStatus
-    )
-})
-}
-public func hasUltraHdrGainMap(filePath: String) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_has_ultra_hdr_gain_map(
-        FfiConverterString.lower(filePath),uniffiCallStatus
-    )
-})
-}
-public func importColorSyncProfile(sourcePath: String)throws  -> IccProfileRecord  {
-    return try  FfiConverterTypeIccProfileRecord_lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_import_color_sync_profile(
-        FfiConverterString.lower(sourcePath),uniffiCallStatus
-    )
-})
-}
-public func importGlobalLut(sourcePath: String)throws  -> LutRecord  {
-    return try  FfiConverterTypeLutRecord_lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_import_global_lut(
-        FfiConverterString.lower(sourcePath),uniffiCallStatus
-    )
-})
-}
 public func importToLibrary(sourcePathsOrFolders: [String], destinationFolder: String, options: ImportOptionsRecord, progress: ImportProgressCallback?)throws  -> ImportReportRecord  {
     return try  FfiConverterTypeImportReportRecord_lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
         uniffiCallStatus in
@@ -5252,146 +5386,12 @@ public func importToLibrary(sourcePathsOrFolders: [String], destinationFolder: S
     )
 })
 }
-public func isRawFilePath(path: String) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_is_raw_file_path(
-        FfiConverterString.lower(path),uniffiCallStatus
-    )
-})
-}
-public func loadCubeLut(path: String) -> CubeLutRecord?  {
-    return try!  FfiConverterOptionTypeCubeLutRecord.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_load_cube_lut(
-        FfiConverterString.lower(path),uniffiCallStatus
-    )
-})
-}
-public func matchTakeoutJson(imagePath: String) -> String?  {
-    return try!  FfiConverterOptionString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_match_takeout_json(
-        FfiConverterString.lower(imagePath),uniffiCallStatus
-    )
-})
-}
-public func normalizeStem(stem: String) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_normalize_stem(
-        FfiConverterString.lower(stem),uniffiCallStatus
-    )
-})
-}
-public func parseTakeoutJson(jsonPath: String) -> TakeoutMetadataRecord?  {
-    return try!  FfiConverterOptionTypeTakeoutMetadataRecord.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_parse_takeout_json(
-        FfiConverterString.lower(jsonPath),uniffiCallStatus
-    )
-})
-}
-public func readXmp(path: String) -> XmpDataRecord?  {
-    return try!  FfiConverterOptionTypeXmpDataRecord.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_read_xmp(
-        FfiConverterString.lower(path),uniffiCallStatus
-    )
-})
-}
-public func renameGlobalLut(idOrPath: String, newTitle: String)throws  -> LutRecord  {
-    return try  FfiConverterTypeLutRecord_lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_rename_global_lut(
-        FfiConverterString.lower(idOrPath),
-        FfiConverterString.lower(newTitle),uniffiCallStatus
-    )
-})
-}
-public func reorderSequencePaths(currentOrder: [String], movingPaths: [String], insertionIndex: UInt32) -> [String]  {
-    return try!  FfiConverterSequenceString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_reorder_sequence_paths(
-        FfiConverterSequenceString.lower(currentOrder),
-        FfiConverterSequenceString.lower(movingPaths),
-        FfiConverterUInt32.lower(insertionIndex),uniffiCallStatus
-    )
-})
-}
 public func resolveCatalogPath(folderPath: String, portable: Bool) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_firstproof_core_fn_func_resolve_catalog_path(
         FfiConverterString.lower(folderPath),
         FfiConverterBool.lower(portable),uniffiCallStatus
-    )
-})
-}
-public func resolveCubeLut(nameOrPath: String) -> CubeLutRecord?  {
-    return try!  FfiConverterOptionTypeCubeLutRecord.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_resolve_cube_lut(
-        FfiConverterString.lower(nameOrPath),uniffiCallStatus
-    )
-})
-}
-public func scanDirectoryForTakeout(dirPath: String) -> [TakeoutMatchRecord]  {
-    return try!  FfiConverterSequenceTypeTakeoutMatchRecord.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_scan_directory_for_takeout(
-        FfiConverterString.lower(dirPath),uniffiCallStatus
-    )
-})
-}
-public func setActiveHistogramRawBuffer(width: UInt32, height: UInt32, data: Data)  {try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_set_active_histogram_raw_buffer(
-        FfiConverterUInt32.lower(width),
-        FfiConverterUInt32.lower(height),
-        FfiConverterData.lower(data),uniffiCallStatus
-    )
-}
-}
-public func sortCatalogPhotos(photos: [PhotoRecord], sortOrder: CatalogSortOrder, customOrderPaths: [String]) -> [PhotoRecord]  {
-    return try!  FfiConverterSequenceTypePhotoRecord.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_sort_catalog_photos(
-        FfiConverterSequenceTypePhotoRecord.lower(photos),
-        FfiConverterTypeCatalogSortOrder_lower(sortOrder),
-        FfiConverterSequenceString.lower(customOrderPaths),uniffiCallStatus
-    )
-})
-}
-public func writeXmp(path: String, record: XmpDataRecord) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_write_xmp(
-        FfiConverterString.lower(path),
-        FfiConverterTypeXmpDataRecord_lower(record),uniffiCallStatus
-    )
-})
-}
-/**
- * Evaluates the 4 channels of ToneCurvesRecord into four 256-sample LUTs (Master, Red, Green, Blue).
- */
-public func evaluateAllCurvesLut(curves: ToneCurvesRecord) -> AllCurvesLutRecord  {
-    return try!  FfiConverterTypeAllCurvesLutRecord_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_evaluate_all_curves_lut(
-        FfiConverterTypeToneCurvesRecord_lower(curves),uniffiCallStatus
-    )
-})
-}
-/**
- * Evaluates an arbitrary set of curve control points into a 256-sample lookup table (LUT)
- * using the Fritsch-Carlson monotone cubic hermite spline algorithm.
- */
-public func evaluateCurveLut(points: [CurvePointRecord]) -> [Float]  {
-    return try!  FfiConverterSequenceFloat.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_evaluate_curve_lut(
-        FfiConverterSequenceTypeCurvePointRecord.lower(points),uniffiCallStatus
     )
 })
 }
@@ -5411,328 +5411,328 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
-    if (uniffi_firstproof_core_checksum_func_batch_convert_catalog_to_dng() != 56569) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_calculate_target_crop_ratio() != 46837) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_calculate_white_balance_from_sample() != 1233) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_check_connection() != 3182) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_clear_active_histogram_raw_buffer() != 35673) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_compute_auto_adjustments() != 32376) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_compute_auto_adjustments_from_buffer() != 56170) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_compute_auto_white_balance() != 2615) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_compute_auto_white_balance_from_buffer() != 31814) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_compute_camera_counts() != 41512) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_compute_ev_histogram() != 27206) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_compute_ev_histogram_active() != 22520) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_compute_ev_histogram_from_path() != 19873) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_convert_kelvin_to_mired_norm() != 57093) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_convert_mired_norm_to_kelvin() != 23358) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_convert_raw_to_dng() != 56350) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_decode_exif_orientation() != 32137) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_decode_raw_preview() != 53278) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_decode_raw_preview_binned() != 57219) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_default_edit_settings() != 33090) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_delete_global_lut() != 15450) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_detect_white_balance_preset() != 51679) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_discover_color_sync_profiles() != 31458) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_discover_global_luts() != 6604) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_edits_cache_signature() != 36067) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_edits_has_modifications() != 12493) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_execute_darkroom_command_headless() != 9550) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_export_batch_photos() != 61639) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_export_photo() != 38044) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_export_portable_package() != 56439) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_extract_metadata() != 46946) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_extract_preview() != 11540) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_extract_ultra_hdr_gain_map() != 2543) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_filter_catalog_photos() != 36265) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_filter_derivative_clones() != 40323) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_find_duplicate_clusters() != 38012) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_format_camera_display_name() != 56430) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_generate_soft_proof_3d_lut() != 35783) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_get_adjustment_descriptor() != 30244) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_get_all_adjustments() != 39976) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_get_as_shot_white_balance() != 52826) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_get_builtin_cube_lut() != 6600) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_get_builtin_cube_lut_titles() != 12257) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_get_emulsion_display_name() != 44019) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_get_emulsion_short_display_name() != 28715) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_get_global_lut_dir_path() != 27070) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_get_print_media_display_name() != 4686) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_get_white_balance_preset_values() != 35914) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_has_ultra_hdr_gain_map() != 3822) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_import_color_sync_profile() != 51205) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_import_global_lut() != 52163) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_import_to_library() != 37991) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_is_raw_file_path() != 56202) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_load_cube_lut() != 20872) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_match_takeout_json() != 1518) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_normalize_stem() != 11777) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_parse_takeout_json() != 31282) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_read_xmp() != 41255) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_rename_global_lut() != 43728) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_reorder_sequence_paths() != 6235) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_resolve_catalog_path() != 28769) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_resolve_cube_lut() != 32992) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_scan_directory_for_takeout() != 13542) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_set_active_histogram_raw_buffer() != 23821) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_sort_catalog_photos() != 49214) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_write_xmp() != 9051) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_firstproof_core_checksum_func_evaluate_all_curves_lut() != 5317) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_evaluate_curve_lut() != 29254) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_add_photos_to_album() != 61007) {
+    if (uniffi_firstproof_core_checksum_func_compute_camera_counts() != 1472) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_close() != 28916) {
+    if (uniffi_firstproof_core_checksum_func_filter_catalog_photos() != 37139) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_count_smart_album_matches() != 18899) {
+    if (uniffi_firstproof_core_checksum_func_filter_derivative_clones() != 36484) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_create_album() != 22255) {
+    if (uniffi_firstproof_core_checksum_func_find_duplicate_clusters() != 19901) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_delete_album() != 31426) {
+    if (uniffi_firstproof_core_checksum_func_format_camera_display_name() != 38645) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_delete_photos() != 40984) {
+    if (uniffi_firstproof_core_checksum_func_is_raw_file_path() != 46028) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_delete_smart_album() != 44769) {
+    if (uniffi_firstproof_core_checksum_func_normalize_stem() != 64479) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_export_portable_package() != 56348) {
+    if (uniffi_firstproof_core_checksum_func_reorder_sequence_paths() != 36830) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_find_duplicate_clusters() != 21224) {
+    if (uniffi_firstproof_core_checksum_func_sort_catalog_photos() != 32119) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_album_photo_paths() != 16814) {
+    if (uniffi_firstproof_core_checksum_func_calculate_target_crop_ratio() != 25923) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_album_photos() != 2916) {
+    if (uniffi_firstproof_core_checksum_func_calculate_white_balance_from_sample() != 20173) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_all_photos() != 62926) {
+    if (uniffi_firstproof_core_checksum_func_clear_active_histogram_raw_buffer() != 28741) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_camera_counts() != 46173) {
+    if (uniffi_firstproof_core_checksum_func_compute_auto_adjustments() != 27974) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_distinct_lenses() != 63969) {
+    if (uniffi_firstproof_core_checksum_func_compute_auto_adjustments_from_buffer() != 62932) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_master_photos() != 61251) {
+    if (uniffi_firstproof_core_checksum_func_compute_auto_white_balance() != 64691) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_photo() != 965) {
+    if (uniffi_firstproof_core_checksum_func_compute_auto_white_balance_from_buffer() != 10962) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_stale_photo_count() != 28706) {
+    if (uniffi_firstproof_core_checksum_func_compute_ev_histogram() != 8444) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_import_to_library() != 27949) {
+    if (uniffi_firstproof_core_checksum_func_compute_ev_histogram_active() != 61424) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_index_folder() != 62499) {
+    if (uniffi_firstproof_core_checksum_func_compute_ev_histogram_from_path() != 51050) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_index_folder_with_progress() != 43336) {
+    if (uniffi_firstproof_core_checksum_func_convert_kelvin_to_mired_norm() != 19458) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_list_albums() != 16999) {
+    if (uniffi_firstproof_core_checksum_func_convert_mired_norm_to_kelvin() != 23053) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_list_smart_albums() != 36031) {
+    if (uniffi_firstproof_core_checksum_func_decode_exif_orientation() != 22157) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_query_smart_album() != 19293) {
+    if (uniffi_firstproof_core_checksum_func_decode_raw_preview() != 42488) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_remove_photos_from_album() != 52566) {
+    if (uniffi_firstproof_core_checksum_func_decode_raw_preview_binned() != 27770) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_reorder_album_photos() != 25145) {
+    if (uniffi_firstproof_core_checksum_func_default_edit_settings() != 31015) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_reset_album_sequence() != 21859) {
+    if (uniffi_firstproof_core_checksum_func_detect_white_balance_preset() != 2577) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_save_smart_album() != 990) {
+    if (uniffi_firstproof_core_checksum_func_edits_cache_signature() != 62791) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_update_album() != 44344) {
+    if (uniffi_firstproof_core_checksum_func_edits_has_modifications() != 29742) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_update_photo_metadata() != 6185) {
+    if (uniffi_firstproof_core_checksum_func_execute_darkroom_command_headless() != 25349) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_update_rating_status() != 35108) {
+    if (uniffi_firstproof_core_checksum_func_get_adjustment_descriptor() != 62719) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_update_rating_status_batch() != 8609) {
+    if (uniffi_firstproof_core_checksum_func_get_all_adjustments() != 4646) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstprooflensfun_load_directory() != 29099) {
+    if (uniffi_firstproof_core_checksum_func_get_as_shot_white_balance() != 44318) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstprooflensfun_load_json_file() != 52319) {
+    if (uniffi_firstproof_core_checksum_func_get_emulsion_display_name() != 65094) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstprooflensfun_load_xml_string() != 31609) {
+    if (uniffi_firstproof_core_checksum_func_get_emulsion_short_display_name() != 50344) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_firstprooflensfun_resolve_coefficients() != 54989) {
+    if (uniffi_firstproof_core_checksum_func_get_print_media_display_name() != 6266) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_constructor_firstproofdatabase_open() != 33852) {
+    if (uniffi_firstproof_core_checksum_func_get_white_balance_preset_values() != 30894) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_constructor_firstprooflensfun_new() != 16088) {
+    if (uniffi_firstproof_core_checksum_func_set_active_histogram_raw_buffer() != 28798) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_dngprogresscallback_on_progress() != 33198) {
+    if (uniffi_firstproof_core_checksum_func_extract_metadata() != 2717) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_importprogresscallback_on_progress() != 13419) {
+    if (uniffi_firstproof_core_checksum_func_extract_preview() != 56096) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_method_indexprogresscallback_on_progress() != 37647) {
+    if (uniffi_firstproof_core_checksum_func_extract_ultra_hdr_gain_map() != 9367) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_has_ultra_hdr_gain_map() != 18488) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_match_takeout_json() != 27833) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_parse_takeout_json() != 47673) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_read_xmp() != 44701) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_scan_directory_for_takeout() != 45989) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_write_xmp() != 37428) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_check_connection() != 28965) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_delete_global_lut() != 53180) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_discover_color_sync_profiles() != 64889) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_discover_global_luts() != 6102) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_generate_soft_proof_3d_lut() != 55240) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_get_builtin_cube_lut() != 1283) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_get_builtin_cube_lut_titles() != 33941) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_get_global_lut_dir_path() != 51730) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_import_color_sync_profile() != 54562) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_import_global_lut() != 27778) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_load_cube_lut() != 61995) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_rename_global_lut() != 60364) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_resolve_cube_lut() != 20166) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_batch_convert_catalog_to_dng() != 30139) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_convert_raw_to_dng() != 8639) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_export_batch_photos() != 11076) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_export_photo() != 32532) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_export_portable_package() != 51289) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_import_to_library() != 44505) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_resolve_catalog_path() != 40786) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_add_photos_to_album() != 61419) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_close() != 6220) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_count_smart_album_matches() != 1952) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_create_album() != 17393) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_delete_album() != 57764) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_delete_photos() != 54328) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_delete_smart_album() != 35183) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_export_portable_package() != 23028) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_find_duplicate_clusters() != 32069) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_album_photo_paths() != 10834) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_album_photos() != 24381) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_all_photos() != 33668) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_camera_counts() != 24288) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_distinct_lenses() != 23582) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_master_photos() != 44340) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_photo() != 32380) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_get_stale_photo_count() != 32231) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_import_to_library() != 20998) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_index_folder() != 28117) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_index_folder_with_progress() != 20046) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_list_albums() != 23901) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_list_smart_albums() != 13978) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_query_smart_album() != 55075) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_remove_photos_from_album() != 28486) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_reorder_album_photos() != 48724) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_reset_album_sequence() != 20382) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_save_smart_album() != 40224) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_update_album() != 25704) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_update_photo_metadata() != 49537) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_update_rating_status() != 64969) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstproofdatabase_update_rating_status_batch() != 27841) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstprooflensfun_load_directory() != 45615) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstprooflensfun_load_json_file() != 34679) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstprooflensfun_load_xml_string() != 63875) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_firstprooflensfun_resolve_coefficients() != 48902) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_constructor_firstproofdatabase_open() != 4940) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_constructor_firstprooflensfun_new() != 48588) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_indexprogresscallback_on_progress() != 22781) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_dngprogresscallback_on_progress() != 44184) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_importprogresscallback_on_progress() != 61609) {
         return InitializationResult.apiChecksumMismatch
     }
 

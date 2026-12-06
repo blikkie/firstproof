@@ -22,7 +22,7 @@ public struct ImportSheetView: View {
     public init() {}
     
     private var sourcePath: String {
-        viewModel.importSourcePath ?? viewModel.currentFolderPath ?? ""
+        viewModel.importWorkflow.sourcePath ?? viewModel.currentFolderPath ?? ""
     }
     
     private var sourceName: String {
@@ -34,12 +34,12 @@ public struct ImportSheetView: View {
     }
     
     private var isCurrentFolderActive: Bool {
-        viewModel.importSourcePath == nil || viewModel.importSourcePath == viewModel.currentFolderPath
+        viewModel.importWorkflow.sourcePath == nil || viewModel.importWorkflow.sourcePath == viewModel.currentFolderPath
     }
     
     private var targetCount: Int {
-        if !viewModel.importSelectedPaths.isEmpty {
-            return viewModel.importSelectedPaths.count
+        if !viewModel.importWorkflow.selectedPaths.isEmpty {
+            return viewModel.importWorkflow.selectedPaths.count
         }
         if isCurrentFolderActive {
             return deduplicateRawOverJpeg ? viewModel.filteredPhotos.count : viewModel.photos.count
@@ -86,7 +86,7 @@ public struct ImportSheetView: View {
         .padding(24)
         .frame(width: 560)
         .onAppear {
-            self.deduplicateRawOverJpeg = viewModel.importOriginalsOnly
+            self.deduplicateRawOverJpeg = viewModel.importWorkflow.originalsOnly
             if subfolderName.isEmpty {
                 let formatter = DateFormatter()
                 formatter.dateFormat = "yyyy-MM-dd"
@@ -99,7 +99,7 @@ public struct ImportSheetView: View {
             }
         }
         .onDisappear {
-            viewModel.importSelectedPaths = []
+            viewModel.importWorkflow.selectedPaths = []
         }
     }
     
@@ -253,30 +253,30 @@ public struct ImportSheetView: View {
     // MARK: - Progress View
     private var importingProgressView: some View {
         VStack(spacing: 16) {
-            if viewModel.importProgressTotal > 0 {
+            if viewModel.importWorkflow.progressTotal > 0 {
                 VStack(spacing: 12) {
                     ProgressView(
-                        value: Double(viewModel.importProgressCurrent),
-                        total: Double(viewModel.importProgressTotal)
+                        value: Double(viewModel.importWorkflow.progressCurrent),
+                        total: Double(viewModel.importWorkflow.progressTotal)
                     )
                     .progressViewStyle(.linear)
                     .frame(maxWidth: 420)
                     
                     HStack {
-                        if viewModel.importProgressCurrent > 0 {
-                            Text("\(viewModel.importProgressCurrent) of \(viewModel.importProgressTotal) imported")
+                        if viewModel.importWorkflow.progressCurrent > 0 {
+                            Text("\(viewModel.importWorkflow.progressCurrent) of \(viewModel.importWorkflow.progressTotal) imported")
                                 .font(.system(.subheadline, design: .rounded))
                                 .fontWeight(.medium)
                         } else {
-                            Text("Preparing \(viewModel.importProgressTotal) files...")
+                            Text("Preparing \(viewModel.importWorkflow.progressTotal) files...")
                                 .font(.system(.subheadline, design: .rounded))
                                 .fontWeight(.medium)
                         }
                         
                         Spacer()
                         
-                        if viewModel.importProgressTotal > 0 && viewModel.importProgressCurrent > 0 {
-                            let pct = Int((Double(viewModel.importProgressCurrent) / Double(max(1, viewModel.importProgressTotal))) * 100)
+                        if viewModel.importWorkflow.progressTotal > 0 && viewModel.importWorkflow.progressCurrent > 0 {
+                            let pct = Int((Double(viewModel.importWorkflow.progressCurrent) / Double(max(1, viewModel.importWorkflow.progressTotal))) * 100)
                             Text("\(pct)%")
                                 .font(.system(.subheadline, design: .monospaced))
                                 .foregroundColor(.secondary)
@@ -284,8 +284,8 @@ public struct ImportSheetView: View {
                     }
                     .frame(maxWidth: 420)
                     
-                    if !viewModel.importCurrentFileName.isEmpty {
-                        Text(viewModel.importCurrentFileName)
+                    if !viewModel.importWorkflow.currentFileName.isEmpty {
+                        Text(viewModel.importWorkflow.currentFileName)
                             .font(.system(.caption2, design: .monospaced))
                             .foregroundColor(.secondary)
                             .lineLimit(1)
@@ -372,7 +372,7 @@ public struct ImportSheetView: View {
                 Spacer()
                 
                 Button("Show in Main Library") {
-                    let firstImportedName = viewModel.importSelectedPaths.first.map { URL(fileURLWithPath: $0).lastPathComponent }
+                    let firstImportedName = viewModel.importWorkflow.selectedPaths.first.map { URL(fileURLWithPath: $0).lastPathComponent }
                     dismiss()
                     viewModel.ratingFilter = nil
                     viewModel.statusFilter = nil
@@ -406,12 +406,12 @@ public struct ImportSheetView: View {
     
     private func startImport() {
         self.isImporting = true
-        self.viewModel.isImporting = true
+        self.viewModel.importWorkflow.isImporting = true
         self.errorMessage = nil
         
         let sources: [String]
-        if !viewModel.importSelectedPaths.isEmpty {
-            sources = viewModel.importSelectedPaths
+        if !viewModel.importWorkflow.selectedPaths.isEmpty {
+            sources = viewModel.importWorkflow.selectedPaths
         } else if isCurrentFolderActive && !sourcePath.isEmpty {
             sources = deduplicateRawOverJpeg
                 ? viewModel.filteredPhotos.map(\.filePath)
@@ -421,7 +421,7 @@ public struct ImportSheetView: View {
         } else {
             self.errorMessage = "No source files or folder selected."
             self.isImporting = false
-            self.viewModel.isImporting = false
+            self.viewModel.importWorkflow.isImporting = false
             return
         }
         
@@ -438,15 +438,15 @@ public struct ImportSheetView: View {
         
         let dest = viewModel.mainLibraryPath
         
-        viewModel.importProgressCurrent = 0
-        viewModel.importProgressTotal = 0
-        viewModel.importCurrentFileName = ""
+        viewModel.importWorkflow.progressCurrent = 0
+        viewModel.importWorkflow.progressTotal = 0
+        viewModel.importWorkflow.currentFileName = ""
         
         let tracker = ImportProgressTracker { [weak viewModel] curr, tot, file in
             DispatchQueue.main.async {
-                viewModel?.importProgressCurrent = curr
-                viewModel?.importProgressTotal = tot
-                viewModel?.importCurrentFileName = file
+                viewModel?.importWorkflow.progressCurrent = curr
+                viewModel?.importWorkflow.progressTotal = tot
+                viewModel?.importWorkflow.currentFileName = file
             }
         }
         
@@ -461,13 +461,13 @@ public struct ImportSheetView: View {
                 DispatchQueue.main.async {
                     self.report = rep
                     self.isImporting = false
-                    self.viewModel.isImporting = false
+                    self.viewModel.importWorkflow.isImporting = false
                 }
             } catch {
                 DispatchQueue.main.async {
                     self.errorMessage = "Import failed: \(error.localizedDescription)"
                     self.isImporting = false
-                    self.viewModel.isImporting = false
+                    self.viewModel.importWorkflow.isImporting = false
                 }
             }
         }

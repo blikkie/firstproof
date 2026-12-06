@@ -271,39 +271,14 @@ extension AppViewModel {
         self.defaultExifFlipH = initialFlipH
         self.defaultExifFlipV = initialFlipV
         
-        let initialEdits: EditSettings
-        if let xmp = fastXmp {
-            var edits = xmp.edits.migratingLegacyProfiles
-            if !editsHasModifications(edits: edits, asShotTemp: initialAsShotTemp, asShotTint: initialAsShotTint, exifRotation: initialExifRot) {
-                edits.temperature = initialAsShotTemp
-                edits.tint = initialAsShotTint
-                edits.flipHorizontal = initialFlipH
-                edits.flipVertical = initialFlipV
-                edits.lensCorrectionEnabled = UserDefaults.standard.object(forKey: "defaultAutoDistortion") as? Bool ?? false
-                edits.tcaCorrectionEnabled = UserDefaults.standard.object(forKey: "defaultAutoTca") as? Bool ?? true
-                edits.vignettingCorrectionEnabled = UserDefaults.standard.object(forKey: "defaultAutoVignetting") as? Bool ?? false
-                if let defaultLut = UserDefaults.standard.string(forKey: "defaultLookLutName"), !defaultLut.isEmpty {
-                    edits.lutName = defaultLut
-                    edits.lutIntensity = UserDefaults.standard.object(forKey: "defaultLookLutIntensity") as? Float ?? 1.0
-                }
-            }
-            initialEdits = edits
-        } else {
-            var defaultEdits = EditSettings.defaultIdentity
-            defaultEdits.rotation = Int32(initialExifRot)
-            defaultEdits.flipHorizontal = initialFlipH
-            defaultEdits.flipVertical = initialFlipV
-            defaultEdits.temperature = initialAsShotTemp
-            defaultEdits.tint = initialAsShotTint
-            defaultEdits.lensCorrectionEnabled = UserDefaults.standard.object(forKey: "defaultAutoDistortion") as? Bool ?? false
-            defaultEdits.tcaCorrectionEnabled = UserDefaults.standard.object(forKey: "defaultAutoTca") as? Bool ?? true
-            defaultEdits.vignettingCorrectionEnabled = UserDefaults.standard.object(forKey: "defaultAutoVignetting") as? Bool ?? false
-            if let defaultLut = UserDefaults.standard.string(forKey: "defaultLookLutName"), !defaultLut.isEmpty {
-                defaultEdits.lutName = defaultLut
-                defaultEdits.lutIntensity = UserDefaults.standard.object(forKey: "defaultLookLutIntensity") as? Float ?? 1.0
-            }
-            initialEdits = defaultEdits
-        }
+        let initialEdits = resolveInitialEdits(
+            xmp: fastXmp,
+            asShotTemp: initialAsShotTemp,
+            asShotTint: initialAsShotTint,
+            exifRotation: initialExifRot,
+            exifFlipH: initialFlipH,
+            exifFlipV: initialFlipV
+        )
         
         self.applyEdits(initialEdits)
         
@@ -379,42 +354,14 @@ extension AppViewModel {
             self.defaultExifFlipH = exifFlipH
             self.defaultExifFlipV = exifFlipV
             
-            let targetEdits: EditSettings
-            if let xmp = xmp {
-                var edits = xmp.edits.migratingLegacyProfiles
-                if !editsHasModifications(edits: edits, asShotTemp: asShotTemp, asShotTint: asShotTint, exifRotation: exifRotation) {
-                    // Sidecar has no custom develop adjustments (e.g. metadata-only sidecar):
-                    // preserve camera as-shot WB, baseline EXIF orientation, and user default lens preferences.
-                    // NOTE: Respect saved edits.rotation rather than overwriting when .xmp exists on disk!
-                    edits.temperature = asShotTemp
-                    edits.tint = asShotTint
-                    edits.flipHorizontal = exifFlipH
-                    edits.flipVertical = exifFlipV
-                    edits.lensCorrectionEnabled = UserDefaults.standard.object(forKey: "defaultAutoDistortion") as? Bool ?? false
-                    edits.tcaCorrectionEnabled = UserDefaults.standard.object(forKey: "defaultAutoTca") as? Bool ?? true
-                    edits.vignettingCorrectionEnabled = UserDefaults.standard.object(forKey: "defaultAutoVignetting") as? Bool ?? false
-                    if let defaultLut = UserDefaults.standard.string(forKey: "defaultLookLutName"), !defaultLut.isEmpty {
-                        edits.lutName = defaultLut
-                        edits.lutIntensity = UserDefaults.standard.object(forKey: "defaultLookLutIntensity") as? Float ?? 1.0
-                    }
-                }
-                targetEdits = edits
-            } else {
-                var defaultEdits = EditSettings.defaultIdentity
-                defaultEdits.rotation = Int32(exifRotation)
-                defaultEdits.flipHorizontal = exifFlipH
-                defaultEdits.flipVertical = exifFlipV
-                defaultEdits.temperature = asShotTemp
-                defaultEdits.tint = asShotTint
-                defaultEdits.lensCorrectionEnabled = UserDefaults.standard.object(forKey: "defaultAutoDistortion") as? Bool ?? false
-                defaultEdits.tcaCorrectionEnabled = UserDefaults.standard.object(forKey: "defaultAutoTca") as? Bool ?? true
-                defaultEdits.vignettingCorrectionEnabled = UserDefaults.standard.object(forKey: "defaultAutoVignetting") as? Bool ?? false
-                if let defaultLut = UserDefaults.standard.string(forKey: "defaultLookLutName"), !defaultLut.isEmpty {
-                    defaultEdits.lutName = defaultLut
-                    defaultEdits.lutIntensity = UserDefaults.standard.object(forKey: "defaultLookLutIntensity") as? Float ?? 1.0
-                }
-                targetEdits = defaultEdits
-            }
+            let targetEdits = self.resolveInitialEdits(
+                xmp: xmp,
+                asShotTemp: asShotTemp,
+                asShotTint: asShotTint,
+                exifRotation: exifRotation,
+                exifFlipH: exifFlipH,
+                exifFlipV: exifFlipV
+            )
             
             self.applyEdits(targetEdits)
             
@@ -541,13 +488,11 @@ extension AppViewModel {
         _ = db.updateRatingStatusBatch(filePaths: targets, rating: newRating, updateRating: true, status: nil)
         
         let targetSet = Set(targets)
-        var updatedPhotos = photos
-        for i in updatedPhotos.indices {
-            if targetSet.contains(updatedPhotos[i].filePath) {
-                updatedPhotos[i].rating = newRating
+        updatePhotosInPlace { record in
+            if targetSet.contains(record.filePath) {
+                record.rating = newRating
             }
         }
-        photos = updatedPhotos
         if let current = selectedPhoto, targetSet.contains(current.filePath) {
             selectedPhoto?.rating = newRating
         }
@@ -596,13 +541,11 @@ extension AppViewModel {
         _ = db.updateRatingStatusBatch(filePaths: targets, rating: nil, updateRating: false, status: newStatus)
         
         let targetSet = Set(targets)
-        var updatedPhotos = photos
-        for i in updatedPhotos.indices {
-            if targetSet.contains(updatedPhotos[i].filePath) {
-                updatedPhotos[i].status = newStatus
+        updatePhotosInPlace { record in
+            if targetSet.contains(record.filePath) {
+                record.status = newStatus
             }
         }
-        photos = updatedPhotos
         if let current = selectedPhoto, targetSet.contains(current.filePath) {
             selectedPhoto?.status = newStatus
         }
@@ -724,5 +667,39 @@ extension AppViewModel {
         if zoomScale <= 1.05 {
             panOffset = .zero
         }
+    }
+
+    internal func resolveInitialEdits(
+        xmp: XmpDataRecord?,
+        asShotTemp: Float,
+        asShotTint: Float,
+        exifRotation: Int,
+        exifFlipH: Bool,
+        exifFlipV: Bool
+    ) -> EditSettings {
+        if let xmp {
+            var edits = xmp.edits
+            if !editsHasModifications(
+                edits: edits,
+                asShotTemp: asShotTemp,
+                asShotTint: asShotTint,
+                exifRotation: exifRotation
+            ) {
+                edits.temperature = asShotTemp
+                edits.tint = asShotTint
+                edits.flipHorizontal = exifFlipH
+                edits.flipVertical = exifFlipV
+                preferences.applyDefaultDevelopPreferences(to: &edits)
+            }
+            return edits
+        }
+        var defaultEdits = EditSettings.defaultIdentity
+        defaultEdits.rotation = Int32(exifRotation)
+        defaultEdits.flipHorizontal = exifFlipH
+        defaultEdits.flipVertical = exifFlipV
+        defaultEdits.temperature = asShotTemp
+        defaultEdits.tint = asShotTint
+        preferences.applyDefaultDevelopPreferences(to: &defaultEdits)
+        return defaultEdits
     }
 }

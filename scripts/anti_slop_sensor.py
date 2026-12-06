@@ -162,10 +162,11 @@ def check_inspector_undo_handling():
     return violations
 
 def check_edit_settings_parity():
-    """Ensure EditSettings fields in Rust have 1:1 parity with currentEdits and applyEdits in Swift."""
+    """Ensure AppViewModel uses canonical edits: EditSettings storage (no unpacked field drift) and EditDelta / Web types stay in 1:1 parity."""
     settings_rs = ROOT_DIR / "firstproof-engine" / "src" / "settings.rs"
+    vm_swift = ROOT_DIR / "FirstProofApp" / "Sources" / "ViewModels" / "AppViewModel.swift"
     editor_swift = ROOT_DIR / "FirstProofApp" / "Sources" / "ViewModels" / "AppViewModel+Editor.swift"
-    if not settings_rs.exists() or not editor_swift.exists():
+    if not settings_rs.exists() or not editor_swift.exists() or not vm_swift.exists():
         return []
 
     violations = []
@@ -186,44 +187,24 @@ def check_edit_settings_parity():
             parts = s.split("_")
             return parts[0] + "".join(p.capitalize() for p in parts[1:])
 
-        content_swift = editor_swift.read_text(encoding="utf-8")
-        
-        # Extract the entire body of currentEdits using balanced braces
-        ce_idx = content_swift.find("public var currentEdits: EditSettings {")
-        if ce_idx == -1:
-            return ["Could not find currentEdits in AppViewModel+Editor.swift"]
-        brace_start = content_swift.find("{", ce_idx)
-        brace_count = 1
-        i = brace_start + 1
-        while i < len(content_swift) and brace_count > 0:
-            if content_swift[i] == "{":
-                brace_count += 1
-            elif content_swift[i] == "}":
-                brace_count -= 1
-            i += 1
-        current_edits_text = content_swift[brace_start:i]
-
-        # Extract the entire body of applyEdits using balanced braces
-        ae_idx = content_swift.find("public func applyEdits(_ edits: EditSettings) {")
-        if ae_idx == -1:
-            return ["Could not find applyEdits in AppViewModel+Editor.swift"]
-        brace_start = content_swift.find("{", ae_idx)
-        brace_count = 1
-        i = brace_start + 1
-        while i < len(content_swift) and brace_count > 0:
-            if content_swift[i] == "{":
-                brace_count += 1
-            elif content_swift[i] == "}":
-                brace_count -= 1
-            i += 1
-        apply_edits_text = content_swift[brace_start:i]
+        content_vm = vm_swift.read_text(encoding="utf-8")
+        if "public var edits: EditSettings = defaultEditSettings()" not in content_vm:
+            violations.append(
+                "AppViewModel.swift must store canonical `public var edits: EditSettings = defaultEditSettings()` instead of unpacking slider properties"
+            )
 
         for r_field in rust_fields:
             c_field = to_camel(r_field)
-            if c_field not in current_edits_text:
-                violations.append(f"EditSettings.{r_field} ({c_field}) is missing from AppViewModel.currentEdits in AppViewModel+Editor.swift")
-            if f"edits.{c_field}" not in apply_edits_text and c_field not in apply_edits_text:
-                violations.append(f"EditSettings.{r_field} ({c_field}) is not restored by AppViewModel.applyEdits in AppViewModel+Editor.swift")
+            if re.search(rf"^\s*public\s+var\s+{re.escape(c_field)}\s*:\s*[^\{{\n]+=", content_vm, re.MULTILINE):
+                violations.append(
+                    f"AppViewModel.swift re-declares stored slider property `{c_field}`; bind through canonical `edits: EditSettings` instead"
+                )
+
+        content_swift = editor_swift.read_text(encoding="utf-8")
+        if "public var currentEdits: EditSettings" not in content_swift:
+            violations.append("Could not find currentEdits in AppViewModel+Editor.swift")
+        if "public func applyEdits(" not in content_swift or "self.edits =" not in content_swift:
+            violations.append("AppViewModel.applyEdits in AppViewModel+Editor.swift must assign canonical `self.edits =`")
 
         # 1. EditDelta in firstproof-engine/src/command.rs
         command_rs = ROOT_DIR / "firstproof-engine" / "src" / "command.rs"

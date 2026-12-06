@@ -5,22 +5,8 @@ import FirstProofBridge
 
 extension AppViewModel {
     public func loadDefaultProofSettings() {
-        if let defaultProfile = UserDefaults.standard.string(forKey: "defaultProofProfileId"), !defaultProfile.isEmpty {
-            self.selectedProofProfileId = defaultProfile
-        } else {
-            self.selectedProofProfileId = "builtin:srgb"
-        }
-        
-        if let intentRaw = UserDefaults.standard.string(forKey: "defaultProofIntent") {
-            switch intentRaw {
-            case "perceptual":
-                self.proofRenderingIntent = .perceptual
-            case "absoluteColorimetric":
-                self.proofRenderingIntent = .absoluteColorimetric
-            default:
-                self.proofRenderingIntent = .relativeColorimetric
-            }
-        }
+        self.selectedProofProfileId = preferences.defaultProofProfileId
+        self.proofRenderingIntent = preferences.defaultProofIntent
     }
     
     public func refreshAvailableProofProfiles() {
@@ -68,20 +54,14 @@ extension AppViewModel {
     public func selectProofProfile(id: String) {
         guard selectedProofProfileId != id || currentProofLutRecord == nil else { return }
         selectedProofProfileId = id
-        UserDefaults.standard.set(id, forKey: "defaultProofProfileId")
+        preferences.defaultProofProfileId = id
         refreshProofLut()
     }
     
     public func setProofRenderingIntent(_ intent: ProofIntent) {
         guard proofRenderingIntent != intent || currentProofLutRecord == nil else { return }
         proofRenderingIntent = intent
-        let raw: String
-        switch intent {
-        case .perceptual: raw = "perceptual"
-        case .absoluteColorimetric: raw = "absoluteColorimetric"
-        case .relativeColorimetric: raw = "relativeColorimetric"
-        }
-        UserDefaults.standard.set(raw, forKey: "defaultProofIntent")
+        preferences.defaultProofIntent = intent
         refreshProofLut()
     }
     

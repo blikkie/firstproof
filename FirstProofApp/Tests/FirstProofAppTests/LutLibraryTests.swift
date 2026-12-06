@@ -10,16 +10,10 @@ import FirstProofBridge
 @MainActor
 struct LutLibraryTests {
     
-    init() {
-        UserDefaults.standard.removeObject(forKey: "defaultLookLutName")
-        UserDefaults.standard.removeObject(forKey: "defaultLookLutIntensity")
-    }
-    
     @Test("Default look setting persists to UserDefaults and reads back cleanly")
     func testDefaultLookUserDefaultsPersistence() {
-        UserDefaults.standard.removeObject(forKey: "defaultLookLutName")
-        UserDefaults.standard.removeObject(forKey: "defaultLookLutIntensity")
-        let vm = AppViewModel()
+        let prefs = CatalogPreferencesStore.ephemeral()
+        let vm = AppViewModel(startCatalogScan: false, preferences: prefs)
         
         #expect(vm.defaultLookLutName == nil)
         #expect(vm.defaultLookLutIntensity == 1.0)
@@ -27,23 +21,21 @@ struct LutLibraryTests {
         vm.defaultLookLutName = "Signature Astia"
         vm.defaultLookLutIntensity = 0.45
         
-        #expect(UserDefaults.standard.string(forKey: "defaultLookLutName") == "Signature Astia")
-        #expect(abs((UserDefaults.standard.object(forKey: "defaultLookLutIntensity") as? Float ?? 0.0) - 0.45) < 0.001)
+        #expect(prefs.defaultLookLutName == "Signature Astia")
+        #expect(abs(prefs.defaultLookLutIntensity - 0.45) < 0.001)
         
         #expect(vm.defaultLookLutName == "Signature Astia")
         #expect(abs(vm.defaultLookLutIntensity - 0.45) < 0.001)
         
         // Clearing default look
         vm.defaultLookLutName = nil
-        #expect(UserDefaults.standard.string(forKey: "defaultLookLutName") == nil)
+        #expect(prefs.defaultLookLutName == nil)
         #expect(vm.defaultLookLutName == nil)
     }
     
     @Test("Reset all sliders applies default signature look when configured")
     func testResetAllSlidersWithDefaultLook() {
-        UserDefaults.standard.removeObject(forKey: "defaultLookLutName")
-        UserDefaults.standard.removeObject(forKey: "defaultLookLutIntensity")
-        let vm = AppViewModel()
+        let vm = AppViewModel(startCatalogScan: false, preferences: .ephemeral())
         
         vm.defaultLookLutName = "Classic Chrome 100"
         vm.defaultLookLutIntensity = 0.70
@@ -62,9 +54,7 @@ struct LutLibraryTests {
     
     @Test("Reset all sliders falls back to None (Bypass) when no default look is set")
     func testResetAllSlidersWithoutDefaultLook() {
-        UserDefaults.standard.removeObject(forKey: "defaultLookLutName")
-        UserDefaults.standard.removeObject(forKey: "defaultLookLutIntensity")
-        let vm = AppViewModel()
+        let vm = AppViewModel(startCatalogScan: false, preferences: .ephemeral())
         
         vm.selectedLutName = "Custom Look"
         vm.lutIntensity = 0.50
@@ -77,7 +67,7 @@ struct LutLibraryTests {
     
     @Test("allLutTitles aggregates both built-in and globally managed custom LUTs")
     func testAllLutTitlesAggregation() {
-        let vm = AppViewModel()
+        let vm = AppViewModel(startCatalogScan: false, preferences: .ephemeral())
         vm.availableLutTitles = ["Builtin Look 1", "Builtin Look 2"]
         vm.availableGlobalLuts = [
             LutRecord(id: "global:portra.cube", title: "Kodak Portra 400", filePath: "/path/portra.cube", size: 33, isBuiltin: false),
@@ -93,7 +83,7 @@ struct LutLibraryTests {
     
     @Test("Deleting active or default LUT cascades to clear selection and default settings")
     func testDeletingDefaultLutClearsSettings() {
-        let vm = AppViewModel()
+        let vm = AppViewModel(startCatalogScan: false, preferences: .ephemeral())
         
         let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try? FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
@@ -122,7 +112,7 @@ struct LutLibraryTests {
     
     @Test("Selecting a LUT from bypass initializes strength to defaultLookLutIntensity")
     func testSelectingLutFromBypassAppliesDefaultIntensity() {
-        let vm = AppViewModel()
+        let vm = AppViewModel(startCatalogScan: false, preferences: .ephemeral())
         vm.defaultLookLutIntensity = 0.35
         vm.selectedLutName = nil
         vm.lutIntensity = 1.0

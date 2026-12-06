@@ -6,8 +6,7 @@ import ImageIO
 
 extension PhotoRecord {
     public var isRaw: Bool {
-        let ext = URL(fileURLWithPath: filePath).pathExtension.lowercased()
-        return ["cr2", "cr3", "nef", "arw", "dng", "orf", "rw2", "raf", "pef", "raw"].contains(ext)
+        isRawFilePath(path: filePath)
     }
     
     public var isProprietaryRaw: Bool {
@@ -285,8 +284,52 @@ public enum InspectorTab: String, CaseIterable, Identifiable {
     }
 }
 
+public struct SidebarFilterCounts: Equatable, Sendable {
+    public var star1: Int = 0
+    public var star2: Int = 0
+    public var star3: Int = 0
+    public var star4: Int = 0
+    public var star5: Int = 0
+    public var picks: Int = 0
+    public var rejects: Int = 0
+
+    public init() {}
+
+    public static func compute(from photos: [PhotoRecord]) -> SidebarFilterCounts {
+        var counts = SidebarFilterCounts()
+        for photo in photos {
+            switch photo.rating {
+            case 1: counts.star1 += 1
+            case 2: counts.star2 += 1
+            case 3: counts.star3 += 1
+            case 4: counts.star4 += 1
+            case 5: counts.star5 += 1
+            default: break
+            }
+            if photo.status == "pick" {
+                counts.picks += 1
+            } else if photo.status == "reject" {
+                counts.rejects += 1
+            }
+        }
+        return counts
+    }
+
+    public func ratingCount(_ star: Int) -> Int {
+        switch star {
+        case 1: return star1
+        case 2: return star2
+        case 3: return star3
+        case 4: return star4
+        case 5: return star5
+        default: return 0
+        }
+    }
+}
+
 @MainActor
 @Observable
+@dynamicMemberLookup
 public final class AppViewModel {
     // MARK: - Navigation & Directory State
     public var currentScope: LibraryScope = .mainLibrary
@@ -300,9 +343,11 @@ public final class AppViewModel {
     public var indexingProgressTotal: Int = 0
     public var indexingPhase: String = ""
     
+    @ObservationIgnored public let preferences: CatalogPreferencesStore
+
     // Main Library Path (~/Pictures/First Proof Library)
     public var mainLibraryPath: String {
-        if let custom = UserDefaults.standard.string(forKey: "customMainLibraryPath"), !custom.isEmpty {
+        if let custom = preferences.customMainLibraryPath {
             return custom
         }
         let pictures = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Pictures")
@@ -314,9 +359,12 @@ public final class AppViewModel {
     // MARK: - Photos & Selection
     public var photos: [PhotoRecord] = [] {
         didSet {
+            guard !isMutatingPhotosInPlace else { return }
             rebuildOriginalPhotosCache()
         }
     }
+    @ObservationIgnored internal var isMutatingPhotosInPlace: Bool = false
+    public internal(set) var sidebarFilterCounts = SidebarFilterCounts()
     public internal(set) var filteredPhotos: [PhotoRecord] = []
     public internal(set) var cachedOriginalPhotos: [PhotoRecord] = []
     public var selectedPhoto: PhotoRecord? = nil
@@ -349,42 +397,16 @@ public final class AppViewModel {
     @ObservationIgnored public var captureThumbnailSnapshot: (() -> NSImage?)? = nil
     @ObservationIgnored public var captureIntermediateSnapshot: (() -> NSImage?)? = nil
     @ObservationIgnored public var cachedHasCustomEdits: Bool? = nil
-    public var isExportSheetPresented: Bool = false
-    public var isExportPackageSheetPresented: Bool = false
-    
-    // MARK: - In-Place Duplicate Culling State
-    public var isCullDuplicatesSheetPresented: Bool = false
-    public var cullScopeName: String = "Main Library"
-    public var cullScopeFolderPath: String? = nil
-    public var cullClusters: [DuplicateRowModel] = []
-    public var isScanningDuplicates: Bool = false
-    
-    // MARK: - Ingestion & Import State (Story 2.3)
-    public var isImportSheetPresented: Bool = false
-    public var importSourcePath: String? = nil
-    public var importSelectedPaths: [String] = []
-    public var importOriginalsOnly: Bool = true
-    public var isImporting: Bool = false
-    public var importProgressStatus: String = ""
-    public var importProgressCurrent: UInt32 = 0
-    public var importProgressTotal: UInt32 = 0
-    public var importCurrentFileName: String = ""
-    public var isCameraCardBannerPresented: Bool = false
-    public var detectedCameraCard: CameraCardInfo? = nil
-    
+
+    // MARK: - Focused Workflow Controllers
+    public let importWorkflow = ImportWorkflowController()
+    public let exportWorkflow = BatchExportController()
+    public let dngWorkflow = DngConversionController()
+    public let cullWorkflow = DuplicateCullController()
+
     public var isFilmstripFollowingSelection: Bool = true
     public var filmstripScrollTrigger: UUID = UUID()
     public var gridColumnCount: Int = 4
-    
-    // MARK: - Archival DNG Conversion State (Story 4.7)
-    public var isDngConversionSheetPresented: Bool = false
-    public var isConvertingDng: Bool = false
-    public var dngProgressCurrent: UInt32 = 0
-    public var dngProgressTotal: UInt32 = 0
-    public var dngProgressFileName: String = ""
-    public var dngBatchReport: DngBatchReportRecord? = nil
-    public var dngBatchErrorMessage: String? = nil
-    @ObservationIgnored public var activeDngConversionTask: Task<Void, Never>? = nil
     
     public var convertibleRawPhotosSelected: [PhotoRecord] {
         if !selectedPhotoPaths.isEmpty {
@@ -431,15 +453,6 @@ public final class AppViewModel {
     @ObservationIgnored private var metadataSaveTask: Task<Void, Never>? = nil
     @ObservationIgnored private var pendingMetadataSaveBlock: (() -> Void)? = nil
     
-    // MARK: - Batch Export Engine State
-    public var isBatchExporting: Bool = false
-    public var batchExportTotalCount: Int = 0
-    public var batchExportCompletedCount: Int = 0
-    public var batchExportStatusText: String = ""
-    public var batchExportProgress: Double = 0.0
-    public var lastBatchExportResults: [BatchExportResultRecord] = []
-    @ObservationIgnored nonisolated(unsafe) public var isBatchExportCancelled: Bool = false
-    
     public var selectedPhotosList: [PhotoRecord] {
         if !selectedPhotoPaths.isEmpty {
             let set = selectedPhotoPaths
@@ -459,9 +472,7 @@ public final class AppViewModel {
     @ObservationIgnored private var appTerminationObserver: NSObjectProtocol?
     
     public func cancelBatchExport() {
-        self.isBatchExportCancelled = true
-        self.isBatchExporting = false
-        self.batchExportStatusText = "Export cancelled"
+        exportWorkflow.cancelBatchExport()
     }
     
     public func resetFilmstripFollow() {
@@ -540,9 +551,9 @@ public final class AppViewModel {
             reconcileSelectionAfterFilterChange()
         }
     }
-    public var rawOnlyFilter: Bool = UserDefaults.standard.bool(forKey: "rawOnlyFilter") {
+    public var rawOnlyFilter: Bool = false {
         didSet {
-            UserDefaults.standard.set(rawOnlyFilter, forKey: "rawOnlyFilter")
+            preferences.rawOnlyFilter = rawOnlyFilter
             refreshCameraCounts()
             applyDisplayFilters()
             reconcileSelectionAfterFilterChange()
@@ -574,81 +585,49 @@ public final class AppViewModel {
         }
         return (displayed, totalCount, true)
     }
-    public var hideDerivativeClones: Bool = UserDefaults.standard.object(forKey: "hideDerivativeClones") as? Bool ?? true {
+    public var hideDerivativeClones: Bool = true {
         didSet {
-            UserDefaults.standard.set(hideDerivativeClones, forKey: "hideDerivativeClones")
+            preferences.hideDerivativeClones = hideDerivativeClones
             rebuildOriginalPhotosCache()
         }
     }
     
-    // MARK: - Edit Sliders (P0 + Lens Corrections)
-    public var exposure: Float = 0.0 {      // -3.0 .. +3.0 EV
+    // MARK: - Canonical Develop Adjustments Store
+    public var edits: EditSettings = defaultEditSettings() {
         didSet {
-            scheduleHistogramUpdate()
+            guard edits != oldValue else { return }
+            cachedHasCustomEdits = nil
+            if edits.affectsHistogram(comparedTo: oldValue) {
+                scheduleHistogramUpdate()
+            }
         }
     }
-    public var contrast: Float = 0.0 {      // -100 .. +100
-        didSet {
-            scheduleHistogramUpdate()
-        }
-    }
-    public var highlights: Float = 0.0 {    // -100 .. +100
-        didSet {
-            scheduleHistogramUpdate()
-        }
-    }
-    public var shadows: Float = 0.0 {       // -100 .. +100
-        didSet {
-            scheduleHistogramUpdate()
-        }
-    }
-    public var whites: Float = 0.0 {        // -100 .. +100
-        didSet {
-            scheduleHistogramUpdate()
-        }
-    }
-    public var blacks: Float = 0.0 {        // -100 .. +100
-        didSet {
-            scheduleHistogramUpdate()
-        }
-    }
-    public var vibrance: Float = 0.0      // -100 .. +100
-    public var saturation: Float = 0.0    // -100 .. +100
-    public var deepBlue: Float = 0.0      // -100 .. +100
-    public var foliage: Float = 0.0       // -100 .. +100
-    public var sharpeningAmount: Float = 0.0     // 0 .. 100
-    public var sharpeningRadius: Float = 1.0     // 0.5 .. 3.0 px
-    public var sharpeningMasking: Float = 0.0    // 0 .. 100
-    public var noiseReduction: Float = 0.0       // 0 .. 100
 
-    // MARK: - Upstream Recording Emulsions & Photochemical Grain
-    public var emulsionArchetype: EmulsionArchetype = .none
-    public var emulsionFormat: EmulsionFormat = .format35mm
-    public var emulsionExposure: Float = 0.0          // -2.0 .. +2.0 EV
-    public var remjetBacking: RemjetBackingMode = .intact
+    public subscript<Value>(dynamicMember keyPath: WritableKeyPath<EditSettings, Value>) -> Value {
+        get { edits[keyPath: keyPath] }
+        set { edits[keyPath: keyPath] = newValue }
+    }
+
+    public var straightenAngle: Float {
+        get { edits.cropAngle }
+        set { edits.cropAngle = newValue }
+    }
+
+    public var rotationDegrees: Int {
+        get { Int(edits.rotation) }
+        set { edits.rotation = Int32(newValue) }
+    }
+
+    public var selectedLutName: String? {
+        get { edits.lutName }
+        set { edits.lutName = newValue }
+    }
+
     public var defaultEmulsionExposure: Float { 0.0 }
-    public var emulsionGrainMode: EmulsionGrainMode = .off
-    public var grainScale: Float = 1.0                // 0.5 .. 2.0
     public var defaultGrainScale: Float { 1.0 }
-    public var grainSize: Float = 1.0                 // 0.2 .. 3.0
     public var defaultGrainSize: Float { 1.0 }
-    public var grainAmount: Float = 1.0               // 0.0 .. 2.0
     public var defaultGrainAmount: Float { 1.0 }
-    
-    public var splitToningShadowHue: Float = 215.0      // 0 .. 360
-    public var splitToningShadowSat: Float = 0.0        // 0 .. 100
-    public var splitToningHighlightHue: Float = 45.0    // 0 .. 360
-    public var splitToningHighlightSat: Float = 0.0     // 0 .. 100
-    public var splitToningBalance: Float = 0.0          // -100 .. +100
     public var selectedSplitToningPresetId: String? = nil
-    
-    // MARK: - Curated Fine-Art Print Media Archetypes & Optical Filtration
-    public var printMedia: PrintMediaMode = .none
-    public var enlargerFilter: EnlargerFilterMode = .neutralPanchromatic
-    public var printPaperGrade: Float = 0.0     // -2.0 .. +2.0
-    public var printBaseWarmth: Float = 0.0     // -100 .. +100
-    public var printProcessDepth: Float = 100.0 // 0 .. 100
-    public var defringeAmount: Float = 0.0      // 0 .. 100 (Axial Purple Defringe)
 
     public var defaultSharpeningAmount: Float { 0.0 }
     public var defaultSharpeningRadius: Float { 1.0 }
@@ -656,92 +635,38 @@ public final class AppViewModel {
     public var defaultNoiseReduction: Float { 0.0 }
 
     public var isEyedropperActive: Bool = false
-    public var temperature: Float = 5500.0 // 2000K .. 20000K
-    public var tint: Float = 0.0          // -200 .. +200
-    
+
     public var activeWhiteBalancePreset: WhiteBalancePreset {
         detectWhiteBalancePreset(
-            temperature: Double(temperature),
-            tint: Double(tint),
+            temperature: Double(edits.temperature),
+            tint: Double(edits.tint),
             asShotTemp: Double(asShotTemperature),
             asShotTint: Double(asShotTint)
         )
     }
-    public var straightenAngle: Float = 0.0 { // -45 .. +45 deg
-        didSet {
-            scheduleHistogramUpdate()
-        }
-    }
-    public var cropLeft: Float = 0.0 {
-        didSet {
-            scheduleHistogramUpdate()
-        }
-    }
-    public var cropTop: Float = 0.0 {
-        didSet {
-            scheduleHistogramUpdate()
-        }
-    }
-    public var cropRight: Float = 1.0 {
-        didSet {
-            scheduleHistogramUpdate()
-        }
-    }
-    public var cropBottom: Float = 1.0 {
-        didSet {
-            scheduleHistogramUpdate()
-        }
-    }
-    public var perspectiveVertical: Float = 0.0 // -100 .. +100
-    public var perspectiveHorizontal: Float = 0.0 // -100 .. +100
-    public var cropConstrain: Bool = true
+
     public var isCropToolActive: Bool = false
     public var cropAspectRatioPreset: CropAspectRatioPreset = .original
     @ObservationIgnored public var cropSessionSnapshot: CropSessionSnapshot? = nil
-    public var lensCorrectionEnabled: Bool = UserDefaults.standard.object(forKey: "defaultAutoDistortion") as? Bool ?? false {
-        didSet {
-            scheduleHistogramUpdate()
-        }
-    }
-    public var tcaCorrectionEnabled: Bool = UserDefaults.standard.object(forKey: "defaultAutoTca") as? Bool ?? true {
-        didSet {
-            scheduleHistogramUpdate()
-        }
-    }
-    public var vignettingCorrectionEnabled: Bool = UserDefaults.standard.object(forKey: "defaultAutoVignetting") as? Bool ?? false {
-        didSet {
-            scheduleHistogramUpdate()
-        }
-    }
-    public var selectedLutName: String? = nil
-    public var lutIntensity: Float = 1.0
+
     public var availableLutTitles: [String] = []
     public var customLuts: [CubeLutRecord] = []
     public var availableGlobalLuts: [LutRecord] = []
-    
+
     public var defaultLookLutName: String? = nil {
         didSet {
-            if let val = defaultLookLutName, !val.isEmpty {
-                UserDefaults.standard.set(val, forKey: "defaultLookLutName")
-            } else {
-                UserDefaults.standard.removeObject(forKey: "defaultLookLutName")
-            }
+            preferences.defaultLookLutName = defaultLookLutName
         }
     }
-    
+
     public var defaultLookLutIntensity: Float = 1.0 {
         didSet {
-            UserDefaults.standard.set(defaultLookLutIntensity, forKey: "defaultLookLutIntensity")
+            preferences.defaultLookLutIntensity = defaultLookLutIntensity
         }
     }
-    
-    public var curves: ToneCurvesRecord = .defaultIdentity
-    
+
     // MARK: - Workspace Navigation & Tabs
     public var selectedInspectorTab: InspectorTab = .develop
-    public var rotationDegrees: Int = 0 // 0, 90, 180, 270
-    public var flipHorizontal: Bool = false
-    public var flipVertical: Bool = false
     public var defaultExifRotation: Int = 0
     public var defaultExifFlipH: Bool = false
     public var defaultExifFlipV: Bool = false
@@ -806,21 +731,30 @@ public final class AppViewModel {
     var db: FirstProofDatabase? = nil
     var lensfun: FirstProofLensfun? = nil
     
-    public init(startCatalogScan: Bool = true) {
+    public init(
+        startCatalogScan: Bool = true,
+        preferences: CatalogPreferencesStore = CatalogPreferencesStore()
+    ) {
+        self.preferences = preferences
+        self.rawOnlyFilter = preferences.rawOnlyFilter
+        self.hideDerivativeClones = preferences.hideDerivativeClones
+        var baseline = defaultEditSettings()
+        preferences.applyDefaultDevelopPreferences(to: &baseline)
+        self.edits = baseline
         self.lensfun = FirstProofLensfun()
         if let bundlePath = Bundle.main.path(forResource: "lensfun", ofType: "json") {
             _ = self.lensfun?.loadJsonFile(path: bundlePath)
         }
         self.availableLutTitles = getBuiltinCubeLutTitles()
         self.refreshGlobalLuts()
-        self.defaultLookLutName = UserDefaults.standard.string(forKey: "defaultLookLutName")
-        self.defaultLookLutIntensity = UserDefaults.standard.object(forKey: "defaultLookLutIntensity") as? Float ?? 1.0
+        self.defaultLookLutName = preferences.defaultLookLutName
+        self.defaultLookLutIntensity = preferences.defaultLookLutIntensity
         
         // Restore multi-project opened folder list (preserves disconnected external drive sessions)
-        self.openedFolders = UserDefaults.standard.stringArray(forKey: "openedFolders") ?? []
+        self.openedFolders = preferences.openedFolders
         
         if startCatalogScan {
-            let lastScope = UserDefaults.standard.string(forKey: "lastSelectedScope") ?? UserDefaults.standard.string(forKey: "lastOpenedDirectory")
+            let lastScope = preferences.lastSelectedScope
             if lastScope == "main_library" {
                 selectScope(.mainLibrary, restoreLastAlbum: true)
             } else if let target = lastScope, FileManager.default.fileExists(atPath: target) {
@@ -863,41 +797,27 @@ public final class AppViewModel {
         let detector = MediaDetectionService.shared
         detector.onCameraCardDetected = { [weak self] card in
             guard let self = self else { return }
-            let autoPrompt = UserDefaults.standard.object(forKey: "autoDetectMemoryCards") as? Bool ?? true
-            if autoPrompt {
-                self.detectedCameraCard = card
-                self.isCameraCardBannerPresented = true
-            }
+            self.importWorkflow.handleCameraCardDetected(card, autoPrompt: self.preferences.autoDetectMemoryCards)
         }
         detector.onVolumeUnmounted = { [weak self] path in
             guard let self = self else { return }
-            if self.detectedCameraCard?.path == path {
-                self.isCameraCardBannerPresented = false
-                self.detectedCameraCard = nil
-            }
+            self.importWorkflow.handleVolumeUnmounted(at: path)
         }
         detector.start()
     }
     
     public func isOriginalsOnly(for folderPath: String?) -> Bool {
         guard let path = folderPath else { return hideDerivativeClones }
-        let key = "originalsOnly_\(path)"
-        if let val = UserDefaults.standard.object(forKey: key) as? Bool {
-            return val
-        }
-        let legacyKey = "mastersOnly_\(path)"
-        if let val = UserDefaults.standard.object(forKey: legacyKey) as? Bool {
-            return val
-        }
-        return hideDerivativeClones
+        return preferences.isOriginalsOnly(for: path, fallback: hideDerivativeClones)
     }
     
     public func promptImport(from sourcePath: String? = nil, selectedPaths: [String] = []) {
         let src = sourcePath ?? currentFolderPath
-        self.importSourcePath = src
-        self.importSelectedPaths = selectedPaths
-        self.importOriginalsOnly = isOriginalsOnly(for: src)
-        self.isImportSheetPresented = true
+        importWorkflow.presentImport(
+            sourcePath: src,
+            selectedPaths: selectedPaths,
+            originalsOnly: isOriginalsOnly(for: src)
+        )
     }
     
     // MARK: - Safe Database Checkpoint & Close
@@ -1052,13 +972,14 @@ public final class AppViewModel {
             keywords: keywords
         )
 
-        // Update in-memory records
-        if let idx = photos.firstIndex(where: { $0.filePath == path }) {
-            photos[idx].title = title
-            photos[idx].description = description
-            photos[idx].creator = creator
-            photos[idx].copyright = copyright
-            photos[idx].keywords = keywords
+        // Update in-memory records without full FFI derivative-clone clustering
+        updatePhotosInPlace { record in
+            guard record.filePath == path else { return }
+            record.title = title
+            record.description = description
+            record.creator = creator
+            record.copyright = copyright
+            record.keywords = keywords
         }
         if selectedPhoto?.filePath == path {
             selectedPhoto?.title = title

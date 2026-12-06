@@ -82,13 +82,13 @@ struct FirstProofApp: App {
                 Divider()
                 
                 Button("Export Photo...") {
-                    viewModel.isExportSheetPresented = true
+                    viewModel.exportWorkflow.isExportSheetPresented = true
                 }
                 .keyboardShortcut("e", modifiers: [.command])
                 .disabled(viewModel.selectedPhoto == nil)
                 
                 Button("Export as Portable Package...") {
-                    viewModel.isExportPackageSheetPresented = true
+                    viewModel.exportWorkflow.isExportPackageSheetPresented = true
                 }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
                 .disabled(viewModel.selectedPhoto == nil && viewModel.selectedPhotoPaths.isEmpty)

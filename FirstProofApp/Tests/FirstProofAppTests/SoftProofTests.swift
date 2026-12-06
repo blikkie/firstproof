@@ -10,16 +10,9 @@ import FirstProofBridge
 @MainActor
 struct SoftProofTests {
     
-    init() {
-        UserDefaults.standard.removeObject(forKey: "defaultProofIntent")
-        UserDefaults.standard.removeObject(forKey: "defaultProofProfileId")
-    }
-    
     @Test("AppViewModel initializes with soft proofing inactive and discovers built-in profiles")
     func testDefaultStateAndDiscovery() {
-        UserDefaults.standard.removeObject(forKey: "defaultProofIntent")
-        UserDefaults.standard.removeObject(forKey: "defaultProofProfileId")
-        let vm = AppViewModel()
+        let vm = AppViewModel(startCatalogScan: false, preferences: .ephemeral())
         
         #expect(!vm.isSoftProofActive, "Soft proofing must be off by default")
         #expect(!vm.isGamutWarningActive, "Gamut warning alarm must be off by default")
@@ -33,7 +26,7 @@ struct SoftProofTests {
     
     @Test("Toggling soft proofing updates active flag and cascadingly disables gamut warning")
     func testToggleSoftProof() {
-        let vm = AppViewModel()
+        let vm = AppViewModel(startCatalogScan: false, preferences: .ephemeral())
         
         #expect(!vm.isSoftProofActive)
         vm.toggleSoftProof()
@@ -50,7 +43,7 @@ struct SoftProofTests {
     
     @Test("Toggling gamut warning automatically turns on soft proofing if inactive")
     func testGamutWarningEnablesSoftProof() {
-        let vm = AppViewModel()
+        let vm = AppViewModel(startCatalogScan: false, preferences: .ephemeral())
         
         #expect(!vm.isSoftProofActive)
         #expect(!vm.isGamutWarningActive)
@@ -66,7 +59,7 @@ struct SoftProofTests {
     
     @Test("Profile selection and rendering intent updates state predictably")
     func testProfileAndIntentSelection() {
-        let vm = AppViewModel()
+        let vm = AppViewModel(startCatalogScan: false, preferences: .ephemeral())
         
         vm.selectProofProfile(id: "builtin:display_p3")
         #expect(vm.selectedProofProfileId == "builtin:display_p3")

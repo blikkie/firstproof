@@ -263,7 +263,7 @@ fn test_rec2020_luminance_coefficient_purity() {
 #[test]
 fn test_dual_domain_performance_asymmetry_invariants() {
     let export_batch = fs::read_to_string(repo_root().join("firstproof-core/src/export/batch.rs")).unwrap();
-    let export_lib = fs::read_to_string(repo_root().join("firstproof-core/src/lib.rs")).unwrap();
+    let export_workflows = fs::read_to_string(repo_root().join("firstproof-core/src/ffi/workflows.rs")).unwrap();
     let export_encoders = fs::read_to_string(repo_root().join("firstproof-core/src/export/encoders.rs")).unwrap();
 
     // 1. Export pipelines must default to RenderTier::ArchivalExport ("hangs on wall for 10 years")
@@ -272,8 +272,8 @@ fn test_dual_domain_performance_asymmetry_invariants() {
         "Export batch must default to ArchivalExport tier"
     );
     assert!(
-        export_lib.contains("unwrap_or(RenderTier::ArchivalExport)"),
-        "export_photo in firstproof-core must default to ArchivalExport tier"
+        export_workflows.contains("unwrap_or(RenderTier::ArchivalExport)"),
+        "export_photo in firstproof-core/src/ffi/workflows.rs must default to ArchivalExport tier"
     );
     assert!(
         export_encoders.contains("RenderTier::ArchivalExport"),
