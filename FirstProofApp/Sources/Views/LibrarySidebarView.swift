@@ -11,6 +11,7 @@ public struct LibrarySidebarView: View {
     @AppStorage("sidebarAlbumsExpanded") private var isAlbumsExpanded: Bool = true
     @AppStorage("sidebarSmartAlbumsExpanded") private var isSmartAlbumsExpanded: Bool = true
     @AppStorage("sidebarCamerasExpanded") private var isCamerasExpanded: Bool = true
+    @AppStorage("sidebarFiltersExpanded") private var isFiltersExpanded: Bool = true
     @State private var showAllCameras: Bool = false
     
     public init() {}
@@ -27,34 +28,47 @@ public struct LibrarySidebarView: View {
                             .fontWeight(.bold)
                             .foregroundColor(.secondary)
                             .padding(.horizontal, 12)
-                        
-                        let isMainSelected = viewModel.currentScope == .mainLibrary && viewModel.activeAlbumId == nil && viewModel.activeSmartAlbumId == nil
-                        let hasNoSidebarFilters = viewModel.ratingFilter == nil && viewModel.statusFilter == nil && viewModel.cameraFilter == nil
-                        
+
+                        let isMainScope = viewModel.currentScope == .mainLibrary
+                        let hasNoChildSelection = viewModel.activeAlbumId == nil
+                            && viewModel.activeSmartAlbumId == nil
+                            && viewModel.ratingFilter == nil
+                            && viewModel.statusFilter == nil
+                            && viewModel.cameraFilter == nil
+
                         Button(action: {
                             viewModel.clearAllFilters()
                             viewModel.selectScope(.mainLibrary)
                         }) {
-                            HStack(spacing: 8) {
+                            HStack(spacing: 6) {
+                                Image(systemName: isMainScope ? "chevron.down" : "chevron.right")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundColor(.secondary)
+                                    .frame(width: 10)
+
                                 Image(systemName: "photo.stack.fill")
-                                    .foregroundColor(isMainSelected ? .accentColor : .secondary)
+                                    .foregroundColor(isMainScope ? .accentColor : .secondary)
                                     .font(.subheadline)
-                                
+
                                 Text("All Photos")
                                     .font(.subheadline)
-                                    .fontWeight(isMainSelected && hasNoSidebarFilters ? .semibold : .regular)
-                                
+                                    .fontWeight(isMainScope ? .semibold : .regular)
+
                                 Spacer()
-                                
-                                if isMainSelected {
+
+                                if isMainScope {
                                     Text("\(viewModel.photos.count)")
                                         .font(.caption2)
                                         .foregroundColor(.secondary)
                                 }
                             }
-                            .padding(.horizontal, 10)
+                            .padding(.horizontal, 8)
                             .padding(.vertical, 6)
-                            .background(isMainSelected && hasNoSidebarFilters ? Color.accentColor.opacity(0.18) : Color.clear)
+                            .background(
+                                isMainScope
+                                    ? (hasNoChildSelection ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.10))
+                                    : Color.clear
+                            )
                             .cornerRadius(6)
                         }
                         .buttonStyle(.plain)
@@ -68,515 +82,108 @@ public struct LibrarySidebarView: View {
                                 NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: viewModel.mainLibraryPath)
                             }
                         }
+
+                        if isMainScope {
+                            activeScopeChildrenView
+                        }
                     }
                     .padding(.top, 10)
-                    
+
                     Divider()
                         .padding(.horizontal, 8)
-            
-            // MARK: - 2. Project Sessions Section
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("PROJECT SESSIONS")
-                        .font(.caption2)
-                        .fontWeight(.bold)
-                        .foregroundColor(.secondary)
-                    Spacer()
-                    Button(action: { viewModel.promptOpenFolder() }) {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.subheadline)
-                            .foregroundColor(.accentColor)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Open Project Folder as Portable Session (Cmd+O)")
-                }
-                .padding(.horizontal, 12)
-                
-                if viewModel.openedFolders.isEmpty {
-                    VStack(spacing: 4) {
-                        Button(action: { viewModel.promptOpenFolder() }) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "folder.badge.plus")
-                                Text("Open Session...")
-                            }
-                            .font(.caption)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                        }
-                        .buttonStyle(.bordered)
-                        
-                        Text("or drag folders here")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                            .padding(.top, 2)
-                    }
-                    .padding(.horizontal, 8)
-                } else {
-                    ScrollView {
-                        VStack(spacing: 2) {
-                            ForEach(viewModel.openedFolders, id: \.self) { folderPath in
-                                SessionItemRowView(
-                                    folderPath: folderPath,
-                                    hoveredFolderPath: $hoveredFolderPath
-                                )
-                            }
-                        }
-                        .padding(.horizontal, 4)
-                    }
-                    .frame(maxHeight: 180)
-                }
-            }
-            .padding(.vertical, 4)
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .strokeBorder(isDropTargeted ? Color.accentColor : Color.clear, style: StrokeStyle(lineWidth: 1.5, dash: [4]))
-                    .background(isDropTargeted ? Color.accentColor.opacity(0.08) : Color.clear)
-            )
-            .padding(.horizontal, 4)
-            .dropDestination(for: URL.self) { urls, _ in
-                NSApplication.shared.activate(ignoringOtherApps: true)
-                return viewModel.handleDroppedURLs(urls)
-            } isTargeted: { targeted in
-                withAnimation(.easeInOut(duration: 0.15)) {
-                    isDropTargeted = targeted
-                }
-            }
-            
-            Divider()
-                .padding(.horizontal, 8)
-            
-            // MARK: - 2.3 Manual Albums Section
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Button(action: {
-                        withAnimation(.easeInOut(duration: 0.15)) {
-                            isAlbumsExpanded.toggle()
-                        }
-                    }) {
-                        HStack(spacing: 4) {
-                            Image(systemName: isAlbumsExpanded ? "chevron.down" : "chevron.right")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundColor(.secondary)
-                                .frame(width: 10)
-                            Text("ALBUMS (\(viewModel.albums.count))")
-                                .font(.caption2)
-                                .fontWeight(.bold)
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                    .buttonStyle(.plain)
 
-                    Spacer()
-
-                    Button(action: {
-                        viewModel.presentNewAlbumSheet()
-                    }) {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.subheadline)
-                            .foregroundColor(.accentColor)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Create New Manual Album")
-                }
-                .padding(.horizontal, 12)
-
-                if isAlbumsExpanded {
-                    if viewModel.albums.isEmpty {
-                        Button(action: {
-                            viewModel.presentNewAlbumSheet()
-                        }) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "rectangle.stack.badge.plus")
-                                Text("New Album...")
-                            }
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, 4)
-                    } else {
-                        ForEach(viewModel.albums, id: \.id) { album in
-                            let isAlbumSelected = viewModel.activeAlbumId == album.id
-                            let isAlbumTargeted = dropTargetedAlbumId == album.id
-                            Button(action: {
-                                viewModel.openAlbum(album.id)
-                            }) {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "rectangle.stack.fill")
-                                        .foregroundColor(isAlbumSelected ? .accentColor : .secondary)
-                                        .font(.caption)
-                                    Text(album.name)
-                                        .font(.subheadline)
-                                        .fontWeight(isAlbumSelected ? .semibold : .regular)
-                                        .lineLimit(1)
-                                        .truncationMode(.tail)
-                                    Spacer()
-                                    Text("\(album.photoCount)")
-                                        .font(.caption2)
-                                        .foregroundColor(.secondary)
-                                }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4)
-                                .background(
-                                    isAlbumSelected
-                                        ? Color.accentColor.opacity(0.18)
-                                        : (isAlbumTargeted ? Color.accentColor.opacity(0.10) : Color.clear)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 6)
-                                        .strokeBorder(isAlbumTargeted ? Color.accentColor : Color.clear, lineWidth: 1.5)
-                                )
-                                .cornerRadius(6)
-                            }
-                            .buttonStyle(.plain)
-                            .padding(.horizontal, 4)
-                            .dropDestination(for: String.self) { items, _ in
-                                let paths = items.compactMap { PhotoDragPayload.decode($0) }.flatMap { $0 }
-                                guard !paths.isEmpty else { return false }
-                                viewModel.addPhotosToAlbum(albumId: album.id, filePaths: paths)
-                                return true
-                            } isTargeted: { targeted in
-                                dropTargetedAlbumId = targeted ? album.id : (dropTargetedAlbumId == album.id ? nil : dropTargetedAlbumId)
-                            }
-                            .contextMenu {
-                                Button("Edit Title & Description...") {
-                                    viewModel.presentEditAlbumSheet(album)
-                                }
-                                Menu("Reset Sequence") {
-                                    Button("Capture Date (Oldest First)") {
-                                        viewModel.requestResetAlbumSequence(albumId: album.id, albumName: album.name, to: .dateOldest)
-                                    }
-                                    Button("Capture Date (Newest First)") {
-                                        viewModel.requestResetAlbumSequence(albumId: album.id, albumName: album.name, to: .dateNewest)
-                                    }
-                                    Button("File Name") {
-                                        viewModel.requestResetAlbumSequence(albumId: album.id, albumName: album.name, to: .fileName)
-                                    }
-                                    Button("Rating") {
-                                        viewModel.requestResetAlbumSequence(albumId: album.id, albumName: album.name, to: .ratingDescending)
-                                    }
-                                }
-                                Divider()
-                                Button("Delete Album", role: .destructive) {
-                                    viewModel.deleteAlbum(id: album.id)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Divider()
-                .padding(.horizontal, 8)
-
-            // MARK: - 2.4 Smart Albums Section
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Button(action: {
-                        withAnimation(.easeInOut(duration: 0.15)) {
-                            isSmartAlbumsExpanded.toggle()
-                        }
-                    }) {
-                        HStack(spacing: 4) {
-                            Image(systemName: isSmartAlbumsExpanded ? "chevron.down" : "chevron.right")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundColor(.secondary)
-                                .frame(width: 10)
-                            Text("SMART ALBUMS (\(viewModel.smartAlbums.count))")
-                                .font(.caption2)
-                                .fontWeight(.bold)
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                    .buttonStyle(.plain)
-
-                    Spacer()
-
-                    Button(action: {
-                        viewModel.presentNewSmartAlbumSheet()
-                    }) {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.subheadline)
-                            .foregroundColor(.accentColor)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Create New Smart Album")
-                }
-                .padding(.horizontal, 12)
-
-                if isSmartAlbumsExpanded {
-                    if viewModel.smartAlbums.isEmpty {
-                        Button(action: {
-                            viewModel.presentNewSmartAlbumSheet()
-                        }) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "gearshape.2")
-                                Text("New Smart Album...")
-                            }
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, 4)
-                    } else {
-                        ForEach(viewModel.smartAlbums, id: \.id) { smartAlbum in
-                            let isSmartSelected = viewModel.activeSmartAlbumId == smartAlbum.id
-                            Button(action: {
-                                viewModel.openSmartAlbum(smartAlbum.id)
-                            }) {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "gearshape.2.fill")
-                                        .foregroundColor(isSmartSelected ? .accentColor : .secondary)
-                                        .font(.caption)
-                                    Text(smartAlbum.name)
-                                        .font(.subheadline)
-                                        .fontWeight(isSmartSelected ? .semibold : .regular)
-                                        .lineLimit(1)
-                                        .truncationMode(.tail)
-                                    Spacer()
-                                    Text("\(smartAlbum.matchCount)")
-                                        .font(.caption2)
-                                        .foregroundColor(.secondary)
-                                }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4)
-                                .background(isSmartSelected ? Color.accentColor.opacity(0.18) : Color.clear)
-                                .cornerRadius(6)
-                            }
-                            .buttonStyle(.plain)
-                            .padding(.horizontal, 4)
-                            .contextMenu {
-                                Button("Edit Rules...") {
-                                    viewModel.presentEditSmartAlbumSheet(smartAlbum)
-                                }
-                                Button("Duplicate Smart Album") {
-                                    if let copy = viewModel.duplicateSmartAlbum(smartAlbum) {
-                                        viewModel.openSmartAlbum(copy.id)
-                                    }
-                                }
-                                Divider()
-                                Button("Delete Smart Album", role: .destructive) {
-                                    viewModel.deleteSmartAlbum(id: smartAlbum.id)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Divider()
-                .padding(.horizontal, 8)
-            
-            // MARK: - 2.5 Cameras Section
-            let cameraState = AppViewModel.visibleSidebarCameras(
-                from: viewModel.cameraCounts,
-                activeFilter: viewModel.cameraFilter,
-                showAll: showAllCameras,
-                limit: 5
-            )
-            if cameraState.totalCount > 0 {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 6) {
-                        Button(action: {
-                            withAnimation(.easeInOut(duration: 0.15)) {
-                                isCamerasExpanded.toggle()
-                            }
-                        }) {
-                            HStack(spacing: 4) {
-                                Image(systemName: isCamerasExpanded ? "chevron.down" : "chevron.right")
-                                    .font(.system(size: 9, weight: .bold))
-                                    .foregroundColor(.secondary)
-                                    .frame(width: 10)
-                                Text("CAMERAS (\(cameraState.totalCount))")
-                                    .font(.caption2)
-                                    .fontWeight(.bold)
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                        .buttonStyle(.plain)
-
-                        if viewModel.isScanning {
-                            Text("Updating…")
-                                .font(.caption2)
-                                .foregroundColor(.secondary)
-                        }
-
-                        Spacer()
-                        if viewModel.cameraFilter != nil {
-                            Button("Clear") {
-                                viewModel.cameraFilter = nil
-                            }
-                            .font(.caption2)
-                            .foregroundColor(.accentColor)
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 12)
-
-                    if isCamerasExpanded {
-                        ForEach(cameraState.displayed, id: \.cameraName) { entry in
-                            let isCameraSelected = viewModel.cameraFilter == entry.cameraName
-                            Button(action: {
-                                viewModel.cameraFilter = isCameraSelected ? nil : entry.cameraName
-                            }) {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "camera.fill")
-                                        .foregroundColor(isCameraSelected ? .accentColor : .secondary)
-                                        .font(.caption)
-                                    Text(entry.cameraName)
-                                        .font(.subheadline)
-                                        .fontWeight(isCameraSelected ? .semibold : .regular)
-                                        .lineLimit(1)
-                                        .truncationMode(.tail)
-                                    Spacer()
-                                    Text("\(entry.count)")
-                                        .font(.caption2)
-                                        .foregroundColor(.secondary)
-                                }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4)
-                                .background(isCameraSelected ? Color.accentColor.opacity(0.18) : Color.clear)
-                                .cornerRadius(6)
-                            }
-                            .buttonStyle(.plain)
-                            .padding(.horizontal, 4)
-                        }
-
-                        if cameraState.hasOverflow {
-                            Button(action: {
-                                showAllCameras.toggle()
-                            }) {
-                                Text(showAllCameras ? "Show fewer" : "Show all \(cameraState.totalCount) cameras…")
-                                    .font(.caption2)
-                                    .foregroundColor(.secondary)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 2)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    } else if let active = viewModel.cameraFilter {
-                        let activeCount = viewModel.cameraCounts.first(where: { $0.cameraName == active })?.count ?? 0
-                        Button(action: {
-                            viewModel.cameraFilter = nil
-                        }) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "camera.fill")
-                                    .foregroundColor(.accentColor)
-                                    .font(.caption2)
-                                Text(active)
-                                    .font(.caption)
-                                    .fontWeight(.semibold)
-                                    .lineLimit(1)
-                                Spacer()
-                                Text("\(activeCount)")
-                                    .font(.caption2)
-                                    .foregroundColor(.secondary)
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.caption2)
-                                    .foregroundColor(.secondary)
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(Color.accentColor.opacity(0.16))
-                            .cornerRadius(6)
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, 4)
-                    }
-                }
-
-                Divider()
-                    .padding(.horizontal, 8)
-            }
-            
-            // MARK: - 3. Filters & Culling Section
-            VStack(alignment: .leading, spacing: 6) {
-                Text("FILTERS")
-                    .font(.caption2)
-                    .fontWeight(.bold)
-                    .foregroundColor(.secondary)
-                    .padding(.horizontal, 12)
-                
-                // 1..5 Star Ratings
-                ForEach(1...5, id: \.self) { star in
-                    Button(action: {
-                        viewModel.ratingFilter = (viewModel.ratingFilter == star) ? nil : star
-                    }) {
+                    // MARK: - 2. Project Sessions Section
+                    VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            HStack(spacing: 2) {
-                                ForEach(1...star, id: \.self) { _ in
-                                    Image(systemName: "star.fill")
-                                        .font(.caption2)
-                                        .foregroundColor(.yellow)
+                            Text("PROJECT SESSIONS")
+                                .font(.caption2)
+                                .fontWeight(.bold)
+                                .foregroundColor(.secondary)
+                            Spacer()
+                            Button(action: { viewModel.promptOpenFolder() }) {
+                                Image(systemName: "plus.circle.fill")
+                                    .font(.subheadline)
+                                    .foregroundColor(.accentColor)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Open Project Folder as Portable Session (Cmd+O)")
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 2)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6)
+                                .strokeBorder(isDropTargeted ? Color.accentColor : Color.clear, style: StrokeStyle(lineWidth: 1.5, dash: [4]))
+                                .background(isDropTargeted ? Color.accentColor.opacity(0.08) : Color.clear)
+                        )
+                        .dropDestination(for: URL.self) { urls, _ in
+                            NSApplication.shared.activate(ignoringOtherApps: true)
+                            return viewModel.handleDroppedURLs(urls)
+                        } isTargeted: { targeted in
+                            withAnimation(.easeInOut(duration: 0.15)) {
+                                isDropTargeted = targeted
+                            }
+                        }
+
+                        if viewModel.openedFolders.isEmpty {
+                            VStack(spacing: 4) {
+                                Button(action: { viewModel.promptOpenFolder() }) {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "folder.badge.plus")
+                                        Text("Open Session...")
+                                    }
+                                    .font(.caption)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                }
+                                .buttonStyle(.bordered)
+
+                                Text("or drag folders here")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                                    .padding(.top, 2)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .strokeBorder(isDropTargeted ? Color.accentColor : Color.clear, style: StrokeStyle(lineWidth: 1.5, dash: [4]))
+                                    .background(isDropTargeted ? Color.accentColor.opacity(0.08) : Color.clear)
+                            )
+                            .dropDestination(for: URL.self) { urls, _ in
+                                NSApplication.shared.activate(ignoringOtherApps: true)
+                                return viewModel.handleDroppedURLs(urls)
+                            } isTargeted: { targeted in
+                                withAnimation(.easeInOut(duration: 0.15)) {
+                                    isDropTargeted = targeted
                                 }
                             }
-                            Spacer()
-                            let count = viewModel.photos.filter { $0.rating == Int32(star) }.count
-                            Text("\(count)")
-                                .font(.caption2)
-                                .foregroundColor(.secondary)
+                        } else {
+                            VStack(alignment: .leading, spacing: 4) {
+                                ForEach(viewModel.openedFolders, id: \.self) { folderPath in
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        SessionItemRowView(
+                                            folderPath: folderPath,
+                                            hoveredFolderPath: $hoveredFolderPath
+                                        )
+                                        .padding(.horizontal, 4)
+                                        .dropDestination(for: URL.self) { urls, _ in
+                                            NSApplication.shared.activate(ignoringOtherApps: true)
+                                            return viewModel.handleDroppedURLs(urls)
+                                        } isTargeted: { targeted in
+                                            withAnimation(.easeInOut(duration: 0.15)) {
+                                                isDropTargeted = targeted
+                                            }
+                                        }
+
+                                        if viewModel.currentScope == .session(folderPath: folderPath) {
+                                            activeScopeChildrenView
+                                        }
+                                    }
+                                }
+                            }
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(viewModel.ratingFilter == star ? Color.yellow.opacity(0.15) : Color.clear)
-                        .cornerRadius(6)
                     }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 4)
-                }
-                
-                // Pick / Reject Flags
-                Button(action: {
-                    viewModel.statusFilter = (viewModel.statusFilter == "pick") ? nil : "pick"
-                }) {
-                    HStack {
-                        Image(systemName: "flag.fill")
-                            .foregroundColor(.green)
-                            .font(.caption)
-                        Text("Picks")
-                            .font(.subheadline)
-                        Spacer()
-                        let count = viewModel.photos.filter { $0.status == "pick" }.count
-                        Text("\(count)")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(viewModel.statusFilter == "pick" ? Color.green.opacity(0.15) : Color.clear)
-                    .cornerRadius(6)
-                }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 4)
-                
-                Button(action: {
-                    viewModel.statusFilter = (viewModel.statusFilter == "reject") ? nil : "reject"
-                }) {
-                    HStack {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundColor(.red)
-                            .font(.caption)
-                        Text("Rejects")
-                            .font(.subheadline)
-                        Spacer()
-                        let count = viewModel.photos.filter { $0.status == "reject" }.count
-                        Text("\(count)")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(viewModel.statusFilter == "reject" ? Color.red.opacity(0.15) : Color.clear)
-                    .cornerRadius(6)
-                }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 4)
-            }
                 }
                 .padding(.bottom, 12)
             }
@@ -703,6 +310,479 @@ public struct LibrarySidebarView: View {
             Text("Replace the saved custom print sequence for \"\(req.albumName)\" with \(req.sortOrder.displayTitle)?")
         }
     }
+
+    @ViewBuilder
+    private var activeScopeChildrenView: some View {
+        HStack(alignment: .top, spacing: 0) {
+            Rectangle()
+                .fill(Color.secondary.opacity(0.18))
+                .frame(width: 1)
+                .padding(.leading, 14)
+                .padding(.vertical, 2)
+
+            VStack(alignment: .leading, spacing: 10) {
+                nestedAlbumsSection
+                nestedSmartAlbumsSection
+                nestedCamerasSection
+                nestedFiltersSection
+            }
+            .padding(.leading, 6)
+            .padding(.trailing, 2)
+        }
+        .padding(.top, 2)
+        .padding(.bottom, 4)
+    }
+
+    @ViewBuilder
+    private var nestedAlbumsSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Button(action: {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        isAlbumsExpanded.toggle()
+                    }
+                }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: isAlbumsExpanded ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundColor(.secondary)
+                            .frame(width: 9)
+                        Text("ALBUMS (\(viewModel.albums.count))")
+                            .font(.caption2)
+                            .fontWeight(.bold)
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                Button(action: {
+                    viewModel.presentNewAlbumSheet()
+                }) {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.caption)
+                        .foregroundColor(.accentColor)
+                }
+                .buttonStyle(.plain)
+                .help("Create New Manual Album")
+            }
+            .padding(.horizontal, 8)
+
+            if isAlbumsExpanded {
+                if viewModel.albums.isEmpty {
+                    Button(action: {
+                        viewModel.presentNewAlbumSheet()
+                    }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "rectangle.stack.badge.plus")
+                            Text("New Album...")
+                        }
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    ForEach(viewModel.albums, id: \.id) { album in
+                        let isAlbumSelected = viewModel.activeAlbumId == album.id
+                        let isAlbumTargeted = dropTargetedAlbumId == album.id
+                        Button(action: {
+                            viewModel.openAlbum(album.id)
+                        }) {
+                            HStack(spacing: 7) {
+                                Image(systemName: "rectangle.stack.fill")
+                                    .foregroundColor(isAlbumSelected ? .accentColor : .secondary)
+                                    .font(.caption)
+                                Text(album.name)
+                                    .font(.subheadline)
+                                    .fontWeight(isAlbumSelected ? .semibold : .regular)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                Spacer()
+                                Text("\(album.photoCount)")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(
+                                isAlbumSelected
+                                    ? Color.accentColor.opacity(0.18)
+                                    : (isAlbumTargeted ? Color.accentColor.opacity(0.10) : Color.clear)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .strokeBorder(isAlbumTargeted ? Color.accentColor : Color.clear, lineWidth: 1.5)
+                            )
+                            .cornerRadius(6)
+                        }
+                        .buttonStyle(.plain)
+                        .dropDestination(for: String.self) { items, _ in
+                            let paths = items.compactMap { PhotoDragPayload.decode($0) }.flatMap { $0 }
+                            guard !paths.isEmpty else { return false }
+                            viewModel.addPhotosToAlbum(albumId: album.id, filePaths: paths)
+                            return true
+                        } isTargeted: { targeted in
+                            dropTargetedAlbumId = targeted ? album.id : (dropTargetedAlbumId == album.id ? nil : dropTargetedAlbumId)
+                        }
+                        .contextMenu {
+                            Button("Edit Title & Description...") {
+                                viewModel.presentEditAlbumSheet(album)
+                            }
+                            Menu("Reset Sequence") {
+                                Button("Capture Date (Oldest First)") {
+                                    viewModel.requestResetAlbumSequence(albumId: album.id, albumName: album.name, to: .dateOldest)
+                                }
+                                Button("Capture Date (Newest First)") {
+                                    viewModel.requestResetAlbumSequence(albumId: album.id, albumName: album.name, to: .dateNewest)
+                                }
+                                Button("File Name") {
+                                    viewModel.requestResetAlbumSequence(albumId: album.id, albumName: album.name, to: .fileName)
+                                }
+                                Button("Rating") {
+                                    viewModel.requestResetAlbumSequence(albumId: album.id, albumName: album.name, to: .ratingDescending)
+                                }
+                            }
+                            Divider()
+                            Button("Delete Album", role: .destructive) {
+                                viewModel.deleteAlbum(id: album.id)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var nestedSmartAlbumsSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Button(action: {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        isSmartAlbumsExpanded.toggle()
+                    }
+                }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: isSmartAlbumsExpanded ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundColor(.secondary)
+                            .frame(width: 9)
+                        Text("SMART ALBUMS (\(viewModel.smartAlbums.count))")
+                            .font(.caption2)
+                            .fontWeight(.bold)
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                Button(action: {
+                    viewModel.presentNewSmartAlbumSheet()
+                }) {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.caption)
+                        .foregroundColor(.accentColor)
+                }
+                .buttonStyle(.plain)
+                .help("Create New Smart Album")
+            }
+            .padding(.horizontal, 8)
+
+            if isSmartAlbumsExpanded {
+                if viewModel.smartAlbums.isEmpty {
+                    Button(action: {
+                        viewModel.presentNewSmartAlbumSheet()
+                    }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "gearshape.2")
+                            Text("New Smart Album...")
+                        }
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    ForEach(viewModel.smartAlbums, id: \.id) { smartAlbum in
+                        let isSmartSelected = viewModel.activeSmartAlbumId == smartAlbum.id
+                        Button(action: {
+                            viewModel.openSmartAlbum(smartAlbum.id)
+                        }) {
+                            HStack(spacing: 7) {
+                                Image(systemName: "gearshape.2.fill")
+                                    .foregroundColor(isSmartSelected ? .accentColor : .secondary)
+                                    .font(.caption)
+                                Text(smartAlbum.name)
+                                    .font(.subheadline)
+                                    .fontWeight(isSmartSelected ? .semibold : .regular)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                Spacer()
+                                Text("\(smartAlbum.matchCount)")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(isSmartSelected ? Color.accentColor.opacity(0.18) : Color.clear)
+                            .cornerRadius(6)
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button("Edit Rules...") {
+                                viewModel.presentEditSmartAlbumSheet(smartAlbum)
+                            }
+                            Button("Duplicate Smart Album") {
+                                if let copy = viewModel.duplicateSmartAlbum(smartAlbum) {
+                                    viewModel.openSmartAlbum(copy.id)
+                                }
+                            }
+                            Divider()
+                            Button("Delete Smart Album", role: .destructive) {
+                                viewModel.deleteSmartAlbum(id: smartAlbum.id)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var nestedCamerasSection: some View {
+        let cameraState = AppViewModel.visibleSidebarCameras(
+            from: viewModel.cameraCounts,
+            activeFilter: viewModel.cameraFilter,
+            showAll: showAllCameras,
+            limit: 5
+        )
+        if cameraState.totalCount > 0 {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Button(action: {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            isCamerasExpanded.toggle()
+                        }
+                    }) {
+                        HStack(spacing: 4) {
+                            Image(systemName: isCamerasExpanded ? "chevron.down" : "chevron.right")
+                                .font(.system(size: 8, weight: .bold))
+                                .foregroundColor(.secondary)
+                                .frame(width: 9)
+                            Text("CAMERAS (\(cameraState.totalCount))")
+                                .font(.caption2)
+                                .fontWeight(.bold)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+
+                    if viewModel.isScanning {
+                        Text("Updating…")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+
+                    Spacer()
+                    if viewModel.cameraFilter != nil {
+                        Button("Clear") {
+                            viewModel.cameraFilter = nil
+                        }
+                        .font(.caption2)
+                        .foregroundColor(.accentColor)
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 8)
+
+                if isCamerasExpanded {
+                    ForEach(cameraState.displayed, id: \.cameraName) { entry in
+                        let isCameraSelected = viewModel.cameraFilter == entry.cameraName
+                        Button(action: {
+                            viewModel.cameraFilter = isCameraSelected ? nil : entry.cameraName
+                        }) {
+                            HStack(spacing: 7) {
+                                Image(systemName: "camera.fill")
+                                    .foregroundColor(isCameraSelected ? .accentColor : .secondary)
+                                    .font(.caption)
+                                Text(entry.cameraName)
+                                    .font(.subheadline)
+                                    .fontWeight(isCameraSelected ? .semibold : .regular)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                Spacer()
+                                Text("\(entry.count)")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(isCameraSelected ? Color.accentColor.opacity(0.18) : Color.clear)
+                            .cornerRadius(6)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    if cameraState.hasOverflow {
+                        Button(action: {
+                            showAllCameras.toggle()
+                        }) {
+                            Text(showAllCameras ? "Show fewer" : "Show all \(cameraState.totalCount) cameras…")
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } else if let active = viewModel.cameraFilter {
+                    let activeCount = viewModel.cameraCounts.first(where: { $0.cameraName == active })?.count ?? 0
+                    Button(action: {
+                        viewModel.cameraFilter = nil
+                    }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "camera.fill")
+                                .foregroundColor(.accentColor)
+                                .font(.caption2)
+                            Text(active)
+                                .font(.caption)
+                                .fontWeight(.semibold)
+                                .lineLimit(1)
+                            Spacer()
+                            Text("\(activeCount)")
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.accentColor.opacity(0.16))
+                        .cornerRadius(6)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var nestedFiltersSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Button(action: {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        isFiltersExpanded.toggle()
+                    }
+                }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: isFiltersExpanded ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundColor(.secondary)
+                            .frame(width: 9)
+                        Text("FILTERS")
+                            .font(.caption2)
+                            .fontWeight(.bold)
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                if viewModel.ratingFilter != nil || viewModel.statusFilter != nil {
+                    Button("Clear") {
+                        viewModel.ratingFilter = nil
+                        viewModel.statusFilter = nil
+                    }
+                    .font(.caption2)
+                    .foregroundColor(.accentColor)
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 8)
+
+            if isFiltersExpanded {
+                // 1..5 Star Ratings
+                ForEach(1...5, id: \.self) { star in
+                    Button(action: {
+                        viewModel.ratingFilter = (viewModel.ratingFilter == star) ? nil : star
+                    }) {
+                        HStack {
+                            HStack(spacing: 2) {
+                                ForEach(1...star, id: \.self) { _ in
+                                    Image(systemName: "star.fill")
+                                        .font(.caption2)
+                                        .foregroundColor(.yellow)
+                                }
+                            }
+                            Spacer()
+                            let count = viewModel.photos.filter { $0.rating == Int32(star) }.count
+                            Text("\(count)")
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(viewModel.ratingFilter == star ? Color.yellow.opacity(0.15) : Color.clear)
+                        .cornerRadius(6)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                // Pick / Reject Flags
+                Button(action: {
+                    viewModel.statusFilter = (viewModel.statusFilter == "pick") ? nil : "pick"
+                }) {
+                    HStack {
+                        Image(systemName: "flag.fill")
+                            .foregroundColor(.green)
+                            .font(.caption)
+                        Text("Picks")
+                            .font(.subheadline)
+                        Spacer()
+                        let count = viewModel.photos.filter { $0.status == "pick" }.count
+                        Text("\(count)")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(viewModel.statusFilter == "pick" ? Color.green.opacity(0.15) : Color.clear)
+                    .cornerRadius(6)
+                }
+                .buttonStyle(.plain)
+
+                Button(action: {
+                    viewModel.statusFilter = (viewModel.statusFilter == "reject") ? nil : "reject"
+                }) {
+                    HStack {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundColor(.red)
+                            .font(.caption)
+                        Text("Rejects")
+                            .font(.subheadline)
+                        Spacer()
+                        let count = viewModel.photos.filter { $0.status == "reject" }.count
+                        Text("\(count)")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(viewModel.statusFilter == "reject" ? Color.red.opacity(0.15) : Color.clear)
+                    .cornerRadius(6)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
 }
 
 @MainActor
@@ -715,8 +795,17 @@ private struct SessionItemRowView: View {
         FileManager.default.fileExists(atPath: folderPath)
     }
     
-    private var isSelected: Bool {
-        viewModel.currentScope == .session(folderPath: folderPath) && viewModel.activeAlbumId == nil && viewModel.activeSmartAlbumId == nil
+    private var isActiveScope: Bool {
+        viewModel.currentScope == .session(folderPath: folderPath)
+    }
+
+    private var isRootSelected: Bool {
+        isActiveScope
+            && viewModel.activeAlbumId == nil
+            && viewModel.activeSmartAlbumId == nil
+            && viewModel.ratingFilter == nil
+            && viewModel.statusFilter == nil
+            && viewModel.cameraFilter == nil
     }
     
     private var isExt: Bool {
@@ -728,21 +817,26 @@ private struct SessionItemRowView: View {
     }
     
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
+            Image(systemName: isActiveScope ? "chevron.down" : "chevron.right")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundColor(.secondary)
+                .frame(width: 10)
+
             if !isAvailable {
                 Image(systemName: "externaldrive.badge.xmark")
                     .foregroundColor(.orange)
                     .font(.caption)
             } else {
                 Image(systemName: isExt ? "externaldrive.fill" : "folder.fill")
-                    .foregroundColor(isSelected ? .accentColor : .secondary)
+                    .foregroundColor(isActiveScope ? .accentColor : .secondary)
                     .font(.caption)
             }
             
             VStack(alignment: .leading, spacing: 1) {
                 Text(folderName)
                     .font(.subheadline)
-                    .fontWeight(isSelected ? .semibold : .regular)
+                    .fontWeight(isActiveScope ? .semibold : .regular)
                     .lineLimit(1)
                 
                 if !isAvailable {
@@ -753,6 +847,12 @@ private struct SessionItemRowView: View {
             }
             
             Spacer()
+
+            if isActiveScope && hoveredFolderPath != folderPath {
+                Text("\(viewModel.photos.count)")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+            }
             
             if hoveredFolderPath == folderPath {
                 Button(action: {
@@ -766,9 +866,13 @@ private struct SessionItemRowView: View {
                 .help("Remove Session from Sidebar")
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 8)
         .padding(.vertical, 6)
-        .background(isSelected ? Color.accentColor.opacity(0.18) : (hoveredFolderPath == folderPath ? Color.secondary.opacity(0.08) : Color.clear))
+        .background(
+            isActiveScope
+                ? (isRootSelected ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.10))
+                : (hoveredFolderPath == folderPath ? Color.secondary.opacity(0.08) : Color.clear)
+        )
         .cornerRadius(6)
         .contentShape(Rectangle())
         .onTapGesture {
