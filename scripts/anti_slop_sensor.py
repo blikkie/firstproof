@@ -494,6 +494,103 @@ def check_xmp_sidecar_parity():
 
     return violations
 
+def check_swift_duplicate_filenames():
+    """Prevent SwiftPM 'multiple producers' build failures from duplicate .swift basenames."""
+    swift_root = ROOT_DIR / "FirstProofApp" / "Sources"
+    if not swift_root.exists():
+        return []
+
+    seen = {}
+    violations = []
+    for path in sorted(swift_root.rglob("*.swift")):
+        rel = str(path.relative_to(ROOT_DIR))
+        if path.name in seen:
+            violations.append(
+                f"Duplicate Swift basename '{path.name}': {seen[path.name]} and {rel} "
+                "(causes SwiftPM 'multiple producers' executable build error)"
+            )
+        else:
+            seen[path.name] = rel
+    return violations
+
+def check_swift_and_rust_file_size_budgets():
+    """Enforce modularity ceilings on Swift & Rust production files (with shrink-only ratchets for legacy large files)."""
+    violations = []
+
+    swift_root = ROOT_DIR / "FirstProofApp" / "Sources"
+    swift_max = 550
+    swift_ratchet = {
+        "FirstProofApp/Sources/ViewModels/AppViewModel+Editor.swift": 1125,
+        "FirstProofApp/Sources/ViewModels/AppViewModel.swift": 1087,
+        "FirstProofApp/Sources/ViewModels/AppViewModel+Catalog.swift": 1066,
+        "FirstProofApp/Sources/Services/DebugIPCService.swift": 758,
+        "FirstProofApp/Sources/ViewModels/AppViewModel+Selection.swift": 705,
+        "FirstProofApp/Sources/Views/CropOverlayView.swift": 601,
+        "FirstProofApp/Sources/Services/ThumbnailCache.swift": 591,
+    }
+    if swift_root.exists():
+        for path in sorted(swift_root.rglob("*.swift")):
+            rel = str(path.relative_to(ROOT_DIR))
+            limit = swift_ratchet.get(rel, swift_max)
+            line_count = len(path.read_text(encoding="utf-8").splitlines())
+            if line_count > limit:
+                violations.append(
+                    f"{rel} has {line_count} lines (limit: {limit}). Split into focused modules."
+                )
+
+    rust_max = 700
+    rust_ratchet = {
+        "firstproof-engine/src/color/pipeline.rs": 1785,
+        "firstproof-engine/src/raw.rs": 1334,
+        "firstproof-engine/src/xmp.rs": 1167,
+        "firstproof-engine/src/container/opcodes.rs": 1036,
+        "firstproof-core/src/db/workflows.rs": 984,
+        "firstproof-core/src/export/mod.rs": 853,
+        "firstproof-engine/src/preview.rs": 850,
+        "firstproof-core/src/color/dcp.rs": 835,
+        "firstproof-core/src/lut.rs": 719,
+    }
+    for crate in ("firstproof-engine", "firstproof-core", "firstproof-wasm"):
+        src_root = ROOT_DIR / crate / "src"
+        if not src_root.exists():
+            continue
+        for path in sorted(src_root.rglob("*.rs")):
+            rel = str(path.relative_to(ROOT_DIR))
+            if path.name == "tests.rs" or "/bin/" in rel or "/shaders/" in rel:
+                continue
+            limit = rust_ratchet.get(rel, rust_max)
+            line_count = len(path.read_text(encoding="utf-8").splitlines())
+            if line_count > limit:
+                violations.append(
+                    f"{rel} has {line_count} lines (limit: {limit}). Split into focused modules."
+                )
+
+    return violations
+
+def check_no_legacy_remnants():
+    """Enforce zero occurrences of retired pre-rename identifiers across source and documentation."""
+    retired = re.compile(r"lumen" + r"box", re.IGNORECASE)
+    skip_dirs = {".git", ".build", "target", "node_modules", ".venv", "dist", "pkg", "pkg-web", "build"}
+    scan_exts = {".rs", ".swift", ".ts", ".js", ".kt", ".py", ".sh", ".md", ".html", ".css", ".toml", ".json", ".yml", ".yaml", ".wgsl", ".metal"}
+    violations = []
+
+    for root, dirs, files in os.walk(ROOT_DIR):
+        dirs[:] = [d for d in dirs if d not in skip_dirs]
+        for fname in files:
+            fpath = Path(root) / fname
+            if fpath.suffix.lower() not in scan_exts and fname != ".gitignore":
+                continue
+            try:
+                content = fpath.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+            for idx, line in enumerate(content.splitlines(), start=1):
+                if retired.search(line):
+                    violations.append(f"{fpath.relative_to(ROOT_DIR)}:{idx} -> Retired pre-rename identifier found")
+                    break
+
+    return violations
+
 def main():
     all_violations = []
     
@@ -544,6 +641,18 @@ def main():
     vm_test_violations = check_android_viewmodel_test_reality()
     if vm_test_violations:
         all_violations.extend(["[Android ViewModel/Reducer Test Reality Violations]", *vm_test_violations])
+
+    dup_swift_violations = check_swift_duplicate_filenames()
+    if dup_swift_violations:
+        all_violations.extend(["[Duplicate Swift Filename Violations]", *dup_swift_violations])
+
+    size_violations = check_swift_and_rust_file_size_budgets()
+    if size_violations:
+        all_violations.extend(["[Swift/Rust File-Size Modularity Violations]", *size_violations])
+
+    legacy_violations = check_no_legacy_remnants()
+    if legacy_violations:
+        all_violations.extend(["[Retired Pre-Rename Identifier Violations]", *legacy_violations])
 
     if all_violations:
         print("❌ Architectural Anti-Slop & Invariant Sensor FAILED:")

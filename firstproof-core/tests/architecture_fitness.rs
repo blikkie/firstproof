@@ -263,8 +263,23 @@ fn test_rec2020_luminance_coefficient_purity() {
 #[test]
 fn test_dual_domain_performance_asymmetry_invariants() {
     let export_batch = fs::read_to_string(repo_root().join("firstproof-core/src/export/batch.rs")).unwrap();
-    let export_workflows = fs::read_to_string(repo_root().join("firstproof-core/src/ffi/workflows.rs")).unwrap();
     let export_encoders = fs::read_to_string(repo_root().join("firstproof-core/src/export/encoders.rs")).unwrap();
+
+    // Locate `pub fn export_photo(` dynamically across `firstproof-core/src/ffi/` so module splits stay resilient
+    let ffi_dir = repo_root().join("firstproof-core/src/ffi");
+    let export_photo_src = fs::read_dir(&ffi_dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().extension().is_some_and(|ext| ext == "rs"))
+        .find_map(|e| {
+            let content = fs::read_to_string(e.path()).ok()?;
+            if content.contains("pub fn export_photo(") {
+                Some(content)
+            } else {
+                None
+            }
+        })
+        .expect("Could not locate `pub fn export_photo(` in firstproof-core/src/ffi/");
 
     // 1. Export pipelines must default to RenderTier::ArchivalExport ("hangs on wall for 10 years")
     assert!(
@@ -272,8 +287,8 @@ fn test_dual_domain_performance_asymmetry_invariants() {
         "Export batch must default to ArchivalExport tier"
     );
     assert!(
-        export_workflows.contains("unwrap_or(RenderTier::ArchivalExport)"),
-        "export_photo in firstproof-core/src/ffi/workflows.rs must default to ArchivalExport tier"
+        export_photo_src.contains("unwrap_or(RenderTier::ArchivalExport)"),
+        "export_photo in firstproof-core/src/ffi/ must default to ArchivalExport tier"
     );
     assert!(
         export_encoders.contains("RenderTier::ArchivalExport"),

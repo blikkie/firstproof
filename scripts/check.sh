@@ -261,7 +261,8 @@ if [[ "$RUN_RUST" -eq 1 || "$RUN_WEB" -eq 1 || "$RUN_SWIFT" -eq 1 || "$RUN_ANDRO
     if [[ "$RUN_SWIFT" -eq 1 && "$(uname)" == "Darwin" ]]; then
         (
             T_START=$(date +%s)
-            echo "    [Swift] Running in-process Swift Testing unit suite..."
+            echo "    [Swift] Building executable target and running Swift Testing suite..."
+            swift build --package-path FirstProofApp >/dev/null
             swift test --package-path FirstProofApp >/dev/null
             echo "    ✅ [Swift Track] Passed cleanly"
             echo $(( $(date +%s) - T_START )) > "$TMP_DIR/swift.time"
