@@ -21,10 +21,11 @@ pub use proof::{IccProfileRecord, ProofIntent};
 pub use lut::LutRecord;
 
 pub use firstproof_engine::{
-    all_adjustments, get_adjustment, kelvin_to_mired_norm, mired_norm_to_kelvin,
-    AdjustmentDescriptor, AlbumRecord, CameraCountRecord, CatalogSortOrder, CollectionMembership,
-    EqualityOp, MatchMode, NumericOp, PredicateRule, SmartAlbumQuery, SmartAlbumRecord,
-    StringMatchOp, ScaleMode, WorkspaceCategory,
+    all_adjustments, all_slider_specs, get_adjustment, kelvin_to_mired_norm,
+    mired_norm_to_kelvin, slider_spec, AdjustmentDescriptor, AdjustmentId, AlbumRecord,
+    CameraCountRecord, CatalogSortOrder, CollectionMembership, EqualityOp, MatchMode, NumericOp,
+    PredicateRule, ScaleMode, ShaderUniformsRaw, SliderCategory, SliderScale, SliderSpec,
+    SmartAlbumQuery, SmartAlbumRecord, StringMatchOp, UniformPackContext, WorkspaceCategory,
     evaluate_all_curves_lut, evaluate_curve_lut, AllCurvesLutRecord,
     CommandResponse, CropAspectRatioPreset, CurvePointRecord, DarkroomCommand, DemosaicQuality,
     EditDelta, EditSettings, EmulsionArchetype, EmulsionFormat, EmulsionGrainMode,

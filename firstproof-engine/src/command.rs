@@ -11,7 +11,7 @@ use crate::modes::{
     EmulsionArchetype, EmulsionFormat, EmulsionGrainMode, EnlargerFilterMode, PrintMediaMode,
     RemjetBackingMode,
 };
-use crate::schema::WorkspaceCategory;
+use crate::schema::{slider_spec, AdjustmentId, WorkspaceCategory};
 use crate::settings::EditSettings;
 use serde::{Deserialize, Serialize};
 
@@ -134,6 +134,48 @@ impl EditDelta {
         if let Some(v) = self.lens_correction_enabled { settings.lens_correction_enabled = v; }
         if let Some(v) = self.tca_correction_enabled { settings.tca_correction_enabled = v; }
         if let Some(v) = self.vignetting_correction_enabled { settings.vignetting_correction_enabled = v; }
+    }
+
+    /// Constructs a single-field [`EditDelta`] from a typed [`AdjustmentId`], sanitizing against hard bounds.
+    pub fn from_scalar(id: AdjustmentId, val: f64) -> Self {
+        let clamped = slider_spec(id).clamp_hard(val) as f32;
+        let mut delta = Self::default();
+        match id {
+            AdjustmentId::Exposure => delta.exposure = Some(clamped),
+            AdjustmentId::Contrast => delta.contrast = Some(clamped),
+            AdjustmentId::Highlights => delta.highlights = Some(clamped),
+            AdjustmentId::Shadows => delta.shadows = Some(clamped),
+            AdjustmentId::Whites => delta.whites = Some(clamped),
+            AdjustmentId::Blacks => delta.blacks = Some(clamped),
+            AdjustmentId::Vibrance => delta.vibrance = Some(clamped),
+            AdjustmentId::Saturation => delta.saturation = Some(clamped),
+            AdjustmentId::DeepBlue => delta.deep_blue = Some(clamped),
+            AdjustmentId::Foliage => delta.foliage = Some(clamped),
+            AdjustmentId::Temperature => delta.temperature = Some(clamped),
+            AdjustmentId::Tint => delta.tint = Some(clamped),
+            AdjustmentId::CropAngle => delta.crop_angle = Some(clamped),
+            AdjustmentId::PerspectiveVertical => delta.perspective_vertical = Some(clamped),
+            AdjustmentId::PerspectiveHorizontal => delta.perspective_horizontal = Some(clamped),
+            AdjustmentId::LutIntensity => delta.lut_intensity = Some(clamped),
+            AdjustmentId::SharpeningAmount => delta.sharpening_amount = Some(clamped),
+            AdjustmentId::SharpeningRadius => delta.sharpening_radius = Some(clamped),
+            AdjustmentId::SharpeningMasking => delta.sharpening_masking = Some(clamped),
+            AdjustmentId::NoiseReduction => delta.noise_reduction = Some(clamped),
+            AdjustmentId::GrainScale => delta.grain_scale = Some(clamped),
+            AdjustmentId::GrainSize => delta.grain_size = Some(clamped),
+            AdjustmentId::GrainAmount => delta.grain_amount = Some(clamped),
+            AdjustmentId::EmulsionExposure => delta.emulsion_exposure = Some(clamped),
+            AdjustmentId::SplitToningShadowHue => delta.split_toning_shadow_hue = Some(clamped),
+            AdjustmentId::SplitToningShadowSat => delta.split_toning_shadow_sat = Some(clamped),
+            AdjustmentId::SplitToningHighlightHue => delta.split_toning_highlight_hue = Some(clamped),
+            AdjustmentId::SplitToningHighlightSat => delta.split_toning_highlight_sat = Some(clamped),
+            AdjustmentId::SplitToningBalance => delta.split_toning_balance = Some(clamped),
+            AdjustmentId::PrintPaperGrade => delta.print_paper_grade = Some(clamped),
+            AdjustmentId::PrintBaseWarmth => delta.print_base_warmth = Some(clamped),
+            AdjustmentId::PrintProcessDepth => delta.print_process_depth = Some(clamped),
+            AdjustmentId::DefringeAmount => delta.defringe_amount = Some(clamped),
+        }
+        delta
     }
 }
 

@@ -74,6 +74,7 @@ echo "==> [1/4] Running Architectural Anti-Slop & Invariant Sensor..."
 RUN_RUST=0
 RUN_WASM=0
 RUN_WASM_WEB=0
+RUN_UNIFFI=0
 RUN_WEB=0
 RUN_SWIFT=0
 RUN_ANDROID=0
@@ -84,6 +85,7 @@ if [[ "$MODE_ALL" -eq 1 ]]; then
     RUN_RUST=1
     RUN_WASM=1
     RUN_WASM_WEB=1
+    RUN_UNIFFI=1
     RUN_WEB=1
     RUN_SWIFT=1
     RUN_ANDROID=1
@@ -105,7 +107,7 @@ else
 
     if [[ -z "$CHANGED_FILES" ]]; then
         echo "ℹ️  No changes detected; running full sensor suite across all tracks."
-        RUN_RUST=1; RUN_WASM=1; RUN_WASM_WEB=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_BUILD=1
+        RUN_RUST=1; RUN_WASM=1; RUN_WASM_WEB=1; RUN_UNIFFI=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_BUILD=1
     else
         HAS_UNRECOGNIZED=0
 
@@ -115,7 +117,7 @@ else
 
             # Root scripts, CI, or Makefile trigger all tracks
             if [[ "$file" =~ ^scripts/ || "$file" =~ ^\.github/ || "$file" == "Makefile" || "$file" == ".pre-commit-config.yaml" ]]; then
-                RUN_RUST=1; RUN_WASM=1; RUN_WASM_WEB=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_BUILD=1
+                RUN_RUST=1; RUN_WASM=1; RUN_WASM_WEB=1; RUN_UNIFFI=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_BUILD=1
                 MATCHED=1
             fi
             # Shared shaders trigger all rendering and WASM tracks
@@ -129,6 +131,9 @@ else
                 MATCHED=1
                 if [[ "$file" =~ ^firstproof-engine/ ]]; then
                     RUN_WASM=1
+                fi
+                if [[ "$file" =~ ^firstproof-core/src/(ffi/|uniffi/|lib\.rs) || "$file" =~ ^firstproof-engine/src/(schema/|settings\.rs|modes\.rs|lensfun/|catalog/|lib\.rs) ]]; then
+                    RUN_UNIFFI=1
                 fi
                 if [[ "$file" =~ ^firstproof-core/src/(ffi/|uniffi/|db/mod\.rs|lib\.rs) || "$file" =~ ^firstproof-engine/src/(settings\.rs|catalog/|modes\.rs|lensfun/) ]]; then
                     RUN_SWIFT=1
@@ -172,7 +177,7 @@ else
 
         # Safety fallback: unrecognized code/config files outside known rules trigger everything
         if [[ "$HAS_UNRECOGNIZED" -eq 1 ]]; then
-            RUN_RUST=1; RUN_WASM=1; RUN_WASM_WEB=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_BUILD=1
+            RUN_RUST=1; RUN_WASM=1; RUN_WASM_WEB=1; RUN_UNIFFI=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_BUILD=1
         fi
 
         if [[ "$RUN_RUST" -eq 0 && "$RUN_WEB" -eq 0 && "$RUN_SWIFT" -eq 0 && "$RUN_ANDROID" -eq 0 ]]; then
@@ -199,6 +204,13 @@ if [[ "$RUN_RUST" -eq 1 || "$RUN_WEB" -eq 1 || "$RUN_SWIFT" -eq 1 || "$RUN_ANDRO
     TMP_DIR="$(mktemp -d /tmp/firstproof_check_XXXXXX)"
     trap 'rm -rf "$TMP_DIR"' EXIT
 
+    # Build Web WASM bundle before running concurrent Web typecheck to avoid racing pkg/.d.ts writes
+    if [[ "$RUN_WASM_WEB" -eq 1 && "$RUN_WEB" -eq 1 ]]; then
+        echo "    [Pre-Flight] Building Web WASM bundle before Web typecheck..."
+        (cd firstproof-wasm && wasm-pack build ${WASM_BUILD_FLAG} --target web --out-dir pkg >/dev/null 2>&1)
+        RUN_WASM_WEB=0
+    fi
+
     # --- Track A: Rust Core & Engine ---
     if [[ "$RUN_RUST" -eq 1 ]]; then
         (
@@ -220,6 +232,21 @@ if [[ "$RUN_RUST" -eq 1 || "$RUN_WEB" -eq 1 || "$RUN_SWIFT" -eq 1 || "$RUN_ANDRO
             "$PYTHON" tools/mcp/test_mcp.py
             echo "    [Rust] Running Clippy linter..."
             cargo clippy --workspace --all-targets -- -D warnings
+            if [[ "$RUN_UNIFFI" -eq 1 ]]; then
+                echo "    [Rust] Verifying Swift UniFFI binding generation..."
+                if [[ "$(uname)" == "Darwin" ]]; then
+                    HOST_DYLIB_EXT="dylib"
+                else
+                    HOST_DYLIB_EXT="so"
+                fi
+                cargo build -p firstproof-core --quiet
+                cargo run --manifest-path firstproof-core/Cargo.toml --features uniffi/cli --bin uniffi-bindgen -- generate \
+                    --library "target/debug/libfirstproof_core.${HOST_DYLIB_EXT}" \
+                    --language swift \
+                    --out-dir "$TMP_DIR/uniffi_swift" \
+                    --no-format \
+                    --metadata-no-deps >/dev/null
+            fi
             if [[ "$RUN_WASM" -eq 1 ]]; then
                 echo "    [Rust] Building & verifying Node WASM..."
                 (cd firstproof-wasm && wasm-pack build ${WASM_BUILD_FLAG} --target nodejs --out-dir pkg-node >/dev/null 2>&1)

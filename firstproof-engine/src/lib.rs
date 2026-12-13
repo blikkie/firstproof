@@ -42,8 +42,13 @@ pub use container::{
 
 
 pub use schema::{
-    all_adjustments, get_adjustment, kelvin_to_mired_norm, mired_norm_to_kelvin,
-    AdjustmentDescriptor, ScaleMode, WorkspaceCategory,
+    all_adjustments, all_slider_specs, get_adjustment, kelvin_to_mired_norm,
+    mired_norm_to_kelvin, slider_spec, AdjustmentDescriptor, AdjustmentId, ScaleMode,
+    SliderCategory, SliderScale, SliderSpec, WorkspaceCategory,
+};
+pub use shader::{
+    ShaderUniformsRaw, UniformPackContext, SHADER_UNIFORMS_BYTE_SIZE,
+    SHADER_UNIFORMS_FIELD_COUNT,
 };
 
 pub use auto::{

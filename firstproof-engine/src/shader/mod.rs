@@ -8,6 +8,15 @@ use naga::back::{glsl, msl};
 use naga::front::wgsl;
 use naga::valid::{Capabilities, ValidationFlags, Validator};
 
+pub mod uniforms;
+#[cfg(test)]
+mod tests;
+
+pub use uniforms::{
+    ShaderUniformsRaw, UniformPackContext, SHADER_UNIFORMS_BYTE_SIZE,
+    SHADER_UNIFORMS_FIELD_COUNT,
+};
+
 /// Error during shader parsing, validation, or cross-compilation.
 #[derive(Debug, Clone)]
 pub enum ShaderError {

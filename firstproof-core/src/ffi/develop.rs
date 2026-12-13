@@ -85,6 +85,86 @@ pub fn get_adjustment_descriptor(id: String) -> Option<AdjustmentDescriptor> {
 }
 
 #[uniffi::export]
+pub fn get_all_slider_specs() -> Vec<SliderSpec> {
+    all_slider_specs()
+}
+
+#[uniffi::export]
+pub fn get_slider_spec(id: AdjustmentId) -> SliderSpec {
+    slider_spec(id)
+}
+
+#[uniffi::export]
+pub fn slider_norm_to_value(id: AdjustmentId, norm: f64) -> f64 {
+    slider_spec(id).normalized_to_value(norm)
+}
+
+#[uniffi::export]
+pub fn slider_value_to_norm(id: AdjustmentId, value: f64) -> f64 {
+    slider_spec(id).value_to_normalized(value)
+}
+
+#[uniffi::export]
+pub fn slider_format_value(id: AdjustmentId, value: f64) -> String {
+    slider_spec(id).format_value(value)
+}
+
+#[derive(uniffi::Record, Clone, Debug)]
+pub struct UniformPackParamsRecord {
+    pub image_aspect: f32,
+    pub is_linear_raw: bool,
+    pub is_original: bool,
+    pub is_crop_tool_active: bool,
+    pub is_intermediate: bool,
+    pub lens_coefficients: Option<LensCorrectionCoefficients>,
+    pub lut_size: f32,
+    pub baseline_sharpness: f32,
+    pub edr_headroom: f32,
+    pub edr_enabled: bool,
+    pub has_gain_map: bool,
+    pub gain_map_min: f32,
+    pub gain_map_max: f32,
+    pub gain_map_gamma: f32,
+    pub gain_map_capacity_max: f32,
+    pub as_shot_temperature: f32,
+    pub as_shot_tint: f32,
+    pub clipping_overlay_active: bool,
+    pub soft_proof_enabled: bool,
+    pub gamut_warning_enabled: bool,
+    pub proof_intent: ProofIntent,
+}
+
+#[uniffi::export]
+pub fn pack_edit_uniforms_bytes(edits: &EditSettings, params: UniformPackParamsRecord) -> Vec<u8> {
+    let mut ctx = UniformPackContext::with_edits(edits, params.image_aspect);
+    ctx.is_linear_raw = params.is_linear_raw;
+    ctx.is_original = params.is_original;
+    ctx.is_crop_tool_active = params.is_crop_tool_active;
+    ctx.is_intermediate = params.is_intermediate;
+    ctx.lens_coefficients = params.lens_coefficients.as_ref();
+    ctx.lut_size = params.lut_size;
+    ctx.baseline_sharpness = params.baseline_sharpness;
+    ctx.edr_headroom = params.edr_headroom;
+    ctx.edr_enabled = params.edr_enabled;
+    ctx.has_gain_map = params.has_gain_map;
+    ctx.gain_map_min = params.gain_map_min;
+    ctx.gain_map_max = params.gain_map_max;
+    ctx.gain_map_gamma = params.gain_map_gamma;
+    ctx.gain_map_capacity_max = params.gain_map_capacity_max;
+    ctx.as_shot_temperature = params.as_shot_temperature;
+    ctx.as_shot_tint = params.as_shot_tint;
+    ctx.clipping_overlay_active = params.clipping_overlay_active;
+    ctx.soft_proof_enabled = params.soft_proof_enabled;
+    ctx.gamut_warning_enabled = params.gamut_warning_enabled;
+    ctx.proof_intent = match params.proof_intent {
+        ProofIntent::RelativeColorimetric => 0,
+        ProofIntent::Perceptual => 1,
+        ProofIntent::AbsoluteColorimetric => 2,
+    };
+    ShaderUniformsRaw::pack(&ctx).to_bytes().to_vec()
+}
+
+#[uniffi::export]
 pub fn convert_kelvin_to_mired_norm(kelvin: f64) -> f64 {
     kelvin_to_mired_norm(kelvin)
 }

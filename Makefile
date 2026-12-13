@@ -1,4 +1,4 @@
-.PHONY: all check check-all anti-slop build-core build-bridge build-app build-wasm build-web-app build-web dev-web lint-web test-web clean clean-android clean-web test test-swift test-all test-parity test-calibration run bundle build-cli package-dmg package-cli package harvest-hardware venv setup-hooks build-android-bridge build-android-core build-android install-android run-android test-android
+.PHONY: all check check-all check-uniffi anti-slop build-core build-bridge build-app build-wasm build-web-app build-web dev-web lint-web test-web clean clean-android clean-web test test-swift test-all test-parity test-calibration run bundle build-cli package-dmg package-cli package harvest-hardware venv setup-hooks build-android-bridge build-android-core build-android install-android run-android test-android
 
 ARCH := $(shell uname -m)
 UNAME_S := $(shell uname -s)
@@ -154,6 +154,17 @@ lint-web:
 
 test-web:
 	npm --prefix web test $(if $(TEST),-- $(TEST),)
+
+check-uniffi:
+	cargo build -p firstproof-core
+	rm -rf /tmp/firstproof_uniffi_check
+	cargo run --manifest-path firstproof-core/Cargo.toml --features uniffi/cli --bin uniffi-bindgen -- generate \
+		--library target/debug/libfirstproof_core.$(HOST_DYLIB_EXT) \
+		--language swift \
+		--out-dir /tmp/firstproof_uniffi_check \
+		--no-format \
+		--metadata-no-deps
+	rm -rf /tmp/firstproof_uniffi_check
 
 build-android-bridge:
 	cargo build -p firstproof-core
