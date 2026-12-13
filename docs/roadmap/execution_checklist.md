@@ -131,5 +131,14 @@
     - `[x]` 25.3 Wave 3: Modularize `firstproof-core/src/lib.rs` (`1,800`L) & `firstproof-wasm/src/lib.rs` (`1,494`L) and deduplicate FFI DTO wrappers
     - `[x]` 25.4 Wave 4: Tame `AppViewModel` (`edits: EditSettings` canonical struct, extract `Import`/`Export`/`DNG`/`Cull` workflow controllers, eliminate redundant `photos.didSet` FFI recomputations, precompute sidebar filter counts)
     - `[x]` 25.5 Wave 5: Decompose 1,000-line Swift views (`PhotoGridCollectionView`, `CanvasView`, `LibrarySidebarView`) and unify metadata formatters
+- `[ ]` 26. Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core ([native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md), [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md))
+    - `[ ]` 26.1 Wave 1: Audit `FirstProofApp` slider ergonomics into typed `[0.0, 1.0]` `schema.rs` with property tests, add 368-byte `ShaderUniformsRaw` + Naga-IR layout guard, and add `.github/workflows/ci-macos.yml` (`macos-15`) + local `uniffi-bindgen` check
+    - `[ ]` 26.2 Wave 2: Create pure-Rust, WASM- and UniFFI-ready `firstproof-app-core` (`DarkroomSession`, `ViewportController`, `LibrarySession` / `GridController`, `PlatformHost` / `Effect`, `StoragePaths`)
+    - `[ ]` 26.3 Wave 3: Early Web adopter via `firstproof-wasm` — normalized `[0.0, 1.0]` develop sliders and Story 5.7 Contact Sheet Grid & Library Drawer
+    - `[ ]` 26.4 Wave 4: Native Linux vertical slice (`firstproof-linux` excluded from `default-members`, `AdwApplicationWindow` + Blueprint, Phase 1 `GtkGLArea` Naga GLSL + `GdkColorState`/X11 ICC fallback, schema-driven Develop Inspector, stationary crop, XDG portals, Mesa `llvmpipe` 21-step grey-wedge CI parity)
+    - `[ ]` 26.5 Wave 5: Native Linux virtualized `GtkGridView` Contact Sheet Grid, Manual/Smart Albums, `udisks2` SD card detection, Tone Curve/Color Wheels/Histogram/Filmstrip, CPU export + `GtkPrintOperation`, `.desktop` RAW MIME associations, and Flatpak packaging + cross-DE matrix verification
+    - `[ ]` 26.6 Wave 6: Post-Linux Android adoption (`android/`) — UniFFI-bind `firstproof-app-core`, migrate Jetpack Compose develop/crop decks and grid to normalized `[0.0, 1.0]` sliders & `ShaderUniformsRaw` (Camera Mode stays mobile-only; clear deferred `uniffi 0.33` bump)
+    - `[ ]` 26.7 Wave 7: Incremental macOS adoption (`FirstProofApp`) in isolated commits gated by `ci-macos.yml` (`macos-15`), retiring superseded legacy FFI entrypoints
+    - `[ ]` 26.8 Wave 8: Phase 2 shared `firstproof-renderer` on `wgpu` — Linux Vulkan + `GdkDmabufTexture` (explicit sync / Wayland HDR opt-in) and Windows Direct3D 12 + `SwapChainPanel` groundwork
 
 

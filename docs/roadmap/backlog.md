@@ -7,14 +7,15 @@ This document strictly tracks pending and deferred features calibrated against o
 ---
 
 ## Immediate Next Up
-*Active focus is on the macOS desktop darkroom, Web darkroom, and shared Rust core/color engine. Android app development and macOS notarization/app-store distribution are intentionally paused (tracked under **Deferred / On Hold** below).*
+*Active focus is on the shared Rust app core (`firstproof-app-core`), the native Linux desktop darkroom (`firstproof-linux`), the Web darkroom, and the macOS desktop darkroom (with Android darkroom/grid adoption sequenced immediately after the Linux vertical slice; Android Camera Mode Milestone 6 / Foldables and macOS notarization remain paused under **Deferred / On Hold** below).*
 
-1. **Story 5.2: Light-Touch Video Cataloging & Metadata Ingestion** — Chronological mixed-media indexing, AVKit playback, non-destructive `.xmp` culling sidecars, and external NLE handoff.
-2. **Story 5.4: Cross-Platform Offline Search, Geotagging & Face Clustering** — Time-proximity geotagging, offline Rust object search, archival map view, and MWG/IPTC face regions.
-3. **Story 5.5: Optical Notch & Spectral Illuminant Modeling** — Virtual didymium/FL-D optical filters and narrow-band hue de-spiking for gas-discharge lighting.
-4. **Story 5.1 (Desktop / Cloud Liberation subset): Interactive Google Photos Picker Ingest** — On-demand Picker API import with quiet transcode telemetry (local mobile P2P bridge portion paused with Android).
-5. **Story 5.7: Web Darkroom Contact Sheet Grid & Library Drawer** — Dedicated Contact Sheet Grid mode and collapsible Library Drawer on Web Darkroom (desktop + mobile) for albums, print sequencing, and Smart Albums.
-6. **Story 5.8: Narrative Photo Essays & Editorial Sequencing** — Album title & description, interleaved text paragraphs between photos, optional `dc:description` photo captions, and future travel route/map blocks.
+1. **Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (Waves 1–8)** — Audited `schema.rs` normalized `[0.0, 1.0]` sliders, canonical 368-byte `ShaderUniformsRaw`, pure-Rust `firstproof-app-core` (Darkroom Loupe + Contact Sheet Grid/Library), early Web adoption (encompassing Story 5.7 in Wave 3), native GTK 4 + libadwaita Linux client, post-Linux Android darkroom/grid parity, incremental macOS adoption, and Phase 2 `wgpu` renderer (see [native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md) and [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md)).
+2. **Story 5.2: Light-Touch Video Cataloging & Metadata Ingestion** — Chronological mixed-media indexing, AVKit playback, non-destructive `.xmp` culling sidecars, and external NLE handoff.
+3. **Story 5.4: Cross-Platform Offline Search, Geotagging & Face Clustering** — Time-proximity geotagging, offline Rust object search, archival map view, and MWG/IPTC face regions.
+4. **Story 5.5: Optical Notch & Spectral Illuminant Modeling** — Virtual didymium/FL-D optical filters and narrow-band hue de-spiking for gas-discharge lighting.
+5. **Story 5.1 (Desktop / Cloud Liberation subset): Interactive Google Photos Picker Ingest** — On-demand Picker API import with quiet transcode telemetry (local mobile P2P bridge portion paused with Android).
+6. **Story 5.7: Web Darkroom Contact Sheet Grid & Library Drawer** — Dedicated Contact Sheet Grid mode and collapsible Library Drawer on Web Darkroom (desktop + mobile) for albums, print sequencing, and Smart Albums (delivered via Epic 18 Wave 3).
+7. **Story 5.8: Narrative Photo Essays & Editorial Sequencing** — Album title & description, interleaved text paragraphs between photos, optional `dc:description` photo captions, and future travel route/map blocks.
 
 ---
 
@@ -70,6 +71,8 @@ This document strictly tracks pending and deferred features calibrated against o
 - **Serverless Local Peer-to-Peer Mobile Bridge**: Parked under **Deferred / On Hold** below alongside Android camera companion work.
 
 ### 5.7 Web Darkroom Contact Sheet Grid & Library Drawer (Post-v1)
+> **Delivery Path**: Delivered via **Epic 18 Wave 3** directly on top of the shared `firstproof-app-core` `LibrarySession` / `GridController` exposed through `firstproof-wasm`.
+
 - **Dedicated Contact Sheet Grid View Mode**:
   - Add a Grid / Loupe view switcher to the Web Darkroom (desktop & mobile) matching the macOS `CanvasView` workflow, replacing single-frame-only navigation when triaging or sequencing larger shoots.
 - **Collapsible Library Drawer**:
@@ -88,6 +91,38 @@ This document strictly tracks pending and deferred features calibrated against o
   - Extensible block model designed to incorporate GPS travel paths and map blocks once Story 5.4's Map View lands (explicitly out of scope for v1 of Story 5.8).
 - **Archival Portability**:
   - Store essay text blocks and display options in a portable, human-readable album manifest alongside the catalog (`.firstproof/essays/` or open Markdown/JSON), keeping per-photo `.xmp` sidecars clean.
+
+### Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core
+*Architecture & decisions governed by [native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md) and [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md).*
+
+- **Wave 1 — Ergonomic Slider Baseline Audit, Typed `schema.rs`, `ShaderUniformsRaw` & macOS CI Gate**:
+  - Audit `FirstProofApp` (macOS) slider ranges, steps, defaults, and non-linear throw curves as the ergonomic source of truth.
+  - Upgrade `firstproof-engine/src/schema.rs` with typed `AdjustmentId`, exhaustive `EditSettings::get_scalar`/`set_scalar` accessors, normalized `[0.0, 1.0]` track mapping, `default_norm()`, `ScaleMode` variants (`Linear`, `Mired`, `Logarithmic`/`Power`, `SymmetricPower`), separated UI soft throw vs. canonical hard clamp, and automated property tests (100% scalar coverage, boundary anchoring, monotonicity, default round-trip, `NaN`/bounds sanitization).
+  - Add 368-byte `#[repr(C)] ShaderUniformsRaw` with compile/unit-test verification against Naga-parsed `types.wgsl` field offsets.
+  - Add `.github/workflows/ci-macos.yml` (`macos-15`) and local `uniffi-bindgen generate --language swift` smoke checks.
+- **Wave 2 — Pure-Rust `firstproof-app-core` Crate**:
+  - Create a pure-Rust, zero-SQLite, zero-`std::fs`, WASM- and UniFFI-ready workspace crate containing:
+    - `DarkroomSession`: canonical `EditSettings`, normalized `[0.0, 1.0]` scrub coalescing (`BeginScrub`/`UpdateScrub`/`CommitScrub`), undo/redo stack, `\` before/after toggle, copy/paste edit recipes.
+    - `ViewportController`: zoom/pan/fit/100% camera state and stationary full-canvas crop/straighten/perspective hit-testing returning declarative normalized overlay primitives.
+    - `LibrarySession` & `GridController`: scope/filtering, precomputed sidebar badge counts (`1★`–`5★`, Picks, Rejects), multi-selection, column-aware `move_selection`, batch culling/edits, 1000-step album drag-reorder math, Story 5.8-ready essay block support, virtualized row/index diff projections, and 2×2 binned RAW lookahead prefetching.
+    - `PlatformHost` / `Effect` contracts and `StoragePaths` (macOS, Linux strict XDG, Windows AppData, and portable `<volume>/.firstproof/catalog.db`).
+- **Wave 3 — Early Web Adopter (`firstproof-wasm` + Story 5.7 Contact Sheet Grid)**:
+  - Expose `firstproof-app-core` via `firstproof-wasm`, migrate Web develop sliders to `[0.0, 1.0]` normalized Rust tracks (zero hardcoded HTML/TS slider bounds), and ship Story 5.7 (*Contact Sheet Grid & Library Drawer*) directly on `LibrarySession` / `GridController`.
+- **Wave 4 — Native Linux Vertical Slice (`firstproof-linux`, GTK 4 + libadwaita + `GtkGLArea`)**:
+  - Add `firstproof-linux` excluded from root `Cargo.toml` `default-members` so macOS, Android, WASM, and headless CI builds never require GTK headers.
+  - Scaffold `AdwApplicationWindow` + Blueprint (`.blp`) templates with First Proof's quiet, low-chroma neutral darkroom palette and single-instance D-Bus `GtkApplication`.
+  - Implement Phase 1 `ViewportRenderer` on `GtkGLArea` (OpenGL 3.3 Core / GLES 3.0 + existing Naga GLSL + 368-byte `ShaderUniformsRaw`), physical-pixel Wayland fractional scaling, `GdkColorState` / `wp-color-management-v1`, and X11 `_ICC_PROFILE` / `colord` terminal-transform fallback.
+  - Wire schema-driven `[0.0, 1.0]` Develop Inspector, stationary crop overlay (`can_target = false`), `libinput` smooth scroll/pinch-to-zoom, focus-shielded single-key shortcuts (`1`–`5`, `P`/`X`/`U`, `C`, `Z`, `[`/`]`, `\`), XDG portal folder open (`GtkFileDialog` / `ashpd`), and a headless Mesa `llvmpipe` EGL 21-step grey-wedge CI parity test.
+- **Wave 5 — Native Linux Library, Full Darkroom Instruments, Printing & Flatpak Packaging**:
+  - Build virtualized Contact Sheet Grid (`GtkGridView` / `GListModel`), Manual & Smart Albums, camera sidebar, and `gio::VolumeMonitor` (`udisks2`) SD card / portable catalog detection.
+  - Add bespoke darkroom instruments (Tone Curve, Color Wheels, Histogram/Waveform, Filmstrip with `isIntermediate = 1` GPU snapshot invalidation, Metadata inspector).
+  - Wire off-thread archival CPU export queue + Freedesktop notifications, `GtkPrintOperation` (print portal), `.desktop` camera RAW MIME associations, Flatpak manifest + Meson/Cargo install layout, and cross-DE manual verification (Kubuntu Plasma X11 & Wayland, GNOME Wayland, Flatpak sandbox).
+- **Wave 6 — Post-Linux Android Adoption (`android/`)**:
+  - Expose `firstproof-app-core` via UniFFI to Kotlin, migrating Jetpack Compose develop/crop decks (`CropCategoryDeck.kt`) and the gallery grid onto normalized `[0.0, 1.0]` sliders, `DarkroomSession`, `ViewportController`, `LibrarySession`, and 368-byte `ShaderUniformsRaw` on GLES 3.0 (keeping Camera / Capture Mode strictly mobile-only; also clearing the deferred `uniffi 0.33` upgrade alongside Gradle verification).
+- **Wave 7 — Incremental macOS Adoption (`FirstProofApp`)**:
+  - Incrementally migrate `FirstProofApp` onto `ShaderUniformsRaw`, normalized `[0.0, 1.0]` `schema.rs` descriptors, `ViewportController`, and `LibrarySession` / `GridController` in small isolated commits gated by `.github/workflows/ci-macos.yml` (`macos-15`) and local `uniffi-bindgen`, retiring redundant legacy FFI wrappers once complete.
+- **Wave 8 — Phase 2 `wgpu` Renderer (Linux Vulkan/DMA-BUF & Windows Direct3D 12 Readiness)**:
+  - Build shared `firstproof-renderer` on `wgpu` consuming canonical WGSL directly behind `ViewportRenderer`: Linux Vulkan + `GdkDmabufTexture` (explicit sync + 10/16-bit Wayland HDR opt-in) and Windows Direct3D 12 + `SwapChainPanel` / Windows Advanced Color groundwork for a future native WinUI 3 client.
 
 ---
 
