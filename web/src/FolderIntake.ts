@@ -10,6 +10,9 @@ export interface FileSystemDirectoryHandleExtended
   requestPermission?(
     descriptor?: FileSystemHandlePermissionDescriptor,
   ): Promise<PermissionState>;
+  values(): AsyncIterableIterator<
+    FileSystemFileHandle | FileSystemDirectoryHandle
+  >;
 }
 
 export interface PhotoFileEntry {

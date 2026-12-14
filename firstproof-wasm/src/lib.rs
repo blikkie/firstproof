@@ -93,6 +93,7 @@ pub fn copy_into_scratchpad_bytes(offset: usize, bytes: &[u8]) -> usize {
 }
 
 
+mod app_core_wasm;
 mod develop_wasm;
 mod export_wasm;
 mod lens_preset_wasm;
@@ -100,6 +101,7 @@ mod raw_wasm;
 #[cfg(test)]
 mod tests;
 
+pub use app_core_wasm::*;
 pub use develop_wasm::*;
 pub use export_wasm::*;
 pub use lens_preset_wasm::*;

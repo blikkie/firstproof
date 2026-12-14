@@ -1,8 +1,15 @@
 import type {
   AdjustmentDescriptor,
+  AlbumPositionEntry,
+  AlbumReorderResult,
   AllCurvesLutRecord,
+  AppEffect,
   AutoAdjustments,
   AutoWhiteBalanceResult,
+  BatchCullOutcome,
+  CameraCountRecord,
+  CatalogSortOrder,
+  CollectionMembership,
   CropAspectRatioPreset,
   CurvePointRecord,
   EditSettings,
@@ -10,29 +17,51 @@ import type {
   EmulsionFormat,
   EmulsionGrainMode,
   EnlargerFilterMode,
+  EqualityOp,
   ExifOrientationRecord,
   ExportColorSpace,
   ExportRenderingIntent,
+  GridDiff,
   ImageMetadataRecord,
+  LibraryFilter,
+  LibraryPhotoItem,
+  LibraryScope,
+  MatchMode,
+  NumericOp,
+  PredicateRule,
   PreviewResultRecord,
   PrintMediaMode,
   RawLinearResultRecord,
   RemjetBackingMode,
   ScaleMode,
+  SidebarCounts,
+  SliderCategory,
+  SliderScale,
+  SliderScrubResult,
+  SliderSpec,
+  SmartAlbumQuery,
+  StringMatchOp,
   ToneCurvesRecord,
   WhiteBalancePreset,
   WorkspaceCategory,
   XmpData,
 } from 'firstproof-wasm';
 import initWasm, * as wasm from 'firstproof-wasm';
+import { WasmDarkroomSession, WasmLibrarySession } from 'firstproof-wasm';
 import type { EditSettingsPayload } from './types';
 
-// Aliases for backward compatibility with existing web darkroom modules
 export type {
   AdjustmentDescriptor,
+  AlbumPositionEntry,
+  AlbumReorderResult,
   AllCurvesLutRecord,
+  AppEffect,
   AutoAdjustments,
   AutoWhiteBalanceResult,
+  BatchCullOutcome,
+  CameraCountRecord,
+  CatalogSortOrder,
+  CollectionMembership,
   CropAspectRatioPreset,
   CurvePointRecord,
   EditSettings,
@@ -41,20 +70,37 @@ export type {
   EmulsionFormat,
   EmulsionGrainMode,
   EnlargerFilterMode,
+  EqualityOp,
   ExifOrientationRecord,
   ExportColorSpace,
   ExportRenderingIntent,
+  GridDiff,
   ImageMetadataRecord,
+  LibraryFilter,
+  LibraryPhotoItem,
+  LibraryScope,
+  MatchMode,
+  NumericOp,
+  PredicateRule,
   PreviewResultRecord,
   PrintMediaMode,
   RawLinearResultRecord,
   RemjetBackingMode,
   ScaleMode,
+  SidebarCounts,
+  SliderCategory,
+  SliderScale,
+  SliderScrubResult,
+  SliderSpec,
+  SmartAlbumQuery,
+  StringMatchOp,
   ToneCurvesRecord,
   WhiteBalancePreset,
   WorkspaceCategory,
   XmpData,
 };
+// Aliases for backward compatibility with existing web darkroom modules
+export { WasmDarkroomSession, WasmLibrarySession };
 export type XmpPayload = XmpData;
 export type ImageMetadata = ImageMetadataRecord;
 export type PreviewResult = PreviewResultRecord;
@@ -484,6 +530,38 @@ export class WasmBridge {
 
   public getAdjustmentDescriptor(id: string): AdjustmentDescriptor | null {
     return (wasm.get_adjustment_descriptor(id) as AdjustmentDescriptor) || null;
+  }
+
+  public getAllSliderSpecs(): SliderSpec[] {
+    return (wasm.get_all_slider_specs() as SliderSpec[]) || [];
+  }
+
+  public getSliderSpec(key: string): SliderSpec | null {
+    return (wasm.get_slider_spec(key) as SliderSpec) || null;
+  }
+
+  public sliderNormToValue(key: string, norm: number): number {
+    return wasm.slider_norm_to_value(key, norm);
+  }
+
+  public sliderValueToNorm(key: string, value: number): number {
+    return wasm.slider_value_to_norm(key, value);
+  }
+
+  public sliderDefaultNorm(key: string): number {
+    return wasm.slider_default_norm(key);
+  }
+
+  public sliderFormatValue(key: string, value: number): string {
+    return wasm.slider_format_value(key, value);
+  }
+
+  public createLibrarySession(): WasmLibrarySession {
+    return new WasmLibrarySession();
+  }
+
+  public createDarkroomSession(): WasmDarkroomSession {
+    return new WasmDarkroomSession();
   }
 
   public loadLensfunDatabase(jsonStr: string): boolean {

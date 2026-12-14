@@ -352,6 +352,148 @@ export interface AdjustmentDescriptor {
     unit: string;
     precision: number;
 }
+
+export type SliderCategory = 'Light' | 'Color' | 'Detail' | 'Emulsion' | 'OpticsGeometry';
+
+export type SliderScale =
+    | 'Linear'
+    | 'Mired'
+    | 'Logarithmic'
+    | { Power: { gamma: number } }
+    | { SymmetricPower: { gamma: number } };
+
+export interface SliderSpec {
+    id: string;
+    key: string;
+    name: string;
+    category: SliderCategory;
+    min: number;
+    max: number;
+    hard_min: number;
+    hard_max: number;
+    step: number;
+    default: number;
+    scale: SliderScale;
+    unit: string;
+    precision: number;
+    display_scale: number;
+    is_bipolar: boolean;
+}
+
+export type CatalogSortOrder =
+    | 'DateNewest'
+    | 'DateOldest'
+    | 'FileName'
+    | 'RatingDescending'
+    | 'CustomSequence';
+
+export type MatchMode = 'all' | 'any';
+export type NumericOp = 'eq' | 'gte' | 'lte' | 'unrated';
+export type EqualityOp = 'is' | 'is_not';
+export type StringMatchOp = 'contains' | 'equals' | 'not_contains';
+
+export type PredicateRule =
+    | { kind: 'rating'; op: NumericOp; value: number }
+    | { kind: 'status'; op: EqualityOp; value: string }
+    | { kind: 'camera'; op: StringMatchOp; value: string }
+    | { kind: 'lens'; op: StringMatchOp; value: string }
+    | { kind: 'focal_length'; min_mm?: number; max_mm?: number }
+    | { kind: 'capture_date'; start_unix?: number; end_unix?: number }
+    | { kind: 'has_edits'; value: boolean }
+    | { kind: 'raw_only'; value: boolean }
+    | { kind: 'keyword'; op: StringMatchOp; value: string }
+    | { kind: 'in_album'; album_name: string; negate: boolean };
+
+export interface SmartAlbumQuery {
+    match_mode: MatchMode;
+    rules: PredicateRule[];
+}
+
+export interface LibraryPhotoItem {
+    path: string;
+    file_name: string;
+    camera_make?: string;
+    camera_model?: string;
+    lens_model?: string;
+    focal_length?: number;
+    taken_time?: number;
+    keywords?: string;
+    rating: number;
+    status: string;
+    has_edits: boolean;
+    album_memberships: CollectionMembership[];
+    is_raw: boolean;
+    derivative_stem?: string;
+}
+
+export type LibraryScope =
+    | 'AllPhotos'
+    | { Folder: { path: string } }
+    | { ManualAlbum: { name: string } }
+    | { SmartAlbum: { id: number; name: string; query: SmartAlbumQuery } }
+    | { Camera: { camera_name: string } };
+
+export interface LibraryFilter {
+    min_rating: number;
+    status_filter?: string;
+    raw_only: boolean;
+    search_query: string;
+    hide_derivatives: boolean;
+}
+
+export interface CameraCountRecord {
+    camera_name: string;
+    count: number;
+}
+
+export interface SidebarCounts {
+    total: number;
+    raw_count: number;
+    picks: number;
+    rejects: number;
+    rating_1_to_5: number[];
+    cameras: CameraCountRecord[];
+}
+
+export interface GridDiff {
+    visible_count: number;
+    dirty_indices: number[];
+    full_reset: boolean;
+}
+
+export interface AlbumPositionEntry {
+    photo_id: string;
+    position: number;
+}
+
+export type AppEffect =
+    | { ScheduleXmpSave: { photo_id: string } }
+    | { InvalidateThumbnail: { photo_id: string } }
+    | { PrefetchRawPreview: { photo_ids: string[] } }
+    | { PersistBatchRating: { photo_ids: string[]; rating: number } }
+    | { PersistBatchStatus: { photo_ids: string[]; status: string } }
+    | { PersistAlbumSequence: { album_name: string; ordered_positions: AlbumPositionEntry[] } }
+    | 'PickFolder'
+    | { ShowNotification: { title: string; body: string } }
+    | { RequestPrint: { photo_id: string } };
+
+export interface BatchCullOutcome {
+    affected_paths: string[];
+    dirty_indices: number[];
+    effects: AppEffect[];
+}
+
+export interface SliderScrubResult {
+    id: string;
+    value: number;
+    norm: number;
+    formatted: string;
+}
+
+export interface AlbumReorderResult {
+    ordered_positions: AlbumPositionEntry[];
+    effect: AppEffect;
+}
 "#;
 
 /// Executes a canonical [`DarkroomCommand`] in the Web darkroom via WASM.

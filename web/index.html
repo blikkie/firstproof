@@ -1348,11 +1348,11 @@ firstproof-cli inspect frame.cr2</code></pre>
               </div>
               <div class="slider-row">
                 <label for="slider-temp">Warmth (Temp) <span id="val-temp" class="slider-val">5500 K</span></label>
-                <input type="range" id="slider-temp" min="0.0" max="1.0" step="0.001" value="0.707" />
+                <input type="range" id="slider-temp" min="0" max="1" step="0.001" value="0.707" />
               </div>
               <div class="slider-row">
                 <label for="slider-tint">Tint <span id="val-tint" class="slider-val">0</span></label>
-                <input type="range" id="slider-tint" min="-200" max="200" step="1" value="0" />
+                <input type="range" id="slider-tint" min="0" max="1" step="0.001" value="0.5" />
               </div>
             </div>
 
@@ -1365,24 +1365,24 @@ firstproof-cli inspect frame.cr2</code></pre>
               </div>
               <div class="slider-row">
                 <label for="slider-exposure">Exposure <span id="val-exposure" class="slider-val">0.00 EV</span></label>
-                <input type="range" id="slider-exposure" min="-3.0" max="3.0" step="0.05" value="0.0" />
+                <input type="range" id="slider-exposure" min="0" max="1" step="0.001" value="0.5" />
               </div>
               <div class="slider-row">
                 <label for="slider-contrast">Contrast <span id="val-contrast" class="slider-val">0</span></label>
-                <input type="range" id="slider-contrast" min="-100" max="100" step="1" value="0" />
+                <input type="range" id="slider-contrast" min="0" max="1" step="0.001" value="0.5" />
               </div>
               <div class="slider-row">
                 <label for="slider-highlights">Highlights <span id="val-highlights" class="slider-val">0</span></label>
-                <input type="range" id="slider-highlights" min="-100" max="100" step="1" value="0" />
+                <input type="range" id="slider-highlights" min="0" max="1" step="0.001" value="0.5" />
               </div>
               <div class="slider-row">
                 <label for="slider-shadows">Shadows <span id="val-shadows" class="slider-val">0</span></label>
-                <input type="range" id="slider-shadows" min="-100" max="100" step="1" value="0" />
+                <input type="range" id="slider-shadows" min="0" max="1" step="0.001" value="0.5" />
               </div>
               <div class="slider-row">
                 <label for="slider-whites">Whites <span id="val-whites" class="slider-val">0</span></label>
                 <div class="row-with-btn">
-                  <input type="range" id="slider-whites" min="-100" max="100" step="1" value="0" />
+                  <input type="range" id="slider-whites" min="0" max="1" step="0.001" value="0.5" />
                   <button id="btn-white-point-picker" class="btn btn-secondary btn-icon" type="button"
                     aria-label="White point picker" title="White Point Picker">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -1396,7 +1396,7 @@ firstproof-cli inspect frame.cr2</code></pre>
               <div class="slider-row">
                 <label for="slider-blacks">Blacks <span id="val-blacks" class="slider-val">0</span></label>
                 <div class="row-with-btn">
-                  <input type="range" id="slider-blacks" min="-100" max="100" step="1" value="0" />
+                  <input type="range" id="slider-blacks" min="0" max="1" step="0.001" value="0.5" />
                   <button id="btn-black-point-picker" class="btn btn-secondary btn-icon" type="button"
                     aria-label="Black point picker" title="Black Point Picker">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -1428,19 +1428,19 @@ firstproof-cli inspect frame.cr2</code></pre>
               <span class="section-title">Color Calibration</span>
               <div class="slider-row">
                 <label for="slider-vibrance">Vibrance <span id="val-vibrance" class="slider-val">0</span></label>
-                <input type="range" id="slider-vibrance" min="-100" max="100" step="1" value="0" />
+                <input type="range" id="slider-vibrance" min="0" max="1" step="0.001" value="0.5" />
               </div>
               <div class="slider-row">
                 <label for="slider-saturation">Saturation <span id="val-saturation" class="slider-val">0</span></label>
-                <input type="range" id="slider-saturation" min="-100" max="100" step="1" value="0" />
+                <input type="range" id="slider-saturation" min="0" max="1" step="0.001" value="0.5" />
               </div>
               <div class="slider-row">
                 <label for="slider-deep-blue">Sky Deep Blue <span id="val-deep-blue" class="slider-val">0</span></label>
-                <input type="range" id="slider-deep-blue" min="-100" max="100" step="1" value="0" />
+                <input type="range" id="slider-deep-blue" min="0" max="1" step="0.001" value="0.5" />
               </div>
               <div class="slider-row">
                 <label for="slider-foliage">Foliage Green <span id="val-foliage" class="slider-val">0</span></label>
-                <input type="range" id="slider-foliage" min="-100" max="100" step="1" value="0" />
+                <input type="range" id="slider-foliage" min="0" max="1" step="0.001" value="0.5" />
               </div>
             </div>
 
@@ -1453,27 +1453,27 @@ firstproof-cli inspect frame.cr2</code></pre>
                 <div class="slider-row">
                   <label for="slider-shadow-hue">Shadow Hue <span id="val-shadow-hue"
                       class="slider-val">215°</span></label>
-                  <input type="range" id="slider-shadow-hue" min="0" max="360" step="1" value="215" />
+                  <input type="range" id="slider-shadow-hue" min="0" max="1" step="0.001" value="0.5972" />
                 </div>
                 <div class="slider-row">
                   <label for="slider-shadow-sat">Shadow Saturation <span id="val-shadow-sat"
                       class="slider-val">0</span></label>
-                  <input type="range" id="slider-shadow-sat" min="0" max="100" step="1" value="0" />
+                  <input type="range" id="slider-shadow-sat" min="0" max="1" step="0.001" value="0" />
                 </div>
                 <div class="slider-row">
                   <label for="slider-highlight-hue">Highlight Hue <span id="val-highlight-hue"
                       class="slider-val">45°</span></label>
-                  <input type="range" id="slider-highlight-hue" min="0" max="360" step="1" value="45" />
+                  <input type="range" id="slider-highlight-hue" min="0" max="1" step="0.001" value="0.125" />
                 </div>
                 <div class="slider-row">
                   <label for="slider-highlight-sat">Highlight Saturation <span id="val-highlight-sat"
                       class="slider-val">0</span></label>
-                  <input type="range" id="slider-highlight-sat" min="0" max="100" step="1" value="0" />
+                  <input type="range" id="slider-highlight-sat" min="0" max="1" step="0.001" value="0" />
                 </div>
                 <div class="slider-row">
                   <label for="slider-split-balance">Balance <span id="val-split-balance"
                       class="slider-val">0</span></label>
-                  <input type="range" id="slider-split-balance" min="-100" max="100" step="1" value="0" />
+                  <input type="range" id="slider-split-balance" min="0" max="1" step="0.001" value="0.5" />
                 </div>
               </div>
             </details>
@@ -1503,7 +1503,7 @@ firstproof-cli inspect frame.cr2</code></pre>
               <div class="slider-row hidden" id="row-emulsion-exp">
                 <label for="slider-emulsion-exp">Emulsion Exposure <span id="val-emulsion-exp" class="slider-val">+0.00
                     EV</span></label>
-                <input type="range" id="slider-emulsion-exp" min="-2.0" max="2.0" step="0.1" value="0.0" />
+                <input type="range" id="slider-emulsion-exp" min="0" max="1" step="0.001" value="0.5" />
               </div>
               <div class="control-row hidden" id="row-remjet-backing">
                 <label for="select-remjet-backing">Carbon Rem-Jet Backing</label>
@@ -1534,17 +1534,17 @@ firstproof-cli inspect frame.cr2</code></pre>
               <div class="slider-row hidden" id="row-grain-size">
                 <label for="slider-grain-size">Grain Size (ISO Speed) <span id="val-grain-size"
                     class="slider-val">1.00x</span></label>
-                <input type="range" id="slider-grain-size" min="0.2" max="3.0" step="0.05" value="1.0" />
+                <input type="range" id="slider-grain-size" min="0" max="1" step="0.001" value="0.5" />
               </div>
               <div class="slider-row hidden" id="row-grain-amount">
                 <label for="slider-grain-amount">Grain Amount (Contrast) <span id="val-grain-amount"
                     class="slider-val">1.00x</span></label>
-                <input type="range" id="slider-grain-amount" min="0.0" max="2.0" step="0.05" value="1.0" />
+                <input type="range" id="slider-grain-amount" min="0" max="1" step="0.001" value="0.5" />
               </div>
               <div class="slider-row hidden" id="row-grain-scale" style="display:none;">
                 <label for="slider-grain-scale">Grain Scale <span id="val-grain-scale"
                     class="slider-val">1.00x</span></label>
-                <input type="range" id="slider-grain-scale" min="0.5" max="2.0" step="0.05" value="1.0" />
+                <input type="range" id="slider-grain-scale" min="0" max="1" step="0.001" value="0.3333" />
               </div>
             </div>
 
@@ -1578,12 +1578,12 @@ firstproof-cli inspect frame.cr2</code></pre>
                 <div class="slider-row">
                   <label for="slider-paper-grade">Paper Grade <span id="val-paper-grade"
                       class="slider-val">0.0</span></label>
-                  <input type="range" id="slider-paper-grade" min="-2.0" max="2.0" step="0.1" value="0.0" />
+                  <input type="range" id="slider-paper-grade" min="0" max="1" step="0.001" value="0.5" />
                 </div>
                 <div class="slider-row">
                   <label for="slider-process-depth">Process Depth <span id="val-process-depth"
                       class="slider-val">100%</span></label>
-                  <input type="range" id="slider-process-depth" min="0" max="100" step="1" value="100" />
+                  <input type="range" id="slider-process-depth" min="0" max="1" step="0.001" value="1" />
                 </div>
               </div>
             </div>
@@ -1596,17 +1596,17 @@ firstproof-cli inspect frame.cr2</code></pre>
               <div class="slider-row">
                 <label for="slider-sharpen-amount">Amount <span id="val-sharpen-amount"
                     class="slider-val">0</span></label>
-                <input type="range" id="slider-sharpen-amount" min="0" max="100" step="1" value="0" />
+                <input type="range" id="slider-sharpen-amount" min="0" max="1" step="0.001" value="0" />
               </div>
               <div class="slider-row">
                 <label for="slider-sharpen-radius">Radius <span id="val-sharpen-radius" class="slider-val">1.0
                     px</span></label>
-                <input type="range" id="slider-sharpen-radius" min="0.5" max="3.0" step="0.1" value="1.0" />
+                <input type="range" id="slider-sharpen-radius" min="0" max="1" step="0.001" value="0.2" />
               </div>
               <div class="slider-row">
                 <label for="slider-sharpen-masking">Masking <span id="val-sharpen-masking"
                     class="slider-val">0</span></label>
-                <input type="range" id="slider-sharpen-masking" min="0" max="100" step="1" value="0" />
+                <input type="range" id="slider-sharpen-masking" min="0" max="1" step="0.001" value="0" />
               </div>
             </div>
 
@@ -1615,7 +1615,7 @@ firstproof-cli inspect frame.cr2</code></pre>
               <div class="slider-row">
                 <label for="slider-noise-reduction">Luminance Noise <span id="val-noise-reduction"
                     class="slider-val">0</span></label>
-                <input type="range" id="slider-noise-reduction" min="0" max="100" step="1" value="0" />
+                <input type="range" id="slider-noise-reduction" min="0" max="1" step="0.001" value="0" />
               </div>
             </div>
           </div>
@@ -1663,7 +1663,7 @@ firstproof-cli inspect frame.cr2</code></pre>
               <div class="slider-row">
                 <label for="slider-defringe-amount">Defringe <span id="val-defringe-amount"
                     class="slider-val">0</span></label>
-                <input type="range" id="slider-defringe-amount" min="0" max="100" step="1" value="0" />
+                <input type="range" id="slider-defringe-amount" min="0" max="1" step="0.001" value="0" />
               </div>
             </div>
 

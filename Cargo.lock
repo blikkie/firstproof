@@ -594,6 +594,7 @@ dependencies = [
 name = "firstproof-wasm"
 version = "0.10.0"
 dependencies = [
+ "firstproof-app-core",
  "firstproof-engine",
  "image",
  "js-sys",

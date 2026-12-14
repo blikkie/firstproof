@@ -238,3 +238,50 @@
             assert_eq!(coeffs.vignetting[0], -0.8);
         }
     }
+
+    #[test]
+    fn test_app_core_slider_specs_and_sessions() {
+        let specs = firstproof_engine::all_slider_specs();
+        assert_eq!(specs.len(), 33);
+
+        // Legacy alias and canonical key resolution
+        let exp_spec = slider_spec_by_key("exposure").expect("exposure spec");
+        assert_eq!(exp_spec.unit, "EV");
+        assert!((default_norm_by_key("exposure").unwrap() - 0.5).abs() < 1e-6);
+
+        let sharp_alias = slider_spec_by_key("sharpen_radius").expect("sharpen_radius alias");
+        let sharp_canon = slider_spec_by_key("sharpening_radius").expect("sharpening_radius canonical");
+        assert_eq!(sharp_alias.id, sharp_canon.id);
+        assert_eq!(sharp_canon.id, firstproof_engine::AdjustmentId::SharpeningRadius);
+
+        // Non-linear Power scale (gamma 2.0) + Mired Temperature round-trip
+        let temp_val = norm_to_value_by_key("temperature", 0.5).unwrap();
+        let temp_norm = value_to_norm_by_key("temperature", temp_val).unwrap();
+        assert!((temp_norm - 0.5).abs() < 0.02);
+        assert_eq!(format_value_by_key("exposure", 1.25).unwrap(), "+1.25 EV");
+
+        assert_eq!(parse_grid_direction("Left"), Some(firstproof_app_core::GridDirection::Left));
+        assert_eq!(parse_grid_direction("down"), Some(firstproof_app_core::GridDirection::Down));
+        assert_eq!(parse_grid_direction("diagonal"), None);
+
+        // Session integration
+        let mut darkroom = firstproof_app_core::DarkroomSession::new();
+        darkroom.load_photo("p1".to_string(), EditSettings::default(), 5500.0, 0.0);
+        let res = darkroom.update_scrub_norm(firstproof_engine::AdjustmentId::Exposure, 0.75);
+        assert!((res.value - 1.5).abs() < 1e-6);
+        let effects = darkroom.commit_scrub();
+        assert_eq!(effects.len(), 2);
+        assert!(darkroom.can_undo());
+
+        let mut library = firstproof_app_core::LibrarySession::new();
+        let diff = library.set_photos(vec![
+            firstproof_app_core::LibraryPhotoItem::from_path("/a/1.RAF"),
+            firstproof_app_core::LibraryPhotoItem::from_path("/a/2.RAF"),
+        ]);
+        assert_eq!(diff.visible_count, 2);
+        assert!(library.select_single("/a/1.RAF"));
+        assert_eq!(
+            library.move_selection(firstproof_app_core::GridDirection::Right, 4, false),
+            Some("/a/2.RAF".to_string())
+        );
+    }

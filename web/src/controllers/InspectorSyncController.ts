@@ -11,14 +11,18 @@
  * - Emulsion workspace conditional visibility
  */
 
-import type { AdjustmentDescriptor } from 'firstproof-wasm';
+import type { AdjustmentDescriptor, SliderSpec } from 'firstproof-wasm';
 import {
   convert_kelvin_to_mired_norm,
   convert_mired_norm_to_kelvin,
   get_all_adjustments,
+  get_all_slider_specs,
+  slider_default_norm,
+  slider_format_value,
+  slider_norm_to_value,
+  slider_value_to_norm,
 } from 'firstproof-wasm';
 import type { ToneCurveWidget } from '../ToneCurveWidget';
-import { formatAdjustmentValue } from '../utils/formatters';
 import type {
   EditSettingsPayload,
   EmulsionArchetype,
@@ -29,6 +33,37 @@ import type {
   PrintMediaMode,
   RemjetBackingMode,
 } from '../WasmBridge';
+
+const SLIDER_SPEC_KEYS: Record<string, string> = {
+  exposure: 'exposure',
+  contrast: 'contrast',
+  highlights: 'highlights',
+  shadows: 'shadows',
+  whites: 'whites',
+  blacks: 'blacks',
+  temp: 'temperature',
+  tint: 'tint',
+  vibrance: 'vibrance',
+  saturation: 'saturation',
+  'deep-blue': 'deep_blue',
+  foliage: 'foliage',
+  'emulsion-exp': 'emulsion_exposure',
+  'paper-grade': 'print_paper_grade',
+  'process-depth': 'print_process_depth',
+  'sharpen-amount': 'sharpening_amount',
+  'sharpen-radius': 'sharpening_radius',
+  'sharpen-masking': 'sharpening_masking',
+  'noise-reduction': 'noise_reduction',
+  'defringe-amount': 'defringe_amount',
+  'grain-scale': 'grain_scale',
+  'grain-size': 'grain_size',
+  'grain-amount': 'grain_amount',
+  'shadow-hue': 'split_toning_shadow_hue',
+  'shadow-sat': 'split_toning_shadow_sat',
+  'highlight-hue': 'split_toning_highlight_hue',
+  'highlight-sat': 'split_toning_highlight_sat',
+  'split-balance': 'split_toning_balance',
+};
 
 export const CALIBRATED_GRAIN_DEFAULTS: Record<
   string,
@@ -81,6 +116,7 @@ export class InspectorSyncController {
   private activeScrub: ActiveSliderScrub | null = null;
   private isBound: boolean = false;
   private descriptors = new Map<string, AdjustmentDescriptor>();
+  private sliderSpecs = new Map<string, SliderSpec>();
   private sliderFormatters = new Map<string, (val: number) => string>();
 
   private boundPointerUp: () => void;
@@ -97,16 +133,18 @@ export class InspectorSyncController {
     return this.descriptors.get(id);
   }
 
+  public getSliderSpec(key: string): SliderSpec | undefined {
+    return this.sliderSpecs.get(key);
+  }
+
   private initDescriptors(): void {
-    try {
-      const all = get_all_adjustments() as AdjustmentDescriptor[];
-      if (Array.isArray(all)) {
-        for (const desc of all) {
-          this.descriptors.set(desc.id, desc);
-        }
-      }
-    } catch {
-      // Gracefully handles test environments where WASM runtime is absent
+    const all = get_all_adjustments() as AdjustmentDescriptor[];
+    for (const desc of all) {
+      this.descriptors.set(desc.id, desc);
+    }
+    const specs = get_all_slider_specs() as SliderSpec[];
+    for (const spec of specs) {
+      this.sliderSpecs.set(spec.key, spec);
     }
   }
 
@@ -122,7 +160,10 @@ export class InspectorSyncController {
 
     if (scrub.isTemp) {
       edits.temperature = scrub.initialValue;
-      scrub.label.innerText = `${Math.round(scrub.initialValue)} K`;
+      scrub.label.innerText = slider_format_value(
+        'temperature',
+        scrub.initialValue,
+      );
     } else if (scrub.prop) {
       (edits[scrub.prop] as number) = scrub.initialValue;
       scrub.label.innerText = scrub.format(scrub.initialValue);
@@ -319,23 +360,25 @@ export class InspectorSyncController {
     }
   }
 
+  private setDomainSliderUI(domId: string, specKey: string, val: number): void {
+    const input = document.getElementById(
+      `slider-${domId}`,
+    ) as HTMLInputElement | null;
+    const label = document.getElementById(`val-${domId}`) as HTMLElement | null;
+    if (input && label) {
+      input.value = slider_value_to_norm(specKey, val).toFixed(4);
+      label.innerText = slider_format_value(specKey, val);
+    }
+  }
+
   public syncSliderUI(): void {
     const edits = this.delegate.getEdits();
 
-    const setVal = (
-      id: string,
-      val: number | undefined,
-      overrideFormat?: (v: number) => string,
-    ) => {
-      const input = document.getElementById(
-        `slider-${id}`,
-      ) as HTMLInputElement | null;
-      const label = document.getElementById(`val-${id}`) as HTMLElement | null;
-      if (input && label && val !== undefined) {
-        input.value = `${val}`;
-        const format = overrideFormat || this.sliderFormatters.get(id);
-        label.innerText = format ? format(val) : `${val}`;
-      }
+    const setVal = (id: string, val: number | undefined) => {
+      if (val === undefined) return;
+      const specKey = SLIDER_SPEC_KEYS[id];
+      if (!specKey) return;
+      this.setDomainSliderUI(id, specKey, val);
     };
 
     setVal('exposure', edits.exposure);
@@ -344,15 +387,7 @@ export class InspectorSyncController {
     setVal('shadows', edits.shadows);
     setVal('whites', edits.whites);
     setVal('blacks', edits.blacks);
-
-    const tempInput = document.getElementById(
-      'slider-temp',
-    ) as HTMLInputElement | null;
-    const tempLabel = document.getElementById('val-temp') as HTMLElement | null;
-    if (tempInput && tempLabel && edits.temperature !== undefined) {
-      tempInput.value = this.kelvinToMiredPos(edits.temperature).toFixed(4);
-      tempLabel.innerText = `${Math.round(edits.temperature)} K`;
-    }
+    setVal('temp', edits.temperature);
 
     setVal('tint', edits.tint);
     setVal('vibrance', edits.vibrance);
@@ -477,9 +512,8 @@ export class InspectorSyncController {
     const bindSlider = (
       id: string,
       prop: keyof EditSettingsPayload,
-      descriptorId?: string,
-      customFormat?: (val: number) => string,
-      customDefaultVal?: number | (() => number),
+      specKey: string,
+      customDefaultVal?: () => number,
     ) => {
       const input = document.getElementById(
         `slider-${id}`,
@@ -487,33 +521,18 @@ export class InspectorSyncController {
       const label = document.getElementById(`val-${id}`) as HTMLElement | null;
       const rowLabel = input?.closest('.slider-row')?.querySelector('label');
 
-      // 1. Resolve canonical schema descriptor
-      const desc = descriptorId
-        ? this.descriptors.get(descriptorId)
-        : undefined;
+      const spec = this.sliderSpecs.get(specKey);
+      const defaultNorm = slider_default_norm(specKey);
 
-      // 2. Hydrate input min/max/step dynamically from schema
-      if (input && desc) {
-        input.min = `${desc.min}`;
-        input.max = `${desc.max}`;
-        input.step = `${desc.step}`;
+      if (input) {
+        input.min = '0';
+        input.max = '1';
+        input.step = '0.001';
+        input.dataset.defaultNorm = defaultNorm.toFixed(4);
+        input.dataset.specKey = specKey;
       }
 
-      // 3. Resolve default value and formatting dynamically
-      const defaultVal =
-        customDefaultVal !== undefined
-          ? customDefaultVal
-          : desc
-            ? desc.default
-            : 0.0;
-
-      const format =
-        customFormat !== undefined
-          ? customFormat
-          : desc
-            ? (val: number) => formatAdjustmentValue(desc, val)
-            : (val: number) => `${Math.round(val)}`;
-
+      const format = (val: number) => slider_format_value(specKey, val);
       this.sliderFormatters.set(id, format);
 
       if (input && label) {
@@ -530,8 +549,8 @@ export class InspectorSyncController {
             initialInputValue: input.value,
             startClientX: e.clientX,
             startInputVal: parseFloat(input.value),
-            min: parseFloat(input.min || '-100'),
-            max: parseFloat(input.max || '100'),
+            min: 0.0,
+            max: 1.0,
           };
         });
 
@@ -545,18 +564,18 @@ export class InspectorSyncController {
             const rect = input.getBoundingClientRect();
             const width = rect.width || 150;
             const deltaX = e.clientX - this.activeScrub.startClientX;
-            const range = this.activeScrub.max - this.activeScrub.min;
-            const fineVal = Math.min(
-              this.activeScrub.max,
+            const fineNorm = Math.min(
+              1.0,
               Math.max(
-                this.activeScrub.min,
-                this.activeScrub.startInputVal + (deltaX / width) * range * 0.1,
+                0.0,
+                this.activeScrub.startInputVal + (deltaX / width) * 0.1,
               ),
             );
-            input.value = fineVal.toString();
+            input.value = fineNorm.toFixed(4);
+            const domainVal = slider_norm_to_value(specKey, fineNorm);
             const edits = this.delegate.getEdits();
-            (edits[prop] as number) = fineVal;
-            label.innerText = format(fineVal);
+            (edits[prop] as number) = domainVal;
+            label.innerText = format(domainVal);
             if ((prop as string).startsWith('split_toning_')) {
               this.updateSplitToningHint();
             }
@@ -566,10 +585,11 @@ export class InspectorSyncController {
 
         input.addEventListener('input', (e: Event) => {
           if ('shiftKey' in e && (e as unknown as MouseEvent).shiftKey) return;
-          const val = parseFloat(input.value);
+          const norm = parseFloat(input.value);
+          const domainVal = slider_norm_to_value(specKey, norm);
           const edits = this.delegate.getEdits();
-          (edits[prop] as number) = val;
-          label.innerText = format(val);
+          (edits[prop] as number) = domainVal;
+          label.innerText = format(domainVal);
           if ((prop as string).startsWith('split_toning_')) {
             this.updateSplitToningHint();
           }
@@ -579,9 +599,12 @@ export class InspectorSyncController {
         input.addEventListener('change', () => this.delegate.autoSaveSidecar());
 
         const resetFn = () => {
-          const resolvedDefault =
-            typeof defaultVal === 'function' ? defaultVal() : defaultVal;
-          input.value = `${resolvedDefault}`;
+          const resolvedDefault = customDefaultVal
+            ? customDefaultVal()
+            : (spec?.default ?? slider_norm_to_value(specKey, defaultNorm));
+          input.value = slider_value_to_norm(specKey, resolvedDefault).toFixed(
+            4,
+          );
           const edits = this.delegate.getEdits();
           (edits[prop] as number) = resolvedDefault;
           label.innerText = format(resolvedDefault);
@@ -609,92 +632,53 @@ export class InspectorSyncController {
     bindSlider('saturation', 'saturation', 'saturation');
     bindSlider('deep-blue', 'deep_blue', 'deep_blue');
     bindSlider('foliage', 'foliage', 'foliage');
-    bindSlider('emulsion-exp', 'emulsion_exposure', 'emulsion_exp');
+    bindSlider('emulsion-exp', 'emulsion_exposure', 'emulsion_exposure');
 
-    bindSlider('paper-grade', 'print_paper_grade', 'paper_grade');
-    bindSlider('process-depth', 'print_process_depth', 'process_depth');
+    bindSlider('paper-grade', 'print_paper_grade', 'print_paper_grade');
+    bindSlider('process-depth', 'print_process_depth', 'print_process_depth');
 
-    bindSlider('sharpen-amount', 'sharpening_amount', 'sharpen_amount');
-    bindSlider('sharpen-radius', 'sharpening_radius', 'sharpen_radius');
-    bindSlider('sharpen-masking', 'sharpening_masking', 'sharpen_masking');
+    bindSlider('sharpen-amount', 'sharpening_amount', 'sharpening_amount');
+    bindSlider('sharpen-radius', 'sharpening_radius', 'sharpening_radius');
+    bindSlider('sharpen-masking', 'sharpening_masking', 'sharpening_masking');
     bindSlider('noise-reduction', 'noise_reduction', 'noise_reduction');
-    bindSlider(
-      'defringe-amount',
-      'defringe_amount',
-      undefined,
-      (v) => `${Math.round(v)}`,
-      0.0,
-    );
+    bindSlider('defringe-amount', 'defringe_amount', 'defringe_amount');
 
-    // Secondary controls without primary schema descriptors:
-    bindSlider(
-      'grain-scale',
-      'grain_scale',
-      undefined,
-      (v) => `${v.toFixed(2)}x`,
-      1.0,
-    );
-    bindSlider(
-      'grain-size',
-      'grain_size',
-      undefined,
-      (v) => `${v.toFixed(2)}x`,
-      () => {
-        const edits = this.delegate.getEdits();
-        const def = edits.emulsion_archetype
-          ? CALIBRATED_GRAIN_DEFAULTS[edits.emulsion_archetype]
-          : null;
-        return def ? def.size : 1.0;
-      },
-    );
-    bindSlider(
-      'grain-amount',
-      'grain_amount',
-      undefined,
-      (v) => `${v.toFixed(2)}x`,
-      () => {
-        const edits = this.delegate.getEdits();
-        const def = edits.emulsion_archetype
-          ? CALIBRATED_GRAIN_DEFAULTS[edits.emulsion_archetype]
-          : null;
-        return def ? def.amount : 1.0;
-      },
-    );
+    bindSlider('grain-scale', 'grain_scale', 'grain_scale');
+    bindSlider('grain-size', 'grain_size', 'grain_size', () => {
+      const edits = this.delegate.getEdits();
+      const def = edits.emulsion_archetype
+        ? CALIBRATED_GRAIN_DEFAULTS[edits.emulsion_archetype]
+        : null;
+      return def ? def.size : 1.0;
+    });
+    bindSlider('grain-amount', 'grain_amount', 'grain_amount', () => {
+      const edits = this.delegate.getEdits();
+      const def = edits.emulsion_archetype
+        ? CALIBRATED_GRAIN_DEFAULTS[edits.emulsion_archetype]
+        : null;
+      return def ? def.amount : 1.0;
+    });
     bindSlider(
       'shadow-hue',
       'split_toning_shadow_hue',
-      undefined,
-      (v) => `${Math.round(v)}°`,
-      215.0,
+      'split_toning_shadow_hue',
     );
     bindSlider(
       'shadow-sat',
       'split_toning_shadow_sat',
-      undefined,
-      (v) => `${Math.round(v)}`,
-      0.0,
+      'split_toning_shadow_sat',
     );
     bindSlider(
       'highlight-hue',
       'split_toning_highlight_hue',
-      undefined,
-      (v) => `${Math.round(v)}°`,
-      45.0,
+      'split_toning_highlight_hue',
     );
     bindSlider(
       'highlight-sat',
       'split_toning_highlight_sat',
-      undefined,
-      (v) => `${Math.round(v)}`,
-      0.0,
+      'split_toning_highlight_sat',
     );
-    bindSlider(
-      'split-balance',
-      'split_toning_balance',
-      undefined,
-      (v) => `${Math.round(v)}`,
-      0.0,
-    );
+    bindSlider('split-balance', 'split_toning_balance', 'split_toning_balance');
   }
 
   private bindTemperatureSlider(): void {
@@ -705,15 +689,23 @@ export class InspectorSyncController {
     const tempRowLabel = tempInput
       ?.closest('.slider-row')
       ?.querySelector('label');
-    this.sliderFormatters.set('temp', (v) => `${Math.round(v)} K`);
+    const formatTemp = (v: number) => slider_format_value('temperature', v);
+    this.sliderFormatters.set('temp', formatTemp);
     if (tempInput && tempLabel) {
+      const defaultNorm = slider_default_norm('temperature');
+      tempInput.min = '0';
+      tempInput.max = '1';
+      tempInput.step = '0.001';
+      tempInput.dataset.defaultNorm = defaultNorm.toFixed(4);
+      tempInput.dataset.specKey = 'temperature';
+
       tempInput.addEventListener('pointerdown', (e: PointerEvent) => {
         const edits = this.delegate.getEdits();
         this.activeScrub = {
           id: 'temp',
           input: tempInput,
           label: tempLabel,
-          format: (v) => `${Math.round(v)} K`,
+          format: formatTemp,
           isTemp: true,
           initialValue: edits.temperature,
           initialInputValue: tempInput.value,
@@ -742,10 +734,10 @@ export class InspectorSyncController {
             ),
           );
           tempInput.value = finePos.toFixed(4);
-          const kelvin = this.miredPosToKelvin(finePos);
+          const kelvin = slider_norm_to_value('temperature', finePos);
           const edits = this.delegate.getEdits();
           edits.temperature = kelvin;
-          tempLabel.innerText = `${Math.round(kelvin)} K`;
+          tempLabel.innerText = formatTemp(kelvin);
           const wbSelect = document.getElementById(
             'select-wb-preset',
           ) as HTMLSelectElement | null;
@@ -757,10 +749,10 @@ export class InspectorSyncController {
       tempInput.addEventListener('input', (e: Event) => {
         if ('shiftKey' in e && (e as unknown as MouseEvent).shiftKey) return;
         const pos = parseFloat(tempInput.value);
-        const kelvin = this.miredPosToKelvin(pos);
+        const kelvin = slider_norm_to_value('temperature', pos);
         const edits = this.delegate.getEdits();
         edits.temperature = kelvin;
-        tempLabel.innerText = `${Math.round(kelvin)} K`;
+        tempLabel.innerText = formatTemp(kelvin);
         const wbSelect = document.getElementById(
           'select-wb-preset',
         ) as HTMLSelectElement | null;
@@ -772,13 +764,16 @@ export class InspectorSyncController {
         this.delegate.autoSaveSidecar(),
       );
 
-      const tempDesc = this.descriptors.get('temperature');
-      const defaultKelvin = tempDesc ? tempDesc.default : 5500.0;
+      const tempSpec = this.sliderSpecs.get('temperature');
+      const defaultKelvin = tempSpec ? tempSpec.default : 5500.0;
       const resetTemp = () => {
         const edits = this.delegate.getEdits();
         edits.temperature = defaultKelvin;
-        tempInput.value = this.kelvinToMiredPos(defaultKelvin).toFixed(4);
-        tempLabel.innerText = `${Math.round(defaultKelvin)} K`;
+        tempInput.value = slider_value_to_norm(
+          'temperature',
+          defaultKelvin,
+        ).toFixed(4);
+        tempLabel.innerText = formatTemp(defaultKelvin);
         const wbSelect = document.getElementById(
           'select-wb-preset',
         ) as HTMLSelectElement | null;
@@ -792,6 +787,29 @@ export class InspectorSyncController {
     }
   }
 
+  private applyCalibratedGrainDefaults(
+    edits: EditSettingsPayload,
+    onlyIfBaseline: boolean,
+  ): void {
+    const archetype = edits.emulsion_archetype;
+    if (!archetype || archetype === 'None') return;
+    const defaults = CALIBRATED_GRAIN_DEFAULTS[archetype];
+    if (!defaults) return;
+    if (
+      onlyIfBaseline &&
+      !(
+        (edits.grain_size === 1.0 || edits.grain_size === undefined) &&
+        (edits.grain_amount === 1.0 || edits.grain_amount === undefined)
+      )
+    ) {
+      return;
+    }
+    edits.grain_size = defaults.size;
+    edits.grain_amount = defaults.amount;
+    this.setDomainSliderUI('grain-size', 'grain_size', defaults.size);
+    this.setDomainSliderUI('grain-amount', 'grain_amount', defaults.amount);
+  }
+
   private bindSelects(): void {
     const selectEmulsion = document.getElementById(
       'select-emulsion',
@@ -802,31 +820,9 @@ export class InspectorSyncController {
         .value as EmulsionArchetype;
       edits.emulsion_archetype = archetype;
 
-      if (archetype && archetype !== 'None') {
-        // Auto-initialize grain_size and grain_amount from calibrated defaults,
-        // while leaving grain toggle cleanly opt-in (never forcing grain ON by default)
-        const defaults = CALIBRATED_GRAIN_DEFAULTS[archetype];
-        if (defaults) {
-          edits.grain_size = defaults.size;
-          edits.grain_amount = defaults.amount;
-          const inputSize = document.getElementById(
-            'slider-grain-size',
-          ) as HTMLInputElement | null;
-          const valSize = document.getElementById('val-grain-size');
-          if (inputSize && valSize) {
-            inputSize.value = `${defaults.size}`;
-            valSize.innerText = `${defaults.size.toFixed(2)}x`;
-          }
-          const inputAmount = document.getElementById(
-            'slider-grain-amount',
-          ) as HTMLInputElement | null;
-          const valAmount = document.getElementById('val-grain-amount');
-          if (inputAmount && valAmount) {
-            inputAmount.value = `${defaults.amount}`;
-            valAmount.innerText = `${defaults.amount.toFixed(2)}x`;
-          }
-        }
-      }
+      // Auto-initialize grain_size and grain_amount from calibrated defaults,
+      // while leaving grain toggle cleanly opt-in (never forcing grain ON by default)
+      this.applyCalibratedGrainDefaults(edits, false);
 
       this.updateEmulsionWorkspaceVisibility();
       this.delegate.renderCanvas();
@@ -862,36 +858,8 @@ export class InspectorSyncController {
       const edits = this.delegate.getEdits();
       const mode = (e.target as HTMLSelectElement).value as EmulsionGrainMode;
       edits.emulsion_grain_mode = mode;
-      if (
-        mode !== 'Off' &&
-        edits.emulsion_archetype &&
-        edits.emulsion_archetype !== 'None'
-      ) {
-        const defaults = CALIBRATED_GRAIN_DEFAULTS[edits.emulsion_archetype];
-        if (
-          defaults &&
-          (edits.grain_size === 1.0 || edits.grain_size === undefined) &&
-          (edits.grain_amount === 1.0 || edits.grain_amount === undefined)
-        ) {
-          edits.grain_size = defaults.size;
-          edits.grain_amount = defaults.amount;
-          const inputSize = document.getElementById(
-            'slider-grain-size',
-          ) as HTMLInputElement | null;
-          const valSize = document.getElementById('val-grain-size');
-          if (inputSize && valSize) {
-            inputSize.value = `${defaults.size}`;
-            valSize.innerText = `${defaults.size.toFixed(2)}x`;
-          }
-          const inputAmount = document.getElementById(
-            'slider-grain-amount',
-          ) as HTMLInputElement | null;
-          const valAmount = document.getElementById('val-grain-amount');
-          if (inputAmount && valAmount) {
-            inputAmount.value = `${defaults.amount}`;
-            valAmount.innerText = `${defaults.amount.toFixed(2)}x`;
-          }
-        }
+      if (mode !== 'Off') {
+        this.applyCalibratedGrainDefaults(edits, true);
       }
       this.updateEmulsionWorkspaceVisibility();
       this.delegate.renderCanvas();
@@ -909,36 +877,8 @@ export class InspectorSyncController {
       if (selectGrainMode) {
         selectGrainMode.value = mode;
       }
-      if (
-        isChecked &&
-        edits.emulsion_archetype &&
-        edits.emulsion_archetype !== 'None'
-      ) {
-        const defaults = CALIBRATED_GRAIN_DEFAULTS[edits.emulsion_archetype];
-        if (
-          defaults &&
-          (edits.grain_size === 1.0 || edits.grain_size === undefined) &&
-          (edits.grain_amount === 1.0 || edits.grain_amount === undefined)
-        ) {
-          edits.grain_size = defaults.size;
-          edits.grain_amount = defaults.amount;
-          const inputSize = document.getElementById(
-            'slider-grain-size',
-          ) as HTMLInputElement | null;
-          const valSize = document.getElementById('val-grain-size');
-          if (inputSize && valSize) {
-            inputSize.value = `${defaults.size}`;
-            valSize.innerText = `${defaults.size.toFixed(2)}x`;
-          }
-          const inputAmount = document.getElementById(
-            'slider-grain-amount',
-          ) as HTMLInputElement | null;
-          const valAmount = document.getElementById('val-grain-amount');
-          if (inputAmount && valAmount) {
-            inputAmount.value = `${defaults.amount}`;
-            valAmount.innerText = `${defaults.amount.toFixed(2)}x`;
-          }
-        }
+      if (isChecked) {
+        this.applyCalibratedGrainDefaults(edits, true);
       }
       this.updateEmulsionWorkspaceVisibility();
       this.delegate.renderCanvas();

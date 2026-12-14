@@ -1,3 +1,9 @@
+import {
+  slider_default_norm,
+  slider_format_value,
+  slider_norm_to_value,
+  slider_value_to_norm,
+} from 'firstproof-wasm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CanvasViewportController } from '../controllers/CanvasViewportController';
 import { ComparisonSliderController } from '../controllers/ComparisonSliderController';
@@ -12,7 +18,12 @@ import {
 } from '../controllers/KeyboardShortcutController';
 import type { ToneCurveWidget } from '../ToneCurveWidget';
 import { getDefaultEdits } from '../utils/edits';
-import type { EditSettingsPayload } from '../WasmBridge';
+import {
+  type EditSettingsPayload,
+  type LibraryPhotoItem,
+  WasmDarkroomSession,
+  WasmLibrarySession,
+} from '../WasmBridge';
 
 describe('Controller & First-Responder Architecture', () => {
   beforeEach(() => {
@@ -277,8 +288,12 @@ describe('Controller & First-Responder Architecture', () => {
   });
 
   describe('InspectorSyncController Canonical Schema Hydration', () => {
-    it('hydrates slider min, max, step from AdjustmentDescriptor and formats readouts', () => {
+    it('hydrates normalized [0, 1] slider tracks from Rust SliderSpec and round-trips domain values', () => {
       document.body.innerHTML = `
+        <div class="slider-row">
+          <label>Temp <span id="val-temp" class="slider-val">5500 K</span></label>
+          <input type="range" id="slider-temp" min="0" max="1" step="0.001" value="0.707" />
+        </div>
         <div class="slider-row">
           <label>Exposure <span id="val-exposure" class="slider-val">0.00 EV</span></label>
           <input type="range" id="slider-exposure" min="-10" max="10" step="1" value="0.0" />
@@ -298,6 +313,7 @@ describe('Controller & First-Responder Architecture', () => {
         exposure: 0.75,
         sharpening_radius: 1.8,
         print_process_depth: 85,
+        temperature: 5500,
       };
 
       const mockDelegate: InspectorDelegate = {
@@ -313,59 +329,11 @@ describe('Controller & First-Responder Architecture', () => {
       };
 
       const controller = new InspectorSyncController(mockDelegate);
-
-      // Inject mock schema descriptors simulating WASM initialization
-      (
-        controller as unknown as {
-          descriptors: Map<string, unknown>;
-        }
-      ).descriptors.set('exposure', {
-        id: 'exposure',
-        name: 'Exposure',
-        category: 'Light',
-        min: -3.0,
-        max: 3.0,
-        step: 0.05,
-        default: 0.0,
-        scale_mode: 'Linear',
-        unit: 'EV',
-        precision: 2,
-      });
-      (
-        controller as unknown as {
-          descriptors: Map<string, unknown>;
-        }
-      ).descriptors.set('sharpen_radius', {
-        id: 'sharpen_radius',
-        name: 'Radius',
-        category: 'Detail',
-        min: 0.5,
-        max: 3.0,
-        step: 0.1,
-        default: 1.0,
-        scale_mode: 'Linear',
-        unit: 'px',
-        precision: 1,
-      });
-      (
-        controller as unknown as {
-          descriptors: Map<string, unknown>;
-        }
-      ).descriptors.set('process_depth', {
-        id: 'process_depth',
-        name: 'Process Depth',
-        category: 'Emulsion',
-        min: 0.0,
-        max: 100.0,
-        step: 1.0,
-        default: 100.0,
-        scale_mode: 'Linear',
-        unit: '%',
-        precision: 0,
-      });
-
       controller.bind();
 
+      const tempInput = document.getElementById(
+        'slider-temp',
+      ) as HTMLInputElement;
       const expInput = document.getElementById(
         'slider-exposure',
       ) as HTMLInputElement;
@@ -376,32 +344,63 @@ describe('Controller & First-Responder Architecture', () => {
         'slider-process-depth',
       ) as HTMLInputElement;
 
-      // 1. Verify input attributes are dynamically hydrated from schema
-      expect(expInput.min).toBe('-3');
-      expect(expInput.max).toBe('3');
-      expect(expInput.step).toBe('0.05');
+      // 1. Verify all tracks are hydrated to canonical [0, 1] normalized attributes
+      for (const input of [tempInput, expInput, radInput, depthInput]) {
+        expect(input.min).toBe('0');
+        expect(input.max).toBe('1');
+        expect(input.step).toBe('0.001');
+      }
+      expect(expInput.dataset.defaultNorm).toBe(
+        slider_default_norm('exposure').toFixed(4),
+      );
+      expect(depthInput.dataset.defaultNorm).toBe('1.0000');
 
-      expect(radInput.min).toBe('0.5');
-      expect(radInput.max).toBe('3');
-      expect(radInput.step).toBe('0.1');
-
-      expect(depthInput.min).toBe('0');
-      expect(depthInput.max).toBe('100');
-      expect(depthInput.step).toBe('1');
-
-      // 2. Sync UI and verify formatting
+      // 2. Sync UI sets normalized thumb positions and Rust-formatted readouts
       controller.syncSliderUI();
+      const tempVal = document.getElementById('val-temp')!;
       const expVal = document.getElementById('val-exposure')!;
       const radVal = document.getElementById('val-sharpen-radius')!;
       const depthVal = document.getElementById('val-process-depth')!;
 
+      expect(Number.parseFloat(expInput.value)).toBeCloseTo(
+        slider_value_to_norm('exposure', 0.75),
+        4,
+      );
+      expect(Number.parseFloat(radInput.value)).toBeCloseTo(
+        slider_value_to_norm('sharpening_radius', 1.8),
+        4,
+      );
+      expect(tempVal.textContent).toBe('5500 K');
       expect(expVal.textContent).toBe('+0.75 EV');
       expect(radVal.textContent).toBe('1.8 px');
       expect(depthVal.textContent).toBe('85%');
 
-      // 3. Double-click reset restores schema default
+      // 3. Mired temperature and linear sharpening_radius norm <-> domain round-trips
+      const warmKelvin = slider_norm_to_value('temperature', 0.25);
+      expect(slider_value_to_norm('temperature', warmKelvin)).toBeCloseTo(
+        0.25,
+        1,
+      );
+      expect(slider_format_value('temperature', warmKelvin)).toBe(
+        `${Math.round(warmKelvin)} K`,
+      );
+
+      expInput.value = '0.75';
+      expInput.dispatchEvent(new Event('input'));
+      expect(edits.exposure).toBeCloseTo(1.5, 4);
+      expect(expVal.textContent).toBe('+1.50 EV');
+
+      radInput.value = '0.8';
+      radInput.dispatchEvent(new Event('input'));
+      expect(edits.sharpening_radius).toBeCloseTo(
+        slider_norm_to_value('sharpening_radius', 0.8),
+        4,
+      );
+
+      // 4. Double-click reset restores schema default + normalized thumb position
       expInput.dispatchEvent(new MouseEvent('dblclick'));
       expect(edits.exposure).toBe(0.0);
+      expect(Number.parseFloat(expInput.value)).toBeCloseTo(0.5, 4);
       expect(expVal.textContent).toBe('0.00 EV');
 
       radInput.dispatchEvent(new MouseEvent('dblclick'));
@@ -410,6 +409,7 @@ describe('Controller & First-Responder Architecture', () => {
 
       depthInput.dispatchEvent(new MouseEvent('dblclick'));
       expect(edits.print_process_depth).toBe(100.0);
+      expect(Number.parseFloat(depthInput.value)).toBeCloseTo(1.0, 4);
       expect(depthVal.textContent).toBe('100%');
     });
   });
@@ -1209,6 +1209,128 @@ describe('Controller & First-Responder Architecture', () => {
       controller.unbind();
       expect(disconnectSpy).toHaveBeenCalledTimes(1);
       vi.unstubAllGlobals();
+    });
+  });
+
+  describe('WasmLibrarySession & WasmDarkroomSession App Core Bridge', () => {
+    it('drives virtualized grid selection, sidebar aggregation, culling effects, and album reordering in Rust WASM', () => {
+      const session = new WasmLibrarySession();
+      const photos: LibraryPhotoItem[] = [
+        {
+          path: '/roll/001.RAF',
+          file_name: '001.RAF',
+          camera_make: 'FUJIFILM',
+          camera_model: 'X-Pro3',
+          lens_model: 'XF23mmF1.4',
+          focal_length: 23,
+          taken_time: 1000,
+          rating: 5,
+          status: 'pick',
+          has_edits: true,
+          album_memberships: [{ album_name: 'Selects', position: 1000 }],
+          is_raw: true,
+        },
+        {
+          path: '/roll/002.RAF',
+          file_name: '002.RAF',
+          camera_make: 'FUJIFILM',
+          camera_model: 'X-Pro3',
+          lens_model: 'XF35mmF1.4',
+          focal_length: 35,
+          taken_time: 2000,
+          rating: 3,
+          status: 'none',
+          has_edits: false,
+          album_memberships: [{ album_name: 'Selects', position: 2000 }],
+          is_raw: true,
+        },
+        {
+          path: '/roll/003.JPG',
+          file_name: '003.JPG',
+          camera_make: 'Leica',
+          camera_model: 'M11',
+          taken_time: 3000,
+          rating: 0,
+          status: 'reject',
+          has_edits: false,
+          album_memberships: [],
+          is_raw: false,
+        },
+      ];
+
+      const diff = session.set_photos(photos);
+      expect(diff.visible_count).toBe(3);
+
+      const counts = session.sidebar_counts();
+      expect(counts.total).toBe(3);
+      expect(counts.raw_count).toBe(2);
+      expect(counts.picks).toBe(1);
+      expect(counts.rejects).toBe(1);
+
+      expect(session.visible_paths()).toEqual([
+        '/roll/003.JPG',
+        '/roll/002.RAF',
+        '/roll/001.RAF',
+      ]);
+
+      expect(session.select_single('/roll/003.JPG')).toBe(true);
+      expect(session.move_selection('right', 4, false)).toBe('/roll/002.RAF');
+      expect(session.move_selection('right', 4, true)).toBe('/roll/001.RAF');
+      expect(session.selected_paths()).toEqual([
+        '/roll/002.RAF',
+        '/roll/001.RAF',
+      ]);
+
+      const batchOutcome = session.apply_batch_rating(4);
+      expect(batchOutcome.affected_paths).toEqual([
+        '/roll/002.RAF',
+        '/roll/001.RAF',
+      ]);
+      expect(batchOutcome.effects.length).toBeGreaterThanOrEqual(3);
+
+      const prefetch = session.lookahead_prefetch_paths(1);
+      expect(prefetch).toEqual(['/roll/002.RAF']);
+
+      session.set_filter({
+        min_rating: 0,
+        raw_only: true,
+        search_query: '',
+        hide_derivatives: true,
+      });
+      expect(session.visible_paths()).toEqual([
+        '/roll/002.RAF',
+        '/roll/001.RAF',
+      ]);
+
+      const reordered = session.reorder_manual_album_selection(
+        'Selects',
+        ['/roll/002.RAF'],
+        0,
+      );
+      expect(reordered.ordered_positions[0].photo_id).toBe('/roll/002.RAF');
+      expect(reordered.ordered_positions[0].position).toBe(1000);
+      session.free();
+    });
+
+    it('scrubs normalized sliders and supports undo/redo via WasmDarkroomSession', () => {
+      const darkroom = new WasmDarkroomSession();
+      darkroom.load_photo('photo-1', getDefaultEdits(), 5500, 0);
+
+      const scrub = darkroom.update_scrub_norm('exposure', 0.75);
+      expect(scrub.value).toBeCloseTo(1.5, 4);
+      expect(scrub.formatted).toBe('+1.50 EV');
+
+      const commitEffects = darkroom.commit_scrub();
+      expect(commitEffects.length).toBe(2);
+      expect(darkroom.can_undo()).toBe(true);
+
+      darkroom.undo();
+      expect(darkroom.slider_value('exposure')).toBeCloseTo(0.0, 4);
+      expect(darkroom.can_redo()).toBe(true);
+
+      darkroom.redo();
+      expect(darkroom.slider_value('exposure')).toBeCloseTo(1.5, 4);
+      darkroom.free();
     });
   });
 });

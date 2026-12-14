@@ -14,6 +14,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 firstproof-engine = { path = "../firstproof-engine" }
+firstproof-app-core = { path = "../firstproof-app-core" }
 wasm-bindgen = "0.2"
 js-sys = "0.3"
 web-sys = { version = "0.3", features = ["console"] }
