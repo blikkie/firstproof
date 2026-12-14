@@ -238,6 +238,33 @@ export class PhotoLoaderService {
     return this.bridge.decodeImageBytes(bytes);
   }
 
+  public async decodePreviewInWorker(
+    arrayBuffer: ArrayBuffer,
+    fileName: string,
+  ): Promise<{ preview: PreviewResult; imageSlice: Uint8Array }> {
+    if (!this.rawWorker) {
+      return this.bridge.decodeImageBytes(new Uint8Array(arrayBuffer));
+    }
+
+    const id = ++this.workerMsgId;
+    return new Promise((resolve, reject) => {
+      this.workerPendingMap.set(id, (res) => {
+        if (res.success && res.preview) {
+          resolve({
+            preview: res.preview,
+            imageSlice: res.imageSlice ?? new Uint8Array(0),
+          });
+        } else {
+          reject(new Error(res.error || 'Worker preview decode failed'));
+        }
+      });
+      this.rawWorker!.postMessage(
+        { type: 'preview', id, arrayBuffer, fileName },
+        [arrayBuffer],
+      );
+    });
+  }
+
   public async prewarmPhoto(idx: number, entry: PhotoFileEntry): Promise<void> {
     if (this.prewarmedCache.has(idx) || this.prewarmLoadingSet.has(idx)) return;
     this.prewarmLoadingSet.add(idx);
@@ -584,7 +611,11 @@ export class PhotoLoaderService {
       },
     );
 
-    if (modified || record.hasSidecarOnDisk) {
+    if (
+      modified ||
+      record.hasSidecarOnDisk ||
+      (record.collections !== undefined && record.collections.length > 0)
+    ) {
       const xmpPayload: XmpPayload = {
         rating: record.rating > 0 ? record.rating : undefined,
         status: record.status,
@@ -611,6 +642,25 @@ export class PhotoLoaderService {
     }
 
     return false;
+  }
+
+  public async updatePhotoRecordPatch(
+    entry: PhotoFileEntry,
+    patch: Partial<Pick<PhotoRecord, 'rating' | 'status' | 'collections'>>,
+  ): Promise<PhotoRecord> {
+    const existing =
+      this.getPhotoRecord(entry.name) ??
+      (await this.loadPhotoRecord(
+        entry,
+        FolderIntake.isRawExtension(entry.name),
+      ));
+    const updated: PhotoRecord = {
+      ...existing,
+      ...patch,
+    };
+    this.setPhotoRecord(entry.name, updated);
+    await this.autoSaveSidecar(entry, updated, 1);
+    return updated;
   }
 
   public getExportRenderer(): {

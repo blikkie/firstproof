@@ -9,13 +9,13 @@ This document strictly tracks pending and deferred features calibrated against o
 ## Immediate Next Up
 *Active focus is on the shared Rust app core (`firstproof-app-core`), the native Linux desktop darkroom (`firstproof-linux`), the Web darkroom, and the macOS desktop darkroom (with Android darkroom/grid adoption sequenced immediately after the Linux vertical slice; Android Camera Mode Milestone 6 / Foldables and macOS notarization remain paused under **Deferred / On Hold** below).*
 
-1. **Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (Waves 3–8)** — Early Web adoption on `firstproof-app-core` (encompassing Story 5.7 in Wave 3), native GTK 4 + libadwaita Linux client (Waves 4–5), post-Linux Android darkroom/grid parity (Wave 6), incremental macOS adoption (Wave 7), and Phase 2 `wgpu` renderer (Wave 8) (see [native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md) and [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md)).
+1. **Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (Waves 4–8)** — Native GTK 4 + libadwaita Linux client (Waves 4–5), post-Linux Android darkroom/grid parity (Wave 6), incremental macOS adoption (Wave 7), and Phase 2 `wgpu` renderer (Wave 8) (see [native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md) and [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md)).
 2. **Story 5.2: Light-Touch Video Cataloging & Metadata Ingestion** — Chronological mixed-media indexing, AVKit playback, non-destructive `.xmp` culling sidecars, and external NLE handoff.
 3. **Story 5.4: Cross-Platform Offline Search, Geotagging & Face Clustering** — Time-proximity geotagging, offline Rust object search, archival map view, and MWG/IPTC face regions.
 4. **Story 5.5: Optical Notch & Spectral Illuminant Modeling** — Virtual didymium/FL-D optical filters and narrow-band hue de-spiking for gas-discharge lighting.
 5. **Story 5.1 (Desktop / Cloud Liberation subset): Interactive Google Photos Picker Ingest** — On-demand Picker API import with quiet transcode telemetry (local mobile P2P bridge portion paused with Android).
-6. **Story 5.7: Web Darkroom Contact Sheet Grid & Library Drawer** — Dedicated Contact Sheet Grid mode and collapsible Library Drawer on Web Darkroom (desktop + mobile) for albums, print sequencing, and Smart Albums (delivered via Epic 18 Wave 3).
-7. **Story 5.8: Narrative Photo Essays & Editorial Sequencing** — Album title & description, interleaved text paragraphs between photos, optional `dc:description` photo captions, and future travel route/map blocks.
+6. **Story 5.8: Narrative Photo Essays & Editorial Sequencing** — Album title & description, interleaved text paragraphs between photos, optional `dc:description` photo captions, and future travel route/map blocks.
+7. **Story 5.9: Linear DNG (`Photometric = LinearRaw`) Decoding & Cache Bundle Exclusions** — Proper 3-channel `LinearRgb` DNG support (Apple ProRAW, Enhance/Linear DNGs) and ignoring `*.lrdata` / third-party preview bundles during folder intake.
 
 ---
 
@@ -70,16 +70,6 @@ This document strictly tracks pending and deferred features calibrated against o
   - **Quiet Transcode / Storage-Saver Telemetry**: If Google returns an asset as a lossy JPEG rather than the camera's original RAW format (indicating Google "Storage Saver" downsampling), display a subtle, quiet badge in the import summary and metadata inspector (e.g., `Transcoded JPEG` in muted slate `#888888`), maintaining honest optical transparency without intrusive modal warnings.
 - **Serverless Local Peer-to-Peer Mobile Bridge**: Parked under **Deferred / On Hold** below alongside Android camera companion work.
 
-### 5.7 Web Darkroom Contact Sheet Grid & Library Drawer (Post-v1)
-> **Delivery Path**: Delivered via **Epic 18 Wave 3** directly on top of the shared `firstproof-app-core` `LibrarySession` / `GridController` exposed through `firstproof-wasm`.
-
-- **Dedicated Contact Sheet Grid View Mode**:
-  - Add a Grid / Loupe view switcher to the Web Darkroom (desktop & mobile) matching the macOS `CanvasView` workflow, replacing single-frame-only navigation when triaging or sequencing larger shoots.
-- **Collapsible Library Drawer**:
-  - Surface per-camera browsing, Manual Albums with drag-and-drop custom print sequence ordering, and Dynamic Smart Albums inside a dedicated collapsible drawer without crowding the 28 px filmstrip header.
-- **Shared WASM Predicate & Collection Reuse**:
-  - Compile the canonical `firstproof-engine` Smart Album predicate AST and `.xmp` collection serialization directly via `firstproof-wasm`, keeping rule semantics and XMP roundtripping identical to macOS Native.
-
 ### 5.8 Narrative Photo Essays & Editorial Sequencing (Post-v1)
 - **Album Title & Description**:
   - Builds directly on Story 5.3 Manual Albums (`name`, `description`), presenting the essay header cleanly above the sequence.
@@ -92,13 +82,18 @@ This document strictly tracks pending and deferred features calibrated against o
 - **Archival Portability**:
   - Store essay text blocks and display options in a portable, human-readable album manifest alongside the catalog (`.firstproof/essays/` or open Markdown/JSON), keeping per-photo `.xmp` sidecars clean.
 
+### 5.9 Linear DNG (`LinearRaw`) Decoding & Third-Party Cache Bundle Exclusions (Post-v1)
+- **3-Channel Linear DNG Decoding (`firstproof-engine::raw`)**:
+  - Detect `SamplesPerPixel = 3` (`raw.cpp == 3`) and `PhotometricInterpretation = 34892` (`LinearRaw`) in `RawSensorFrame::decode_from_raw_image`, routing to `CfaPattern::LinearRgb` instead of falling back to Bayer `Rggb`.
+  - Implement `CfaPattern::LinearRgb` support in `to_binned_linear_f16` and `to_full_demosaiced_linear_f16` (supporting 3-channel ProRAW, Pixel computational DNGs, Lightroom Enhance DNGs, and standalone Linear DNGs with accurate WB/ColorMatrix handling).
+- **Third-Party Catalog & Cache Bundle Filtering (`FolderIntake.ts` & `firstproof-core`)**:
+  - Skip proprietary preview/smart-preview bundles (e.g., `*.lrdata`, `*.photoslibrary` internal caches) during recursive directory scans so proxy files are not imported alongside camera RAW negatives.
+
 ### Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core
 *Architecture & decisions governed by [native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md) and [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md).*
 
-> **Completed Waves**: Waves 1–2 (Ergonomic Slider Audit, Typed `schema.rs`, `ShaderUniformsRaw`, macOS/UniFFI CI Gates, and `firstproof-app-core` Shared Crate) have been archived to [completed.md](completed.md#13-epic-18-native-linux-darkroom-gtk-4--shared-cross-desktop-app-core-in-progress--waves-12-complete).
+> **Completed Waves**: Waves 1–3 (Ergonomic Slider Audit, Typed `schema.rs`, `ShaderUniformsRaw`, macOS/UniFFI CI Gates, `firstproof-app-core` Shared Crate, and Wave 3 Early Web Adopter / Story 5.7 Contact Sheet Grid & Library Drawer) have been archived to [completed.md](completed.md#13-epic-18-native-linux-darkroom-gtk-4--shared-cross-desktop-app-core-in-progress--waves-13-complete).
 
-- **Wave 3 — Early Web Adopter (`firstproof-wasm` + Story 5.7 Contact Sheet Grid)**:
-  - Expose `firstproof-app-core` via `firstproof-wasm`, migrate Web develop sliders to `[0.0, 1.0]` normalized Rust tracks (zero hardcoded HTML/TS slider bounds), and ship Story 5.7 (*Contact Sheet Grid & Library Drawer*) directly on `LibrarySession` / `GridController`.
 - **Wave 4 — Native Linux Vertical Slice (`firstproof-linux`, GTK 4 + libadwaita + `GtkGLArea`)**:
   - Add `firstproof-linux` excluded from root `Cargo.toml` `default-members` so macOS, Android, WASM, and headless CI builds never require GTK headers.
   - Scaffold `AdwApplicationWindow` + Blueprint (`.blp`) templates with First Proof's quiet, low-chroma neutral darkroom palette and single-instance D-Bus `GtkApplication`.

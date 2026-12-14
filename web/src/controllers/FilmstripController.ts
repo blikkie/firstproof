@@ -6,11 +6,24 @@ import {
   readExifOrientationFromBlob,
 } from '../utils/exifReader';
 import { formatCameraDisplayName } from '../utils/metadataHeader';
-import type { WasmBridge } from '../WasmBridge';
+import type { CollectionMembership, WasmBridge } from '../WasmBridge';
 
 export interface CameraCountEntry {
   cameraName: string;
   count: number;
+}
+
+export interface DiscoveredPhotoMetadata {
+  cameraMake?: string;
+  cameraModel?: string;
+  lensModel?: string;
+  focalLength?: number;
+  takenTime?: number;
+  rating?: number;
+  status?: string;
+  keywords?: string[];
+  collections?: CollectionMembership[];
+  hasEdits?: boolean;
 }
 
 export interface FilmstripDelegate {
@@ -24,6 +37,11 @@ export interface FilmstripDelegate {
     visibleCount: number,
     totalCount: number,
     cameraCounts: CameraCountEntry[],
+  ) => void;
+  onThumbnailReady?: (idx: number, previewUrl: string) => void;
+  onPhotoMetadataDiscovered?: (
+    idx: number,
+    info: DiscoveredPhotoMetadata,
   ) => void;
 }
 
@@ -562,29 +580,50 @@ export class FilmstripController {
   public setThumbnailImage(idx: number, previewUrl: string) {
     this.thumbCache.set(idx, previewUrl);
     const cardEl = document.getElementById(`thumb-card-${idx}`);
-    if (!cardEl) return;
+    if (cardEl) {
+      const existingImg = cardEl.querySelector(
+        'img',
+      ) as HTMLImageElement | null;
+      if (existingImg) {
+        if (existingImg.src !== previewUrl) existingImg.src = previewUrl;
+      } else {
+        const img = document.createElement('img');
+        img.className = 'thumb-img';
+        img.src = previewUrl;
+        const placeholder = cardEl.querySelector('.thumb-icon-placeholder');
+        if (placeholder) placeholder.remove();
+        cardEl.insertBefore(img, cardEl.firstChild);
+      }
 
-    const existingImg = cardEl.querySelector('img') as HTMLImageElement | null;
-    if (existingImg) {
-      if (existingImg.src !== previewUrl) existingImg.src = previewUrl;
-    } else {
-      const img = document.createElement('img');
-      img.className = 'thumb-img';
-      img.src = previewUrl;
-      const placeholder = cardEl.querySelector('.thumb-icon-placeholder');
-      if (placeholder) placeholder.remove();
-      cardEl.insertBefore(img, cardEl.firstChild);
+      const knownRot = this.cardRotations.get(idx);
+      if (knownRot) {
+        this.updateThumbnailCardOrientation(
+          idx,
+          knownRot.rotation,
+          knownRot.flipH,
+          knownRot.flipV,
+        );
+      }
     }
+    this.delegate.onThumbnailReady?.(idx, previewUrl);
+  }
 
-    const knownRot = this.cardRotations.get(idx);
-    if (knownRot) {
-      this.updateThumbnailCardOrientation(
-        idx,
-        knownRot.rotation,
-        knownRot.flipH,
-        knownRot.flipV,
-      );
-    }
+  public getThumbnailUrl(idx: number): string | undefined {
+    return this.thumbCache.get(idx);
+  }
+
+  public getCardOrientation(
+    idx: number,
+  ): { rotation: number; flipH: boolean; flipV: boolean } | undefined {
+    return this.cardRotations.get(idx);
+  }
+
+  public requestThumbnail(idx: number, prioritizeFront: boolean = true): void {
+    this.enqueueThumbnail(idx, prioritizeFront);
+  }
+
+  public cancelThumbnailRequest(idx: number): void {
+    this.cancelThumbnail(idx);
   }
 
   // --- Concurrency-Controlled Lazy Thumbnail Loading ---
@@ -595,16 +634,19 @@ export class FilmstripController {
     }
   }
 
-  private enqueueThumbnail(idx: number) {
+  private enqueueThumbnail(idx: number, prioritizeFront: boolean = true) {
     if (idx < 0 || idx >= this.fileEntries.length) return;
     if (this.thumbCache.has(idx) || this.thumbLoadingSet.has(idx)) return;
 
-    // Prioritize visible cards (LIFO) so user sees thumbs for what is on screen
     const existing = this.thumbnailQueue.indexOf(idx);
     if (existing !== -1) {
       this.thumbnailQueue.splice(existing, 1);
     }
-    this.thumbnailQueue.unshift(idx);
+    if (prioritizeFront) {
+      this.thumbnailQueue.unshift(idx);
+    } else {
+      this.thumbnailQueue.push(idx);
+    }
     this.processQueue();
   }
 
@@ -631,9 +673,8 @@ export class FilmstripController {
   public async loadThumbnailForCard(idx: number) {
     const entry = this.fileEntries[idx];
     if (!entry) return;
+    if (this.thumbCache.has(idx)) return;
     const gen = this.loadGeneration;
-    const cardEl = document.getElementById(`thumb-card-${idx}`);
-    if (!cardEl || cardEl.querySelector('img')) return;
 
     let createdBlobUrl: string | null = null;
     const bailIfStale = (): boolean => {
@@ -653,6 +694,8 @@ export class FilmstripController {
       let cardFlipH = false;
       let cardFlipV = false;
       let discoveredCameraName: string | null = null;
+      const discoveredInfo: DiscoveredPhotoMetadata = {};
+      let hasDiscoveredInfo = false;
 
       const file = await FolderIntake.getEntryFile(entry);
       if (bailIfStale()) return;
@@ -675,12 +718,35 @@ export class FilmstripController {
         }
       }
 
+      const absorbSidecar = (sidecarXml: string | null) => {
+        if (!sidecarXml) return;
+        try {
+          const xmp = this.bridge.parseXmp(sidecarXml);
+          if (
+            xmp.edits?.rotation !== undefined &&
+            xmp.edits?.rotation !== null
+          ) {
+            cardRot = xmp.edits.rotation;
+            cardFlipH = xmp.edits.flip_horizontal ?? false;
+            cardFlipV = xmp.edits.flip_vertical ?? false;
+          }
+          discoveredInfo.rating = xmp.rating ?? 0;
+          discoveredInfo.status = xmp.status ?? 'Unflagged';
+          discoveredInfo.keywords = xmp.keywords;
+          discoveredInfo.collections = xmp.collections;
+          discoveredInfo.hasEdits = Boolean(sidecarXml);
+          hasDiscoveredInfo = true;
+        } catch (_) {}
+      };
+
       if (!previewUrl) {
         const arrayBuffer = await file.arrayBuffer();
         if (bailIfStale()) return;
-        const bytes = new Uint8Array(arrayBuffer);
         const { imageSlice, preview } =
-          this.loaderService.decodeImageBytes(bytes);
+          await this.loaderService.decodePreviewInWorker(
+            arrayBuffer,
+            entry.name,
+          );
         const previewBlob = new Blob([new Uint8Array(imageSlice)], {
           type: 'image/jpeg',
         });
@@ -696,22 +762,20 @@ export class FilmstripController {
           preview.metadata?.camera_make,
           preview.metadata?.camera_model,
         );
+        if (preview.metadata) {
+          discoveredInfo.cameraMake = preview.metadata.camera_make ?? undefined;
+          discoveredInfo.cameraModel =
+            preview.metadata.camera_model ?? undefined;
+          discoveredInfo.lensModel = preview.metadata.lens_model ?? undefined;
+          discoveredInfo.focalLength =
+            preview.metadata.focal_length ?? undefined;
+          discoveredInfo.takenTime = preview.metadata.taken_time ?? undefined;
+          hasDiscoveredInfo = true;
+        }
 
         const sidecarXml = await FolderIntake.readSidecarFromDisk(entry);
         if (bailIfStale()) return;
-        if (sidecarXml) {
-          try {
-            const xmp = this.bridge.parseXmp(sidecarXml);
-            if (
-              xmp.edits?.rotation !== undefined &&
-              xmp.edits?.rotation !== null
-            ) {
-              cardRot = xmp.edits.rotation;
-              cardFlipH = xmp.edits.flip_horizontal ?? false;
-              cardFlipV = xmp.edits.flip_vertical ?? false;
-            }
-          } catch (_) {}
-        }
+        absorbSidecar(sidecarXml);
 
         await ThumbnailCacheStore.set(cacheKey, {
           blob: previewBlob,
@@ -733,24 +797,15 @@ export class FilmstripController {
 
         const sidecarXml = await FolderIntake.readSidecarFromDisk(entry);
         if (bailIfStale()) return;
-        if (sidecarXml) {
-          try {
-            const xmp = this.bridge.parseXmp(sidecarXml);
-            if (
-              xmp.edits?.rotation !== undefined &&
-              xmp.edits?.rotation !== null
-            ) {
-              cardRot = xmp.edits.rotation;
-              cardFlipH = xmp.edits.flip_horizontal ?? false;
-              cardFlipV = xmp.edits.flip_vertical ?? false;
-            }
-          } catch (_) {}
-        }
+        absorbSidecar(sidecarXml);
       }
 
       if (bailIfStale()) return;
       if (discoveredCameraName) {
         this.setEntryCameraName(idx, discoveredCameraName);
+      }
+      if (hasDiscoveredInfo) {
+        this.delegate.onPhotoMetadataDiscovered?.(idx, discoveredInfo);
       }
       this.setThumbnailImage(idx, previewUrl);
       createdBlobUrl = null;

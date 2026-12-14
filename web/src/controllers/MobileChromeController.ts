@@ -10,6 +10,8 @@ export interface MobileChromeDelegate {
   onOriginalPeekChange: (active: boolean) => void;
   onLoadSampleShoot: () => void;
   onToggleMetadata: () => void;
+  onToggleLibraryDrawer?: () => void;
+  onToggleViewMode?: () => void;
   onRotate: (deltaDeg: number) => void;
   onOpenParityAudit?: () => void;
 }
@@ -82,6 +84,8 @@ export class MobileChromeController {
     }
 
     const menuItems: Array<[string, () => void]> = [
+      ['menu-toggle-library', () => this.delegate.onToggleLibraryDrawer?.()],
+      ['menu-toggle-grid', () => this.delegate.onToggleViewMode?.()],
       ['menu-sample-photos', () => this.delegate.onLoadSampleShoot()],
       ['menu-toggle-metadata', () => this.delegate.onToggleMetadata()],
       ['menu-rotate-ccw', () => this.delegate.onRotate(-90)],

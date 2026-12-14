@@ -37,7 +37,7 @@ type ExportRawFn = (
 let wasmInitialized = false;
 
 interface WorkerDecodeMessage {
-  type?: 'decode' | 'export';
+  type?: 'decode' | 'export' | 'preview';
   id: number;
   arrayBuffer: ArrayBuffer;
   fileName: string;
@@ -130,6 +130,32 @@ self.onmessage = async (e: MessageEvent<WorkerDecodeMessage>) => {
 
     const inputBytes = new Uint8Array(arrayBuffer);
     copy_into_scratchpad(0, inputBytes);
+
+    if (data.type === 'preview') {
+      const previewRes = decode_preview_from_scratchpad(inputBytes.length);
+      const imageSlice = get_scratchpad_u8_slice(
+        previewRes.preview_offset,
+        previewRes.preview_len,
+      );
+      performance.mark(markEnd);
+      const decodeMs = performance.now() - startTime;
+      const response: WorkerResponseMessage = {
+        id,
+        success: true,
+        preview: previewRes,
+        imageSlice,
+        metrics: {
+          decodeMs,
+          inputBytes: inputBytes.length,
+        },
+      };
+      const transferables: Transferable[] = [];
+      if (imageSlice.byteLength > 0) {
+        transferables.push(imageSlice.buffer);
+      }
+      ctx.postMessage(response, transferables);
+      return;
+    }
 
     // Off-main-thread 16-bit Linear Rec.2020 sensor frame decode for RAW files
     const ext = fileName.split('.').pop()?.toLowerCase() || '';

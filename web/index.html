@@ -107,6 +107,41 @@
           accept=".dng,.raw,.cr2,.cr3,.nef,.arw,.rw2,.orf,.pef,.raf,.jpg,.jpeg,.png,.tif,.tiff,image/*" multiple
           style="display: none;" />
 
+        <button id="btn-toggle-library" class="btn btn-secondary" type="button" aria-expanded="false"
+          aria-controls="library-drawer" title="Toggle Library & Albums Drawer (L)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <rect width="7" height="18" x="3" y="3" rx="1" />
+            <rect width="7" height="7" x="14" y="3" rx="1" />
+            <rect width="7" height="7" x="14" y="14" rx="1" />
+          </svg>
+          <span class="btn-text">Library<span class="shortcut-hint"> (L)</span></span>
+        </button>
+
+        <div class="view-mode-switcher" role="group" aria-label="Darkroom view mode">
+          <button id="btn-view-loupe" class="view-mode-btn active" type="button" aria-pressed="true"
+            title="Loupe Develop View (E)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              aria-hidden="true">
+              <rect width="18" height="18" x="3" y="3" rx="2" />
+              <circle cx="9" cy="9" r="2" />
+              <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+            </svg>
+            <span>Loupe</span>
+          </button>
+          <button id="btn-view-grid" class="view-mode-btn" type="button" aria-pressed="false"
+            title="Contact Sheet Grid View (G)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              aria-hidden="true">
+              <rect width="7" height="7" x="3" y="3" rx="1" />
+              <rect width="7" height="7" x="14" y="3" rx="1" />
+              <rect width="7" height="7" x="3" y="14" rx="1" />
+              <rect width="7" height="7" x="14" y="14" rx="1" />
+            </svg>
+            <span>Grid</span>
+          </button>
+        </div>
+
         <button id="btn-original-peek" class="btn btn-secondary header-secondary-action" type="button"
           aria-pressed="false" title="Press & Hold \ to compare original as-shot frame">
           Original<span class="shortcut-hint"> (\)</span>
@@ -191,6 +226,25 @@
             </svg>
           </button>
           <div id="mobile-overflow-menu" class="mobile-overflow-menu hidden" role="menu">
+            <button id="menu-toggle-library" class="overflow-menu-item" type="button" role="menuitem">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                aria-hidden="true">
+                <rect width="7" height="18" x="3" y="3" rx="1" />
+                <rect width="7" height="7" x="14" y="3" rx="1" />
+                <rect width="7" height="7" x="14" y="14" rx="1" />
+              </svg>
+              <span>Library Drawer</span>
+            </button>
+            <button id="menu-toggle-grid" class="overflow-menu-item" type="button" role="menuitem">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                aria-hidden="true">
+                <rect width="7" height="7" x="3" y="3" rx="1" />
+                <rect width="7" height="7" x="14" y="3" rx="1" />
+                <rect width="7" height="7" x="3" y="14" rx="1" />
+                <rect width="7" height="7" x="14" y="14" rx="1" />
+              </svg>
+              <span>Grid / Loupe View</span>
+            </button>
             <button id="menu-sample-photos" class="overflow-menu-item" type="button" role="menuitem">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 aria-hidden="true">
@@ -933,6 +987,107 @@ firstproof-cli inspect frame.cr2</code></pre>
 
     <!-- Main Content Workspace (Darkroom) -->
     <div id="view-darkroom" class="workspace-container hidden">
+      <div id="library-backdrop" class="library-backdrop hidden" aria-hidden="true"></div>
+      <!-- Collapsible Library & Collections Drawer (Story 5.7) -->
+      <aside class="library-drawer hidden" id="library-drawer" aria-label="Library and Collections">
+        <div class="library-drawer-header">
+          <span class="library-drawer-title">Library</span>
+          <button id="btn-close-library" class="btn-close-sidebar" type="button" title="Close Library (L)"
+            aria-label="Close Library Drawer">×</button>
+        </div>
+        <div class="library-drawer-scroll">
+          <div class="library-section">
+            <span class="library-section-title">Catalog</span>
+            <div id="library-scope-list" class="library-nav-list">
+              <button class="library-nav-item active" data-lib-scope="all" type="button">
+                <span class="library-nav-label">All Photos</span>
+                <span class="library-count-badge" id="lib-count-all">0</span>
+              </button>
+              <button class="library-nav-item" data-lib-scope="raw" type="button">
+                <span class="library-nav-label">RAW Negatives</span>
+                <span class="library-count-badge" id="lib-count-raw">0</span>
+              </button>
+              <button class="library-nav-item" data-lib-scope="picks" type="button">
+                <span class="library-nav-label">Picks</span>
+                <span class="library-count-badge" id="lib-count-picks">0</span>
+              </button>
+              <button class="library-nav-item" data-lib-scope="rejects" type="button">
+                <span class="library-nav-label">Rejects</span>
+                <span class="library-count-badge" id="lib-count-rejects">0</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="library-section">
+            <span class="library-section-title">Cameras</span>
+            <div id="library-camera-list" class="library-nav-list"></div>
+          </div>
+
+          <div class="library-section">
+            <span class="library-section-title">Manual Albums</span>
+            <div class="library-album-create">
+              <input type="text" id="input-new-manual-album" class="library-input" placeholder="New album name..."
+                aria-label="New manual album name" />
+              <button id="btn-create-manual-album" class="btn btn-secondary btn-sm" type="button"
+                aria-label="Create manual album">+</button>
+            </div>
+            <div id="library-album-list" class="library-nav-list"></div>
+          </div>
+
+          <div class="library-section">
+            <div class="library-section-header">
+              <span class="library-section-title">Smart Albums</span>
+              <button id="btn-toggle-smart-builder" class="library-action-link" type="button">+ New</button>
+            </div>
+            <div id="smart-album-builder" class="smart-album-builder hidden">
+              <input type="text" id="smart-album-name" class="library-input" placeholder="Smart album name..."
+                aria-label="Smart album name" />
+              <div class="smart-builder-row">
+                <label for="smart-album-match-mode">Match</label>
+                <select id="smart-album-match-mode" class="library-select">
+                  <option value="all" selected>All Rules</option>
+                  <option value="any">Any Rule</option>
+                </select>
+              </div>
+              <div class="smart-builder-row">
+                <label for="smart-rule-min-rating">Min Rating</label>
+                <select id="smart-rule-min-rating" class="library-select">
+                  <option value="0">Any</option>
+                  <option value="1">1★+</option>
+                  <option value="2">2★+</option>
+                  <option value="3">3★+</option>
+                  <option value="4">4★+</option>
+                  <option value="5">5★</option>
+                </select>
+              </div>
+              <div class="smart-builder-row">
+                <label for="smart-rule-status">Flag</label>
+                <select id="smart-rule-status" class="library-select">
+                  <option value="any">Any</option>
+                  <option value="Pick">Pick</option>
+                  <option value="Reject">Reject</option>
+                  <option value="Unflagged">Unflagged</option>
+                </select>
+              </div>
+              <label class="smart-builder-check">
+                <input type="checkbox" id="smart-rule-raw-only" />
+                <span>RAW negatives only</span>
+              </label>
+              <label class="smart-builder-check">
+                <input type="checkbox" id="smart-rule-has-edits" />
+                <span>Edited frames only</span>
+              </label>
+              <input type="text" id="smart-rule-keyword" class="library-input" placeholder="Keyword contains..."
+                aria-label="Smart album keyword" />
+              <div class="smart-builder-actions">
+                <button id="btn-cancel-smart-album" class="btn btn-secondary btn-sm" type="button">Cancel</button>
+                <button id="btn-save-smart-album" class="btn btn-primary btn-sm" type="button">Save</button>
+              </div>
+            </div>
+            <div id="library-smart-album-list" class="library-nav-list"></div>
+          </div>
+        </div>
+      </aside>
       <div id="metadata-backdrop" class="metadata-backdrop hidden" aria-hidden="true"></div>
       <!-- Left Metadata Sidebar (First-class citizen, toggleable via Info (I) or button) -->
       <aside class="metadata-sidebar hidden" id="metadata-sidebar">
@@ -1179,6 +1334,64 @@ firstproof-cli inspect frame.cr2</code></pre>
             </div>
           </div>
         </div>
+
+        <!-- Contact Sheet Grid Workspace (Story 5.7) -->
+        <section id="contact-sheet-view" class="contact-sheet-view hidden" aria-label="Contact Sheet Grid">
+          <div class="grid-toolbar">
+            <div class="grid-toolbar-left">
+              <span id="grid-scope-title" class="grid-scope-title">All Photos</span>
+              <span id="grid-count-label" class="grid-count-label">0 Photos</span>
+            </div>
+            <div class="grid-toolbar-controls">
+              <input type="search" id="grid-search-input" class="grid-search-input"
+                placeholder="Search filename, camera, lens, tags..." aria-label="Filter grid photos" />
+              <select id="grid-rating-filter" class="grid-select" aria-label="Minimum star rating">
+                <option value="0">All ★</option>
+                <option value="1">1★+</option>
+                <option value="2">2★+</option>
+                <option value="3">3★+</option>
+                <option value="4">4★+</option>
+                <option value="5">5★</option>
+              </select>
+              <div class="grid-flag-filter-group" role="group" aria-label="Flag filter">
+                <button class="grid-flag-btn active" data-grid-flag="all" type="button">All</button>
+                <button class="grid-flag-btn" data-grid-flag="pick" type="button">Picks</button>
+                <button class="grid-flag-btn" data-grid-flag="reject" type="button">Rejects</button>
+              </div>
+              <select id="grid-sort-select" class="grid-select" aria-label="Sort photos">
+                <option value="FileName" selected>Filename</option>
+                <option value="DateNewest">Newest</option>
+                <option value="DateOldest">Oldest</option>
+                <option value="RatingDescending">Rating</option>
+                <option value="CustomSequence">Custom Sequence</option>
+              </select>
+              <div class="grid-density-group" role="group" aria-label="Thumbnail size">
+                <button class="grid-density-btn" data-grid-density="sm" type="button" title="Compact thumbnails">S</button>
+                <button class="grid-density-btn active" data-grid-density="md" type="button" title="Medium thumbnails">M</button>
+                <button class="grid-density-btn" data-grid-density="lg" type="button" title="Large thumbnails">L</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="grid-batch-bar" class="grid-batch-bar hidden">
+            <span id="grid-selection-count" class="grid-selection-count">0 selected</span>
+            <div class="grid-batch-actions">
+              <select id="grid-batch-album-select" class="grid-select" aria-label="Target manual album"></select>
+              <button id="btn-grid-add-album" class="btn btn-secondary btn-sm" type="button">Add to Album</button>
+              <button id="btn-grid-select-all" class="btn btn-secondary btn-sm" type="button">Select All</button>
+              <button id="btn-grid-clear-selection" class="btn btn-secondary btn-sm" type="button">Clear</button>
+            </div>
+          </div>
+
+          <div class="contact-sheet-scroll">
+            <div id="contact-sheet-grid" class="contact-sheet-grid density-md" role="grid"
+              aria-label="Contact sheet photos"></div>
+            <div id="grid-empty-state" class="grid-empty-state hidden">
+              <p>No photos match the current album or filter.</p>
+              <button id="btn-grid-reset-filters" class="btn btn-secondary btn-sm" type="button">Show All Photos</button>
+            </div>
+          </div>
+        </section>
 
         <!-- Filmstrip Footer -->
         <footer class="filmstrip-container">
@@ -1689,6 +1902,18 @@ firstproof-cli inspect frame.cr2</code></pre>
       </div>
       <div class="modal-body">
         <table class="shortcuts-table">
+          <tr>
+            <td><kbd>G</kbd> / <kbd>E</kbd></td>
+            <td>Switch between Contact Sheet Grid & Loupe View</td>
+          </tr>
+          <tr>
+            <td><kbd>L</kbd></td>
+            <td>Toggle Library & Collections Drawer</td>
+          </tr>
+          <tr>
+            <td><kbd>Cmd</kbd>+<kbd>A</kbd></td>
+            <td>Select All Visible Frames (Contact Sheet Grid)</td>
+          </tr>
           <tr>
             <td><kbd>I</kbd></td>
             <td>Toggle Photo Metadata Sidebar</td>

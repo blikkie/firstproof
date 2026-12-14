@@ -17,9 +17,22 @@ export interface FileSystemDirectoryHandleExtended
 
 export interface PhotoFileEntry {
   name: string;
+  relativePath?: string;
   file?: File;
   handle?: FileSystemFileHandle;
   dirHandle?: FileSystemDirectoryHandleExtended;
+}
+
+const NATURAL_COLLATOR = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: 'base',
+});
+
+function comparePhotoEntries(a: PhotoFileEntry, b: PhotoFileEntry): number {
+  return NATURAL_COLLATOR.compare(
+    a.relativePath ?? a.name,
+    b.relativePath ?? b.name,
+  );
 }
 
 export type FolderScanProgressCallback = (
@@ -97,6 +110,7 @@ export class FolderIntake {
     onProgress?: FolderScanProgressCallback,
     depth = 0,
     counter = { count: 0 },
+    relPrefix = '',
   ): Promise<PhotoFileEntry[]> {
     const entries: PhotoFileEntry[] = [];
     if (depth > 8) return entries;
@@ -107,8 +121,12 @@ export class FolderIntake {
         FolderIntake.isSupportedExtension(entry.name)
       ) {
         const fileHandle = entry as FileSystemFileHandle;
+        const relativePath = relPrefix
+          ? `${relPrefix}/${entry.name}`
+          : entry.name;
         entries.push({
           name: entry.name,
+          relativePath,
           handle: fileHandle,
           dirHandle: dirHandle,
         });
@@ -126,11 +144,15 @@ export class FolderIntake {
       ) {
         try {
           const subDir = entry as FileSystemDirectoryHandleExtended;
+          const nextPrefix = relPrefix
+            ? `${relPrefix}/${entry.name}`
+            : entry.name;
           const subEntries = await FolderIntake.scanDirectoryHandle(
             subDir,
             onProgress,
             depth + 1,
             counter,
+            nextPrefix,
           );
           entries.push(...subEntries);
         } catch (e) {
@@ -171,12 +193,7 @@ export class FolderIntake {
         );
 
         // Sort by name
-        entries.sort((a, b) =>
-          a.name.localeCompare(b.name, undefined, {
-            numeric: true,
-            sensitivity: 'base',
-          }),
-        );
+        entries.sort(comparePhotoEntries);
         console.log(
           `[FolderIntake] Loaded ${entries.length} photos from directory: ${dirHandle.name}`,
         );
@@ -293,12 +310,7 @@ export class FolderIntake {
       dirHandle,
       onProgress,
     );
-    entries.sort((a, b) =>
-      a.name.localeCompare(b.name, undefined, {
-        numeric: true,
-        sensitivity: 'base',
-      }),
-    );
+    entries.sort(comparePhotoEntries);
     return entries;
   }
 
@@ -310,16 +322,12 @@ export class FolderIntake {
       if (FolderIntake.isSupportedExtension(file.name)) {
         entries.push({
           name: file.name,
+          relativePath: file.webkitRelativePath || file.name,
           file,
         });
       }
     }
-    entries.sort((a, b) =>
-      a.name.localeCompare(b.name, undefined, {
-        numeric: true,
-        sensitivity: 'base',
-      }),
-    );
+    entries.sort(comparePhotoEntries);
     return entries;
   }
 

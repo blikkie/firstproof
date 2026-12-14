@@ -18,6 +18,14 @@ export interface KeyboardActions {
   onApplyAutoTone: () => void;
   onOpenExportModal: () => void;
   onToggleMetadata: () => void;
+  onToggleLibraryDrawer?: () => void;
+  onSetViewMode?: (mode: 'loupe' | 'grid') => void;
+  isGridMode?: () => boolean;
+  onGridNavigate?: (
+    direction: 'left' | 'right' | 'up' | 'down',
+    extend: boolean,
+  ) => void;
+  onSelectAll?: () => void;
   onSetRating: (rating: number) => void;
   onTogglePick: () => void;
   onToggleReject: () => void;
@@ -183,9 +191,14 @@ export class KeyboardShortcutController {
         this.actions.onOpenExportModal();
         return;
       }
-      if (e.key === 'u' || e.key === 'U') {
+      if ((e.key === 'u' || e.key === 'U') && !e.shiftKey) {
         e.preventDefault();
         this.actions.onApplyAutoTone();
+        return;
+      }
+      if ((e.key === 'a' || e.key === 'A') && this.actions.isGridMode?.()) {
+        e.preventDefault();
+        this.actions.onSelectAll?.();
         return;
       }
     }
@@ -200,7 +213,33 @@ export class KeyboardShortcutController {
       return;
     }
 
-    // 5. Filmstrip Left/Right Navigation (ArrowUp/ArrowDown stay native for <select> and sliders)
+    // 5. Contact Sheet Grid & Filmstrip Arrow Navigation
+    const activeRangeInput =
+      document.activeElement?.tagName === 'INPUT' &&
+      (document.activeElement as HTMLInputElement).type === 'range';
+    if (this.actions.isGridMode?.() && !isSelectActive() && !activeRangeInput) {
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        this.actions.onGridNavigate?.('left', e.shiftKey);
+        return;
+      }
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        this.actions.onGridNavigate?.('right', e.shiftKey);
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        this.actions.onGridNavigate?.('up', e.shiftKey);
+        return;
+      }
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        this.actions.onGridNavigate?.('down', e.shiftKey);
+        return;
+      }
+    }
+
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
       this.actions.onNavigate(-1);
@@ -217,8 +256,28 @@ export class KeyboardShortcutController {
       return;
     }
 
+    const hasModifiers = e.metaKey || e.ctrlKey || e.altKey;
+
     // 6. Single-key muscle memory
     switch (e.key) {
+      case 'g':
+      case 'G':
+        if (!hasModifiers) {
+          this.actions.onSetViewMode?.('grid');
+        }
+        break;
+      case 'e':
+      case 'E':
+        if (!hasModifiers) {
+          this.actions.onSetViewMode?.('loupe');
+        }
+        break;
+      case 'l':
+      case 'L':
+        if (!hasModifiers) {
+          this.actions.onToggleLibraryDrawer?.();
+        }
+        break;
       case '1':
       case '2':
       case '3':

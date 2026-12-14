@@ -2,9 +2,13 @@ import { CropController } from './CropController';
 import { CanvasViewportController } from './controllers/CanvasViewportController';
 import { ComparisonSliderController } from './controllers/ComparisonSliderController';
 import { EmulsionShowcaseController } from './controllers/EmulsionShowcaseController';
-import { FilmstripController } from './controllers/FilmstripController';
+import {
+  type DiscoveredPhotoMetadata,
+  FilmstripController,
+} from './controllers/FilmstripController';
 import { InspectorSyncController } from './controllers/InspectorSyncController';
 import { KeyboardShortcutController } from './controllers/KeyboardShortcutController';
+import { LibraryGridController } from './controllers/LibraryGridController';
 import { MobileChromeController } from './controllers/MobileChromeController';
 import { PageNavController } from './controllers/PageNavController';
 import { type ExportExecutionOptions, ExportModal } from './ExportModal';
@@ -55,6 +59,7 @@ class DarkroomApp {
   private keyboardController!: KeyboardShortcutController;
   private inspectorController!: InspectorSyncController;
   private filmstripController!: FilmstripController;
+  private libraryGridController!: LibraryGridController;
   private mobileChromeController!: MobileChromeController;
   private pageNavController!: PageNavController;
 
@@ -230,8 +235,81 @@ class DarkroomApp {
         onFilterStateChanged: (_visibleCount, totalCount, cameraCounts) => {
           this.syncFilmstripFilterUI(totalCount, cameraCounts);
         },
+        onThumbnailReady: (idx, previewUrl) => {
+          this.libraryGridController.notifyThumbnailReady(idx, previewUrl);
+        },
+        onPhotoMetadataDiscovered: (idx, info: DiscoveredPhotoMetadata) => {
+          const entry = this.filmstripController.getEntries()[idx];
+          if (entry) {
+            this.libraryGridController.updatePhotoMetadata(
+              entry.relativePath ?? entry.name,
+              info,
+              false,
+            );
+          }
+        },
       },
     );
+
+    // 7b. Init Story 5.7 Contact Sheet Grid & Library Drawer Controller
+    this.libraryGridController = new LibraryGridController({
+      getThumbnailUrl: (idx) => this.filmstripController.getThumbnailUrl(idx),
+      getCardOrientation: (idx) =>
+        this.filmstripController.getCardOrientation(idx),
+      onRequestThumbnail: (idx, prioritizeFront) =>
+        this.filmstripController.requestThumbnail(idx, prioritizeFront),
+      onCancelThumbnail: (idx) =>
+        this.filmstripController.cancelThumbnailRequest(idx),
+      onSelectPhoto: (idx) => {
+        if (this.filmstripController.getActiveIndex() !== idx) {
+          this.selectPhoto(idx, false, false);
+        }
+      },
+      onOpenLoupe: (idx) => {
+        this.libraryGridController.setViewMode('loupe');
+        if (this.filmstripController.getActiveIndex() !== idx) {
+          this.selectPhoto(idx, true, false);
+        }
+      },
+      onViewModeChanged: (mode) => {
+        if (mode === 'loupe') {
+          requestAnimationFrame(() => {
+            this.viewportController.updateCanvasDimensions();
+            this.renderCanvas();
+          });
+        }
+      },
+      onPersistPhotoMetadata: async (idx, patch) => {
+        const entry = this.filmstripController.getEntries()[idx];
+        if (!entry) return;
+        await this.loaderService.updatePhotoRecordPatch(entry, patch);
+        if (idx === this.filmstripController.getActiveIndex()) {
+          if (patch.rating !== undefined) this.currentRating = patch.rating;
+          if (patch.status !== undefined) this.currentStatus = patch.status;
+          this.syncRatingFlagUI();
+        } else {
+          const rec = this.loaderService.getPhotoRecord(entry.name);
+          if (rec) {
+            this.filmstripController.updateRatingFlagBadge(
+              idx,
+              rec.rating,
+              rec.status,
+            );
+          }
+        }
+      },
+      onPersistAlbumSequence: async (_albumName, updates) => {
+        const entries = this.filmstripController.getEntries();
+        for (const u of updates) {
+          const entry = entries[u.idx];
+          if (!entry) continue;
+          await this.loaderService.updatePhotoRecordPatch(entry, {
+            collections: u.collections,
+          });
+        }
+      },
+    });
+    this.libraryGridController.bind();
 
     // 8. Init Keyboard Shortcut Controller
     this.keyboardController = new KeyboardShortcutController({
@@ -239,6 +317,13 @@ class DarkroomApp {
         if (dir === 1) this.filmstripController.selectNext();
         else this.filmstripController.selectPrevious();
       },
+      onGridNavigate: (dir, extend) => {
+        this.libraryGridController.moveSelection(dir, extend);
+      },
+      isGridMode: () => this.libraryGridController.getViewMode() === 'grid',
+      onSetViewMode: (mode) => this.libraryGridController.setViewMode(mode),
+      onToggleLibraryDrawer: () => this.libraryGridController.toggleDrawer(),
+      onSelectAll: () => this.libraryGridController.selectAll(),
       onRotate: (deltaDeg) => this.rotateImage(deltaDeg),
       onToggleCrop: () => this.toggleCropMode(),
       onPeekOriginal: (active: boolean) => {
@@ -249,6 +334,13 @@ class DarkroomApp {
       onToggleEyedropper: (mode) =>
         this.viewportController.toggleEyedropper(mode),
       onEnter: () => {
+        if (this.libraryGridController.getViewMode() === 'grid') {
+          const idx = this.filmstripController.getActiveIndex();
+          if (idx >= 0) {
+            this.libraryGridController.setViewMode('loupe');
+          }
+          return;
+        }
         if (this.isCropActive) this.toggleCropMode(false);
       },
       isCropActive: () => this.isCropActive,
@@ -272,6 +364,17 @@ class DarkroomApp {
         }
         if (this.viewportController.getActiveEyedropper()) {
           this.viewportController.clearEyedropper();
+          return;
+        }
+        if (this.libraryGridController?.isDrawerOpen()) {
+          this.libraryGridController.toggleDrawer(false);
+          return;
+        }
+        if (
+          this.libraryGridController?.getViewMode() === 'grid' &&
+          this.libraryGridController.getSelectedPaths().length > 1
+        ) {
+          this.libraryGridController.clearSelection();
           return;
         }
         const metadataSidebar = document.getElementById('metadata-sidebar');
@@ -300,28 +403,10 @@ class DarkroomApp {
       onToggleHistogram: () => {
         this.histogramWidget?.toggleCollapse();
       },
-      onSetRating: (rating) => {
-        this.currentRating = rating;
-        this.syncRatingFlagUI();
-        this.autoSaveSidecar();
-      },
-      onTogglePick: () => {
-        this.currentStatus =
-          this.currentStatus === 'Pick' ? 'Unflagged' : 'Pick';
-        this.syncRatingFlagUI();
-        this.autoSaveSidecar();
-      },
-      onToggleReject: () => {
-        this.currentStatus =
-          this.currentStatus === 'Reject' ? 'Unflagged' : 'Reject';
-        this.syncRatingFlagUI();
-        this.autoSaveSidecar();
-      },
-      onUnflag: () => {
-        this.currentStatus = 'Unflagged';
-        this.syncRatingFlagUI();
-        this.autoSaveSidecar();
-      },
+      onSetRating: (rating) => this.applyRatingFromInput(rating),
+      onTogglePick: () => this.toggleFlagFromInput('Pick'),
+      onToggleReject: () => this.toggleFlagFromInput('Reject'),
+      onUnflag: () => this.applyStatusFromInput('Unflagged'),
     });
     this.keyboardController.bind();
 
@@ -380,6 +465,8 @@ class DarkroomApp {
       },
       onLoadSampleShoot: () => this.handleLoadSampleShoot(),
       onToggleMetadata: () => this.toggleMetadataPanel(),
+      onToggleLibraryDrawer: () => this.libraryGridController.toggleDrawer(),
+      onToggleViewMode: () => this.libraryGridController.toggleViewMode(),
       onRotate: (deg) => this.rotateImage(deg),
       onOpenParityAudit: () => this.getParityModal().show(),
     });
@@ -434,8 +521,7 @@ class DarkroomApp {
                 try {
                   initialName = localStorage.getItem('fp_recent_photo_name');
                 } catch (_) {}
-                this.pageNavController.setMode('darkroom');
-                this.filmstripController.loadPhotos(entries, initialName);
+                this.loadEntries(entries, initialName);
               } else {
                 spinner?.classList.add('hidden');
               }
@@ -620,8 +706,7 @@ class DarkroomApp {
             if (res.dirHandle) {
               FolderIntake.saveRecentDirHandle(res.dirHandle);
             }
-            this.pageNavController.setMode('darkroom');
-            this.filmstripController.loadPhotos(res.entries);
+            this.loadEntries(res.entries);
             return;
           }
           spinner?.classList.add('hidden');
@@ -658,8 +743,7 @@ class DarkroomApp {
       const target = e.target as HTMLInputElement;
       if (target.files && target.files.length > 0) {
         const entries = FolderIntake.processFileList(target.files);
-        this.pageNavController.setMode('darkroom');
-        this.filmstripController.loadPhotos(entries);
+        this.loadEntries(entries);
       }
     });
 
@@ -687,8 +771,7 @@ class DarkroomApp {
         if (target.files && target.files.length > 0) {
           const entries = FolderIntake.processFileList(target.files);
           if (entries.length > 0) {
-            this.pageNavController.setMode('darkroom');
-            this.filmstripController.loadPhotos(entries);
+            this.loadEntries(entries);
           }
         }
       },
@@ -747,23 +830,17 @@ class DarkroomApp {
           (e.target as HTMLElement).getAttribute('data-star') || '0',
           10,
         );
-        this.currentRating = this.currentRating === star ? 0 : star;
-        this.syncRatingFlagUI();
-        this.autoSaveSidecar();
+        const nextStar = this.currentRating === star ? 0 : star;
+        this.applyRatingFromInput(nextStar);
       });
     });
 
     this.elements['btn-pick'].addEventListener('click', () => {
-      this.currentStatus = this.currentStatus === 'Pick' ? 'Unflagged' : 'Pick';
-      this.syncRatingFlagUI();
-      this.autoSaveSidecar();
+      this.toggleFlagFromInput('Pick');
     });
 
     this.elements['btn-reject'].addEventListener('click', () => {
-      this.currentStatus =
-        this.currentStatus === 'Reject' ? 'Unflagged' : 'Reject';
-      this.syncRatingFlagUI();
-      this.autoSaveSidecar();
+      this.toggleFlagFromInput('Reject');
     });
 
     // Header Crop, Metadata & Rotation Tools
@@ -876,7 +953,7 @@ class DarkroomApp {
           spinnerText.textContent = 'Developing RAW frame...';
         }
 
-        this.filmstripController.loadPhotos([entry], entry.name);
+        this.loadEntries([entry], entry.name);
       } else {
         const entries = await loadSampleShoot((current, total, name, pct) => {
           if (spinnerText) {
@@ -889,7 +966,7 @@ class DarkroomApp {
           spinnerText.textContent = 'Developing RAW frames...';
         }
 
-        this.filmstripController.loadPhotos(entries);
+        this.loadEntries(entries);
       }
     } catch (err) {
       console.error('[App] Failed to load sample shoot:', err);
@@ -926,6 +1003,9 @@ class DarkroomApp {
     );
 
     const entry = entries[idx];
+    this.libraryGridController.syncActivePhoto(
+      entry.relativePath ?? entry.name,
+    );
     if (this.elements['meta-filename']) {
       this.elements['meta-filename'].innerText = entry.name;
     }
@@ -970,6 +1050,17 @@ class DarkroomApp {
     this.currentRating = record.rating;
     this.currentStatus = record.status;
     this.setMetadataFormFields(record);
+    this.libraryGridController.updatePhotoMetadata(
+      entry.relativePath ?? entry.name,
+      {
+        rating: record.rating,
+        status: record.status,
+        keywords: record.keywords,
+        collections: record.collections,
+        hasEdits: record.hasSidecarOnDisk,
+      },
+      false,
+    );
 
     this.inspectorController.syncSliderUI();
     this.syncRatingFlagUI();
@@ -1035,6 +1126,17 @@ class DarkroomApp {
         if (discoveredCamera) {
           this.filmstripController.setEntryCameraName(idx, discoveredCamera);
         }
+        this.libraryGridController.updatePhotoMetadata(
+          entry.relativePath ?? entry.name,
+          {
+            cameraMake: frame.preview.metadata?.camera_make ?? undefined,
+            cameraModel: frame.preview.metadata?.camera_model ?? undefined,
+            lensModel: frame.preview.metadata?.lens_model ?? undefined,
+            focalLength: frame.preview.metadata?.focal_length ?? undefined,
+            takenTime: frame.preview.metadata?.taken_time ?? undefined,
+          },
+          false,
+        );
         const baselineSharpness =
           frame.preview.metadata?.baseline_sharpness ?? 1.0;
         this.renderer.setBaselineSharpness(baselineSharpness);
@@ -1599,8 +1701,61 @@ class DarkroomApp {
       description,
       creator,
       keywords,
+      collections: existing?.collections,
       hasSidecarOnDisk: existing?.hasSidecarOnDisk ?? false,
     };
+  }
+
+  private loadEntries(entries: PhotoFileEntry[], initialName?: string | null) {
+    this.pageNavController.setMode('darkroom');
+    this.filmstripController.loadPhotos(entries, initialName);
+    this.libraryGridController.setEntries(entries, (name) =>
+      this.loaderService.getPhotoRecord(name),
+    );
+  }
+
+  private applyRatingFromInput(rating: number) {
+    if (this.libraryGridController.getViewMode() === 'grid') {
+      this.libraryGridController.applyBatchRating(rating);
+      return;
+    }
+    this.currentRating = rating;
+    this.syncRatingFlagUI();
+    this.autoSaveSidecar();
+    const active = this.filmstripController.getActiveEntry();
+    if (active) {
+      this.libraryGridController.updatePhotoMetadata(
+        active.relativePath ?? active.name,
+        { rating },
+      );
+    }
+  }
+
+  private toggleFlagFromInput(targetFlag: 'Pick' | 'Reject') {
+    if (this.libraryGridController.getViewMode() === 'grid') {
+      this.libraryGridController.toggleBatchStatus(targetFlag);
+      return;
+    }
+    const nextStatus =
+      this.currentStatus === targetFlag ? 'Unflagged' : targetFlag;
+    this.applyStatusFromInput(nextStatus);
+  }
+
+  private applyStatusFromInput(status: string) {
+    if (this.libraryGridController.getViewMode() === 'grid') {
+      this.libraryGridController.applyBatchStatus(status);
+      return;
+    }
+    this.currentStatus = status;
+    this.syncRatingFlagUI();
+    this.autoSaveSidecar();
+    const active = this.filmstripController.getActiveEntry();
+    if (active) {
+      this.libraryGridController.updatePhotoMetadata(
+        active.relativePath ?? active.name,
+        { status },
+      );
+    }
   }
 
   private async saveActivePhotoState(entry: PhotoFileEntry) {
@@ -1613,6 +1768,14 @@ class DarkroomApp {
     );
     if (saved) {
       this.updateSidecarStatusBadge(true);
+      this.libraryGridController.updatePhotoMetadata(
+        entry.relativePath ?? entry.name,
+        {
+          hasEdits: true,
+          keywords: record.keywords,
+        },
+        false,
+      );
     }
   }
 
