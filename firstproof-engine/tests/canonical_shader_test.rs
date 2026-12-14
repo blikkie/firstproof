@@ -1,4 +1,9 @@
-use firstproof_engine::shader::{canonical_wgsl, compile_to_glsl, compile_to_msl};
+use firstproof_engine::shader::{
+    canonical_wgsl, compile_to_desktop_glsl, compile_to_gles_glsl, compile_to_glsl, compile_to_msl,
+    SHADER_SAMPLER_CURVE_MASTER, SHADER_SAMPLER_CURVE_RGB, SHADER_SAMPLER_GAIN_MAP,
+    SHADER_SAMPLER_LUT_3D, SHADER_SAMPLER_PROOF_LUT, SHADER_SAMPLER_TEXTURE,
+    SHADER_UNIFORM_BLOCK_NAME,
+};
 
 #[test]
 fn test_canonical_wgsl_cross_compilation() {
@@ -76,4 +81,27 @@ fn test_canonical_wgsl_cross_compilation() {
     let glsl_agx_pos = glsl_body.find("agxToneMapVivid").unwrap();
     let glsl_gamma_pos = glsl_body.find("linearToSrgbGamma3").expect("Missing linearToSrgbGamma3 in GLSL");
     assert!(glsl_agx_pos < glsl_gamma_pos, "GLSL agxToneMapVivid must precede linearToSrgbGamma3");
+}
+
+#[test]
+fn test_linux_gles_and_desktop_glsl_variants() {
+    let gles = compile_to_gles_glsl().expect("Failed to compile canonical WGSL to GLES 300");
+    assert!(gles.contains("#version 300 es"), "GLES shader must start with #version 300 es");
+    assert!(gles.contains(SHADER_UNIFORM_BLOCK_NAME), "GLES shader must contain uniform block name");
+
+    let desktop = compile_to_desktop_glsl().expect("Failed to compile canonical WGSL to Desktop GL 330");
+    assert!(desktop.contains("#version 330 core"), "Desktop shader must start with #version 330 core");
+    assert!(desktop.contains(SHADER_UNIFORM_BLOCK_NAME), "Desktop shader must contain uniform block name");
+
+    for sampler in [
+        SHADER_SAMPLER_TEXTURE,
+        SHADER_SAMPLER_LUT_3D,
+        SHADER_SAMPLER_CURVE_MASTER,
+        SHADER_SAMPLER_CURVE_RGB,
+        SHADER_SAMPLER_GAIN_MAP,
+        SHADER_SAMPLER_PROOF_LUT,
+    ] {
+        assert!(gles.contains(sampler), "GLES shader missing sampler {sampler}");
+        assert!(desktop.contains(sampler), "Desktop shader missing sampler {sampler}");
+    }
 }

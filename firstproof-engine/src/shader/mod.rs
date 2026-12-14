@@ -17,6 +17,15 @@ pub use uniforms::{
     SHADER_UNIFORMS_FIELD_COUNT,
 };
 
+/// Canonical Naga-emitted GLSL uniform block and sampler names for the darkroom fragment shader.
+pub const SHADER_UNIFORM_BLOCK_NAME: &str = "ShaderUniforms_block_0Fragment";
+pub const SHADER_SAMPLER_TEXTURE: &str = "_group_0_binding_1_fs";
+pub const SHADER_SAMPLER_LUT_3D: &str = "_group_0_binding_3_fs";
+pub const SHADER_SAMPLER_CURVE_MASTER: &str = "_group_0_binding_5_fs";
+pub const SHADER_SAMPLER_CURVE_RGB: &str = "_group_0_binding_6_fs";
+pub const SHADER_SAMPLER_GAIN_MAP: &str = "_group_0_binding_8_fs";
+pub const SHADER_SAMPLER_PROOF_LUT: &str = "_group_0_binding_11_fs";
+
 /// Error during shader parsing, validation, or cross-compilation.
 #[derive(Debug, Clone)]
 pub enum ShaderError {
@@ -240,14 +249,13 @@ pub fn compile_to_msl() -> Result<String, ShaderError> {
     Ok(msl_out)
 }
 
-/// Compiles canonical WGSL to GLSL 300 ES fragment shader for WebGL 2 web darkroom rendering.
-pub fn compile_to_glsl() -> Result<String, ShaderError> {
+fn compile_darkroom_glsl_with_version(version: glsl::Version) -> Result<String, ShaderError> {
     let source = canonical_wgsl();
     let module = wgsl::parse_str(source).map_err(|e| ShaderError::Parse(e.emit_to_string(source)))?;
-    
+
     let mut validator = Validator::new(ValidationFlags::all(), Capabilities::all());
     let info = validator.validate(&module).map_err(|e| ShaderError::Validation(e.emit_to_string(source)))?;
-    
+
     let mut glsl_binding_map = BTreeMap::new();
     glsl_binding_map.insert(naga::ResourceBinding { group: 0, binding: 0 }, 0); // UBO
     glsl_binding_map.insert(naga::ResourceBinding { group: 0, binding: 1 }, 0); // texture 0
@@ -256,19 +264,19 @@ pub fn compile_to_glsl() -> Result<String, ShaderError> {
     glsl_binding_map.insert(naga::ResourceBinding { group: 0, binding: 6 }, 3); // rgb curve 3
     glsl_binding_map.insert(naga::ResourceBinding { group: 0, binding: 8 }, 4); // gain map 4
     glsl_binding_map.insert(naga::ResourceBinding { group: 0, binding: 11 }, 5); // proof lut 5
-    
+
     let glsl_options = glsl::Options {
-        version: glsl::Version::Embedded { version: 300, is_webgl: true },
+        version,
         binding_map: glsl_binding_map,
         ..Default::default()
     };
-    
+
     let pipeline_options = glsl::PipelineOptions {
         shader_stage: naga::ShaderStage::Fragment,
         entry_point: "fragmentShader".to_string(),
         multiview: None,
     };
-    
+
     let mut glsl_out = String::new();
     let mut glsl_writer = glsl::Writer::new(
         &mut glsl_out,
@@ -278,9 +286,30 @@ pub fn compile_to_glsl() -> Result<String, ShaderError> {
         &pipeline_options,
         naga::proc::BoundsCheckPolicies::default(),
     ).map_err(|e| ShaderError::Glsl(e.to_string()))?;
-    
+
     glsl_writer.write().map_err(|e| ShaderError::Glsl(e.to_string()))?;
     Ok(glsl_out)
+}
+
+/// Compiles canonical WGSL to GLSL 300 ES fragment shader for WebGL 2 web darkroom rendering.
+pub fn compile_to_glsl() -> Result<String, ShaderError> {
+    compile_darkroom_glsl_with_version(glsl::Version::Embedded {
+        version: 300,
+        is_webgl: true,
+    })
+}
+
+/// Compiles canonical WGSL to native OpenGL ES 3.0 GLSL fragment shader (Linux/Android).
+pub fn compile_to_gles_glsl() -> Result<String, ShaderError> {
+    compile_darkroom_glsl_with_version(glsl::Version::Embedded {
+        version: 300,
+        is_webgl: false,
+    })
+}
+
+/// Compiles canonical WGSL to Desktop OpenGL 3.3 Core GLSL fragment shader (Linux fallback).
+pub fn compile_to_desktop_glsl() -> Result<String, ShaderError> {
+    compile_darkroom_glsl_with_version(glsl::Version::Desktop(330))
 }
 
 /// Compiles canonical viewfinder WGSL to GLSL ES 300 fragment shader.

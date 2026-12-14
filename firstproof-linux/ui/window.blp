@@ -1,0 +1,196 @@
+using Gtk 4.0;
+using Adw 1;
+
+Adw.ApplicationWindow main_window {
+  title: "First Proof";
+  default-width: 1440;
+  default-height: 920;
+  width-request: 880;
+  height-request: 600;
+
+  content: Adw.ToolbarView {
+    [top]
+    Adw.HeaderBar header_bar {
+      title-widget: Adw.WindowTitle window_title {
+        title: "First Proof";
+        subtitle: "Pure capture. Honest color.";
+      };
+
+      [start]
+      Gtk.Box {
+        orientation: horizontal;
+        spacing: 4;
+
+        Gtk.Button open_photo_btn {
+          icon-name: "document-open-symbolic";
+          tooltip-text: "Open Photo (Ctrl+O)";
+        }
+
+        Gtk.Button open_folder_btn {
+          icon-name: "folder-open-symbolic";
+          tooltip-text: "Open Folder (Ctrl+Shift+O)";
+        }
+
+        Gtk.Separator {
+          orientation: vertical;
+        }
+
+        Gtk.Button prev_photo_btn {
+          icon-name: "go-previous-symbolic";
+          tooltip-text: "Previous Photo (Left)";
+          sensitive: false;
+        }
+
+        Gtk.Button next_photo_btn {
+          icon-name: "go-next-symbolic";
+          tooltip-text: "Next Photo (Right)";
+          sensitive: false;
+        }
+      }
+
+      [end]
+      Gtk.Box {
+        orientation: horizontal;
+        spacing: 4;
+
+        Gtk.Button undo_btn {
+          icon-name: "edit-undo-symbolic";
+          tooltip-text: "Undo (Ctrl+Z)";
+          sensitive: false;
+        }
+
+        Gtk.Button redo_btn {
+          icon-name: "edit-redo-symbolic";
+          tooltip-text: "Redo (Ctrl+Shift+Z)";
+          sensitive: false;
+        }
+
+        Gtk.Separator {
+          orientation: vertical;
+        }
+
+        Gtk.ToggleButton original_toggle {
+          label: "Original";
+          tooltip-text: "Compare Original (\\)";
+        }
+
+        Gtk.ToggleButton crop_toggle {
+          icon-name: "edit-cut-symbolic";
+          tooltip-text: "Crop & Straighten (C)";
+        }
+
+        Gtk.ToggleButton zoom_toggle {
+          label: "Fit";
+          tooltip-text: "Toggle 100% Zoom (Z)";
+        }
+
+        Gtk.ToggleButton inspector_toggle {
+          icon-name: "sidebar-show-right-symbolic";
+          active: true;
+          tooltip-text: "Toggle Develop Inspector";
+        }
+      }
+    }
+
+    content: Adw.OverlaySplitView split_view {
+      sidebar-position: end;
+      min-sidebar-width: 280;
+      max-sidebar-width: 340;
+      sidebar-width-fraction: 0.24;
+      show-sidebar: true;
+      pin-sidebar: true;
+
+      content: Gtk.Stack stage_stack {
+        transition-type: crossfade;
+
+        Gtk.StackPage {
+          name: "empty";
+          child: Adw.StatusPage empty_page {
+            css-classes: ["darkroom-stage"];
+            title: "First Proof";
+            description: "Open a RAW negative or photo folder to begin developing.";
+            icon-name: "camera-photo-symbolic";
+
+            child: Gtk.Box {
+              orientation: horizontal;
+              halign: center;
+              spacing: 12;
+
+              Gtk.Button empty_open_photo_btn {
+                label: "Open Photo";
+                css-classes: ["suggested-action", "pill"];
+              }
+
+              Gtk.Button empty_open_folder_btn {
+                label: "Open Folder";
+                css-classes: ["pill"];
+              }
+            };
+          };
+        }
+
+        Gtk.StackPage {
+          name: "canvas";
+          child: Gtk.Overlay canvas_overlay {
+            css-classes: ["darkroom-stage"];
+
+            child: Gtk.GLArea gl_area {
+              hexpand: true;
+              vexpand: true;
+              auto-render: false;
+              has-depth-buffer: false;
+              has-stencil-buffer: false;
+              focusable: true;
+            };
+
+            [overlay]
+            Gtk.DrawingArea crop_overlay {
+              hexpand: true;
+              vexpand: true;
+              can-target: false;
+            }
+
+            [overlay]
+            Gtk.Box status_pill {
+              halign: start;
+              valign: end;
+              margin-start: 14;
+              margin-bottom: 14;
+              spacing: 10;
+              can-target: false;
+              css-classes: ["darkroom-pill"];
+
+              Gtk.Label status_zoom_label {
+                label: "Fit";
+                css-classes: ["slider-readout"];
+              }
+
+              Gtk.Label status_meta_label {
+                label: "Wayland sRGB";
+              }
+
+              Gtk.Label status_rating_label {
+                label: "";
+              }
+            }
+          };
+        }
+      };
+
+      sidebar: Gtk.ScrolledWindow inspector_scroll {
+        hscrollbar-policy: never;
+        vscrollbar-policy: automatic;
+        css-classes: ["darkroom-inspector"];
+
+        child: Gtk.Box inspector_box {
+          orientation: vertical;
+          spacing: 12;
+          margin-start: 14;
+          margin-end: 14;
+          margin-top: 12;
+          margin-bottom: 18;
+        };
+      };
+    };
+  };
+}

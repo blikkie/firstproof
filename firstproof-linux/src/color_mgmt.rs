@@ -1,0 +1,151 @@
+use std::process::Command;
+
+use firstproof_app_core::DisplayColorInfo;
+use firstproof_core::proof::generate_display_icc_lut_from_bytes;
+use firstproof_core::CubeLutRecord;
+use gtk4::gdk;
+use gtk4::prelude::*;
+
+/// Active Linux display color-management state resolved from GDK/Wayland or X11/colord ICC.
+#[derive(Clone, Debug)]
+pub struct LinuxColorProfileState {
+    pub backend_label: String,
+    pub display_color_info: DisplayColorInfo,
+    pub display_icc_lut: Option<CubeLutRecord>,
+}
+
+impl Default for LinuxColorProfileState {
+    fn default() -> Self {
+        Self {
+            backend_label: "sRGB".to_string(),
+            display_color_info: DisplayColorInfo::default(),
+            display_icc_lut: None,
+        }
+    }
+}
+
+/// Inspects the active display server (Wayland `GdkColorState` vs X11 `_ICC_PROFILE` / `colord`)
+/// and optionally compiles a terminal LittleCMS2 3D LUT when operating under an ICC-profiled X11 display.
+pub fn detect_display_color_state(gl_area: &gtk4::GLArea) -> LinuxColorProfileState {
+    if let Ok(path) = std::env::var("FIRSTPROOF_DISPLAY_ICC") {
+        let trimmed = path.trim();
+        if !trimmed.is_empty() {
+            if let Ok(bytes) = std::fs::read(trimmed) {
+                if let Some(state) = state_from_icc_bytes(trimmed.to_string(), &bytes, "ICC") {
+                    return state;
+                }
+            }
+        }
+    }
+
+    let Some(display) = gdk::Display::default() else {
+        return LinuxColorProfileState::default();
+    };
+
+    let backend_type = display.type_().name();
+    if backend_type.contains("Wayland") {
+        // GTK 4.16+ attaches GdkColorState::srgb() to GL/DMABUF subsurfaces via wp-color-management-v1
+        // when the compositor supports it; keep SDR calibrated by default per First Proof policy.
+        let cs_name = gl_area
+            .display()
+            .type_()
+            .name();
+        let _ = gdk::ColorState::srgb();
+        return LinuxColorProfileState {
+            backend_label: if cs_name.contains("Wayland") {
+                "Wayland sRGB".to_string()
+            } else {
+                "sRGB".to_string()
+            },
+            display_color_info: DisplayColorInfo::default(),
+            display_icc_lut: None,
+        };
+    }
+
+    if backend_type.contains("X11") {
+        if let Some(icc_bytes) = read_x11_root_icc_profile() {
+            if let Some(state) =
+                state_from_icc_bytes("x11:_ICC_PROFILE".to_string(), &icc_bytes, "X11 ICC")
+            {
+                return state;
+            }
+        }
+    }
+
+    LinuxColorProfileState::default()
+}
+
+/// Builds a `LinuxColorProfileState` from raw ICC bytes via LittleCMS2 (`size = 33`).
+pub fn state_from_icc_bytes(
+    source_id: String,
+    icc_bytes: &[u8],
+    prefix: &str,
+) -> Option<LinuxColorProfileState> {
+    let lut = generate_display_icc_lut_from_bytes(icc_bytes, 33).ok()?;
+    let label = format!("{prefix}: {}", lut.title);
+    Some(LinuxColorProfileState {
+        backend_label: label,
+        display_color_info: DisplayColorInfo {
+            is_hdr_capable: false,
+            edr_headroom: 1.0,
+            icc_profile_path: Some(source_id),
+        },
+        display_icc_lut: Some(lut),
+    })
+}
+
+fn read_x11_root_icc_profile() -> Option<Vec<u8>> {
+    let output = Command::new("xprop")
+        .args(["-root", "-notype", "8c", "_ICC_PROFILE"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    parse_xprop_icc_bytes(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// Parses `xprop -root -notype 8c _ICC_PROFILE` numeric byte list into raw ICC bytes.
+pub fn parse_xprop_icc_bytes(xprop_stdout: &str) -> Option<Vec<u8>> {
+    let (_, rhs) = xprop_stdout.split_once('=')?;
+    let mut bytes = Vec::new();
+    for token in rhs.split([',', ' ', '\n', '\r', '\t']) {
+        let t = token.trim();
+        if t.is_empty() {
+            continue;
+        }
+        let val: i32 = t.parse().ok()?;
+        bytes.push((val & 0xFF) as u8);
+    }
+    if bytes.len() >= 128 {
+        Some(bytes)
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_xprop_8c_byte_stream() {
+        let mut fake = "_ICC_PROFILE = ".to_string();
+        for i in 0..130 {
+            if i > 0 {
+                fake.push_str(", ");
+            }
+            fake.push_str(&(i % 256).to_string());
+        }
+        let parsed = parse_xprop_icc_bytes(&fake).expect("valid xprop byte payload");
+        assert_eq!(parsed.len(), 130);
+        assert_eq!(parsed[0], 0);
+        assert_eq!(parsed[129], 129);
+    }
+
+    #[test]
+    fn rejects_short_or_missing_xprop_payload() {
+        assert!(parse_xprop_icc_bytes("_ICC_PROFILE:  not found.").is_none());
+        assert!(parse_xprop_icc_bytes("_ICC_PROFILE = 1, 2, 3").is_none());
+    }
+}

@@ -52,6 +52,7 @@ def check_boundary_anchoring():
         ROOT_DIR / "web" / "src" / "shaders",
         ROOT_DIR / "firstproof-engine" / "src",
         ROOT_DIR / "firstproof-engine" / "shaders",
+        ROOT_DIR / "firstproof-linux" / "src" / "renderer",
         ROOT_DIR / "android" / "app" / "src",
     ]
     pattern = re.compile(r"\+\s*0\.016|\+\s*0\.035|\bbase_?refl\b", re.IGNORECASE)
@@ -124,18 +125,19 @@ def check_no_liquid_glass():
             except Exception as e:
                 violations.append(f"Could not read {path}: {e}")
                 
-    # 2. Web CSS: No backdrop-filter blur
-    web_src = ROOT_DIR / "web" / "src"
-    if web_src.exists():
-        pattern_web = re.compile(r"backdrop-filter:\s*blur")
-        for path in web_src.rglob("*.css"):
-            try:
-                content = path.read_text(encoding="utf-8")
-                for idx, line in enumerate(content.splitlines(), start=1):
-                    if pattern_web.search(line):
-                        violations.append(f"{path.relative_to(ROOT_DIR)}:{idx} -> Web backdrop-filter blur violates darkroom matte slate standard: {line.strip()}")
-            except Exception as e:
-                violations.append(f"Could not read {path}: {e}")
+    # 2. Web & Linux CSS: No backdrop-filter blur
+    for css_dir in (ROOT_DIR / "web" / "src", ROOT_DIR / "firstproof-linux" / "ui"):
+        if css_dir.exists():
+            pattern_web = re.compile(r"backdrop-filter:\s*blur")
+            for path in css_dir.rglob("*.css"):
+                try:
+                    content = path.read_text(encoding="utf-8")
+                    for idx, line in enumerate(content.splitlines(), start=1):
+                        if pattern_web.search(line):
+                            rel = path.relative_to(ROOT_DIR)
+                            violations.append(f"{rel}:{idx} -> backdrop-filter blur violates darkroom matte slate standard: {line.strip()}")
+                except Exception as e:
+                    violations.append(f"Could not read {path}: {e}")
                 
     return violations
 
@@ -550,7 +552,7 @@ def check_swift_and_rust_file_size_budgets():
         "firstproof-core/src/color/dcp.rs": 835,
         "firstproof-core/src/lut.rs": 719,
     }
-    for crate in ("firstproof-engine", "firstproof-app-core", "firstproof-core", "firstproof-wasm"):
+    for crate in ("firstproof-engine", "firstproof-app-core", "firstproof-core", "firstproof-wasm", "firstproof-linux"):
         src_root = ROOT_DIR / crate / "src"
         if not src_root.exists():
             continue

@@ -78,6 +78,7 @@ RUN_UNIFFI=0
 RUN_WEB=0
 RUN_SWIFT=0
 RUN_ANDROID=0
+RUN_LINUX=0
 RUN_BUILD=0
 
 if [[ "$MODE_ALL" -eq 1 ]]; then
@@ -89,6 +90,7 @@ if [[ "$MODE_ALL" -eq 1 ]]; then
     RUN_WEB=1
     RUN_SWIFT=1
     RUN_ANDROID=1
+    RUN_LINUX=1
     RUN_BUILD=1
 else
     # Scope to pending working tree when dirty so unpushed commits don't pollute selective runs
@@ -107,7 +109,7 @@ else
 
     if [[ -z "$CHANGED_FILES" ]]; then
         echo "ℹ️  No changes detected; running full sensor suite across all tracks."
-        RUN_RUST=1; RUN_WASM=1; RUN_WASM_WEB=1; RUN_UNIFFI=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_BUILD=1
+        RUN_RUST=1; RUN_WASM=1; RUN_WASM_WEB=1; RUN_UNIFFI=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_LINUX=1; RUN_BUILD=1
     else
         HAS_UNRECOGNIZED=0
 
@@ -117,17 +119,18 @@ else
 
             # Root scripts, CI, or Makefile trigger all tracks
             if [[ "$file" =~ ^scripts/ || "$file" =~ ^\.github/ || "$file" == "Makefile" || "$file" == ".pre-commit-config.yaml" ]]; then
-                RUN_RUST=1; RUN_WASM=1; RUN_WASM_WEB=1; RUN_UNIFFI=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_BUILD=1
+                RUN_RUST=1; RUN_WASM=1; RUN_WASM_WEB=1; RUN_UNIFFI=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_LINUX=1; RUN_BUILD=1
                 MATCHED=1
             fi
             # Shared shaders trigger all rendering and WASM tracks
             if [[ "$file" =~ shaders/ || "$file" =~ \.metal$ ]]; then
-                RUN_RUST=1; RUN_WASM=1; RUN_WASM_WEB=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_BUILD=1
+                RUN_RUST=1; RUN_WASM=1; RUN_WASM_WEB=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_LINUX=1; RUN_BUILD=1
                 MATCHED=1
             fi
             # Rust core, app-core, engine, CLI, or workspace configs (UniFFI/settings affect Swift & Android)
             if [[ "$file" =~ ^firstproof-core/ || "$file" =~ ^firstproof-app-core/ || "$file" =~ ^firstproof-engine/ || "$file" =~ ^firstproof-cli/ || "$file" =~ ^Cargo\.(toml|lock)$ || "$file" == "deny.toml" ]]; then
                 RUN_RUST=1
+                RUN_LINUX=1
                 MATCHED=1
                 if [[ "$file" =~ ^firstproof-engine/ || "$file" =~ ^firstproof-app-core/ ]]; then
                     RUN_WASM=1
@@ -139,6 +142,11 @@ else
                     RUN_SWIFT=1
                     RUN_ANDROID=1
                 fi
+            fi
+            # Linux native GTK4 client
+            if [[ "$file" =~ ^firstproof-linux/ ]]; then
+                RUN_LINUX=1
+                MATCHED=1
             fi
             # WASM spans Rust, Node, Web WASM bundle, and Web tracks
             if [[ "$file" =~ ^firstproof-wasm/ ]]; then
@@ -177,10 +185,10 @@ else
 
         # Safety fallback: unrecognized code/config files outside known rules trigger everything
         if [[ "$HAS_UNRECOGNIZED" -eq 1 ]]; then
-            RUN_RUST=1; RUN_WASM=1; RUN_WASM_WEB=1; RUN_UNIFFI=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_BUILD=1
+            RUN_RUST=1; RUN_WASM=1; RUN_WASM_WEB=1; RUN_UNIFFI=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_LINUX=1; RUN_BUILD=1
         fi
 
-        if [[ "$RUN_RUST" -eq 0 && "$RUN_WEB" -eq 0 && "$RUN_SWIFT" -eq 0 && "$RUN_ANDROID" -eq 0 ]]; then
+        if [[ "$RUN_RUST" -eq 0 && "$RUN_WEB" -eq 0 && "$RUN_SWIFT" -eq 0 && "$RUN_ANDROID" -eq 0 && "$RUN_LINUX" -eq 0 ]]; then
             echo "ℹ️  Docs/metadata-only change detected; skipping toolchain tracks."
         else
             echo "ℹ️  Path-aware selective verification:"
@@ -188,17 +196,19 @@ else
             [[ "$RUN_WEB" -eq 1 ]]     && echo "    • Web Track:     Active" || echo "    • Web Track:     Skipped (no changes)"
             [[ "$RUN_SWIFT" -eq 1 ]]   && echo "    • Swift Track:   Active" || echo "    • Swift Track:   Skipped (no changes)"
             [[ "$RUN_ANDROID" -eq 1 ]] && echo "    • Android Track: Active" || echo "    • Android Track: Skipped (no changes)"
+            [[ "$RUN_LINUX" -eq 1 ]]   && echo "    • Linux Track:   Active" || echo "    • Linux Track:   Skipped (no changes)"
         fi
     fi
 fi
 
-# Step 2: Concurrent Multi-Toolchain Execution (Rust, Web, Swift, Android)
+# Step 2: Concurrent Multi-Toolchain Execution (Rust, Web, Swift, Android, Linux)
 PID_RUST=""
 PID_WEB=""
 PID_SWIFT=""
 PID_ANDROID=""
+PID_LINUX=""
 
-if [[ "$RUN_RUST" -eq 1 || "$RUN_WEB" -eq 1 || "$RUN_SWIFT" -eq 1 || "$RUN_ANDROID" -eq 1 ]]; then
+if [[ "$RUN_RUST" -eq 1 || "$RUN_WEB" -eq 1 || "$RUN_SWIFT" -eq 1 || "$RUN_ANDROID" -eq 1 || "$RUN_LINUX" -eq 1 ]]; then
     echo "==> [2/4] Running Concurrent Verification Tracks..."
 
     TMP_DIR="$(mktemp -d /tmp/firstproof_check_XXXXXX)"
@@ -224,14 +234,14 @@ if [[ "$RUN_RUST" -eq 1 || "$RUN_WEB" -eq 1 || "$RUN_SWIFT" -eq 1 || "$RUN_ANDRO
                 echo "    [Rust] Running license compliance gate..."
                 cargo deny check licenses
             fi
-            echo "    [Rust] Running workspace tests..."
-            cargo test --workspace --quiet
+            echo "    [Rust] Running default-member tests..."
+            cargo test --quiet
             echo "    [Rust] Verifying canonical shader sync across Metal, WebGL, and WebGPU..."
             cargo run -p firstproof-core --bin firstproof-cli -- shaders --check
             echo "    [MCP] Running Model Context Protocol integration test..."
             "$PYTHON" tools/mcp/test_mcp.py
             echo "    [Rust] Running Clippy linter..."
-            cargo clippy --workspace --all-targets -- -D warnings
+            cargo clippy --all-targets -- -D warnings
             if [[ "$RUN_UNIFFI" -eq 1 ]]; then
                 echo "    [Rust] Verifying UniFFI scaffolding & Swift binding generation..."
                 cargo check -p firstproof-app-core --features uniffi --quiet
@@ -324,6 +334,24 @@ if [[ "$RUN_RUST" -eq 1 || "$RUN_WEB" -eq 1 || "$RUN_SWIFT" -eq 1 || "$RUN_ANDRO
         fi
     fi
 
+    # --- Track E: Linux GTK4 Native Darkroom & Mesa llvmpipe Parity ---
+    if [[ "$RUN_LINUX" -eq 1 && "$(uname)" == "Linux" ]]; then
+        if pkg-config --exists gtk4 libadwaita-1 && command -v blueprint-compiler >/dev/null 2>&1; then
+            (
+                T_START=$(date +%s)
+                echo "    [Linux] Running GTK4 & Mesa llvmpipe EGL parity tests..."
+                LIBGL_ALWAYS_SOFTWARE=1 cargo test -p firstproof-linux --quiet
+                echo "    [Linux] Running Clippy linter..."
+                cargo clippy -p firstproof-linux --all-targets -- -D warnings
+                echo "    ✅ [Linux Track] Passed cleanly"
+                echo $(( $(date +%s) - T_START )) > "$TMP_DIR/linux.time"
+            ) > "$TMP_DIR/linux.log" 2>&1 &
+            PID_LINUX=$!
+        else
+            echo "⚠️  [Linux Track] GTK4/libadwaita/blueprint-compiler not found; skipping Linux track."
+        fi
+    fi
+
     FAILED=0
 
     collect_track() {
@@ -352,6 +380,7 @@ if [[ "$RUN_RUST" -eq 1 || "$RUN_WEB" -eq 1 || "$RUN_SWIFT" -eq 1 || "$RUN_ANDRO
     collect_track "${PID_WEB:-}"     "Web Track"     "$TMP_DIR/web.log"     "$TMP_DIR/web.time"
     collect_track "${PID_SWIFT:-}"   "Swift Track"   "$TMP_DIR/swift.log"   "$TMP_DIR/swift.time"
     collect_track "${PID_ANDROID:-}" "Android Track" "$TMP_DIR/android.log" "$TMP_DIR/android.time"
+    collect_track "${PID_LINUX:-}"   "Linux Track"   "$TMP_DIR/linux.log"   "$TMP_DIR/linux.time"
 
     if [[ "$FAILED" -ne 0 ]]; then
         echo "========================================================"

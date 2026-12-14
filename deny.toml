@@ -27,6 +27,7 @@ allow = [
     "0BSD",
     "Unicode-3.0",
     "Unlicense",
+    "ISC",
 ]
 confidence-threshold = 0.8
 

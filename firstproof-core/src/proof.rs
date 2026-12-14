@@ -394,3 +394,111 @@ pub fn generate_soft_proof_lut(
         data_rgba32f: rgba32f,
     })
 }
+
+/// Generates a terminal 3D display-calibration LUT from raw display ICC profile bytes (e.g. X11 `_ICC_PROFILE` or colord).
+///
+/// The darkroom fragment shader (`darkroom.wgsl`) evaluates `u_proof_lut` in Linear sRGB immediately prior to
+/// terminal `linearToSrgbGamma3`. We therefore convert Linear sRGB -> display ICC in LittleCMS2 (16-bit precision)
+/// and linearize the display-encoded result via `srgb_gamma_to_linear` so terminal sRGB encoding yields the exact
+/// ICC-calibrated display signal while preserving `0.0 -> 0.0` and `1.0 -> 1.0`.
+pub fn generate_display_icc_lut_from_bytes(icc_bytes: &[u8], size: u32) -> Result<CubeLutRecord, String> {
+    let size = (size as usize).clamp(17, 65);
+    let total_points = size * size * size;
+
+    let display_prof = lcms2::Profile::new_icc(icc_bytes)
+        .map_err(|e| format!("Failed to parse display ICC profile bytes: {:?}", e))?;
+    if display_prof.color_space() != lcms2::ColorSpaceSignature::RgbData {
+        return Err(format!(
+            "Unsupported display ICC color space: {:?}",
+            display_prof.color_space()
+        ));
+    }
+
+    let profile_title = display_prof
+        .info(lcms2::InfoType::Description, lcms2::Locale::none())
+        .unwrap_or_else(|| "Display ICC".to_string());
+
+    let in_prof = create_linear_rgb_profile(false)?;
+    let transform = lcms2::Transform::<[u16; 3], [u16; 3]>::new(
+        &in_prof,
+        lcms2::PixelFormat::RGB_16,
+        &display_prof,
+        lcms2::PixelFormat::RGB_16,
+        lcms2::Intent::RelativeColorimetric,
+    )
+    .map_err(|e| format!("Failed to create display ICC LittleCMS2 transform: {:?}", e))?;
+
+    let mut grid_in = Vec::with_capacity(total_points);
+    let denom = (size - 1) as f64;
+    for b in 0..size {
+        let bv = ((b as f64 / denom) * 65535.0).round() as u16;
+        for g in 0..size {
+            let gv = ((g as f64 / denom) * 65535.0).round() as u16;
+            for r in 0..size {
+                let rv = ((r as f64 / denom) * 65535.0).round() as u16;
+                grid_in.push([rv, gv, bv]);
+            }
+        }
+    }
+
+    let mut out_16 = vec![[0u16; 3]; total_points];
+    transform.transform_pixels(&grid_in, &mut out_16);
+
+    let mut rgba32f = Vec::with_capacity(total_points * 16);
+    for px in out_16 {
+        let r = firstproof_engine::srgb_gamma_to_linear((px[0] as f32 / 65535.0).clamp(0.0, 1.0));
+        let g = firstproof_engine::srgb_gamma_to_linear((px[1] as f32 / 65535.0).clamp(0.0, 1.0));
+        let b = firstproof_engine::srgb_gamma_to_linear((px[2] as f32 / 65535.0).clamp(0.0, 1.0));
+        rgba32f.extend_from_slice(&r.to_le_bytes());
+        rgba32f.extend_from_slice(&g.to_le_bytes());
+        rgba32f.extend_from_slice(&b.to_le_bytes());
+        rgba32f.extend_from_slice(&1.0f32.to_le_bytes());
+    }
+
+    Ok(CubeLutRecord {
+        title: profile_title,
+        size: size as u32,
+        data_rgba32f: rgba32f,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn display_icc_lut_srgb_identity_and_boundary_anchors() {
+        let srgb_icc = lcms2::Profile::new_srgb()
+            .icc()
+            .expect("serialize sRGB profile");
+        let lut = generate_display_icc_lut_from_bytes(&srgb_icc, 17).expect("generate LUT");
+        assert_eq!(lut.size, 17);
+        assert_eq!(lut.data_rgba32f.len(), 17 * 17 * 17 * 16);
+
+        let read_rgba = |idx: usize| -> [f32; 4] {
+            let base = idx * 16;
+            [
+                f32::from_le_bytes(lut.data_rgba32f[base..base + 4].try_into().unwrap()),
+                f32::from_le_bytes(lut.data_rgba32f[base + 4..base + 8].try_into().unwrap()),
+                f32::from_le_bytes(lut.data_rgba32f[base + 8..base + 12].try_into().unwrap()),
+                f32::from_le_bytes(lut.data_rgba32f[base + 12..base + 16].try_into().unwrap()),
+            ]
+        };
+
+        let zero = read_rgba(0);
+        assert!(zero[0].abs() < 1e-4 && zero[1].abs() < 1e-4 && zero[2].abs() < 1e-4);
+        assert_eq!(zero[3], 1.0);
+
+        let last = 17 * 17 * 17 - 1;
+        let one = read_rgba(last);
+        assert!((one[0] - 1.0).abs() < 1e-3 && (one[1] - 1.0).abs() < 1e-3 && (one[2] - 1.0).abs() < 1e-3);
+        assert_eq!(one[3], 1.0);
+
+        // Mid-grey point (index 8,8,8 -> 0.5)
+        let mid_idx = 8 * 17 * 17 + 8 * 17 + 8;
+        let mid = read_rgba(mid_idx);
+        assert!((mid[0] - 0.5).abs() < 2e-3);
+        assert!((mid[1] - 0.5).abs() < 2e-3);
+        assert!((mid[2] - 0.5).abs() < 2e-3);
+    }
+}

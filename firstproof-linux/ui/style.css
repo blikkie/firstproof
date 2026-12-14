@@ -1,0 +1,69 @@
+window,
+.darkroom-stage {
+  background-color: #181818;
+  color: #d8d8d8;
+}
+
+headerbar {
+  background-color: #1e1e1e;
+  color: #e0e0e0;
+  border-bottom: 1px solid #2b2b2b;
+  box-shadow: none;
+}
+
+.darkroom-inspector {
+  background-color: #1e1e1e;
+  color: #d6d6d6;
+  border-left: 1px solid #2b2b2b;
+}
+
+.inspector-section-title {
+  color: #8c8c8c;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  margin-top: 8px;
+  margin-bottom: 2px;
+}
+
+.slider-name {
+  color: #d0d0d0;
+  font-size: 12px;
+}
+
+.slider-readout {
+  color: #b4b4b4;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.darkroom-pill {
+  background-color: #1e1e1e;
+  color: #cfcfcf;
+  border: 1px solid #2f2f2f;
+  border-radius: 4px;
+  padding: 4px 10px;
+  font-size: 11px;
+}
+
+scale {
+  padding: 6px 0;
+}
+
+scale trough {
+  min-height: 3px;
+  background-color: #323232;
+}
+
+scale highlight {
+  background-color: #8c8c8c;
+}
+
+scale slider {
+  min-width: 12px;
+  min-height: 12px;
+  margin: -5px;
+  background-color: #dcdcdc;
+  border: 1px solid #181818;
+  box-shadow: none;
+}

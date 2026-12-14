@@ -1,0 +1,23 @@
+[package]
+name = "firstproof-linux"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+firstproof-engine = { path = "../firstproof-engine" }
+firstproof-core = { path = "../firstproof-core" }
+firstproof-app-core = { path = "../firstproof-app-core" }
+gtk4 = { version = "0.9", features = ["v4_16"] }
+libadwaita = { version = "0.7", features = ["v1_6"] }
+glow = "0.16"
+libloading = "0.8"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "tiff", "webp"] }
+
+[dev-dependencies]
+khronos-egl = { version = "6", features = ["dynamic"] }

@@ -1,4 +1,4 @@
-.PHONY: all check check-all check-uniffi anti-slop build-core build-bridge build-app build-wasm build-web-app build-web dev-web lint-web test-web clean clean-android clean-web test test-swift test-all test-parity test-calibration run bundle build-cli package-dmg package-cli package harvest-hardware venv setup-hooks build-android-bridge build-android-core build-android install-android run-android test-android
+.PHONY: all check check-all check-uniffi anti-slop build-core build-bridge build-app build-linux run-linux test-linux build-wasm build-web-app build-web dev-web lint-web test-web clean clean-android clean-web test test-swift test-all test-parity test-calibration run bundle build-cli package-dmg package-cli package harvest-hardware venv setup-hooks build-android-bridge build-android-core build-android install-android run-android test-android
 
 ARCH := $(shell uname -m)
 UNAME_S := $(shell uname -s)
@@ -130,11 +130,20 @@ test-swift:
 	swift test --package-path FirstProofApp
 
 test-all:
-	GIT_CONFIG_GLOBAL=/dev/null cargo test --workspace
+	GIT_CONFIG_GLOBAL=/dev/null cargo test
 	GIT_CONFIG_GLOBAL=/dev/null cargo check -p firstproof-wasm --target wasm32-unknown-unknown
 	cd firstproof-wasm && wasm-pack build --target web --out-dir pkg
 	cd firstproof-wasm && wasm-pack build --target nodejs --out-dir pkg-node
 	node firstproof-wasm/test_wasm.js
+
+build-linux:
+	cargo build -p firstproof-linux
+
+run-linux:
+	cargo run -p firstproof-linux
+
+test-linux:
+	LIBGL_ALWAYS_SOFTWARE=1 cargo test -p firstproof-linux
 
 build-wasm:
 	cd firstproof-wasm && wasm-pack build --target web --out-dir pkg
