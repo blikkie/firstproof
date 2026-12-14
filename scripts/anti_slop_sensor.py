@@ -550,7 +550,7 @@ def check_swift_and_rust_file_size_budgets():
         "firstproof-core/src/color/dcp.rs": 835,
         "firstproof-core/src/lut.rs": 719,
     }
-    for crate in ("firstproof-engine", "firstproof-core", "firstproof-wasm"):
+    for crate in ("firstproof-engine", "firstproof-app-core", "firstproof-core", "firstproof-wasm"):
         src_root = ROOT_DIR / crate / "src"
         if not src_root.exists():
             continue

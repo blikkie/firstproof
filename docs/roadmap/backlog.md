@@ -9,7 +9,7 @@ This document strictly tracks pending and deferred features calibrated against o
 ## Immediate Next Up
 *Active focus is on the shared Rust app core (`firstproof-app-core`), the native Linux desktop darkroom (`firstproof-linux`), the Web darkroom, and the macOS desktop darkroom (with Android darkroom/grid adoption sequenced immediately after the Linux vertical slice; Android Camera Mode Milestone 6 / Foldables and macOS notarization remain paused under **Deferred / On Hold** below).*
 
-1. **Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (Waves 1–8)** — Audited `schema.rs` normalized `[0.0, 1.0]` sliders, canonical 368-byte `ShaderUniformsRaw`, pure-Rust `firstproof-app-core` (Darkroom Loupe + Contact Sheet Grid/Library), early Web adoption (encompassing Story 5.7 in Wave 3), native GTK 4 + libadwaita Linux client, post-Linux Android darkroom/grid parity, incremental macOS adoption, and Phase 2 `wgpu` renderer (see [native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md) and [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md)).
+1. **Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (Waves 3–8)** — Early Web adoption on `firstproof-app-core` (encompassing Story 5.7 in Wave 3), native GTK 4 + libadwaita Linux client (Waves 4–5), post-Linux Android darkroom/grid parity (Wave 6), incremental macOS adoption (Wave 7), and Phase 2 `wgpu` renderer (Wave 8) (see [native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md) and [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md)).
 2. **Story 5.2: Light-Touch Video Cataloging & Metadata Ingestion** — Chronological mixed-media indexing, AVKit playback, non-destructive `.xmp` culling sidecars, and external NLE handoff.
 3. **Story 5.4: Cross-Platform Offline Search, Geotagging & Face Clustering** — Time-proximity geotagging, offline Rust object search, archival map view, and MWG/IPTC face regions.
 4. **Story 5.5: Optical Notch & Spectral Illuminant Modeling** — Virtual didymium/FL-D optical filters and narrow-band hue de-spiking for gas-discharge lighting.
@@ -95,17 +95,8 @@ This document strictly tracks pending and deferred features calibrated against o
 ### Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core
 *Architecture & decisions governed by [native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md) and [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md).*
 
-- **Wave 1 — Ergonomic Slider Baseline Audit, Typed `schema.rs`, `ShaderUniformsRaw` & macOS CI Gate**:
-  - Audit `FirstProofApp` (macOS) slider ranges, steps, defaults, and non-linear throw curves as the ergonomic source of truth.
-  - Upgrade `firstproof-engine/src/schema.rs` with typed `AdjustmentId`, exhaustive `EditSettings::get_scalar`/`set_scalar` accessors, normalized `[0.0, 1.0]` track mapping, `default_norm()`, `ScaleMode` variants (`Linear`, `Mired`, `Logarithmic`/`Power`, `SymmetricPower`), separated UI soft throw vs. canonical hard clamp, and automated property tests (100% scalar coverage, boundary anchoring, monotonicity, default round-trip, `NaN`/bounds sanitization).
-  - Add 368-byte `#[repr(C)] ShaderUniformsRaw` with compile/unit-test verification against Naga-parsed `types.wgsl` field offsets.
-  - Add `.github/workflows/ci-macos.yml` (`macos-15`) and local `uniffi-bindgen generate --language swift` smoke checks.
-- **Wave 2 — Pure-Rust `firstproof-app-core` Crate**:
-  - Create a pure-Rust, zero-SQLite, zero-`std::fs`, WASM- and UniFFI-ready workspace crate containing:
-    - `DarkroomSession`: canonical `EditSettings`, normalized `[0.0, 1.0]` scrub coalescing (`BeginScrub`/`UpdateScrub`/`CommitScrub`), undo/redo stack, `\` before/after toggle, copy/paste edit recipes.
-    - `ViewportController`: zoom/pan/fit/100% camera state and stationary full-canvas crop/straighten/perspective hit-testing returning declarative normalized overlay primitives.
-    - `LibrarySession` & `GridController`: scope/filtering, precomputed sidebar badge counts (`1★`–`5★`, Picks, Rejects), multi-selection, column-aware `move_selection`, batch culling/edits, 1000-step album drag-reorder math, Story 5.8-ready essay block support, virtualized row/index diff projections, and 2×2 binned RAW lookahead prefetching.
-    - `PlatformHost` / `Effect` contracts and `StoragePaths` (macOS, Linux strict XDG, Windows AppData, and portable `<volume>/.firstproof/catalog.db`).
+> **Completed Waves**: Waves 1–2 (Ergonomic Slider Audit, Typed `schema.rs`, `ShaderUniformsRaw`, macOS/UniFFI CI Gates, and `firstproof-app-core` Shared Crate) have been archived to [completed.md](completed.md#13-epic-18-native-linux-darkroom-gtk-4--shared-cross-desktop-app-core-in-progress--waves-12-complete).
+
 - **Wave 3 — Early Web Adopter (`firstproof-wasm` + Story 5.7 Contact Sheet Grid)**:
   - Expose `firstproof-app-core` via `firstproof-wasm`, migrate Web develop sliders to `[0.0, 1.0]` normalized Rust tracks (zero hardcoded HTML/TS slider bounds), and ship Story 5.7 (*Contact Sheet Grid & Library Drawer*) directly on `LibrarySession` / `GridController`.
 - **Wave 4 — Native Linux Vertical Slice (`firstproof-linux`, GTK 4 + libadwaita + `GtkGLArea`)**:

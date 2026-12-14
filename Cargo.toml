@@ -3,6 +3,13 @@ members = [
     "firstproof-core",
     "firstproof-wasm",
     "firstproof-engine",
+    "firstproof-app-core",
+]
+default-members = [
+    "firstproof-engine",
+    "firstproof-app-core",
+    "firstproof-core",
+    "firstproof-wasm",
 ]
 resolver = "2"
 
@@ -31,6 +38,9 @@ type_complexity = "allow"
 opt-level = 2
 
 [profile.dev.package.firstproof-engine]
+opt-level = 2
+
+[profile.dev.package.firstproof-app-core]
 opt-level = 2
 
 [profile.dev.package.rawler]

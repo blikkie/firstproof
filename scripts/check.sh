@@ -125,14 +125,14 @@ else
                 RUN_RUST=1; RUN_WASM=1; RUN_WASM_WEB=1; RUN_WEB=1; RUN_SWIFT=1; RUN_ANDROID=1; RUN_BUILD=1
                 MATCHED=1
             fi
-            # Rust core, engine, CLI, or workspace configs (UniFFI/settings affect Swift & Android)
-            if [[ "$file" =~ ^firstproof-core/ || "$file" =~ ^firstproof-engine/ || "$file" =~ ^firstproof-cli/ || "$file" =~ ^Cargo\.(toml|lock)$ || "$file" == "deny.toml" ]]; then
+            # Rust core, app-core, engine, CLI, or workspace configs (UniFFI/settings affect Swift & Android)
+            if [[ "$file" =~ ^firstproof-core/ || "$file" =~ ^firstproof-app-core/ || "$file" =~ ^firstproof-engine/ || "$file" =~ ^firstproof-cli/ || "$file" =~ ^Cargo\.(toml|lock)$ || "$file" == "deny.toml" ]]; then
                 RUN_RUST=1
                 MATCHED=1
-                if [[ "$file" =~ ^firstproof-engine/ ]]; then
+                if [[ "$file" =~ ^firstproof-engine/ || "$file" =~ ^firstproof-app-core/ ]]; then
                     RUN_WASM=1
                 fi
-                if [[ "$file" =~ ^firstproof-core/src/(ffi/|uniffi/|lib\.rs) || "$file" =~ ^firstproof-engine/src/(schema/|settings\.rs|modes\.rs|lensfun/|catalog/|lib\.rs) ]]; then
+                if [[ "$file" =~ ^firstproof-core/src/(ffi/|uniffi/|lib\.rs) || "$file" =~ ^firstproof-app-core/src/ || "$file" =~ ^firstproof-engine/src/(schema/|settings\.rs|modes\.rs|lensfun/|catalog/|lib\.rs) ]]; then
                     RUN_UNIFFI=1
                 fi
                 if [[ "$file" =~ ^firstproof-core/src/(ffi/|uniffi/|db/mod\.rs|lib\.rs) || "$file" =~ ^firstproof-engine/src/(settings\.rs|catalog/|modes\.rs|lensfun/) ]]; then
@@ -233,7 +233,8 @@ if [[ "$RUN_RUST" -eq 1 || "$RUN_WEB" -eq 1 || "$RUN_SWIFT" -eq 1 || "$RUN_ANDRO
             echo "    [Rust] Running Clippy linter..."
             cargo clippy --workspace --all-targets -- -D warnings
             if [[ "$RUN_UNIFFI" -eq 1 ]]; then
-                echo "    [Rust] Verifying Swift UniFFI binding generation..."
+                echo "    [Rust] Verifying UniFFI scaffolding & Swift binding generation..."
+                cargo check -p firstproof-app-core --features uniffi --quiet
                 if [[ "$(uname)" == "Darwin" ]]; then
                     HOST_DYLIB_EXT="dylib"
                 else
@@ -248,7 +249,8 @@ if [[ "$RUN_RUST" -eq 1 || "$RUN_WEB" -eq 1 || "$RUN_SWIFT" -eq 1 || "$RUN_ANDRO
                     --metadata-no-deps >/dev/null
             fi
             if [[ "$RUN_WASM" -eq 1 ]]; then
-                echo "    [Rust] Building & verifying Node WASM..."
+                echo "    [Rust] Verifying firstproof-app-core WASM & Node WASM..."
+                cargo check -p firstproof-app-core --target wasm32-unknown-unknown --quiet
                 (cd firstproof-wasm && wasm-pack build ${WASM_BUILD_FLAG} --target nodejs --out-dir pkg-node >/dev/null 2>&1)
                 if command -v node >/dev/null 2>&1; then
                     node firstproof-wasm/test_wasm.js >/dev/null
