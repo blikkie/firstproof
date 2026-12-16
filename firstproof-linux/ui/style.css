@@ -11,10 +11,102 @@ headerbar {
   box-shadow: none;
 }
 
+.darkroom-library-sidebar {
+  background-color: #1b1b1b;
+  color: #d4d4d4;
+  border-right: 1px solid #2b2b2b;
+}
+
 .darkroom-inspector {
   background-color: #1e1e1e;
   color: #d6d6d6;
   border-left: 1px solid #2b2b2b;
+}
+
+.darkroom-filmstrip {
+  background-color: #171717;
+  border-top: 1px solid #292929;
+  padding: 2px;
+}
+
+.darkroom-grid {
+  background-color: #181818;
+  padding: 10px;
+}
+
+.darkroom-grid child,
+.darkroom-filmstrip row {
+  background-color: transparent;
+  padding: 3px;
+}
+
+.grid-tile {
+  background-color: #202020;
+  border: 1px solid #2c2c2c;
+  border-radius: 4px;
+  padding: 6px;
+}
+
+.grid-tile-selected {
+  border-color: #7c7c7c;
+  background-color: #272727;
+}
+
+.grid-tile-active {
+  border-color: #dcdcdc;
+  background-color: #2a2a2a;
+}
+
+.filmstrip-tile {
+  background-color: #202020;
+  border: 2px solid #2c2c2c;
+  border-radius: 3px;
+  padding: 2px;
+}
+
+.filmstrip-tile-active {
+  border-color: #e2e2e2;
+  background-color: #2b2b2b;
+}
+
+.badge-raw {
+  background-color: #242424;
+  color: #cfcfcf;
+  border: 1px solid #3c3c3c;
+  border-radius: 3px;
+  padding: 1px 4px;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.badge-pick {
+  background-color: #1f3326;
+  color: #9ed9af;
+  border-radius: 3px;
+  padding: 1px 5px;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.badge-reject {
+  background-color: #362121;
+  color: #df9f9f;
+  border-radius: 3px;
+  padding: 1px 5px;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.sidebar-nav-btn {
+  padding: 4px 8px;
+  border-radius: 4px;
+  background-color: transparent;
+}
+
+.sidebar-nav-btn-active {
+  background-color: #2d2d2d;
+  color: #f0f0f0;
+  font-weight: 600;
 }
 
 .inspector-section-title {

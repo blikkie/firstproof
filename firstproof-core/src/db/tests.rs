@@ -131,6 +131,25 @@
     }
 
     #[test]
+    fn test_index_folder_skips_lightroom_lrdata_bundles() {
+        let temp_dir = std::env::temp_dir().join("firstproof_test_lrdata_skip");
+        let _ = fs::remove_dir_all(&temp_dir);
+        let lrdata = temp_dir.join("Lightroom Catalog Previews.lrdata").join("ABCD");
+        fs::create_dir_all(&lrdata).unwrap();
+        fs::write(temp_dir.join("real_photo.jpg"), b"dummy").unwrap();
+        fs::write(lrdata.join("cached_preview.jpg"), b"dummy").unwrap();
+
+        let db = Database::open_in_memory().unwrap();
+        let indexed = db.index_folder(&temp_dir).unwrap();
+        assert_eq!(indexed, 1);
+        let all = db.get_all_photos().unwrap();
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].file_name, "real_photo.jpg");
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
     fn test_export_portable_package() {
         let src_dir = std::env::temp_dir().join("firstproof_test_src_export");
         let dst_dir = std::env::temp_dir().join("firstproof_test_dst_export");

@@ -2,68 +2,17 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use firstproof_app_core::{
-    AppEffect, CanvasPoint, CropHandle, DarkroomSession, ViewportController, ViewportCursorHint,
-    ViewportTool,
+    AppEffect, CanvasPoint, CropHandle, ViewportController, ViewportCursorHint, ViewportTool,
 };
 use firstproof_engine::{CropAspectRatioPreset, EditSettings};
 use gtk4::gdk;
 use gtk4::glib;
 use gtk4::prelude::*;
 
-use crate::color_mgmt::{detect_display_color_state, LinuxColorProfileState};
-use crate::io::{LoadedPhoto, PhotoPixels};
-use crate::platform::LinuxPlatformHost;
+use crate::color_mgmt::detect_display_color_state;
+use crate::io::PhotoPixels;
 use crate::renderer::{load_gl_context_for_gtk, GlDarkroomRenderer, RenderGeometry};
-
-/// Shared mutable darkroom controller state owned by the main GTK thread.
-pub struct DarkroomAppState {
-    pub session: DarkroomSession,
-    pub viewport: ViewportController,
-    pub host: LinuxPlatformHost,
-    pub color_state: LinuxColorProfileState,
-    pub active_photo: Option<LoadedPhoto>,
-    pub folder_photos: Vec<std::path::PathBuf>,
-    pub folder_index: usize,
-    pub load_request_id: u64,
-    pub renderer: Option<GlDarkroomRenderer>,
-    pub last_uploaded_curves: Option<EditSettings>,
-    pub pending_gpu_upload: bool,
-    pub phys_width: i32,
-    pub phys_height: i32,
-}
-
-impl DarkroomAppState {
-    pub fn new() -> Self {
-        Self {
-            session: DarkroomSession::new(),
-            viewport: ViewportController::new(),
-            host: LinuxPlatformHost::from_env(),
-            color_state: LinuxColorProfileState::default(),
-            active_photo: None,
-            folder_photos: Vec::new(),
-            folder_index: 0,
-            load_request_id: 0,
-            renderer: None,
-            last_uploaded_curves: None,
-            pending_gpu_upload: false,
-            phys_width: 1,
-            phys_height: 1,
-        }
-    }
-
-    pub fn image_dimensions(&self) -> (f64, f64) {
-        match &self.active_photo {
-            Some(p) => (p.width.max(1) as f64, p.height.max(1) as f64),
-            None => (1.0, 1.0),
-        }
-    }
-}
-
-impl Default for DarkroomAppState {
-    fn default() -> Self {
-        Self::new()
-    }
-}
+use crate::state::DarkroomAppState;
 
 /// Callback hooks notified when viewport interactions commit edits or change zoom.
 pub type ViewportChangeCallback = Rc<dyn Fn(Vec<AppEffect>)>;

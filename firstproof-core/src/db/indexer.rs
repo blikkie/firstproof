@@ -52,6 +52,13 @@ impl Database {
         progress: Option<&(dyn Fn(u32, u32, &str) + Sync)>,
     ) -> Result<u32> {
         let folder_path = folder_path.as_ref();
+        {
+            let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            let _ = conn.execute(
+                "DELETE FROM photos WHERE LOWER(file_path) LIKE '%.lrdata/%' OR LOWER(file_path) LIKE '%.photoslibrary/%' OR LOWER(file_path) LIKE '%.captureone/%'",
+                [],
+            );
+        }
         let folder_prefix = folder_path.to_string_lossy().to_string();
         let cache_map = self.preload_cache(&folder_prefix);
 
@@ -59,23 +66,34 @@ impl Database {
             cb(0, 0, "Scanning folder...");
         }
 
-        // 1. Fast directory walk: collect all RAW and image file paths
+        // 1. Fast directory walk: skip cache bundles/hidden dirs and collect images + JSON dirs
         let mut candidates = Vec::new();
+        let mut json_dirs: HashSet<PathBuf> = HashSet::new();
         for entry in WalkDir::new(folder_path)
             .follow_links(false)
             .into_iter()
+            .filter_entry(should_descend_dir)
             .filter_map(std::result::Result::ok)
         {
             let path = entry.path();
-            if path.is_file() && is_supported_image(path) {
-                candidates.push(path.to_path_buf());
+            if path.is_file() {
+                if is_supported_image(path) {
+                    candidates.push(path.to_path_buf());
+                } else if path
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("json"))
+                {
+                    if let Some(parent) = path.parent() {
+                        json_dirs.insert(parent.to_path_buf());
+                    }
+                }
             }
         }
 
         let total_candidates = candidates.len() as u32;
         let now = current_timestamp();
 
-        // 2. Partition into unchanged, XMP-only refresh, or full EXIF+XMP+Takeout extraction
+        // 2. Partition into unchanged, XMP-only refresh, or full EXIF+XMP+Takeout extraction in parallel
         enum WorkItem {
             XmpOnly {
                 file_path: String,
@@ -89,50 +107,51 @@ impl Database {
             },
         }
 
-        let mut xmp_refreshes: Vec<WorkItem> = Vec::new();
-        let mut full_extracts: Vec<WorkItem> = Vec::new();
+        let work_items: Vec<WorkItem> = candidates
+            .into_par_iter()
+            .filter_map(|path| {
+                let metadata = fs::metadata(&path).ok()?;
+                let file_path_str = path.to_string_lossy().to_string();
+                let file_size = metadata.len() as i64;
+                let modified_time = metadata
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
+                    .map(|d| d.as_secs() as i64)
+                    .unwrap_or(0);
+                let sidecar = resolve_sidecar_xmp(&path);
+                let xmp_mtime = sidecar.as_ref().map(|(_, t)| *t).unwrap_or(0);
 
-        for path in candidates {
-            let Ok(metadata) = fs::metadata(&path) else {
-                continue;
-            };
-            let file_path_str = path.to_string_lossy().to_string();
-            let file_size = metadata.len() as i64;
-            let modified_time = metadata
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
-                .map(|d| d.as_secs() as i64)
-                .unwrap_or(0);
-            let sidecar = resolve_sidecar_xmp(&path);
-            let xmp_mtime = sidecar.as_ref().map(|(_, t)| *t).unwrap_or(0);
-
-            if let Some(cached) = cache_map.get(&file_path_str) {
-                let file_unchanged =
-                    cached.modified_time == modified_time && cached.file_size == file_size;
-                if file_unchanged {
-                    if cached.xmp_mtime == xmp_mtime
-                        && cached.metadata_version >= CURRENT_METADATA_VERSION
-                    {
-                        continue; // Unmodified image + sidecar + up-to-date schema
-                    }
-                    if cached.metadata_version >= FULL_EXIF_RESCAN_VERSION {
-                        xmp_refreshes.push(WorkItem::XmpOnly {
-                            file_path: file_path_str,
-                            sidecar,
-                        });
-                        continue;
+                if let Some(cached) = cache_map.get(&file_path_str) {
+                    let file_unchanged =
+                        cached.modified_time == modified_time && cached.file_size == file_size;
+                    if file_unchanged {
+                        if cached.xmp_mtime == xmp_mtime
+                            && cached.metadata_version >= CURRENT_METADATA_VERSION
+                        {
+                            return None; // Unmodified image + sidecar + up-to-date schema
+                        }
+                        if cached.metadata_version >= FULL_EXIF_RESCAN_VERSION {
+                            return Some(WorkItem::XmpOnly {
+                                file_path: file_path_str,
+                                sidecar,
+                            });
+                        }
                     }
                 }
-            }
 
-            full_extracts.push(WorkItem::FullExtract {
-                path,
-                file_size,
-                modified_time,
-                sidecar,
-            });
-        }
+                Some(WorkItem::FullExtract {
+                    path,
+                    file_size,
+                    modified_time,
+                    sidecar,
+                })
+            })
+            .collect();
+
+        let (xmp_refreshes, full_extracts): (Vec<WorkItem>, Vec<WorkItem>) = work_items
+            .into_iter()
+            .partition(|w| matches!(w, WorkItem::XmpOnly { .. }));
 
         let total_work = (xmp_refreshes.len() + full_extracts.len()) as u32;
         if total_work == 0 {
@@ -238,8 +257,8 @@ impl Database {
                                 .unwrap_or("")
                                 .to_string();
 
-                            // 1. RAW EXIF Extraction
-                            let raw_meta = raw::extract_metadata(&file_path_str).ok();
+                            // 1. Streaming EXIF Extraction (rawler fallback only if needed)
+                            let raw_meta = raw::extract_metadata_fast(&file_path_str).ok();
                             let camera_make =
                                 raw_meta.as_ref().and_then(|m| m.camera_make.clone());
                             let camera_model =
@@ -308,22 +327,24 @@ impl Database {
                                 }
                             }
 
-                            // 3. Google Takeout JSON Sidecar Integration
+                            // 3. Google Takeout JSON Sidecar Integration (skip stat probes if no JSONs exist in dir)
                             let mut has_takeout = false;
-                            if let Some(json_path) = takeout::match_takeout_json(path) {
-                                if let Ok(takeout_meta) = takeout::parse_takeout_json(&json_path) {
-                                    has_takeout = true;
-                                    if latitude.is_none() {
-                                        latitude = takeout_meta.latitude;
-                                    }
-                                    if longitude.is_none() {
-                                        longitude = takeout_meta.longitude;
-                                    }
-                                    if taken_time.is_none() {
-                                        taken_time = takeout_meta.taken_time;
-                                    }
-                                    if description.is_none() {
-                                        description = takeout_meta.description;
+                            if path.parent().is_some_and(|p| json_dirs.contains(p)) {
+                                if let Some(json_path) = takeout::match_takeout_json(path) {
+                                    if let Ok(takeout_meta) = takeout::parse_takeout_json(&json_path) {
+                                        has_takeout = true;
+                                        if latitude.is_none() {
+                                            latitude = takeout_meta.latitude;
+                                        }
+                                        if longitude.is_none() {
+                                            longitude = takeout_meta.longitude;
+                                        }
+                                        if taken_time.is_none() {
+                                            taken_time = takeout_meta.taken_time;
+                                        }
+                                        if description.is_none() {
+                                            description = takeout_meta.description;
+                                        }
                                     }
                                 }
                             }
@@ -586,6 +607,22 @@ impl Database {
 
 }
 
+pub(super) fn should_descend_dir(entry: &walkdir::DirEntry) -> bool {
+    if entry.depth() == 0 || !entry.file_type().is_dir() {
+        return true;
+    }
+    let Some(name) = entry.file_name().to_str() else {
+        return false;
+    };
+    if name.starts_with('.') {
+        return false;
+    }
+    let lower = name.to_ascii_lowercase();
+    !lower.ends_with(".lrdata")
+        && !lower.ends_with(".photoslibrary")
+        && !lower.ends_with(".captureone")
+}
+
 pub(super) fn is_supported_image(path: &Path) -> bool {
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         let ext_lower = ext.to_lowercase();
@@ -607,6 +644,7 @@ pub(super) fn is_supported_image(path: &Path) -> bool {
                 | "heic"
                 | "tiff"
                 | "tif"
+                | "webp"
         )
     } else {
         false

@@ -92,14 +92,9 @@ This document strictly tracks pending and deferred features calibrated against o
 ### Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core
 *Architecture & decisions governed by [native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md) and [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md).*
 
-> **Completed Waves**: Waves 1–3 (Ergonomic Slider Audit, Typed `schema.rs`, `ShaderUniformsRaw`, macOS/UniFFI CI Gates, `firstproof-app-core` Shared Crate, and Wave 3 Early Web Adopter / Story 5.7 Contact Sheet Grid & Library Drawer) have been archived to [completed.md](completed.md#13-epic-18-native-linux-darkroom-gtk-4--shared-cross-desktop-app-core-in-progress--waves-13-complete).
+> **Completed Waves**: Waves 1–4 (Ergonomic Slider Audit, Typed `schema.rs`, `ShaderUniformsRaw`, macOS/UniFFI CI Gates, `firstproof-app-core` Shared Crate, Wave 3 Early Web Adopter / Story 5.7, and Wave 4 Native GTK 4 Darkroom Vertical Slice) have been archived to [completed.md](completed.md#13-epic-18-native-linux-darkroom-gtk-4--shared-cross-desktop-app-core-in-progress--waves-14-complete).
 
-- **Wave 4 — Native Linux Vertical Slice (`firstproof-linux`, GTK 4 + libadwaita + `GtkGLArea`)**:
-  - Add `firstproof-linux` excluded from root `Cargo.toml` `default-members` so macOS, Android, WASM, and headless CI builds never require GTK headers.
-  - Scaffold `AdwApplicationWindow` + Blueprint (`.blp`) templates with First Proof's quiet, low-chroma neutral darkroom palette and single-instance D-Bus `GtkApplication`.
-  - Implement Phase 1 `ViewportRenderer` on `GtkGLArea` (OpenGL 3.3 Core / GLES 3.0 + existing Naga GLSL + 368-byte `ShaderUniformsRaw`), physical-pixel Wayland fractional scaling, `GdkColorState` / `wp-color-management-v1`, and X11 `_ICC_PROFILE` / `colord` terminal-transform fallback.
-  - Wire schema-driven `[0.0, 1.0]` Develop Inspector, stationary crop overlay (`can_target = false`), `libinput` smooth scroll/pinch-to-zoom, focus-shielded single-key shortcuts (`1`–`5`, `P`/`X`/`U`, `C`, `Z`, `[`/`]`, `\`), XDG portal folder open (`GtkFileDialog` / `ashpd`), and a headless Mesa `llvmpipe` EGL 21-step grey-wedge CI parity test.
-- **Wave 5 — Native Linux Library, Full Darkroom Instruments, Printing & Flatpak Packaging**:
+- **Wave 5 — Native Linux Library, Full Darkroom Instruments, Printing & Flatpak Packaging** (`Wave 5A` virtualized Grid/Filmstrip/Library/`udisks2` complete; `Wave 5B` instruments/export/print & `Wave 5C` packaging remaining):
   - Build virtualized Contact Sheet Grid (`GtkGridView` / `GListModel`), Manual & Smart Albums, camera sidebar, and `gio::VolumeMonitor` (`udisks2`) SD card / portable catalog detection.
   - Add bespoke darkroom instruments (Tone Curve, Color Wheels, Histogram/Waveform, Filmstrip with `isIntermediate = 1` GPU snapshot invalidation, Metadata inspector).
   - Wire off-thread archival CPU export queue + Freedesktop notifications, `GtkPrintOperation` (print portal), `.desktop` camera RAW MIME associations, Flatpak manifest + Meson/Cargo install layout, and cross-DE manual verification (Kubuntu Plasma X11 & Wayland, GNOME Wayland, Flatpak sandbox).

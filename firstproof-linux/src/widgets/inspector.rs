@@ -7,7 +7,7 @@ use firstproof_engine::{
 };
 use gtk4::prelude::*;
 
-use crate::widgets::viewport::DarkroomAppState;
+use crate::state::DarkroomAppState;
 
 struct SliderRow {
     id: AdjustmentId,
@@ -129,8 +129,24 @@ impl InspectorPanel {
     }
 
     pub fn sync_from_current(&self) {
-        let st = self.state.borrow();
-        self.sync_from_session(&st.session);
+        let values: Vec<(f64, String)> = {
+            let st = self.state.borrow();
+            self.rows
+                .iter()
+                .map(|row| {
+                    (
+                        st.session.slider_norm(row.id),
+                        st.session.slider_readout(row.id),
+                    )
+                })
+                .collect()
+        };
+        self.is_syncing.set(true);
+        for (row, (norm, readout)) in self.rows.iter().zip(values) {
+            row.scale.set_value(norm);
+            row.readout.set_text(&readout);
+        }
+        self.is_syncing.set(false);
     }
 
     pub fn sync_from_session(&self, session: &DarkroomSession) {

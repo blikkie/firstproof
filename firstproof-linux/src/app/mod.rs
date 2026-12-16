@@ -1,0 +1,512 @@
+mod actions;
+
+use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use firstproof_app_core::{AppEffect, GridDirection, ViewportTool};
+use gtk4::gdk;
+use gtk4::gio;
+use gtk4::glib;
+use gtk4::prelude::*;
+use libadwaita as adw;
+
+use actions::{
+    add_selected_to_album, apply_redo, apply_undo, handle_shortcut, open_folder_async,
+    open_photo_async, process_effects, prompt_open_folder, prompt_open_photo, refresh_chrome,
+    step_library_selection, switch_view_mode, UiHandles,
+};
+use crate::catalog::spawn_persist_album_sequence;
+use crate::devices::watch_removable_devices;
+use crate::shortcuts::{classify_shortcut, is_text_input_focused};
+use crate::state::{DarkroomAppState, ViewMode};
+use crate::widgets::grid::{GridAndFilmstripWidget, GridCallbacks};
+use crate::widgets::inspector::{InspectorCallbacks, InspectorPanel};
+use crate::widgets::library_sidebar::{LibrarySidebarWidget, SidebarCallbacks};
+use crate::widgets::viewport::ViewportWidget;
+
+const APP_ID: &str = "photo.firstproof.App";
+const WINDOW_UI: &str = include_str!(concat!(env!("OUT_DIR"), "/window.ui"));
+const APP_CSS: &str = include_str!("../../ui/style.css");
+
+/// Launches the single-instance GTK 4 / libadwaita native Linux darkroom application.
+pub fn run() -> glib::ExitCode {
+    let app = adw::Application::builder()
+        .application_id(APP_ID)
+        .flags(gio::ApplicationFlags::HANDLES_OPEN)
+        .build();
+
+    app.connect_startup(|_| {
+        adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
+        let provider = gtk4::CssProvider::new();
+        provider.load_from_string(APP_CSS);
+        if let Some(display) = gdk::Display::default() {
+            gtk4::style_context_add_provider_for_display(
+                &display,
+                &provider,
+                gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
+            );
+        }
+    });
+
+    let active_handles: Rc<RefCell<Option<Rc<UiHandles>>>> = Rc::new(RefCell::new(None));
+    let state = Rc::new(RefCell::new(DarkroomAppState::new()));
+
+    let handles_activate = Rc::clone(&active_handles);
+    let state_activate = Rc::clone(&state);
+    app.connect_activate(move |app| {
+        let handles = ensure_window(app, &handles_activate, &state_activate);
+        handles.window.present();
+    });
+
+    let handles_open = Rc::clone(&active_handles);
+    let state_open = Rc::clone(&state);
+    app.connect_open(move |app, files, _hint| {
+        let handles = ensure_window(app, &handles_open, &state_open);
+        handles.window.present();
+        if let Some(first) = files.first().and_then(|f| f.path()) {
+            if first.is_dir() {
+                open_folder_async(first, &handles, &state_open);
+            } else {
+                open_photo_async(first, true, ViewMode::Loupe, &handles, &state_open);
+            }
+        }
+    });
+
+    app.run()
+}
+
+fn ensure_window(
+    app: &adw::Application,
+    slot: &Rc<RefCell<Option<Rc<UiHandles>>>>,
+    state: &Rc<RefCell<DarkroomAppState>>,
+) -> Rc<UiHandles> {
+    if let Some(existing) = slot.borrow().as_ref() {
+        return Rc::clone(existing);
+    }
+
+    let b = gtk4::Builder::from_string(WINDOW_UI);
+    let window: adw::ApplicationWindow = b.object("main_window").expect("main_window");
+    window.set_application(Some(app));
+
+    let window_title: adw::WindowTitle = b.object("window_title").expect("window_title");
+    let empty_page: adw::StatusPage = b.object("empty_page").expect("empty_page");
+    let stage_stack: gtk4::Stack = b.object("stage_stack").expect("stage_stack");
+    let library_split_view: adw::OverlaySplitView = b.object("library_split_view").expect("library_split_view");
+    let split_view: adw::OverlaySplitView = b.object("split_view").expect("split_view");
+    let library_sidebar_box: gtk4::Box = b.object("library_sidebar_box").expect("library_sidebar_box");
+    let contact_grid_view: gtk4::GridView = b.object("contact_grid_view").expect("contact_grid_view");
+    let filmstrip_list_view: gtk4::ListView = b.object("filmstrip_list_view").expect("filmstrip_list_view");
+    let grid_status_label: gtk4::Label = b.object("grid_status_label").expect("grid_status_label");
+    let tile_size_scale: gtk4::Scale = b.object("tile_size_scale").expect("tile_size_scale");
+    let add_to_album_btn: gtk4::Button = b.object("add_to_album_btn").expect("add_to_album_btn");
+    let gl_area: gtk4::GLArea = b.object("gl_area").expect("gl_area");
+    let crop_overlay: gtk4::DrawingArea = b.object("crop_overlay").expect("crop_overlay");
+    let inspector_box: gtk4::Box = b.object("inspector_box").expect("inspector_box");
+
+    let library_toggle: gtk4::ToggleButton = b.object("library_toggle").expect("library_toggle");
+    let open_photo_btn: gtk4::Button = b.object("open_photo_btn").expect("open_photo_btn");
+    let open_folder_btn: gtk4::Button = b.object("open_folder_btn").expect("open_folder_btn");
+    let empty_open_photo_btn: gtk4::Button = b.object("empty_open_photo_btn").expect("empty_open_photo_btn");
+    let empty_open_folder_btn: gtk4::Button = b.object("empty_open_folder_btn").expect("empty_open_folder_btn");
+    let view_grid_btn: gtk4::ToggleButton = b.object("view_grid_btn").expect("view_grid_btn");
+    let view_loupe_btn: gtk4::ToggleButton = b.object("view_loupe_btn").expect("view_loupe_btn");
+    let prev_photo_btn: gtk4::Button = b.object("prev_photo_btn").expect("prev_photo_btn");
+    let next_photo_btn: gtk4::Button = b.object("next_photo_btn").expect("next_photo_btn");
+    let undo_btn: gtk4::Button = b.object("undo_btn").expect("undo_btn");
+    let redo_btn: gtk4::Button = b.object("redo_btn").expect("redo_btn");
+    let original_toggle: gtk4::ToggleButton = b.object("original_toggle").expect("original_toggle");
+    let crop_toggle: gtk4::ToggleButton = b.object("crop_toggle").expect("crop_toggle");
+    let zoom_toggle: gtk4::ToggleButton = b.object("zoom_toggle").expect("zoom_toggle");
+    let inspector_toggle: gtk4::ToggleButton = b.object("inspector_toggle").expect("inspector_toggle");
+    let status_zoom_label: gtk4::Label = b.object("status_zoom_label").expect("status_zoom_label");
+    let status_meta_label: gtk4::Label = b.object("status_meta_label").expect("status_meta_label");
+    let status_rating_label: gtk4::Label = b.object("status_rating_label").expect("status_rating_label");
+
+    let weak_slot_eff = Rc::downgrade(slot);
+    let state_eff = Rc::clone(state);
+    let on_effects: Rc<dyn Fn(Vec<AppEffect>)> = Rc::new(move |effects| {
+        if effects.is_empty() {
+            return;
+        }
+        let updated_thumb_path = process_effects(&state_eff, &effects);
+        if let Some(cell) = weak_slot_eff.upgrade() {
+            if let Some(h) = cell.borrow().as_ref() {
+                h.inspector.sync_from_current();
+                if let Some(p) = updated_thumb_path {
+                    h.grid.refresh_tile_for_path(&p);
+                }
+                refresh_chrome(h, &state_eff);
+            }
+        }
+    });
+
+    let weak_slot_redraw = Rc::downgrade(slot);
+    let on_redraw: Rc<dyn Fn()> = Rc::new(move || {
+        if let Some(cell) = weak_slot_redraw.upgrade() {
+            if let Some(h) = cell.borrow().as_ref() {
+                h.viewport.queue_redraw();
+            }
+        }
+    });
+
+    let weak_slot_status = Rc::downgrade(slot);
+    let state_status = Rc::clone(state);
+    let on_status_refresh: Rc<dyn Fn()> = Rc::new(move || {
+        if let Some(cell) = weak_slot_status.upgrade() {
+            if let Some(h) = cell.borrow().as_ref() {
+                refresh_chrome(h, &state_status);
+            }
+        }
+    });
+
+    let viewport = ViewportWidget::connect(
+        gl_area.clone(),
+        crop_overlay,
+        Rc::clone(state),
+        Rc::clone(&on_effects),
+        Rc::clone(&on_status_refresh),
+    );
+    let inspector = InspectorPanel::build(
+        &inspector_box,
+        Rc::clone(state),
+        InspectorCallbacks {
+            on_redraw: Rc::clone(&on_redraw),
+            on_effects: Rc::clone(&on_effects),
+            on_history_ui: Rc::clone(&on_status_refresh),
+        },
+    );
+
+    let weak_slot_act = Rc::downgrade(slot);
+    let st_act = Rc::clone(state);
+    let weak_slot_sel = Rc::downgrade(slot);
+    let st_sel = Rc::clone(state);
+    let st_reord = Rc::clone(state);
+    let weak_slot_reord = Rc::downgrade(slot);
+    let grid = GridAndFilmstripWidget::connect(
+        contact_grid_view,
+        filmstrip_list_view,
+        tile_size_scale,
+        Rc::clone(state),
+        GridCallbacks {
+            on_activate_photo: Rc::new(move |path| {
+                if let Some(cell) = weak_slot_act.upgrade() {
+                    if let Some(h) = cell.borrow().as_ref() {
+                        open_photo_async(PathBuf::from(path), false, ViewMode::Loupe, h, &st_act);
+                    }
+                }
+            }),
+            on_selection_changed: Rc::new(move || {
+                if let Some(cell) = weak_slot_sel.upgrade() {
+                    if let Some(h) = cell.borrow().as_ref() {
+                        h.grid.refresh_all_bound();
+                        refresh_chrome(h, &st_sel);
+                    }
+                }
+            }),
+            on_album_reordered: Rc::new(move |album_name, entries| {
+                {
+                    let st = st_reord.borrow();
+                    if let Some(root) = st.folder_root.clone() {
+                        spawn_persist_album_sequence(root, st.albums.clone(), album_name, entries);
+                    }
+                }
+                if let Some(cell) = weak_slot_reord.upgrade() {
+                    if let Some(h) = cell.borrow().as_ref() {
+                        h.grid.sync_from_library();
+                        h.sidebar.refresh();
+                    }
+                }
+            }),
+        },
+    );
+
+    let weak_slot_lib = Rc::downgrade(slot);
+    let st_lib = Rc::clone(state);
+    let weak_slot_dev = Rc::downgrade(slot);
+    let st_dev = Rc::clone(state);
+    let weak_slot_add = Rc::downgrade(slot);
+    let st_add = Rc::clone(state);
+    let sidebar = LibrarySidebarWidget::build(
+        &library_sidebar_box,
+        &window,
+        Rc::clone(state),
+        SidebarCallbacks {
+            on_library_changed: Rc::new(move || {
+                if let Some(cell) = weak_slot_lib.upgrade() {
+                    if let Some(h) = cell.borrow().as_ref() {
+                        h.grid.sync_from_library();
+                        h.sidebar.refresh();
+                        refresh_chrome(h, &st_lib);
+                    }
+                }
+            }),
+            on_open_device_folder: Rc::new(move |target| {
+                if let Some(cell) = weak_slot_dev.upgrade() {
+                    if let Some(h) = cell.borrow().as_ref() {
+                        open_folder_async(target, h, &st_dev);
+                    }
+                }
+            }),
+            on_add_selected_to_album: Rc::new(move |album_id, album_name| {
+                if let Some(cell) = weak_slot_add.upgrade() {
+                    if let Some(h) = cell.borrow().as_ref() {
+                        add_selected_to_album(album_id, &album_name, h, &st_add);
+                    }
+                }
+            }),
+        },
+    );
+
+    let weak_slot_mon = Rc::downgrade(slot);
+    let st_mon = Rc::clone(state);
+    let monitor = watch_removable_devices(move |devs| {
+        st_mon.borrow_mut().devices = devs;
+        if let Some(cell) = weak_slot_mon.upgrade() {
+            if let Some(h) = cell.borrow().as_ref() {
+                h.sidebar.refresh();
+            }
+        }
+    });
+
+    let handles = Rc::new(UiHandles {
+        window,
+        window_title,
+        empty_page,
+        stage_stack,
+        library_split_view,
+        split_view,
+        gl_area,
+        grid_status_label,
+        add_to_album_btn,
+        undo_btn,
+        redo_btn,
+        prev_photo_btn,
+        next_photo_btn,
+        view_grid_btn,
+        view_loupe_btn,
+        library_toggle,
+        original_toggle,
+        crop_toggle,
+        zoom_toggle,
+        status_zoom_label,
+        status_meta_label,
+        status_rating_label,
+        viewport,
+        inspector,
+        grid,
+        sidebar,
+        _volume_monitor: monitor,
+        syncing_toggles: Cell::new(false),
+    });
+    *slot.borrow_mut() = Some(Rc::clone(&handles));
+
+    wire_header_and_shortcuts(
+        &handles,
+        state,
+        &open_photo_btn,
+        &open_folder_btn,
+        &empty_open_photo_btn,
+        &empty_open_folder_btn,
+        &inspector_toggle,
+    );
+    start_thumbnail_pump(slot, state);
+    refresh_chrome(&handles, state);
+    handles
+}
+
+fn start_thumbnail_pump(
+    slot: &Rc<RefCell<Option<Rc<UiHandles>>>>,
+    state: &Rc<RefCell<DarkroomAppState>>,
+) {
+    let weak_slot = Rc::downgrade(slot);
+    let st_pump = Rc::clone(state);
+    glib::timeout_add_local(std::time::Duration::from_millis(24), move || {
+        let Some(cell) = weak_slot.upgrade() else {
+            return glib::ControlFlow::Break;
+        };
+        let updated = st_pump.borrow_mut().thumbnails.drain_ready();
+        if !updated.is_empty() {
+            if let Some(h) = cell.borrow().as_ref() {
+                for path in &updated {
+                    h.grid.refresh_tile_for_path(path);
+                }
+            }
+        }
+        glib::ControlFlow::Continue
+    });
+}
+
+fn wire_header_and_shortcuts(
+    handles: &Rc<UiHandles>,
+    state: &Rc<RefCell<DarkroomAppState>>,
+    open_photo_btn: &gtk4::Button,
+    open_folder_btn: &gtk4::Button,
+    empty_open_photo_btn: &gtk4::Button,
+    empty_open_folder_btn: &gtk4::Button,
+    inspector_toggle: &gtk4::ToggleButton,
+) {
+    for btn in [open_photo_btn, empty_open_photo_btn] {
+        let hw = Rc::downgrade(handles);
+        let st = Rc::clone(state);
+        btn.connect_clicked(move |_| {
+            if let Some(h) = hw.upgrade() {
+                prompt_open_photo(&h, &st);
+            }
+        });
+    }
+    for btn in [open_folder_btn, empty_open_folder_btn] {
+        let hw = Rc::downgrade(handles);
+        let st = Rc::clone(state);
+        btn.connect_clicked(move |_| {
+            if let Some(h) = hw.upgrade() {
+                prompt_open_folder(&h, &st);
+            }
+        });
+    }
+
+    let hw_prev = Rc::downgrade(handles);
+    let st_prev = Rc::clone(state);
+    handles.prev_photo_btn.connect_clicked(move |_| {
+        if let Some(h) = hw_prev.upgrade() {
+            step_library_selection(GridDirection::Left, &h, &st_prev);
+        }
+    });
+
+    let hw_next = Rc::downgrade(handles);
+    let st_next = Rc::clone(state);
+    handles.next_photo_btn.connect_clicked(move |_| {
+        if let Some(h) = hw_next.upgrade() {
+            step_library_selection(GridDirection::Right, &h, &st_next);
+        }
+    });
+
+    let hw_vg = Rc::downgrade(handles);
+    let st_vg = Rc::clone(state);
+    handles.view_grid_btn.connect_toggled(move |btn| {
+        if let Some(h) = hw_vg.upgrade() {
+            if !h.syncing_toggles.get() && btn.is_active() {
+                switch_view_mode(ViewMode::Grid, &h, &st_vg);
+            }
+        }
+    });
+
+    let hw_vl = Rc::downgrade(handles);
+    let st_vl = Rc::clone(state);
+    handles.view_loupe_btn.connect_toggled(move |btn| {
+        if let Some(h) = hw_vl.upgrade() {
+            if !h.syncing_toggles.get() && btn.is_active() {
+                switch_view_mode(ViewMode::Loupe, &h, &st_vl);
+            }
+        }
+    });
+
+    let hw_lib = Rc::downgrade(handles);
+    handles.library_toggle.connect_toggled(move |btn| {
+        if let Some(h) = hw_lib.upgrade() {
+            h.library_split_view.set_show_sidebar(btn.is_active());
+        }
+    });
+
+    let hw_undo = Rc::downgrade(handles);
+    let st_undo = Rc::clone(state);
+    handles.undo_btn.connect_clicked(move |_| {
+        if let Some(h) = hw_undo.upgrade() {
+            apply_undo(&h, &st_undo);
+        }
+    });
+
+    let hw_redo = Rc::downgrade(handles);
+    let st_redo = Rc::clone(state);
+    handles.redo_btn.connect_clicked(move |_| {
+        if let Some(h) = hw_redo.upgrade() {
+            apply_redo(&h, &st_redo);
+        }
+    });
+
+    let hw_orig = Rc::downgrade(handles);
+    let st_orig = Rc::clone(state);
+    handles.original_toggle.connect_toggled(move |btn| {
+        if let Some(h) = hw_orig.upgrade() {
+            if !h.syncing_toggles.get() {
+                st_orig.borrow_mut().session.set_showing_original(btn.is_active());
+                h.viewport.queue_redraw();
+            }
+        }
+    });
+
+    let hw_crop = Rc::downgrade(handles);
+    let st_crop = Rc::clone(state);
+    handles.crop_toggle.connect_toggled(move |btn| {
+        if let Some(h) = hw_crop.upgrade() {
+            if !h.syncing_toggles.get() {
+                st_crop.borrow_mut().viewport.tool = if btn.is_active() {
+                    ViewportTool::Crop
+                } else {
+                    ViewportTool::None
+                };
+                h.viewport.queue_redraw();
+                refresh_chrome(&h, &st_crop);
+            }
+        }
+    });
+
+    let hw_zoom = Rc::downgrade(handles);
+    let st_zoom = Rc::clone(state);
+    handles.zoom_toggle.connect_toggled(move |btn| {
+        let Some(h) = hw_zoom.upgrade() else {
+            return;
+        };
+        if h.syncing_toggles.get() {
+            return;
+        }
+        {
+            let mut st = st_zoom.borrow_mut();
+            if btn.is_active() {
+                let (img_w, img_h) = st.image_dimensions();
+                let rot = st.session.edits.rotation;
+                let cw = h.gl_area.width().max(1) as f64;
+                let ch = h.gl_area.height().max(1) as f64;
+                let sf = h.gl_area.scale_factor().max(1) as f64;
+                st.viewport.zoom_to_100(cw, ch, img_w, img_h, rot, sf);
+            } else {
+                st.viewport.zoom_to_fit();
+            }
+        }
+        h.viewport.queue_redraw();
+        refresh_chrome(&h, &st_zoom);
+    });
+
+    let hw_alb = Rc::downgrade(handles);
+    let st_alb = Rc::clone(state);
+    handles.add_to_album_btn.connect_clicked(move |_| {
+        let Some(h) = hw_alb.upgrade() else {
+            return;
+        };
+        if let Some(first_album) = st_alb.borrow().albums.first().cloned() {
+            add_selected_to_album(first_album.id, &first_album.name, &h, &st_alb);
+        }
+    });
+
+    let split = handles.split_view.clone();
+    inspector_toggle.connect_toggled(move |btn| {
+        split.set_show_sidebar(btn.is_active());
+    });
+
+    let key_ctrl = gtk4::EventControllerKey::new();
+    key_ctrl.set_propagation_phase(gtk4::PropagationPhase::Capture);
+    let hw_keys = Rc::downgrade(handles);
+    let st_keys = Rc::clone(state);
+    key_ctrl.connect_key_pressed(move |_ctrl, key, _code, mods| {
+        let Some(h_keys) = hw_keys.upgrade() else {
+            return glib::Propagation::Proceed;
+        };
+        let focused = is_text_input_focused(&h_keys.window);
+        let Some(action) = classify_shortcut(key, mods, focused) else {
+            return glib::Propagation::Proceed;
+        };
+        handle_shortcut(action, &h_keys, &st_keys);
+        glib::Propagation::Stop
+    });
+    handles.window.add_controller(key_ctrl);
+}

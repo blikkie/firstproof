@@ -548,7 +548,6 @@ def check_swift_and_rust_file_size_budgets():
         "firstproof-engine/src/container/opcodes.rs": 1036,
         "firstproof-core/src/db/workflows.rs": 984,
         "firstproof-core/src/export/mod.rs": 853,
-        "firstproof-engine/src/preview.rs": 850,
         "firstproof-core/src/color/dcp.rs": 835,
         "firstproof-core/src/lut.rs": 719,
     }

@@ -5,6 +5,7 @@ This archive tracks completed stories and features moved from the active backlog
 ---
 
 ## 1. Core Workflow & Triage
+
 - **Comprehensive Undo/Redo & History Engine**: Coalesced rapid slider scrubbing into atomic undo steps based on drag lifecycle (`beginScrub` / `endScrub`). Value-type `EditSettings` snapshots (~250 bytes). Expandable Inspector `HistorySectionView` allowing instant time-travel.
 - **Single-Key Professional Muscle Memory**: Single-key shortcuts (`1`..`5` ratings, `P`/`X`/`U` flags, `C` crop, `Z` zoom, `\` original peek) guarded by first-responder shielding against active text fields.
 - **Native macOS Polish**: Regular activation policy (`NSApplication.shared.setActivationPolicy(.regular)`), session persistence of `lastOpenedDirectoryPath`, and distributable `FirstProof.app` bundle via `make bundle`.
@@ -18,6 +19,7 @@ This archive tracks completed stories and features moved from the active backlog
 ---
 
 ## 2. Color Science & Camera Profiles
+
 - **Story 5.1: Linear Wide-Gamut Working Space & Pipeline Foundation**: Standardized on Linear Rec.2020 with D65 white point in both Rust and Metal. Baseline matrix conversions: RAW Sensor $\to$ CIE XYZ D50 $\to$ Linear Rec.2020.
 - **Story 5.2: AgX Filmic Tone Mapping Engine & Parity Guard**: AgX Inset matrix, hue preservation, filmic desaturation shoulder, and sigmoidal tone curve. Verified with automated `agx_shader_parity` integration tests ($\epsilon < 10^{-6}$).
 - **Story 5.3: Adobe DCP Ingestion & Dual-Illuminant Camera Calibration**: Rust DCP parser (`dcp.rs`) extracting matrices and dual-illuminant Planckian interpolation between Illuminant A (2856K) and D65 (6504K).
@@ -70,6 +72,7 @@ This archive tracks completed stories and features moved from the active backlog
 ---
 
 ## 3. Darkroom & Develop Adjustments
+
 - **Physical Evaluation of Delivered Printique 4×6" Luster Proof Matrix**:
   - Validated physical archival test prints across 11 recording emulsions and 7 fine-art print media archetypes under calibrated D50 and D65 gallery lighting conditions.
   - Confirmed real-world maximum optical density ($D_{\max}$), deep shadow black anchoring without digital floor lifting ($f(0.0) \equiv 0.0$), highlight roll-off, and paper substrate white point rendering.
@@ -123,8 +126,8 @@ This archive tracks completed stories and features moved from the active backlog
 
 ---
 
-
 ## 4. Ingestion, Sidecars & Batch Export
+
 - **Story 2.3: Catalog Ingestion & Deduplication Precedence Engine**:
   - *Deterministic Deduplication Hierarchy*: Implemented in `db.rs` (`import_to_library`) prioritizing RAW master negatives over redundant JPEGs when sharing stems (`raw_over_jpeg_suppressed`), active edits/ratings over untouched originals, DNG standard over proprietary raw, and deterministic tie-breaking.
   - *Duplicate Import Suppression*: Prevents duplicate catalog entries based on matching file size and timestamp/content.
@@ -135,7 +138,7 @@ This archive tracks completed stories and features moved from the active backlog
 - **Universal Non-Destructive Sidecar Architecture**: Immutable master files with firstproof-native `.xmp` sidecars (`https://firstproof.photo/ns/pm/1.0/`), Adobe CRS ingestion, and `img-parts` ICC/metadata injection.
 - **Multi-Selection Batch Export UI & Rayon Thread Pool**: Parallel batch export sheet (`ExportSheetView.swift`) powered by Rayon multi-core pool, sRGB/Display-P3 profiles, and LittleCMS2 rendering intent control.
 - **Story 4.12: Lightroom Migration, Original Ingest Sanitizer & In-Place Duplicate Culling (P1)**:
-  - *Recursive Canonical Stem Normalizer (`normalize_stem`)*: Deterministic multi-pass normalization loop stripping collision indices (`-N`, `_N`, ` (N)`) and derivative keywords (`_edited`, `-edit`, `_export`, `_vN`, `_proof`) until the unadulterated base filename is resolved.
+  - *Recursive Canonical Stem Normalizer (`normalize_stem`)*: Deterministic multi-pass normalization loop stripping collision indices (`-N`, `_N`, `(N)`) and derivative keywords (`_edited`, `-edit`, `_export`, `_vN`, `_proof`) until the unadulterated base filename is resolved.
   - *Original Capture Precedence Hierarchy*: Prioritizes camera RAW master negatives (`.cr2`, `.cr3`, `.arw`, `.nef`, `.raf`, `.orf`, `.rw2`) over archival DNGs, untouched base rasters, active First Proof XMP edits, and cleanest stem lengths.
   - *Library Grid Stacking & Derivative Suppression*: In-place folder browsing (`index_folder` / `filteredPhotos`) provides a prominent "Originals Only" / "All Copies" toggle in the grid toolbar, ensuring that opening an existing Lightroom export directory displays strictly the single pertinent original negative per capture by default.
   - *Cross-Subfolder Duplicate Prevention & Derivative-to-Original Upgrade Invariant*: Managed library imports cross-reference existing records across all subfolders. If the library only holds an exported derivative and incoming photos include the true original RAW, First Proof upgrades to the original capture rather than falsely skipping it as a duplicate.
@@ -162,6 +165,7 @@ This archive tracks completed stories and features moved from the active backlog
 ---
 
 ## 5. Performance & RAW Pipeline Architecture
+
 - **Phase 1.1: High-Throughput RAW Pipeline & Viewport Decimation**:
   - *Pre-Allocated Scratch Arenas*: Reusable thread-local `DecodeScratchArena` retaining intermediate demosaic and linear memory buffers, completely eliminating 600MB+ per-photo heap churn across culling sessions.
   - *Viewport-Aware 2×2 Bayer Box Binning*: Direct Bayer quad collapse into Linear Rec.2020 half-float RGBA buffers for instant 10–15ms viewport preview decode. Zero demosaic interpolation overhead.
@@ -180,6 +184,7 @@ This archive tracks completed stories and features moved from the active backlog
 ---
 
 ## 6. Modern SwiftUI & macOS Architecture Modernization
+
 - **Phase 2.5.1: Desktop Drag-and-Drop Ingestion (`.dropDestination`)**:
   - Implemented macOS 14 native `.dropDestination(for: URL.self)` on both `LibrarySidebarView` and `CanvasView`.
   - Folders and camera cards dropped anywhere on the sidebar or canvas instantly open as active sessions with visual drop highlighting and window activation focus transfer (`NSApplication.shared.activate(ignoringOtherApps: true)`).
@@ -210,6 +215,7 @@ This archive tracks completed stories and features moved from the active backlog
 ---
 
 ## 7. WebAssembly & WebGL 2 Interactive Darkroom Engine (`firstproof.photo`)
+
 - **WebAssembly Core Engine (`firstproof-wasm`)**:
   - Compiled core color science, sensitometric film stock characteristic curves, print media archetypes, DCP/XMP ingestion, and preview extraction to WebAssembly targeting `--target web`.
   - Implemented pre-allocated 64MB decode scratchpad (`init_scratchpad`) with zero-copy shared memory pointer transfers (`copy_into_scratchpad`, `decode_preview_from_scratchpad`).
@@ -254,6 +260,7 @@ This archive tracks completed stories and features moved from the active backlog
 ---
 
 ## 3. Sensitometric Manifolds & Artifact Elimination
+
 - **Story 5.9: Monotonic Highlight & Shadow Recovery**:
   - Replaced bounded half-sine lobes with smooth monotonic $C^1$ cubic Hermite shoulders across Rust (`pipeline.rs`), Metal (`ColorScience.metal`), WebGL (`ColorScience.ts`), and TypeScript (`ReferenceExport.ts`).
   - Ensures extreme highlight recovery above $+4\text{ EV}$ smoothly plateaus at maximum compression rather than rebounding to zero.
@@ -684,6 +691,7 @@ This archive tracks completed stories and features moved from the active backlog
 ---
 
 ## 8. Android Camera App — Pure Optical Capture & Tactile Viewfinder
+
 - **Milestone 1: Low-Level Sensor Interop & Pure RAW Capture Pipeline**:
   - *Single-Frame Sensor Stream (`Camera2` / `RAW_SENSOR`)*: Bypasses vendor computational photography entirely. Direct integration with Android Camera2 API targeting `ImageFormat.RAW_SENSOR` (16-bit uncompressed raw Bayer CFA mosaic).
   - *Explicit Zero-Plastic Configuration*:
@@ -774,6 +782,7 @@ This archive tracks completed stories and features moved from the active backlog
 ---
 
 ## 9. Epic 15: Web Darkroom Mobile Ergonomics & Touch Parity
+
 - **Increment 1 (`22.1`): Mobile Vertical Height Budget, Collapsible Chrome & Slide-Over Metadata Drawer** ([web_mobile_ergonomics.md](../specs/web_mobile_ergonomics.md)):
   - Capped `.viewport-main` at `38dvh` (`min-height: 200px`, `max-height: 42dvh`, `flex: 0 0 auto`) on `@media (max-width: 768px)` with compact empty-state containment so portrait captures stay visible above develop controls.
   - Freed the flex height budget in `.inspector-sidebar` (`flex: 1 1 0; min-height: 0; max-height: none;`) and `.inspector-scroll` (`overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;`), hid the redundant `.metadata-header-card` on mobile, and slimmed `.filmstrip-container` to a `52px` horizontal rail.
@@ -794,6 +803,7 @@ This archive tracks completed stories and features moved from the active backlog
 ---
 
 ## 10. Epic 16: Dependency Chain Modernization & Security Hygiene
+
 - **Wave 1 (`23.1`)**: Migrated `.github/workflows/release.yml` and `.github/workflows/pages.yml` to Node 24–native actions (`actions/checkout@v7`, `actions/upload-artifact@v7`, `actions/download-artifact@v8`, `actions/setup-node@v7` with Node 24, `actions/upload-pages-artifact@v5`, `actions/deploy-pages@v5`, `softprops/action-gh-release@v3`), bumped `rusqlite` (`0.31.0` -> `0.43.0`, resolving `RUSTSEC-2026-0459` / `CVE-2026-119375`) and yanked `lcms2` (`6.2.0` -> `6.3.0`), and cleared yanked transitive `pin-project-lite 0.2.17`.
 - **Wave 2 (`23.2`)**: Upgraded `web/package.json` devDependencies (`vite` 8, `vitest` 5, `happy-dom` 21, `@biomejs/biome` 2.6, `typescript` 7) on Node 24 LTS and resolved all 11 `npm audit` findings.
 - **Wave 3 (`23.3`)**: Bumped lagging Rust crates (`roxmltree` `0.21.2`, `glam` `0.34`, `kamadak-exif` `0.6.2`, `naga` `31.0.1`, `img-parts` `0.4.2`), removed unused `getrandom 0.2` from `firstproof-wasm`, and replaced direct `chrono` usage in `firstproof-core` with `jiff` (`1.1`). (`uniffi 0.33` paired with Android Gradle verification and upstream transitive `chrono` via `rawler` remain tracked as deferred follow-ups in [backlog.md](backlog.md).)
@@ -801,6 +811,7 @@ This archive tracks completed stories and features moved from the active backlog
 ---
 
 ## 11. Story 5.3: Hardware Filtering, Manual Collections & Dynamic Smart Albums
+
 - **Increment 1 (`24.1`): Hardware Filtering, RAW-Only Triage & Versioned Catalog Indexing**:
   - Extracted shared Rust catalog primitives into `firstproof-engine/src/catalog.rs` (canonical camera normalization, RAW format detection, filmstrip filter helpers) and integrated them across `firstproof-core`, `firstproof-wasm`, macOS Native (`LibrarySidebarView`, `CanvasView`), and Web Darkroom filmstrip triage.
   - Upgraded SQLite schema and indexing (`metadata_version`, `xmp_mtime`, `has_edits`, `IndexProgressCallback`) for fast incremental/tiered re-indexing.
@@ -812,10 +823,10 @@ This archive tracks completed stories and features moved from the active backlog
   - Added `smart_albums` SQLite table, strictly parameterized `compile_smart_album_where` SQL compiler (`INSTR(LOWER(...))` substring matching, `WITH RECURSIVE` exact keyword token matching, 5.4-ready `EXISTS` subquery for `InAlbum`), `.firstproof/collections.json` `version: 2` automatic recovery, and album-rename propagation into `InAlbum` predicates.
   - Built macOS `SMART ALBUMS` collapsible sidebar section, `SmartAlbumEditorSheetView` interactive rule builder with live match counts, live sidebar/grid refresh on rating/status/metadata/album edits, restart persistence, `DebugIPCService` state exposure, and automated SQL-vs-in-memory parity & Swift tests.
 
-
 ---
 
 ## 12. Epic 17: Rust & Swift Architectural Modularization & Legacy Purge
+
 - **Spec & Architecture Decision Record**: [architectural_modularization.md](../specs/architectural_modularization.md), [ADR-0008](../adr/0008-modular-catalog-and-observable-domain-stores.md).
 - **Wave 1 (`25.1`): Pre-Rename Shim Purge, Single-Source-of-Truth Fixes & Injectable Preferences**:
   - Retired all pre-rename migration shims across SQLite catalog `ATTACH`, XMP namespace fallbacks, thumbnail cache migration, `.gitignore`, and obsolete bootstrap docs.
@@ -836,7 +847,8 @@ This archive tracks completed stories and features moved from the active backlog
 
 ---
 
-## 13. Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (In Progress — Waves 1–4 Complete)
+## 13. Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (In Progress — Waves 1–5A Complete)
+
 - **Spec & Architecture Decision Record**: [native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md), [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md).
 - **Wave 1 (`26.1`): Ergonomic Slider Baseline Audit, Typed `schema.rs`, `ShaderUniformsRaw` & macOS/UniFFI CI Gates**:
   - Audited `FirstProofApp` slider ranges, steps, defaults, and formats; split `firstproof-engine/src/schema.rs` into `schema/{mod.rs, catalog.rs, tests.rs}` covering all 33 continuous scalar `EditSettings` adjustments with typed `AdjustmentId`, normalized `[0.0, 1.0]` track mapping, `default_norm()`, `ScaleMode` curves (`Linear`, `Mired`, `Logarithmic`, `Power`, `SymmetricPower`), separated soft UI throw vs. canonical hard clamp, and automated property tests while keeping legacy `AdjustmentDescriptor` / `ScaleMode` backwards-compatible.
@@ -853,3 +865,6 @@ This archive tracks completed stories and features moved from the active backlog
   - Extended `firstproof-engine/src/shader/mod.rs` with native GLES 3.0 (`compile_to_gles_glsl`), Desktop OpenGL 3.3 Core (`compile_to_desktop_glsl`), and canonical Naga GLSL binding constants alongside `generate_display_icc_lut_from_bytes` in `firstproof-core/src/proof.rs`.
   - Added `firstproof-linux` to root `Cargo.toml` `members` while keeping it excluded from `default-members`, with `blueprint-compiler` `.blp` build integration (`ui/window.blp`, quiet opaque `#181818`/`#1E1E1E` `ui/style.css`), strict XDG storage (`platform.rs`), and `RUN_LINUX` (`LIBGL_ALWAYS_SOFTWARE=1`) + default-member isolation in `scripts/check.sh` & `Makefile`.
   - Implemented Phase 1 `GlDarkroomRenderer` (`renderer/gl_renderer.rs`) consuming canonical Naga GLSL + 368-byte `ShaderUniformsRaw` UBOs, Wayland `GdkColorState` & X11 `_ICC_PROFILE` LittleCMS2 display calibration (`color_mgmt.rs`), stationary `can-target=false` crop overlay & zoom/pan gestures (`widgets/viewport.rs`), schema-driven `[0.0, 1.0]` Develop Inspector (`widgets/inspector.rs`), focus-shielded shortcuts (`shortcuts.rs`), fast 2x2 Bayer-binned RAW intake + atomic `.xmp` sidecars (`io.rs`), XDG `FileDialog` portals (`app.rs`), and Mesa `llvmpipe` surfaceless EGL 21-step grey-wedge parity verification (`tests/egl_grey_wedge_parity.rs`).
+- **Wave 5A (`26.5.1`): Native Linux Contact Sheet Grid, Filmstrip, Library Sidebar & `udisks2` Device Intake**:
+  - Created `firstproof-linux/src/catalog.rs` (`<folder>/.firstproof/catalog.db` SQLite indexer + read-only fallback, `PhotoRecord -> LibraryPhotoItem` hydration, batch rating/flagging to SQLite + `.xmp`, Manual Album CRUD & 1000-step drag-reorder with `pm:collections` XMP sync, and built-in/custom Dynamic Smart Albums) alongside `scope()`/`filter()`/`sort_order()` accessors on `LibrarySession`.
+  - Built asynchronous honest AgX thumbnail decoder & live-update cache (`thumbnails.rs`: 2x2 Bayer-binned Linear Rec.2020 `f16` downsampling -> `develop_pixel_pipeline`, orientation transforms, in-memory `render_thumbnail_from_loaded_photo`), `udisks2` / `gio::VolumeMonitor` removable media watcher (`devices.rs`), virtualized `GtkGridView` Contact Sheet & bottom `GtkListView` Filmstrip (`widgets/grid.rs`), and Library Sidebar (`widgets/library_sidebar.rs`).

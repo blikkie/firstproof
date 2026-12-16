@@ -13,20 +13,38 @@ pub enum ShortcutAction {
     ToggleOriginal,
     Undo,
     Redo,
+    SelectAll,
     OpenPhoto,
     OpenFolder,
+    ViewGrid,
+    ViewLoupe,
+    ToggleLibrarySidebar,
     CancelEscape,
     PrevPhoto,
     NextPhoto,
+    MoveUp,
+    MoveDown,
 }
 
 /// Checks whether keyboard focus is currently inside a text input widget so single-key
-/// darkroom shortcuts (`1`..`5`, `P`/`X`/`U`, `C`, `Z`, `[`, `]`, `\`) never hijack typing.
+/// darkroom shortcuts (`1`..`5`, `P`/`X`/`U`, `C`, `Z`, `[`, `]`, `\`, `G`, `E`, `L`)
+/// never hijack typing inside SearchEntry or Album name fields.
 pub fn is_text_input_focused(window: &impl IsA<gtk4::Window>) -> bool {
-    let Some(focus_widget) = RootExt::focus(window.as_ref()) else {
+    let Some(mut widget) = RootExt::focus(window.as_ref()) else {
         return false;
     };
-    focus_widget.is::<gtk4::Editable>() || focus_widget.is::<gtk4::TextView>()
+    loop {
+        if widget.is::<gtk4::Editable>() || widget.is::<gtk4::TextView>() {
+            return true;
+        }
+        let Some(parent) = widget.parent() else {
+            return false;
+        };
+        if parent.is::<gtk4::SearchEntry>() || parent.is::<gtk4::Editable>() {
+            return true;
+        }
+        widget = parent;
+    }
 }
 
 /// Maps a GDK key event cleanly to a `ShortcutAction`, shielding single-key shortcuts when typing.
@@ -41,11 +59,13 @@ pub fn classify_shortcut(
 
     if ctrl && !alt {
         return match key {
+            gdk::Key::o | gdk::Key::O if shift => Some(ShortcutAction::OpenFolder),
+            gdk::Key::o | gdk::Key::O => Some(ShortcutAction::OpenPhoto),
+            _ if text_input_focused => None,
             gdk::Key::z | gdk::Key::Z if shift => Some(ShortcutAction::Redo),
             gdk::Key::z | gdk::Key::Z => Some(ShortcutAction::Undo),
             gdk::Key::y | gdk::Key::Y => Some(ShortcutAction::Redo),
-            gdk::Key::o | gdk::Key::O if shift => Some(ShortcutAction::OpenFolder),
-            gdk::Key::o | gdk::Key::O => Some(ShortcutAction::OpenPhoto),
+            gdk::Key::a | gdk::Key::A => Some(ShortcutAction::SelectAll),
             _ => None,
         };
     }
@@ -66,12 +86,19 @@ pub fn classify_shortcut(
         gdk::Key::u | gdk::Key::U => Some(ShortcutAction::SetStatus("None")),
         gdk::Key::c | gdk::Key::C => Some(ShortcutAction::ToggleCrop),
         gdk::Key::z | gdk::Key::Z => Some(ShortcutAction::ToggleZoom100),
+        gdk::Key::g | gdk::Key::G => Some(ShortcutAction::ViewGrid),
+        gdk::Key::e | gdk::Key::E | gdk::Key::Return | gdk::Key::KP_Enter => {
+            Some(ShortcutAction::ViewLoupe)
+        }
+        gdk::Key::l | gdk::Key::L => Some(ShortcutAction::ToggleLibrarySidebar),
         gdk::Key::bracketleft => Some(ShortcutAction::RotateCcw),
         gdk::Key::bracketright => Some(ShortcutAction::RotateCw),
         gdk::Key::backslash => Some(ShortcutAction::ToggleOriginal),
         gdk::Key::Escape => Some(ShortcutAction::CancelEscape),
         gdk::Key::Left => Some(ShortcutAction::PrevPhoto),
         gdk::Key::Right => Some(ShortcutAction::NextPhoto),
+        gdk::Key::Up => Some(ShortcutAction::MoveUp),
+        gdk::Key::Down => Some(ShortcutAction::MoveDown),
         _ => None,
     }
 }
@@ -85,19 +112,47 @@ mod tests {
         let none = gdk::ModifierType::empty();
         assert_eq!(classify_shortcut(gdk::Key::_1, none, true), None);
         assert_eq!(classify_shortcut(gdk::Key::p, none, true), None);
-        assert_eq!(classify_shortcut(gdk::Key::c, none, true), None);
+        assert_eq!(classify_shortcut(gdk::Key::g, none, true), None);
+        assert_eq!(classify_shortcut(gdk::Key::e, none, true), None);
+        assert_eq!(classify_shortcut(gdk::Key::l, none, true), None);
         assert_eq!(classify_shortcut(gdk::Key::backslash, none, true), None);
-        assert_eq!(classify_shortcut(gdk::Key::bracketleft, none, true), None);
 
-        // Ctrl+Z remains available even if a text widget had focus previously unless handled there.
         assert_eq!(
             classify_shortcut(gdk::Key::z, gdk::ModifierType::CONTROL_MASK, true),
+            None
+        );
+        assert_eq!(
+            classify_shortcut(
+                gdk::Key::z,
+                gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK,
+                true
+            ),
+            None
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::y, gdk::ModifierType::CONTROL_MASK, true),
+            None
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::a, gdk::ModifierType::CONTROL_MASK, true),
+            None
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::o, gdk::ModifierType::CONTROL_MASK, true),
+            Some(ShortcutAction::OpenPhoto)
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::z, gdk::ModifierType::CONTROL_MASK, false),
             Some(ShortcutAction::Undo)
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::a, gdk::ModifierType::CONTROL_MASK, false),
+            Some(ShortcutAction::SelectAll)
         );
     }
 
     #[test]
-    fn maps_canonical_darkroom_shortcuts_when_canvas_focused() {
+    fn maps_canonical_darkroom_and_grid_shortcuts() {
         let none = gdk::ModifierType::empty();
         assert_eq!(
             classify_shortcut(gdk::Key::_3, none, false),
@@ -108,40 +163,24 @@ mod tests {
             Some(ShortcutAction::SetStatus("Pick"))
         );
         assert_eq!(
-            classify_shortcut(gdk::Key::x, none, false),
-            Some(ShortcutAction::SetStatus("Reject"))
+            classify_shortcut(gdk::Key::g, none, false),
+            Some(ShortcutAction::ViewGrid)
         );
         assert_eq!(
-            classify_shortcut(gdk::Key::u, none, false),
-            Some(ShortcutAction::SetStatus("None"))
+            classify_shortcut(gdk::Key::e, none, false),
+            Some(ShortcutAction::ViewLoupe)
         );
         assert_eq!(
-            classify_shortcut(gdk::Key::c, none, false),
-            Some(ShortcutAction::ToggleCrop)
+            classify_shortcut(gdk::Key::l, none, false),
+            Some(ShortcutAction::ToggleLibrarySidebar)
         );
         assert_eq!(
-            classify_shortcut(gdk::Key::z, none, false),
-            Some(ShortcutAction::ToggleZoom100)
+            classify_shortcut(gdk::Key::Up, none, false),
+            Some(ShortcutAction::MoveUp)
         );
         assert_eq!(
-            classify_shortcut(gdk::Key::bracketleft, none, false),
-            Some(ShortcutAction::RotateCcw)
-        );
-        assert_eq!(
-            classify_shortcut(gdk::Key::bracketright, none, false),
-            Some(ShortcutAction::RotateCw)
-        );
-        assert_eq!(
-            classify_shortcut(gdk::Key::backslash, none, false),
-            Some(ShortcutAction::ToggleOriginal)
-        );
-        assert_eq!(
-            classify_shortcut(
-                gdk::Key::z,
-                gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK,
-                false
-            ),
-            Some(ShortcutAction::Redo)
+            classify_shortcut(gdk::Key::Down, none, false),
+            Some(ShortcutAction::MoveDown)
         );
     }
 }

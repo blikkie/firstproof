@@ -112,3 +112,38 @@ pub fn spawn_cancellable_worker<T: Send + 'static>(
         }
     });
 }
+
+/// Runs a streaming worker off the GTK main thread, draining emitted events every 16ms until
+/// `is_current()` turns false or the sender disconnects.
+pub fn spawn_cancellable_stream<T: Send + 'static>(
+    is_current: impl Fn() -> bool + 'static,
+    work: impl FnOnce(std::sync::mpsc::Sender<T>) + Send + 'static,
+    mut on_event: impl FnMut(T) + 'static,
+) {
+    let (tx, rx) = std::sync::mpsc::channel::<T>();
+    std::thread::spawn(move || {
+        work(tx);
+    });
+
+    gtk4::glib::timeout_add_local(std::time::Duration::from_millis(16), move || {
+        if !is_current() {
+            return gtk4::glib::ControlFlow::Break;
+        }
+        loop {
+            match rx.try_recv() {
+                Ok(event) => {
+                    on_event(event);
+                    if !is_current() {
+                        return gtk4::glib::ControlFlow::Break;
+                    }
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    return gtk4::glib::ControlFlow::Continue;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    return gtk4::glib::ControlFlow::Break;
+                }
+            }
+        }
+    });
+}

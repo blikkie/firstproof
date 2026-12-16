@@ -1,8 +1,15 @@
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 
+static XMP_IO_LOCK: Mutex<()> = Mutex::new(());
+static XMP_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
+
+use firstproof_core::raw;
 use firstproof_core::raw_decoder::{RawDecoder, RawlerDecoder};
+use firstproof_core::xmp::{read_xmp_file, resolve_xmp_write_path};
 use firstproof_engine::{
     decode_exif_orientation, generate_xmp_sidecar, is_raw_file_path, parse_xmp_sidecar,
     EditSettings, XmpData,
@@ -126,6 +133,7 @@ pub fn decode_photo_from_path(path: &Path) -> Result<LoadedPhoto, String> {
     let mut edits = EditSettings::default();
     let mut as_shot_temp = 5500.0f32;
     let mut as_shot_tint = 0.0f32;
+    let mut exif_orientation: Option<u32> = None;
 
     let (width, height, is_linear_raw, pixels) = if is_raw_file_path(&path_str) {
         let frame = RawlerDecoder.decode(path)?;
@@ -133,18 +141,13 @@ pub fn decode_photo_from_path(path: &Path) -> Result<LoadedPhoto, String> {
         as_shot_tint = frame.as_shot_tint();
         edits.temperature = as_shot_temp;
         edits.tint = as_shot_tint;
+        exif_orientation = frame.orientation;
 
-        if let Some(orient) = frame.orientation {
+        if let Some(orient) = exif_orientation {
             let exif = decode_exif_orientation(orient);
-            if exif.rotation != 0 {
-                edits.rotation = exif.rotation;
-            }
-            if exif.flip_horizontal {
-                edits.flip_horizontal = true;
-            }
-            if exif.flip_vertical {
-                edits.flip_vertical = true;
-            }
+            edits.rotation = exif.rotation;
+            edits.flip_horizontal = exif.flip_horizontal;
+            edits.flip_vertical = exif.flip_vertical;
         }
 
         let (f16_buf, w, h) = frame.to_binned_linear_f16();
@@ -154,6 +157,14 @@ pub fn decode_photo_from_path(path: &Path) -> Result<LoadedPhoto, String> {
             .map_err(|e| format!("Failed to read '{}': {e}", path.display()))?;
         let img = image::load_from_memory(&bytes)
             .map_err(|e| format!("Image decode failed for '{file_name}': {e}"))?;
+        if let Ok(meta) = raw::extract_metadata_fast(path) {
+            if let Some(orient) = meta.orientation {
+                let exif = decode_exif_orientation(orient);
+                edits.rotation = exif.rotation;
+                edits.flip_horizontal = exif.flip_horizontal;
+                edits.flip_vertical = exif.flip_vertical;
+            }
+        }
         let rgba = img.to_rgba8();
         let (w, h) = rgba.dimensions();
         (w, h, false, PhotoPixels::RasterRgba8(rgba.into_raw()))
@@ -161,14 +172,29 @@ pub fn decode_photo_from_path(path: &Path) -> Result<LoadedPhoto, String> {
 
     let mut rating = 0i32;
     let mut status = "None".to_string();
-    let xmp_path = path.with_extension("xmp");
-    if xmp_path.exists() {
-        if let Ok(xml) = fs::read_to_string(&xmp_path) {
-            if let Ok(xmp) = parse_xmp_sidecar(&xml) {
-                edits = xmp.edits;
-                rating = xmp.rating.unwrap_or(0);
-                status = xmp.status;
+    if has_adjacent_xmp_sidecar(path) {
+        if let Ok(xmp) = read_xmp_file(path) {
+        let mut next_edits = xmp.edits;
+        // Preserve camera WB and EXIF orientation if an XMP sidecar was initialized without RAW metadata.
+        if is_linear_raw
+            && xmp.as_shot_temperature.is_none()
+            && (next_edits.temperature - 5500.0).abs() < 1e-2
+            && next_edits.tint.abs() < 1e-2
+        {
+            next_edits.temperature = as_shot_temp;
+            next_edits.tint = as_shot_tint;
+        }
+        if next_edits.rotation == 0 && !next_edits.flip_horizontal && !next_edits.flip_vertical {
+            if let Some(orient) = exif_orientation {
+                let exif = decode_exif_orientation(orient);
+                next_edits.rotation = exif.rotation;
+                next_edits.flip_horizontal = exif.flip_horizontal;
+                next_edits.flip_vertical = exif.flip_vertical;
             }
+        }
+        edits = next_edits;
+        rating = xmp.rating.unwrap_or(0);
+        status = xmp.status;
         }
     }
 
@@ -187,16 +213,58 @@ pub fn decode_photo_from_path(path: &Path) -> Result<LoadedPhoto, String> {
     })
 }
 
+pub(crate) fn has_adjacent_xmp_sidecar(path: &Path) -> bool {
+    let sidecar = PathBuf::from(format!("{}.xmp", path.to_string_lossy()));
+    sidecar.exists() || path.with_extension("xmp").exists()
+}
+
+/// Reads an existing XMP sidecar (`.xmp` / `ext.xmp`) without triggering full-file embedded XMP
+/// scans, or constructs a header-initialized `XmpData` preserving EXIF orientation.
+pub fn load_or_init_xmp_for_photo(path: &Path) -> XmpData {
+    if has_adjacent_xmp_sidecar(path) {
+        if let Ok(existing) = read_xmp_file(path) {
+            return existing;
+        }
+    }
+
+    let mut data = XmpData::default();
+    if let Ok(meta) = raw::extract_metadata_fast(path) {
+        if let Some(orient) = meta.orientation {
+            let exif = decode_exif_orientation(orient);
+            data.edits.rotation = exif.rotation;
+            data.edits.flip_horizontal = exif.flip_horizontal;
+            data.edits.flip_vertical = exif.flip_vertical;
+        }
+    }
+    data
+}
+
+/// Serializes read-modify-write XMP sidecar updates with an atomic temp-file commit.
+pub fn mutate_xmp_sidecar<F: FnOnce(&mut XmpData)>(
+    photo_path: &Path,
+    mutate: F,
+) -> Result<(), String> {
+    let _guard = XMP_IO_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut data = load_or_init_xmp_for_photo(photo_path);
+    mutate(&mut data);
+    let target = resolve_xmp_write_path(photo_path);
+    write_xmp_atomic(&target, &data)
+}
+
 /// Atomically writes or updates the `.xmp` sidecar adjacent to `photo_path`, preserving existing tags.
 pub fn save_xmp_sidecar(
     photo_path: &Path,
     edits: &EditSettings,
     rating: i32,
     status: &str,
+    as_shot: Option<(f32, f32)>,
 ) -> Result<(), String> {
-    let xmp_path = photo_path.with_extension("xmp");
-    let mut data = if xmp_path.exists() {
-        fs::read_to_string(&xmp_path)
+    let _guard = XMP_IO_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let target_xmp = resolve_xmp_write_path(photo_path);
+    let mut data = if has_adjacent_xmp_sidecar(photo_path) {
+        read_xmp_file(photo_path).unwrap_or_default()
+    } else if target_xmp.exists() {
+        fs::read_to_string(&target_xmp)
             .ok()
             .and_then(|xml| parse_xmp_sidecar(&xml).ok())
             .unwrap_or_default()
@@ -207,14 +275,30 @@ pub fn save_xmp_sidecar(
     data.edits = edits.clone();
     data.rating = (rating > 0).then_some(rating);
     data.status = status.to_string();
+    if let Some((t, ti)) = as_shot {
+        data.as_shot_temperature = Some(t);
+        data.as_shot_tint = Some(ti);
+    }
 
-    let xml = generate_xmp_sidecar(&data);
-    let tmp_path = photo_path.with_extension("xmp.tmp");
+    write_xmp_atomic(&target_xmp, &data)
+}
+
+/// Writes an `XmpData` record atomically to the resolved sidecar path.
+pub fn write_xmp_atomic_for_photo(photo_path: &Path, data: &XmpData) -> Result<(), String> {
+    let _guard = XMP_IO_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let target = resolve_xmp_write_path(photo_path);
+    write_xmp_atomic(&target, data)
+}
+
+fn write_xmp_atomic(target_xmp: &Path, data: &XmpData) -> Result<(), String> {
+    let xml = generate_xmp_sidecar(data);
+    let seq = XMP_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp_path = target_xmp.with_extension(format!("xmp.{}.{}.tmp", std::process::id(), seq));
     fs::write(&tmp_path, xml.as_bytes())
         .map_err(|e| format!("Failed to write '{}': {e}", tmp_path.display()))?;
-    if let Err(e) = fs::rename(&tmp_path, &xmp_path) {
+    if let Err(e) = fs::rename(&tmp_path, target_xmp) {
         let _ = fs::remove_file(&tmp_path);
-        return Err(format!("Failed to commit '{}': {e}", xmp_path.display()));
+        return Err(format!("Failed to commit '{}': {e}", target_xmp.display()));
     }
     Ok(())
 }
@@ -240,15 +324,17 @@ mod tests {
         edits.crop_left = 0.1;
         edits.crop_right = 0.9;
 
-        save_xmp_sidecar(&photo_path, &edits, 4, "Pick").expect("write sidecar");
-        let parsed = parse_xmp_sidecar(&fs::read_to_string(photo_path.with_extension("xmp")).unwrap())
-            .expect("parse sidecar");
+        save_xmp_sidecar(&photo_path, &edits, 4, "Pick", Some((4800.0, 4.0)))
+            .expect("write sidecar");
+        let parsed = read_xmp_file(&photo_path).expect("parse sidecar");
 
         assert!((parsed.edits.exposure - 1.25).abs() < 1e-4);
         assert!((parsed.edits.contrast - 0.3).abs() < 1e-4);
         assert!((parsed.edits.crop_left - 0.1).abs() < 1e-4);
         assert_eq!(parsed.rating, Some(4));
         assert_eq!(parsed.status, "Pick");
+        assert_eq!(parsed.as_shot_temperature, Some(4800.0));
+        assert_eq!(parsed.as_shot_tint, Some(4.0));
 
         let _ = fs::remove_dir_all(&dir);
     }

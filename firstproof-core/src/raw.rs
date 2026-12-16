@@ -1,10 +1,11 @@
 use std::fs::File;
-use std::io::Read;
+use std::io::{BufReader, Read};
 use std::path::Path;
 
 pub use firstproof_engine::{
     decode_exif_orientation as decode_orientation_record,
     extract_metadata_from_bytes,
+    extract_metadata_from_reader,
     is_displayable_rgb_jpeg,
     ImageMetadataRecord,
 };
@@ -142,19 +143,60 @@ fn merge_metadata_fallback(r: &mut ImageMetadataRecord, byte_rec: ImageMetadataR
     if r.orientation.is_none() { r.orientation = byte_rec.orientation; }
 }
 
+fn extract_rawler_metadata(path_ref: &Path) -> Option<ImageMetadataRecord> {
+    let raw_source = rawler::rawsource::RawSource::new(path_ref).ok()?;
+    let dec = rawler::get_decoder(&raw_source).ok()?;
+    let rm = dec
+        .raw_metadata(&raw_source, &rawler::decoders::RawDecodeParams::default())
+        .ok()?;
+    Some(raw_metadata_to_record(&rm))
+}
+
+/// Extracts catalog-essential metadata using streaming header-only EXIF first,
+/// falling back to `rawler` metadata only for RAW formats lacking full EXIF tags.
+/// Never reads the full image file into memory.
+pub fn extract_metadata_fast<P: AsRef<Path>>(path: P) -> std::io::Result<ImageMetadataRecord> {
+    let path_ref = path.as_ref();
+    let reader_rec = File::open(path_ref).ok().and_then(|file| {
+        let mut reader = BufReader::with_capacity(64 * 1024, file);
+        extract_metadata_from_reader(&mut reader)
+    });
+
+    let is_raw = firstproof_engine::catalog::is_raw_file_path(&path_ref.to_string_lossy());
+    if !is_raw {
+        return reader_rec.ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::NotFound, "Failed to extract metadata")
+        });
+    }
+
+    if let Some(ref rec) = reader_rec {
+        if rec.camera_model.is_some()
+            && rec.taken_time.is_some()
+            && (rec.iso.is_some() || rec.aperture.is_some() || rec.focal_length.is_some())
+        {
+            return Ok(rec.clone());
+        }
+    }
+
+    let mut rec = extract_rawler_metadata(path_ref);
+
+    if let Some(byte_rec) = reader_rec {
+        if let Some(ref mut r) = rec {
+            merge_metadata_fallback(r, byte_rec);
+        } else {
+            rec = Some(byte_rec);
+        }
+    }
+
+    rec.ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "Failed to extract metadata"))
+}
+
 /// Extracts metadata from the RAW/DNG file path.
 pub fn extract_metadata<P: AsRef<Path>>(path: P) -> std::io::Result<ImageMetadataRecord> {
     let path_ref = path.as_ref();
-    let mut rec = if let Ok(raw_source) = rawler::rawsource::RawSource::new(path_ref) {
-        if let Ok(dec) = rawler::get_decoder(&raw_source) {
-            if let Ok(rm) = dec.raw_metadata(&raw_source, &rawler::decoders::RawDecodeParams::default()) {
-                Some(raw_metadata_to_record(&rm))
-            } else {
-                None
-            }
-        } else {
-            None
-        }
+    let is_raw = firstproof_engine::catalog::is_raw_file_path(&path_ref.to_string_lossy());
+    let mut rec = if is_raw {
+        extract_rawler_metadata(path_ref)
     } else {
         None
     };
@@ -278,5 +320,37 @@ mod tests {
         assert_eq!(extracted[1], 0xD8);
         assert_eq!(extracted[jpeg_size - 2], 0xFF);
         assert_eq!(extracted[jpeg_size - 1], 0xD9);
+    }
+
+    #[test]
+    fn test_extract_metadata_fast_reads_header_exif() {
+        let mut bytes = vec![0u8; 256];
+        bytes[0..4].copy_from_slice(b"II\x2A\x00");
+        bytes[4..8].copy_from_slice(&8u32.to_le_bytes());
+
+        // IFD0 at offset 8: 2 entries (Model = 0x0110, Orientation = 0x0112)
+        bytes[8..10].copy_from_slice(&2u16.to_le_bytes());
+
+        let model_offset = 64u32;
+        let model_str = b"X-T5\0";
+        bytes[64..64 + model_str.len()].copy_from_slice(model_str);
+
+        bytes[10..12].copy_from_slice(&0x0110u16.to_le_bytes());
+        bytes[12..14].copy_from_slice(&2u16.to_le_bytes());
+        bytes[14..18].copy_from_slice(&(model_str.len() as u32).to_le_bytes());
+        bytes[18..22].copy_from_slice(&model_offset.to_le_bytes());
+
+        bytes[22..24].copy_from_slice(&0x0112u16.to_le_bytes());
+        bytes[24..26].copy_from_slice(&3u16.to_le_bytes());
+        bytes[26..30].copy_from_slice(&1u32.to_le_bytes());
+        bytes[30..34].copy_from_slice(&8u32.to_le_bytes());
+
+        let path = std::env::temp_dir().join("firstproof_test_fast_exif.tif");
+        std::fs::write(&path, &bytes).unwrap();
+        let meta = extract_metadata_fast(&path).expect("fast TIFF metadata extraction");
+        let _ = std::fs::remove_file(&path);
+
+        assert_eq!(meta.camera_model.as_deref(), Some("X-T5"));
+        assert_eq!(meta.orientation, Some(8));
     }
 }

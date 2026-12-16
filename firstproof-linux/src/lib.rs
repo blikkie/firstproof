@@ -1,8 +1,12 @@
 pub mod app;
+pub mod catalog;
 pub mod color_mgmt;
+pub mod devices;
 pub mod dialogs;
 pub mod io;
 pub mod platform;
 pub mod renderer;
 pub mod shortcuts;
+pub mod state;
+pub mod thumbnails;
 pub mod widgets;

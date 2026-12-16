@@ -75,6 +75,18 @@ impl LibrarySession {
         self.rebuild_visible_paths(true)
     }
 
+    pub fn scope(&self) -> &LibraryScope {
+        &self.scope
+    }
+
+    pub fn filter(&self) -> &LibraryFilter {
+        &self.filter
+    }
+
+    pub fn sort_order(&self) -> CatalogSortOrder {
+        self.sort_order
+    }
+
     pub fn visible_paths(&self) -> &[String] {
         &self.visible_paths
     }
@@ -96,6 +108,22 @@ impl LibrarySession {
 
     pub fn active_path(&self) -> Option<&str> {
         self.active_path.as_deref()
+    }
+
+    pub fn active_visible_index(&self) -> Option<u32> {
+        let active = self.active_path.as_deref()?;
+        self.visible_paths
+            .iter()
+            .position(|p| p == active)
+            .map(|idx| idx as u32)
+    }
+
+    pub fn is_selected(&self, path: &str) -> bool {
+        self.selected_paths.contains(path)
+    }
+
+    pub fn has_selection(&self) -> bool {
+        !self.selected_paths.is_empty()
     }
 
     pub fn selected_paths(&self) -> Vec<String> {
@@ -353,6 +381,38 @@ impl LibrarySession {
             ordered_positions: entries.clone(),
         };
         (entries, effect)
+    }
+
+    /// Appends `album_name` membership in-memory to each item in `paths` if not already present.
+    pub fn add_album_membership(&mut self, paths: &[String], album_name: &str) {
+        let mut next_pos = ((self.album_ordered_paths(album_name).len() + 1) * 1000) as u32;
+        for path in paths {
+            if let Some(&idx) = self.path_to_index.get(path) {
+                let memberships = &mut self.all_items[idx].album_memberships;
+                if !memberships.iter().any(|m| m.album_name == album_name) {
+                    memberships.push(CollectionMembership {
+                        album_name: album_name.to_string(),
+                        position: next_pos,
+                    });
+                    next_pos += 1000;
+                }
+            }
+        }
+        if matches!(&self.scope, LibraryScope::ManualAlbum { name } if name == album_name) {
+            self.rebuild_visible_paths(false);
+        }
+    }
+
+    /// Updates a photo's `has_edits` flag and refreshes smart-album membership if active.
+    pub fn set_photo_has_edits(&mut self, path: &str, has_edits: bool) {
+        if let Some(&idx) = self.path_to_index.get(path) {
+            if self.all_items[idx].has_edits != has_edits {
+                self.all_items[idx].has_edits = has_edits;
+                if matches!(self.scope, LibraryScope::SmartAlbum { .. }) {
+                    self.rebuild_visible_paths(true);
+                }
+            }
+        }
     }
 
     /// Reorders Story 5.8 interleaved essay blocks (`Photo` and `TextParagraph`) deterministically.

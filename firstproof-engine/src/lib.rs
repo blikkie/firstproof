@@ -70,9 +70,9 @@ pub use modes::{
     RemjetBackingMode, RenderTier, WhiteBalancePreset,
 };
 pub use preview::{
-    decode_exif_orientation, extract_metadata_from_bytes, extract_preview_slice,
-    get_jpeg_dimensions, is_displayable_rgb_jpeg, ExifOrientationRecord, ImageMetadataRecord,
-    PreviewResultRecord, RawLinearResultRecord,
+    decode_exif_orientation, extract_metadata_from_bytes, extract_metadata_from_reader,
+    extract_preview_slice, get_jpeg_dimensions, is_displayable_rgb_jpeg, ExifOrientationRecord,
+    ImageMetadataRecord, PreviewResultRecord, RawLinearResultRecord,
 };
 pub use raw::{
     blend_sensor_highlights, f16_to_f32, f32_to_f16, read_dng_baseline_exposure,
@@ -258,6 +258,10 @@ mod tests {
 
         let meta = extract_metadata_from_bytes(&bytes);
         assert_eq!(meta.orientation, Some(6));
+
+        let streamed = extract_metadata_from_reader(&mut std::io::Cursor::new(&bytes))
+            .expect("reader should parse minimal TIFF orientation");
+        assert_eq!(streamed.orientation, meta.orientation);
 
         let orient = decode_exif_orientation(meta.orientation.unwrap());
         assert_eq!(orient.rotation, 90);

@@ -1,144 +1,145 @@
 # First Proof Execution Checklist
 
 - `[x]` 1. Documentation & Roadmap Setup
-    - `[x]` Create `docs/roadmap/backlog.md` with P1/P2 editing features and Google Photos sync notes
+  - `[x]` Create `docs/roadmap/backlog.md` with P1/P2 editing features and Google Photos sync notes
 - `[x]` 2. Rust Core (`firstproof-core`) Initialization
-    - `[x]` Create Cargo workspace and `firstproof-core` library target
-    - `[x]` Add dependencies (`uniffi`, `rawloader`, `kamadak-exif`, `rusqlite`, `serde_json`, `roxmltree`)
-    - `[x]` Configure basic scaffolding and `UniFFI` configuration
+  - `[x]` Create Cargo workspace and `firstproof-core` library target
+  - `[x]` Add dependencies (`uniffi`, `rawloader`, `kamadak-exif`, `rusqlite`, `serde_json`, `roxmltree`)
+  - `[x]` Configure basic scaffolding and `UniFFI` configuration
 - `[x]` 3. RAW & Preview Module
-    - `[x]` Implement metadata parser to extract EXIF data (camera, lens, ISO, shutter, aperture)
-    - `[x]` Implement fast-path embedded preview JPEG extraction (CR2, RW2, DNG)
-    - `[x]` Add unit tests for RAW/DNG preview extraction
+  - `[x]` Implement metadata parser to extract EXIF data (camera, lens, ISO, shutter, aperture)
+  - `[x]` Implement fast-path embedded preview JPEG extraction (CR2, RW2, DNG)
+  - `[x]` Add unit tests for RAW/DNG preview extraction
 - `[x]` 4. XMP Sidecar Module
-    - `[x]` Implement reading/writing standard metadata (ratings, pick status, title, coordinates)
-    - `[x]` Implement reading/writing custom `pm:` adjustments (exposure, contrast, WB, crop)
-    - `[x]` Add integration tests for metadata serialization/deserialization
+  - `[x]` Implement reading/writing standard metadata (ratings, pick status, title, coordinates)
+  - `[x]` Implement reading/writing custom `pm:` adjustments (exposure, contrast, WB, crop)
+  - `[x]` Add integration tests for metadata serialization/deserialization
 - `[x]` 5. Google Photos Takeout Parser
-    - `[x]` Implement directory scanner and takeout JSON matcher
-    - `[x]` Parse coordinates, descriptions, and creation dates
-    - `[x]` Add unit tests validating matches on duplicate and long filename edge cases
+  - `[x]` Implement directory scanner and takeout JSON matcher
+  - `[x]` Parse coordinates, descriptions, and creation dates
+  - `[x]` Add unit tests validating matches on duplicate and long filename edge cases
 - `[x]` 6. SQLite Database & Indexer
-    - `[x]` Initialize SQLite database schema
-    - `[x]` Implement folder scanning indexer (updating database records)
-    - `[x]` Implement portable catalog creator (hidden `.firstproof` directories on external drives)
+  - `[x]` Initialize SQLite database schema
+  - `[x]` Implement folder scanning indexer (updating database records)
+  - `[x]` Implement portable catalog creator (hidden `.firstproof` directories on external drives)
 - `[x]` 7. Lensfun Parser & Core Logic
-    - `[x]` Implement XML parser for Lensfun database files
-    - `[x]` Implement camera/lens metadata lookup and coefficient resolver
+  - `[x]` Implement XML parser for Lensfun database files
+  - `[x]` Implement camera/lens metadata lookup and coefficient resolver
 - `[x]` 8. UniFFI Swift Binding Compile
-    - `[x]` Expose core Rust library endpoints via UniFFI (`FirstProofCore` interface)
-    - `[x]` Compile static library / `.xcframework` and generate Swift bindings
+  - `[x]` Expose core Rust library endpoints via UniFFI (`FirstProofCore` interface)
+  - `[x]` Compile static library / `.xcframework` and generate Swift bindings
 - `[x]` 9. SwiftUI macOS App Scaffolding
-    - `[x]` Scaffolding Xcode project layout
-    - `[x]` Link the generated `xcframework` and Swift bindings package
-    - `[x]` Build split-view layout: Left folder library, Center Grid/MTKView canvas, Right sliders, Bottom filmstrip
+  - `[x]` Scaffolding Xcode project layout
+  - `[x]` Link the generated `xcframework` and Swift bindings package
+  - `[x]` Build split-view layout: Left folder library, Center Grid/MTKView canvas, Right sliders, Bottom filmstrip
 - `[x]` 10. Metal RAW GPU Render Pipeline & Shaders
-    - `[x]` Implement MSL shaders (Lens distortion, White Balance, Linear Exposure, Filmic Contrast)
-    - `[x]` Build `MetalRenderer` (`MTKViewDelegate`) and `MetalCanvasView` (`NSViewRepresentable`)
-    - `[x]` Live 60/120 FPS slider updates and press-and-hold original (`\`) toggle
+  - `[x]` Implement MSL shaders (Lens distortion, White Balance, Linear Exposure, Filmic Contrast)
+  - `[x]` Build `MetalRenderer` (`MTKViewDelegate`) and `MetalCanvasView` (`NSViewRepresentable`)
+  - `[x]` Live 60/120 FPS slider updates and press-and-hold original (`\`) toggle
 - `[x]` 11. 14-Bit RAW Bayer Demosaicing & High-Fidelity Export Engine
-    - `[x]` Rust 14-bit Bayer CFA demosaicing and 16-bit linear float pipeline (`export.rs`)
-    - `[x]` High-quality JPEG and 16-bit TIFF encoders
-    - `[x]` Interactive Export Modal Sheet in SwiftUI (`Cmd+E`) with custom sizing and quality controls
+  - `[x]` Rust 14-bit Bayer CFA demosaicing and 16-bit linear float pipeline (`export.rs`)
+  - `[x]` High-quality JPEG and 16-bit TIFF encoders
+  - `[x]` Interactive Export Modal Sheet in SwiftUI (`Cmd+E`) with custom sizing and quality controls
 - `[x]` 12. Unified Color Science & Camera Profiles Pipeline (P1)
-    - `[x]` 12.1 Story 5.1: Linear Wide-Gamut Working Space (Linear Rec.2020 & matrix conversions)
-    - `[x]` 12.2 Story 5.2: AgX Filmic Tone Mapping Engine & Metal/Rust CPU parity test guard (`agx_shader_parity.rs`)
-    - `[x]` 12.3 Story 5.3: Adobe DCP Ingestion (`dcp.rs`) & Dual-Illuminant Planckian WB interpolation
-    - `[x]` 12.4 Story 5.4: Camera-Matching Tone Profiles, DCP `HueSatMap` engine, and Inspector profile selector
-    - `[x]` 12.5 Story 5.5: 3D LUT Engine (.cube), Metal 3D texture sampler, and Rust SIMD tetrahedral interpolator
+  - `[x]` 12.1 Story 5.1: Linear Wide-Gamut Working Space (Linear Rec.2020 & matrix conversions)
+  - `[x]` 12.2 Story 5.2: AgX Filmic Tone Mapping Engine & Metal/Rust CPU parity test guard (`agx_shader_parity.rs`)
+  - `[x]` 12.3 Story 5.3: Adobe DCP Ingestion (`dcp.rs`) & Dual-Illuminant Planckian WB interpolation
+  - `[x]` 12.4 Story 5.4: Camera-Matching Tone Profiles, DCP `HueSatMap` engine, and Inspector profile selector
+  - `[x]` 12.5 Story 5.5: 3D LUT Engine (.cube), Metal 3D texture sampler, and Rust SIMD tetrahedral interpolator
 - `[x]` 13. Epic 6: Essential Photo Adjustments & Viewport Engine (P1)
-    - `[x]` 13.1 Story 6.1: Viewport Loupe, 1:1 Pixel Zoom & Canvas Pan
-    - `[x]` 13.2 Story 6.2: 90° CW/CCW Rotation & EXIF Orientation Ingestion
-    - `[x]` 13.3 Story 6.3: Selective Tone Recovery (Highlights, Shadows, Whites, Blacks)
-    - `[x]` 13.4 Story 6.4: Smart Vibrance, Saturation & White Balance Eyedropper
-    - `[x]` 13.5 Story 6.5: Luminance Sharpening, Edge Masking & Clarity (Detail Workspace Tab)
-    - `[x]` 13.6 Persistent Disk Thumbnail Cache & Real-Time GPU Invalidation Engine
+  - `[x]` 13.1 Story 6.1: Viewport Loupe, 1:1 Pixel Zoom & Canvas Pan
+  - `[x]` 13.2 Story 6.2: 90° CW/CCW Rotation & EXIF Orientation Ingestion
+  - `[x]` 13.3 Story 6.3: Selective Tone Recovery (Highlights, Shadows, Whites, Blacks)
+  - `[x]` 13.4 Story 6.4: Smart Vibrance, Saturation & White Balance Eyedropper
+  - `[x]` 13.5 Story 6.5: Luminance Sharpening, Edge Masking & Clarity (Detail Workspace Tab)
+  - `[x]` 13.6 Persistent Disk Thumbnail Cache & Real-Time GPU Invalidation Engine
 - `[x]` 14. Epic 7: Unified Crop, Geometry & Perspective Keystone Engine (P1)
-    - `[x]` 14.1 Interactive CropOverlayView with rule-of-thirds grid, corner brackets, and edge pills
-    - `[x]` 14.2 Aspect ratio presets with long-side photo auto-matching and Flip (X) support
-    - `[x]` 14.3 Strict aspect ratio lock across all 8 handles with boundary expansion limits
-    - `[x]` 14.4 Inscribed 4-corner homography auto-crop envelope for keystone perspective correction
-    - `[x]` 14.5 Automated editsCacheSignature derivation and non-destructive XMP roundtripping
+  - `[x]` 14.1 Interactive CropOverlayView with rule-of-thirds grid, corner brackets, and edge pills
+  - `[x]` 14.2 Aspect ratio presets with long-side photo auto-matching and Flip (X) support
+  - `[x]` 14.3 Strict aspect ratio lock across all 8 handles with boundary expansion limits
+  - `[x]` 14.4 Inscribed 4-corner homography auto-crop envelope for keystone perspective correction
+  - `[x]` 14.5 Automated editsCacheSignature derivation and non-destructive XMP roundtripping
 - `[x]` 15. Epic 8: Architecture Modernization & Refactoring (Phased Plan)
-    - `[x]` 15.1 Phase 1: Swift State & Uniform Plumbing Encapsulation (`EditSettings` unification, eliminate 30-field copying)
-    - `[x]` 15.2 Phase 2: Metal GPU Pipeline Modernization (Unified `ShaderTypes.h` bridging C/Swift/Metal, modular MSL headers, remove 700-line duplicate string)
-    - `[x]` 15.3 Phase 3: Rust Core Modernization (`glam` SIMD NEON matrices, `xmp-writer` type-safe RDF, `palette` CIE)
-    - `[x]` 15.4 Phase 4: SwiftUI View Decomposition & ViewModel Decoupling (Inspector panels, Library/Editor separation)
-    - `[x]` 15.5 Phase 5: Single-Key Professional Muscle Memory & First-Responder Input Filter
+  - `[x]` 15.1 Phase 1: Swift State & Uniform Plumbing Encapsulation (`EditSettings` unification, eliminate 30-field copying)
+  - `[x]` 15.2 Phase 2: Metal GPU Pipeline Modernization (Unified `ShaderTypes.h` bridging C/Swift/Metal, modular MSL headers, remove 700-line duplicate string)
+  - `[x]` 15.3 Phase 3: Rust Core Modernization (`glam` SIMD NEON matrices, `xmp-writer` type-safe RDF, `palette` CIE)
+  - `[x]` 15.4 Phase 4: SwiftUI View Decomposition & ViewModel Decoupling (Inspector panels, Library/Editor separation)
+  - `[x]` 15.5 Phase 5: Single-Key Professional Muscle Memory & First-Responder Input Filter
 - `[x]` 16. Epic 9: Interactive RGB & Tone Curves Engine (P1)
-    - `[x]` 16.1 Monotone Cubic Spline (Fritsch-Carlson) transfer function curve widget
-    - `[x]` 16.2 RGB Master & Individual Red/Green/Blue split-toning channels
-    - `[x]` 16.3 1D Metal texture LUT evaluation (`MTLTextureType1D`) with dual-engine Rust CPU parity
+  - `[x]` 16.1 Monotone Cubic Spline (Fritsch-Carlson) transfer function curve widget
+  - `[x]` 16.2 RGB Master & Individual Red/Green/Blue split-toning channels
+  - `[x]` 16.3 1D Metal texture LUT evaluation (`MTLTextureType1D`) with dual-engine Rust CPU parity
 - `[x]` 17. Epic 10: Multi-Selection Parallel Multi-Core Batch Export Engine (P1)
-    - `[x]` 17.1 Multi-photo selection in Grid (`Cmd+A`, `Shift+Click`, `Cmd+Click`)
-    - `[x]` 17.2 Rayon multi-core thread pool in Rust core (`rayon::par_iter`)
-    - `[x]` 17.3 Background export queue with progress bar and Notification Center banner
-    - `[x]` 17.4 Zero-copy ICC & metadata injection via `img-parts` (Story 8.6) replacing raw byte-scanning loops
-    - `[x]` 17.5 Colorimetric rendering intents & LittleCMS soft-proofing via `lcms2` (Story 8.7 & 5.6)
-    - `[x]` 17.6 High-fidelity directional Bayer demosaicing (RCD / VNG via `bayer`, Story 8.4)
+  - `[x]` 17.1 Multi-photo selection in Grid (`Cmd+A`, `Shift+Click`, `Cmd+Click`)
+  - `[x]` 17.2 Rayon multi-core thread pool in Rust core (`rayon::par_iter`)
+  - `[x]` 17.3 Background export queue with progress bar and Notification Center banner
+  - `[x]` 17.4 Zero-copy ICC & metadata injection via `img-parts` (Story 8.6) replacing raw byte-scanning loops
+  - `[x]` 17.5 Colorimetric rendering intents & LittleCMS soft-proofing via `lcms2` (Story 8.7 & 5.6)
+  - `[x]` 17.6 High-fidelity directional Bayer demosaicing (RCD / VNG via `bayer`, Story 8.4)
 - `[x]` 18. Epic 11: Apple EDR & Ultra HDR Gain Map Pipeline (P1)
-    - `[x]` 18.1 16-bit float Metal canvas layer (`.rgba16Float`) for 1,600-nit Liquid Retina XDR displays
-    - `[x]` 18.2 ISO 21496-1 gain map JPEG export and Google Pixel gain map ingestion
+  - `[x]` 18.1 16-bit float Metal canvas layer (`.rgba16Float`) for 1,600-nit Liquid Retina XDR displays
+  - `[x]` 18.2 ISO 21496-1 gain map JPEG export and Google Pixel gain map ingestion
 - `[x]` 19. Epic 12: WebAssembly & WebGL Interactive Darkroom Engine (P0 / P1 - Pulled Forward)
-    - `[x]` 19.1 `firstproof-wasm` crate scaffolding (`wasm-bindgen`, `wasm-pack`, memory pool)
-    - `[x]` 19.2 Pre-allocated linear memory scratchpad buffer & Web Worker zero-copy transfer
-    - `[x]` 19.3 WebGL 2 develop shader pipeline (GLSL 3.00 ES port of `ColorScience.metal` & `Shaders.metal`)
-    - `[x]` 19.4 Local folder intake (`window.showDirectoryPicker()` & `<input type="file" webkitdirectory>`)
-    - `[x]` 19.5 In-memory filmstrip, star rating badges, and direct `.xmp` sidecar synchronization
-    - `[x]` 19.6 Static web UI & marketing landing page deployment (`web/` via GitHub Actions on GitHub Pages)
-    - `[x]` 19.7 Direct open-access web distribution (zero email collection, zero tracking cookies) & GitHub Pages launch
+  - `[x]` 19.1 `firstproof-wasm` crate scaffolding (`wasm-bindgen`, `wasm-pack`, memory pool)
+  - `[x]` 19.2 Pre-allocated linear memory scratchpad buffer & Web Worker zero-copy transfer
+  - `[x]` 19.3 WebGL 2 develop shader pipeline (GLSL 3.00 ES port of `ColorScience.metal` & `Shaders.metal`)
+  - `[x]` 19.4 Local folder intake (`window.showDirectoryPicker()` & `<input type="file" webkitdirectory>`)
+  - `[x]` 19.5 In-memory filmstrip, star rating badges, and direct `.xmp` sidecar synchronization
+  - `[x]` 19.6 Static web UI & marketing landing page deployment (`web/` via GitHub Actions on GitHub Pages)
+  - `[x]` 19.7 Direct open-access web distribution (zero email collection, zero tracking cookies) & GitHub Pages launch
 - `[ ]` 20. Epic 13: macOS Desktop Release Packaging & Notarization (On Hold — Deprioritized alongside App Store / Notarization Pause)
-    - `[ ]` 20.1 Compile `libfirstproof_core.a` static archive with release optimization flags
-    - `[ ]` 20.2 Generate Swift bridge bindings via `uniffi-bindgen`
-    - `[ ]` 20.3 Build release `.app` bundle via Xcode / `xcodebuild`
-    - `[ ]` 20.4 Apple Developer ID Application codesigning (`codesign --deep --strict`)
-    - `[ ]` 20.5 Apple `notarytool` submission and ticket stapling (`xcrun stapler staple`)
-    - `[ ]` 20.6 Compressed `.dmg` disk image and `.zip` distribution archive generation
+  - `[ ]` 20.1 Compile `libfirstproof_core.a` static archive with release optimization flags
+  - `[ ]` 20.2 Generate Swift bridge bindings via `uniffi-bindgen`
+  - `[ ]` 20.3 Build release `.app` bundle via Xcode / `xcodebuild`
+  - `[ ]` 20.4 Apple Developer ID Application codesigning (`codesign --deep --strict`)
+  - `[ ]` 20.5 Apple `notarytool` submission and ticket stapling (`xcrun stapler staple`)
+  - `[ ]` 20.6 Compressed `.dmg` disk image and `.zip` distribution archive generation
 - `[ ]` 21. Epic 14: First Proof Android Camera App — Pure Optical Capture & Tactile Viewfinder (Milestones 1–5 Complete; Remaining Milestones On Hold)
-    - `[x]` 21.1 Milestone 1: Low-Level Sensor Interop & Pure RAW Capture Pipeline (`RAW_SENSOR`, DNG 1.4+ writer, GPS/EXIF, background companion proof JPEG)
-    - `[x]` 21.2 Milestone 2: Real-Time AgX Filmic Viewfinder & Photochemical Chemistry (Linear Rec.2020 at 60fps, 11 emulsions, 7 print media, optical contrast filters, dual-engine parity)
-    - `[x]` 21.3 Milestone 3: Tactile Rangefinder UI & Pro Controls (Compose M3, Loaded Film box tab, Optical Auto, decoupled ISO, discrete primes 0.5x–10x, Priority modes AUTO/S/Sv/M, auto-centering dials, calibrated manual WB, hardware volume shutter & AE/AF lock)
-    - `[x]` 21.4 Milestone 3 Polish: Focus Peaking & 100% Loupe Zoom Assist (Sobel edge peaking shader, 100% split-prism loupe zoom, double-tap & slider touch integration)
-    - `[x]` 21.5 Architectural Refactoring & Subsystem Modularization (Decompose `MainScreen.kt` and `CameraService.kt` into `core/exposure/`, `core/focus/`, `core/sensor/`, `ui/common/`, `ui/camera/`, `ui/camera/pro/`, and `ui/edit/`)
-    - `[x]` 21.6 Milestone 4: Sensitometric Metering & Ansel Adams Zone System Assistant (Highlight-Weighted ETTR, Bayer histogram anchor, live Zone System bar)
-    - `[x]` 21.6.1 Floating Viewfinder HUD & Tactile Ergonomics (Full-width 3:4 preview invariant, collapsible Ansel Adams Zone System bar, compact film memo tab, and Quick Settings sheet)
-    - `[x]` 21.7 Milestone 5: Integrated Mobile Darkroom, Filmstrip Culling & Instant Archival Share (P1)
-        - `[x]` 21.7.1 Tactile contact sheet filmstrip review with single-gesture star ratings (`1`..`5`) and pick/reject flags (`P`/`X`)
-        - `[x]` 21.7.2 Real-time `.xmp` sidecar synchronization and persistent culling state in `DCIM/Camera/`
-        - `[x]` 21.7.3 Archival proof export & Android OS Share Sheet (`Intent.ACTION_SEND`) honoring active darkroom edits (tracked in `docs/specs/mobile_darkroom_parity.md`, Increment 3)
-        - `[x]` 21.7.4 Full Mobile Darkroom Parity (canonical `darkroom.wgsl`, Linear Rec.2020 `RGBA16F` binned RAW intake, full inspector, curves, histogram, crop, Lensfun — tracked incrementally in `docs/specs/mobile_darkroom_parity.md`, Increments 0–7)
-        - `[x]` 21.7.5 Read-only optical EXIF & editable IPTC metadata deck (`MetadataCategoryDeck`) with live `.xmp` sidecar persistence
-    - `[ ]` 21.8 Milestone 6: Local Peer-to-Peer Wi-Fi Sync Bridge & Desktop Companion (On Hold — Android Development Paused)
-        - `[ ]` 21.8.1 Ephemeral QR code cryptographic pairing (Ed25519 / mTLS) and local network discovery (`_firstproof._tcp`)
-        - `[ ]` 21.8.2 Bidirectional differential sync of master RAW captures (`.dng`) and non-destructive `.xmp` culling state
-    - `[ ]` 21.9 Foldable Ergonomics & Waist-Level TLR Flex Mode (On Hold — Android Development Paused)
+  - `[x]` 21.1 Milestone 1: Low-Level Sensor Interop & Pure RAW Capture Pipeline (`RAW_SENSOR`, DNG 1.4+ writer, GPS/EXIF, background companion proof JPEG)
+  - `[x]` 21.2 Milestone 2: Real-Time AgX Filmic Viewfinder & Photochemical Chemistry (Linear Rec.2020 at 60fps, 11 emulsions, 7 print media, optical contrast filters, dual-engine parity)
+  - `[x]` 21.3 Milestone 3: Tactile Rangefinder UI & Pro Controls (Compose M3, Loaded Film box tab, Optical Auto, decoupled ISO, discrete primes 0.5x–10x, Priority modes AUTO/S/Sv/M, auto-centering dials, calibrated manual WB, hardware volume shutter & AE/AF lock)
+  - `[x]` 21.4 Milestone 3 Polish: Focus Peaking & 100% Loupe Zoom Assist (Sobel edge peaking shader, 100% split-prism loupe zoom, double-tap & slider touch integration)
+  - `[x]` 21.5 Architectural Refactoring & Subsystem Modularization (Decompose `MainScreen.kt` and `CameraService.kt` into `core/exposure/`, `core/focus/`, `core/sensor/`, `ui/common/`, `ui/camera/`, `ui/camera/pro/`, and `ui/edit/`)
+  - `[x]` 21.6 Milestone 4: Sensitometric Metering & Ansel Adams Zone System Assistant (Highlight-Weighted ETTR, Bayer histogram anchor, live Zone System bar)
+  - `[x]` 21.6.1 Floating Viewfinder HUD & Tactile Ergonomics (Full-width 3:4 preview invariant, collapsible Ansel Adams Zone System bar, compact film memo tab, and Quick Settings sheet)
+  - `[x]` 21.7 Milestone 5: Integrated Mobile Darkroom, Filmstrip Culling & Instant Archival Share (P1)
+    - `[x]` 21.7.1 Tactile contact sheet filmstrip review with single-gesture star ratings (`1`..`5`) and pick/reject flags (`P`/`X`)
+    - `[x]` 21.7.2 Real-time `.xmp` sidecar synchronization and persistent culling state in `DCIM/Camera/`
+    - `[x]` 21.7.3 Archival proof export & Android OS Share Sheet (`Intent.ACTION_SEND`) honoring active darkroom edits (tracked in `docs/specs/mobile_darkroom_parity.md`, Increment 3)
+    - `[x]` 21.7.4 Full Mobile Darkroom Parity (canonical `darkroom.wgsl`, Linear Rec.2020 `RGBA16F` binned RAW intake, full inspector, curves, histogram, crop, Lensfun — tracked incrementally in `docs/specs/mobile_darkroom_parity.md`, Increments 0–7)
+    - `[x]` 21.7.5 Read-only optical EXIF & editable IPTC metadata deck (`MetadataCategoryDeck`) with live `.xmp` sidecar persistence
+  - `[ ]` 21.8 Milestone 6: Local Peer-to-Peer Wi-Fi Sync Bridge & Desktop Companion (On Hold — Android Development Paused)
+    - `[ ]` 21.8.1 Ephemeral QR code cryptographic pairing (Ed25519 / mTLS) and local network discovery (`_firstproof._tcp`)
+    - `[ ]` 21.8.2 Bidirectional differential sync of master RAW captures (`.dng`) and non-destructive `.xmp` culling state
+  - `[ ]` 21.9 Foldable Ergonomics & Waist-Level TLR Flex Mode (On Hold — Android Development Paused)
 - `[x]` 22. Epic 15: Web Darkroom Mobile Ergonomics & Touch Parity (P1, tracked in `docs/specs/web_mobile_ergonomics.md`)
-    - `[x]` 22.1 Increment 1: Mobile vertical height budget (pinned capped-height canvas keeping portrait photos visible above controls, collapsible histogram & slim filmstrip, scrollable `.inspector-scroll`, slide-over metadata drawer)
-    - `[x]` 22.2 Increment 2: Compact mobile header (`⋯` overflow menu for secondary tools) & floating bottom-right canvas `ORIG` hold pill
-    - `[x]` 22.3 Increment 3: Unified Touch Pointer Events across `CanvasViewportController`, `ToneCurveWidget`, `HistogramWidget`, and `touch-action: pan-y` range sliders
-    - `[x]` 22.4 Increment 4: Landscape phone / compact tablet 2-column split and `viewport-fit=cover` safe-area insets
+  - `[x]` 22.1 Increment 1: Mobile vertical height budget (pinned capped-height canvas keeping portrait photos visible above controls, collapsible histogram & slim filmstrip, scrollable `.inspector-scroll`, slide-over metadata drawer)
+  - `[x]` 22.2 Increment 2: Compact mobile header (`⋯` overflow menu for secondary tools) & floating bottom-right canvas `ORIG` hold pill
+  - `[x]` 22.3 Increment 3: Unified Touch Pointer Events across `CanvasViewportController`, `ToneCurveWidget`, `HistogramWidget`, and `touch-action: pan-y` range sliders
+  - `[x]` 22.4 Increment 4: Landscape phone / compact tablet 2-column split and `viewport-fit=cover` safe-area insets
 - `[x]` 23. Epic 16: Dependency Chain Modernization & Security Hygiene (Waves 1–3 Complete; `uniffi 0.33` & transitive `chrono` deferred in `backlog.md`)
-    - `[x]` 23.1 Wave 1: Migrate GitHub Actions (`release.yml`, `pages.yml`) to Node 24–native majors (`checkout@v7`, `upload-artifact@v7`, `download-artifact@v8`, `setup-node@v7`/Node 24, `upload-pages-artifact@v5`, `deploy-pages@v5`, `action-gh-release@v3`), bump `rusqlite` (`RUSTSEC-2026-0459`) & yanked `lcms2`, and clear yanked `pin-project-lite`
-    - `[x]` 23.2 Wave 2: Upgrade Web dev toolchain (`vite`, `vitest`, `happy-dom`, `@biomejs/biome`, `typescript`, Node 24) and evaluate dropping `vite-plugin-top-level-await` to clear all 11 `npm audit` vulnerabilities
-    - `[x]` 23.3 Wave 3: Bump lagging Rust crates (`roxmltree`, `glam`, `kamadak-exif`, `naga`, `img-parts`), drop unused `getrandom 0.2`, and replace direct `chrono` with `jiff` (`uniffi 0.33` deferred to Linux/Android Gradle verification; transitive `chrono` tracked via `rawler`)
+  - `[x]` 23.1 Wave 1: Migrate GitHub Actions (`release.yml`, `pages.yml`) to Node 24–native majors (`checkout@v7`, `upload-artifact@v7`, `download-artifact@v8`, `setup-node@v7`/Node 24, `upload-pages-artifact@v5`, `deploy-pages@v5`, `action-gh-release@v3`), bump `rusqlite` (`RUSTSEC-2026-0459`) & yanked `lcms2`, and clear yanked `pin-project-lite`
+  - `[x]` 23.2 Wave 2: Upgrade Web dev toolchain (`vite`, `vitest`, `happy-dom`, `@biomejs/biome`, `typescript`, Node 24) and evaluate dropping `vite-plugin-top-level-await` to clear all 11 `npm audit` vulnerabilities
+  - `[x]` 23.3 Wave 3: Bump lagging Rust crates (`roxmltree`, `glam`, `kamadak-exif`, `naga`, `img-parts`), drop unused `getrandom 0.2`, and replace direct `chrono` with `jiff` (`uniffi 0.33` deferred to Linux/Android Gradle verification; transitive `chrono` tracked via `rawler`)
 - `[x]` 24. Story 5.3: Hardware Filtering, Manual Collections & Dynamic Smart Albums (P1)
-    - `[x]` 24.1 Increment 1: Shared Rust catalog primitives (`firstproof-engine/src/catalog.rs`), collapsible top-5 `CAMERAS` sidebar, Grid `All Formats | RAW Only` toggle, Web Darkroom filmstrip triage (`RAW Only` + camera filter), and versioned/tiered/chunked SQLite indexer (`metadata_version`, `xmp_mtime`, `has_edits`, `IndexProgressCallback`)
-    - `[x]` 24.2 Increment 2: Manual Albums, Custom Print Sequencing (drag-and-drop), and dual `.xmp` collection sync
-    - `[x]` 24.3 Increment 3: Dynamic Smart Albums SQL/in-memory predicate engine (5.4-ready `EXISTS` & range predicates)
+  - `[x]` 24.1 Increment 1: Shared Rust catalog primitives (`firstproof-engine/src/catalog.rs`), collapsible top-5 `CAMERAS` sidebar, Grid `All Formats | RAW Only` toggle, Web Darkroom filmstrip triage (`RAW Only` + camera filter), and versioned/tiered/chunked SQLite indexer (`metadata_version`, `xmp_mtime`, `has_edits`, `IndexProgressCallback`)
+  - `[x]` 24.2 Increment 2: Manual Albums, Custom Print Sequencing (drag-and-drop), and dual `.xmp` collection sync
+  - `[x]` 24.3 Increment 3: Dynamic Smart Albums SQL/in-memory predicate engine (5.4-ready `EXISTS` & range predicates)
 - `[x]` 25. Epic 17: Rust & Swift Architectural Modularization & Legacy Purge ([architectural_modularization.md](../specs/architectural_modularization.md))
-    - `[x]` 25.1 Wave 1: Pre-rename shim purge, `PhotoRecord.isRaw` / `defaultEditSettings()` single-source-of-truth fixes, `ThumbnailCache` & `SmartAutocompleteTextField` relocation, and injectable `CatalogPreferencesStore`
-    - `[x]` 25.2 Wave 2: Split `5,057`-line `firstproof-core/src/db.rs` into focused `db/` submodules and extract pure stem/duplicate primitives to `firstproof-engine/src/catalog/`
-    - `[x]` 25.3 Wave 3: Modularize `firstproof-core/src/lib.rs` (`1,800`L) & `firstproof-wasm/src/lib.rs` (`1,494`L) and deduplicate FFI DTO wrappers
-    - `[x]` 25.4 Wave 4: Tame `AppViewModel` (`edits: EditSettings` canonical struct, extract `Import`/`Export`/`DNG`/`Cull` workflow controllers, eliminate redundant `photos.didSet` FFI recomputations, precompute sidebar filter counts)
-    - `[x]` 25.5 Wave 5: Decompose 1,000-line Swift views (`PhotoGridCollectionView`, `CanvasView`, `LibrarySidebarView`) and unify metadata formatters
+  - `[x]` 25.1 Wave 1: Pre-rename shim purge, `PhotoRecord.isRaw` / `defaultEditSettings()` single-source-of-truth fixes, `ThumbnailCache` & `SmartAutocompleteTextField` relocation, and injectable `CatalogPreferencesStore`
+  - `[x]` 25.2 Wave 2: Split `5,057`-line `firstproof-core/src/db.rs` into focused `db/` submodules and extract pure stem/duplicate primitives to `firstproof-engine/src/catalog/`
+  - `[x]` 25.3 Wave 3: Modularize `firstproof-core/src/lib.rs` (`1,800`L) & `firstproof-wasm/src/lib.rs` (`1,494`L) and deduplicate FFI DTO wrappers
+  - `[x]` 25.4 Wave 4: Tame `AppViewModel` (`edits: EditSettings` canonical struct, extract `Import`/`Export`/`DNG`/`Cull` workflow controllers, eliminate redundant `photos.didSet` FFI recomputations, precompute sidebar filter counts)
+  - `[x]` 25.5 Wave 5: Decompose 1,000-line Swift views (`PhotoGridCollectionView`, `CanvasView`, `LibrarySidebarView`) and unify metadata formatters
 - `[ ]` 26. Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core ([native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md), [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md))
-    - `[x]` 26.1 Wave 1: Audit `FirstProofApp` slider ergonomics into typed `[0.0, 1.0]` `schema.rs` with property tests, add 368-byte `ShaderUniformsRaw` + Naga-IR layout guard, and add `.github/workflows/ci-macos.yml` (`macos-15`) + local `uniffi-bindgen` check
-    - `[x]` 26.2 Wave 2: Create pure-Rust, WASM- and UniFFI-ready `firstproof-app-core` (`DarkroomSession`, `ViewportController`, `LibrarySession` / `GridController`, `PlatformHost` / `Effect`, `StoragePaths`)
-    - `[x]` 26.3 Wave 3: Early Web adopter via `firstproof-wasm` — normalized `[0.0, 1.0]` develop sliders and Story 5.7 Contact Sheet Grid & Library Drawer
-    - `[x]` 26.4 Wave 4: Native Linux vertical slice (`firstproof-linux` excluded from `default-members`, `AdwApplicationWindow` + Blueprint, Phase 1 `GtkGLArea` Naga GLSL + `GdkColorState`/X11 ICC fallback, schema-driven Develop Inspector, stationary crop, XDG portals, Mesa `llvmpipe` 21-step grey-wedge CI parity)
-    - `[ ]` 26.5 Wave 5: Native Linux virtualized `GtkGridView` Contact Sheet Grid, Manual/Smart Albums, `udisks2` SD card detection, Tone Curve/Color Wheels/Histogram/Filmstrip, CPU export + `GtkPrintOperation`, `.desktop` RAW MIME associations, and Flatpak packaging + cross-DE matrix verification
-    - `[ ]` 26.6 Wave 6: Post-Linux Android adoption (`android/`) — UniFFI-bind `firstproof-app-core`, migrate Jetpack Compose develop/crop decks and grid to normalized `[0.0, 1.0]` sliders & `ShaderUniformsRaw` (Camera Mode stays mobile-only; clear deferred `uniffi 0.33` bump)
-    - `[ ]` 26.7 Wave 7: Incremental macOS adoption (`FirstProofApp`) in isolated commits gated by `ci-macos.yml` (`macos-15`), retiring superseded legacy FFI entrypoints
-    - `[ ]` 26.8 Wave 8: Phase 2 shared `firstproof-renderer` on `wgpu` — Linux Vulkan + `GdkDmabufTexture` (explicit sync / Wayland HDR opt-in) and Windows Direct3D 12 + `SwapChainPanel` groundwork
-
-
+  - `[x]` 26.1 Wave 1: Audit `FirstProofApp` slider ergonomics into typed `[0.0, 1.0]` `schema.rs` with property tests, add 368-byte `ShaderUniformsRaw` + Naga-IR layout guard, and add `.github/workflows/ci-macos.yml` (`macos-15`) + local `uniffi-bindgen` check
+  - `[x]` 26.2 Wave 2: Create pure-Rust, WASM- and UniFFI-ready `firstproof-app-core` (`DarkroomSession`, `ViewportController`, `LibrarySession` / `GridController`, `PlatformHost` / `Effect`, `StoragePaths`)
+  - `[x]` 26.3 Wave 3: Early Web adopter via `firstproof-wasm` — normalized `[0.0, 1.0]` develop sliders and Story 5.7 Contact Sheet Grid & Library Drawer
+  - `[x]` 26.4 Wave 4: Native Linux vertical slice (`firstproof-linux` excluded from `default-members`, `AdwApplicationWindow` + Blueprint, Phase 1 `GtkGLArea` Naga GLSL + `GdkColorState`/X11 ICC fallback, schema-driven Develop Inspector, stationary crop, XDG portals, Mesa `llvmpipe` 21-step grey-wedge CI parity)
+  - `[ ]` 26.5 Wave 5: Native Linux virtualized `GtkGridView` Contact Sheet Grid, Manual/Smart Albums, `udisks2` SD card detection, Tone Curve/Color Wheels/Histogram/Filmstrip, CPU export + `GtkPrintOperation`, `.desktop` RAW MIME associations, and Flatpak packaging + cross-DE matrix verification
+    - `[x]` 26.5.1 Wave 5A: Virtualized `GtkGridView` Contact Sheet Grid, bottom Filmstrip (`GtkListView`), Library Sidebar (Search/RAW/Rating/Sort, Top-5 Cameras, Manual Albums with drag-reorder, Dynamic Smart Albums), `<folder>/.firstproof/catalog.db` SQLite bridge, honest Bayer-binned AgX thumbnails, and `udisks2` / `VolumeMonitor` removable media detection
+    - `[ ]` 26.5.2 Wave 5B: Tone Curve editor, Split Toning color wheels, live EV Histogram, archival CPU export (`ExportDialog` + `Gio::Notification`), and native `GtkPrintOperation`
+    - `[ ]` 26.5.3 Wave 5C: `.desktop` RAW MIME associations, AppStream metainfo, Flatpak manifest packaging, and cross-DE verification matrix
+  - `[ ]` 26.6 Wave 6: Post-Linux Android adoption (`android/`) — UniFFI-bind `firstproof-app-core`, migrate Jetpack Compose develop/crop decks and grid to normalized `[0.0, 1.0]` sliders & `ShaderUniformsRaw` (Camera Mode stays mobile-only; clear deferred `uniffi 0.33` bump)
+  - `[ ]` 26.7 Wave 7: Incremental macOS adoption (`FirstProofApp`) in isolated commits gated by `ci-macos.yml` (`macos-15`), retiring superseded legacy FFI entrypoints
+  - `[ ]` 26.8 Wave 8: Phase 2 shared `firstproof-renderer` on `wgpu` — Linux Vulkan + `GdkDmabufTexture` (explicit sync / Wayland HDR opt-in) and Windows Direct3D 12 + `SwapChainPanel` groundwork

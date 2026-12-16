@@ -1,4 +1,4 @@
-.PHONY: all check check-all check-uniffi anti-slop build-core build-bridge build-app build-linux run-linux test-linux build-wasm build-web-app build-web dev-web lint-web test-web clean clean-android clean-web test test-swift test-all test-parity test-calibration run bundle build-cli package-dmg package-cli package harvest-hardware venv setup-hooks build-android-bridge build-android-core build-android install-android run-android test-android
+.PHONY: all check check-all check-uniffi anti-slop build-core build-bridge build-app build-linux run-linux run-linux-dev test-linux build-wasm build-web-app build-web dev-web lint-web test-web clean clean-android clean-web test test-swift test-all test-parity test-calibration run bundle build-cli package-dmg package-cli package harvest-hardware venv setup-hooks build-android-bridge build-android-core build-android install-android run-android test-android
 
 ARCH := $(shell uname -m)
 UNAME_S := $(shell uname -s)
@@ -137,9 +137,12 @@ test-all:
 	node firstproof-wasm/test_wasm.js
 
 build-linux:
-	cargo build -p firstproof-linux
+	cargo build --release -p firstproof-linux
 
 run-linux:
+	cargo run --release -p firstproof-linux
+
+run-linux-dev:
 	cargo run -p firstproof-linux
 
 test-linux:

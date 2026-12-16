@@ -140,6 +140,17 @@ impl Database {
         Ok(photos)
     }
 
+    pub fn get_edited_photo_paths(&self) -> Result<HashSet<String>> {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = conn.prepare("SELECT file_path FROM photos WHERE has_edits = 1")?;
+        let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+        let mut edited = HashSet::new();
+        for r in rows {
+            edited.insert(r?);
+        }
+        Ok(edited)
+    }
+
     pub fn get_camera_counts(&self, raw_only: bool) -> Result<Vec<firstproof_engine::CameraCountRecord>> {
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let mut stmt = conn.prepare("SELECT camera_make, camera_model, file_path FROM photos")?;
@@ -456,6 +467,16 @@ impl Database {
         } else {
             Ok(false)
         }
+    }
+
+    pub fn mark_photo_edited_state(&self, file_path: &str, has_edits: bool) -> Result<()> {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let now = current_timestamp();
+        conn.execute(
+            "UPDATE photos SET has_edits = ?1, has_xmp = 1, updated_at = ?2 WHERE file_path = ?3",
+            params![if has_edits { 1 } else { 0 }, now, file_path],
+        )?;
+        Ok(())
     }
 
 }
