@@ -1,23 +1,24 @@
 use std::cell::{Cell, RefCell};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use firstproof_app_core::{
     AppEffect, GridDirection, LibraryFilter, LibraryPhotoItem, LibraryScope, PlatformHost,
+    ViewportTool, WorkspaceScope,
 };
 use gtk4::gio;
 use gtk4::prelude::*;
 use libadwaita as adw;
 
 use crate::catalog::{
-    add_paths_to_album_on_disk, open_and_index_folder_streaming, persist_batch_rating_db,
-    persist_batch_status_db, spawn_batch_rating_xmp_writes, spawn_batch_status_xmp_writes,
-    FolderLoadEvent, IndexedCatalog,
+    add_paths_to_album_on_disk, persist_batch_rating_db, persist_batch_status_db,
+    spawn_batch_rating_xmp_writes, spawn_batch_status_xmp_writes,
 };
 use crate::io::{decode_photo_from_path, save_xmp_sidecar, scan_supported_photos_in_dir, LoadedPhoto};
 use crate::shortcuts::ShortcutAction;
 use crate::state::{DarkroomAppState, ViewMode};
 use crate::thumbnails::render_thumbnail_from_loaded_photo;
+use crate::widgets::culling_inspector::CullingInspectorPanel;
 use crate::widgets::grid::GridAndFilmstripWidget;
 use crate::widgets::inspector::InspectorPanel;
 use crate::widgets::library_sidebar::LibrarySidebarWidget;
@@ -30,6 +31,7 @@ pub(crate) struct UiHandles {
     pub stage_stack: gtk4::Stack,
     pub library_split_view: adw::OverlaySplitView,
     pub split_view: adw::OverlaySplitView,
+    pub inspector_stack: gtk4::Stack,
     pub gl_area: gtk4::GLArea,
     pub grid_status_label: gtk4::Label,
     pub add_to_album_btn: gtk4::Button,
@@ -37,17 +39,23 @@ pub(crate) struct UiHandles {
     pub redo_btn: gtk4::Button,
     pub prev_photo_btn: gtk4::Button,
     pub next_photo_btn: gtk4::Button,
+    pub view_mode_sep: gtk4::Separator,
+    pub view_mode_box: gtk4::Box,
+    pub loupe_nav_box: gtk4::Box,
+    pub loupe_tools_box: gtk4::Box,
     pub view_grid_btn: gtk4::ToggleButton,
     pub view_loupe_btn: gtk4::ToggleButton,
     pub library_toggle: gtk4::ToggleButton,
     pub original_toggle: gtk4::ToggleButton,
     pub crop_toggle: gtk4::ToggleButton,
     pub zoom_toggle: gtk4::ToggleButton,
+    pub inspector_toggle: gtk4::ToggleButton,
     pub status_zoom_label: gtk4::Label,
     pub status_meta_label: gtk4::Label,
     pub status_rating_label: gtk4::Label,
     pub viewport: ViewportWidget,
     pub inspector: Rc<InspectorPanel>,
+    pub culling_inspector: Rc<CullingInspectorPanel>,
     pub grid: Rc<GridAndFilmstripWidget>,
     pub sidebar: Rc<LibrarySidebarWidget>,
     pub _volume_monitor: gio::VolumeMonitor,
@@ -59,18 +67,30 @@ pub(crate) fn handle_shortcut(
     handles: &Rc<UiHandles>,
     state: &Rc<RefCell<DarkroomAppState>>,
 ) {
+    let is_loupe = state.borrow().view_mode == ViewMode::Loupe;
     match action {
         ShortcutAction::SetRating(r) => apply_batch_rating(r, handles, state),
         ShortcutAction::SetStatus(s) => apply_batch_status(s, handles, state),
-        ShortcutAction::ToggleCrop => handles.crop_toggle.set_active(!handles.crop_toggle.is_active()),
-        ShortcutAction::ToggleZoom100 => handles.zoom_toggle.set_active(!handles.zoom_toggle.is_active()),
-        ShortcutAction::RotateCcw => rotate_active(-90, handles, state),
-        ShortcutAction::RotateCw => rotate_active(90, handles, state),
-        ShortcutAction::ToggleOriginal => {
+        ShortcutAction::ToggleCrop if is_loupe => {
+            handles.crop_toggle.set_active(!handles.crop_toggle.is_active());
+        }
+        ShortcutAction::ToggleZoom100 if is_loupe => {
+            handles.zoom_toggle.set_active(!handles.zoom_toggle.is_active());
+        }
+        ShortcutAction::RotateCcw if is_loupe => rotate_active(-90, handles, state),
+        ShortcutAction::RotateCw if is_loupe => rotate_active(90, handles, state),
+        ShortcutAction::ToggleOriginal if is_loupe => {
             handles.original_toggle.set_active(!handles.original_toggle.is_active());
         }
-        ShortcutAction::Undo => apply_undo(handles, state),
-        ShortcutAction::Redo => apply_redo(handles, state),
+        ShortcutAction::Undo if is_loupe => apply_undo(handles, state),
+        ShortcutAction::Redo if is_loupe => apply_redo(handles, state),
+        ShortcutAction::ToggleCrop
+        | ShortcutAction::ToggleZoom100
+        | ShortcutAction::RotateCcw
+        | ShortcutAction::RotateCw
+        | ShortcutAction::ToggleOriginal
+        | ShortcutAction::Undo
+        | ShortcutAction::Redo => {}
         ShortcutAction::SelectAll => {
             state.borrow_mut().library.select_all();
             handles.grid.refresh_all_bound();
@@ -100,13 +120,16 @@ pub(crate) fn switch_view_mode(
     handles: &Rc<UiHandles>,
     state: &Rc<RefCell<DarkroomAppState>>,
 ) {
-    let load_path: Option<PathBuf> = {
+    let (load_path, subtitle_update): (Option<PathBuf>, Option<String>) = {
         let mut st = state.borrow_mut();
         if st.library.visible_paths().is_empty() && st.active_photo.is_none() {
             return;
         }
         st.view_mode = target;
-        if target == ViewMode::Loupe {
+        if target != ViewMode::Loupe && st.viewport.tool == ViewportTool::Crop {
+            st.viewport.tool = ViewportTool::None;
+        }
+        let load_path = if target == ViewMode::Loupe {
             let active_str = st
                 .library
                 .active_path()
@@ -124,12 +147,31 @@ pub(crate) fn switch_view_mode(
             }
         } else {
             None
-        }
+        };
+        let subtitle_update = if load_path.is_none() {
+            match target {
+                ViewMode::Grid => st
+                    .folder_root
+                    .as_ref()
+                    .map(|p| p.to_string_lossy().to_string()),
+                ViewMode::Loupe => st
+                    .active_photo
+                    .as_ref()
+                    .map(|p| format!("{} ({}×{})", p.file_name, p.width, p.height)),
+                ViewMode::Empty => None,
+            }
+        } else {
+            None
+        };
+        (load_path, subtitle_update)
     };
 
     if let Some(p) = load_path {
         open_photo_async(p, false, ViewMode::Loupe, handles, state);
     } else {
+        if let Some(sub) = subtitle_update {
+            handles.window_title.set_subtitle(&sub);
+        }
         refresh_chrome(handles, state);
     }
 }
@@ -156,7 +198,7 @@ pub(crate) fn step_library_selection(
     refresh_chrome(handles, state);
 }
 
-fn apply_batch_rating(
+pub(crate) fn apply_batch_rating(
     rating: i32,
     handles: &Rc<UiHandles>,
     state: &Rc<RefCell<DarkroomAppState>>,
@@ -184,7 +226,7 @@ fn apply_batch_rating(
     refresh_chrome(handles, state);
 }
 
-fn apply_batch_status(
+pub(crate) fn apply_batch_status(
     status: &str,
     handles: &Rc<UiHandles>,
     state: &Rc<RefCell<DarkroomAppState>>,
@@ -218,7 +260,7 @@ pub(crate) fn add_selected_to_album(
     handles: &Rc<UiHandles>,
     state: &Rc<RefCell<DarkroomAppState>>,
 ) {
-    let (paths, folder_root, req_id) = {
+    let (paths, folder_root, portable, req_id) = {
         let st = state.borrow();
         let mut paths = st.library.selected_paths();
         if paths.is_empty() {
@@ -226,7 +268,12 @@ pub(crate) fn add_selected_to_album(
                 paths.push(active.to_string());
             }
         }
-        (paths, st.folder_root.clone(), st.folder_request_id)
+        (
+            paths,
+            st.folder_root.clone(),
+            !matches!(st.workspace_scope, WorkspaceScope::MainLibrary),
+            st.folder_request_id,
+        )
     };
     let Some(root) = folder_root.filter(|_| !paths.is_empty()) else {
         return;
@@ -239,7 +286,7 @@ pub(crate) fn add_selected_to_album(
 
     crate::dialogs::spawn_cancellable_worker(
         move || st_chk.borrow().folder_request_id == req_id,
-        move || add_paths_to_album_on_disk(&root, album_id, &paths),
+        move || add_paths_to_album_on_disk(&root, portable, album_id, &paths),
         move |res| {
             let Some(h) = hw.upgrade() else {
                 return;
@@ -399,125 +446,7 @@ pub(crate) fn prompt_open_folder(
     handles: &Rc<UiHandles>,
     state: &Rc<RefCell<DarkroomAppState>>,
 ) {
-    let hw_ok = Rc::downgrade(handles);
-    let st_ok = Rc::clone(state);
-    let hw_err = Rc::downgrade(handles);
-    let st_err = Rc::clone(state);
-    crate::dialogs::open_folder_dialog(
-        &handles.window,
-        move |dir| {
-            if let Some(h) = hw_ok.upgrade() {
-                open_folder_async(dir, &h, &st_ok);
-            }
-        },
-        move |err| {
-            if let Some(h) = hw_err.upgrade() {
-                report_status(&h, &st_err, &err);
-            }
-        },
-    );
-}
-
-pub(crate) fn open_folder_async(
-    dir: PathBuf,
-    handles: &Rc<UiHandles>,
-    state: &Rc<RefCell<DarkroomAppState>>,
-) {
-    let req_id = {
-        let mut st = state.borrow_mut();
-        st.folder_request_id = st.folder_request_id.wrapping_add(1);
-        st.folder_request_id
-    };
-
-    report_status(handles, state, &format!("Indexing '{}'...", dir.display()));
-    let hw_ev = Rc::downgrade(handles);
-    let st_chk = Rc::clone(state);
-    let st_ev = Rc::clone(state);
-    let dir_cl = dir.clone();
-    let dir_sub = dir.clone();
-    let had_initial = Rc::new(Cell::new(false));
-
-    crate::dialogs::spawn_cancellable_stream(
-        move || st_chk.borrow().folder_request_id == req_id,
-        move |tx| open_and_index_folder_streaming(&dir_cl, &tx),
-        move |event| {
-            let Some(h) = hw_ev.upgrade() else {
-                return;
-            };
-            match event {
-                FolderLoadEvent::InitialSnapshot(cat) => {
-                    had_initial.set(true);
-                    apply_indexed_catalog(cat, &dir_sub, true, false, &h, &st_ev);
-                }
-                FolderLoadEvent::Progress {
-                    completed,
-                    total,
-                    phase,
-                } => {
-                    let msg = if total > 0 {
-                        format!("{phase} ({completed}/{total})...")
-                    } else {
-                        format!("{phase}...")
-                    };
-                    report_status(&h, &st_ev, &msg);
-                }
-                FolderLoadEvent::Finished(cat) => {
-                    let reset_view = !had_initial.get();
-                    apply_indexed_catalog(cat, &dir_sub, reset_view, true, &h, &st_ev);
-                }
-                FolderLoadEvent::Error(err) => report_status(&h, &st_ev, &err),
-            }
-        },
-    );
-}
-
-fn apply_indexed_catalog(
-    cat: IndexedCatalog,
-    dir: &Path,
-    reset_view_and_thumbs: bool,
-    is_final: bool,
-    handles: &Rc<UiHandles>,
-    state: &Rc<RefCell<DarkroomAppState>>,
-) {
-    let is_empty = cat.items.is_empty();
-    let first_path = cat.items.first().map(|i| i.path.clone());
-    {
-        let mut st = state.borrow_mut();
-        if reset_view_and_thumbs {
-            st.thumbnails.clear();
-            st.library.set_scope(LibraryScope::AllPhotos);
-        }
-        st.db = cat.db;
-        st.folder_root = Some(cat.folder_root);
-        st.albums = cat.albums;
-        st.smart_albums = cat.smart_albums;
-        st.library.set_photos(cat.items);
-        if reset_view_and_thumbs || st.library.active_path().is_none() {
-            if let Some(ref p) = first_path {
-                st.library.select_single(p);
-            }
-        }
-        if is_empty {
-            st.view_mode = ViewMode::Empty;
-        } else if reset_view_and_thumbs {
-            st.view_mode = ViewMode::Grid;
-        }
-    }
-
-    if is_final {
-        if is_empty {
-            report_status(
-                handles,
-                state,
-                &format!("No supported RAW or image files found in '{}'.", dir.display()),
-            );
-        } else {
-            handles.window_title.set_subtitle(&dir.to_string_lossy());
-        }
-    }
-    handles.grid.sync_from_library();
-    handles.sidebar.refresh();
-    refresh_chrome(handles, state);
+    super::workspace_actions::prompt_add_session(handles, state);
 }
 
 pub(crate) fn open_photo_async(
@@ -541,6 +470,14 @@ pub(crate) fn open_photo_async(
                     st.albums.clear();
                     st.smart_albums.clear();
                     st.thumbnails.clear();
+                    st.iptc_overrides.clear();
+                    st.workspace_scope = if parent == st.main_library_path {
+                        WorkspaceScope::MainLibrary
+                    } else {
+                        WorkspaceScope::Session {
+                            folder_path: parent.to_string_lossy().to_string(),
+                        }
+                    };
                     st.library.set_scope(LibraryScope::AllPhotos);
                     st.library.set_filter(LibraryFilter::default());
                     st.library.set_photos(items);
@@ -619,6 +556,7 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
         view_mode,
         zoom,
         showing_original,
+        crop_active,
         backend_label,
         rating_text,
     ) = {
@@ -651,6 +589,7 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
             st.view_mode,
             st.viewport.camera.zoom_scale,
             st.session.is_showing_original,
+            st.viewport.tool == ViewportTool::Crop,
             st.color_state.backend_label.clone(),
             rating_text,
         )
@@ -667,6 +606,18 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
         .set_text(&format!("{visible_count} photos"));
     handles.add_to_album_btn.set_sensitive(can_add_album);
 
+    let is_loupe = view_mode == ViewMode::Loupe;
+    let has_photos = view_mode != ViewMode::Empty;
+    handles.view_mode_sep.set_visible(has_photos);
+    handles.view_mode_box.set_visible(has_photos);
+    handles.loupe_nav_box.set_visible(is_loupe);
+    handles.loupe_tools_box.set_visible(is_loupe);
+    handles.inspector_toggle.set_tooltip_text(Some(if is_loupe {
+        "Toggle Develop Inspector"
+    } else {
+        "Toggle Culling & Metadata Inspector"
+    }));
+
     let stage_name = match view_mode {
         ViewMode::Empty => "empty",
         ViewMode::Grid => "grid",
@@ -674,10 +625,19 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
     };
     handles.stage_stack.set_visible_child_name(stage_name);
 
+    let inspector_page = if is_loupe { "develop" } else { "culling" };
+    handles
+        .inspector_stack
+        .set_visible_child_name(inspector_page);
+    if !is_loupe {
+        handles.culling_inspector.refresh();
+    }
+
     handles.syncing_toggles.set(true);
     handles.view_grid_btn.set_active(view_mode == ViewMode::Grid);
-    handles.view_loupe_btn.set_active(view_mode == ViewMode::Loupe);
+    handles.view_loupe_btn.set_active(is_loupe);
     handles.original_toggle.set_active(showing_original);
+    handles.crop_toggle.set_active(crop_active);
     handles.zoom_toggle.set_active(zoom > 1.01);
     handles.syncing_toggles.set(false);
 

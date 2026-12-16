@@ -7,6 +7,7 @@ This document strictly tracks pending and deferred features calibrated against o
 ---
 
 ## Immediate Next Up
+
 *Active focus is on the shared Rust app core (`firstproof-app-core`), the native Linux desktop darkroom (`firstproof-linux`), the Web darkroom, and the macOS desktop darkroom (with Android darkroom/grid adoption sequenced immediately after the Linux vertical slice; Android Camera Mode Milestone 6 / Foldables and macOS notarization remain paused under **Deferred / On Hold** below).*
 
 1. **Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (Waves 5–8)** — Virtualized Linux Contact Sheet Grid & Flatpak packaging (Wave 5), post-Linux Android darkroom/grid parity (Wave 6), incremental macOS adoption (Wave 7), and Phase 2 `wgpu` renderer (Wave 8) (see [native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md) and [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md)).
@@ -22,6 +23,7 @@ This document strictly tracks pending and deferred features calibrated against o
 ## Active Backlog (Desktop, Web & Core Engine)
 
 ### 5.2 Light-Touch Video Cataloging & Metadata Ingestion (Post-v2)
+
 - **Unified Mixed-Media Chronology**:
   - Index camera video clips (`.mov`, `.mp4`, `.m4v`) into the catalog database so hybrid photo/video shoots appear in exact chronological sequence alongside RAW frames.
 - **Hardware-Accelerated In-Canvas Playback (AVKit / AVFoundation)**:
@@ -33,6 +35,7 @@ This document strictly tracks pending and deferred features calibrated against o
   - Dedicated "Open in External NLE / Player" shortcut (`Cmd+Return`) to hand off clips directly to QuickTime, DaVinci Resolve, or Final Cut Pro.
 
 ### 5.4 Cross-Platform Offline Search, Geotagging & Face Clustering (Post-v1 / Post-v2)
+
 - **Time-Proximity Geotagging ("Borrow GPS from Mobile")**:
   - Correlate GPS coordinates from companion mobile photos within an adjustable time window (e.g. $\pm 30$–$60$ min) for camera RAWs lacking onboard GPS hardware.
   - Linear spatial trajectory interpolation when a RAW shot is bracketed between two mobile GPS locations.
@@ -53,6 +56,7 @@ This document strictly tracks pending and deferred features calibrated against o
   - Serializes coordinates directly into open-standard [MWG (Metadata Working Group) / IPTC XMP Face Regions](../values.md#L43) (`mwg-rs:Regions`), avoiding proprietary database lock-in across all platforms.
 
 ### 5.5 Optical Notch & Spectral Illuminant Modeling (Deep Backlog / Exploratory R&D)
+
 - **Physical Context & The Multi-Source Problem**:
   - Gas-discharge lighting (low/high-pressure sodium streetlamps, industrial mercury/fluorescent tubes) produces discrete atomic line emission spikes (e.g., $589\,\text{nm}$ sodium doublet, $546\,\text{nm}$ mercury green) rather than continuous thermal Planckian radiation.
   - In real-world mixed-source captures (e.g., subway platforms combining tungsten, fluorescent tubes, and ambient exterior light), automatic illuminant deconvolution is mathematically ill-posed and prone to false color artifacts.
@@ -61,6 +65,7 @@ This document strictly tracks pending and deferred features calibrated against o
   - **Targeted Hue-Band De-Spiking**: Parametric narrow-band chromaticity qualifiers in the color engine that can gently attenuate saturated line-emission spikes toward natural warm amber/tungsten, anchored to known physical emission wavelengths.
 
 ### 5.1 Cloud Liberation & Google Photos Ingest (Post-v1)
+
 - **Google Photos Reality & Liberation via Takeout**:
   - Acknowledge Google Photos as a locked, read-restricted walled garden: official APIs forbid background library crawling and remote media deletion/trashing.
   - Liberation relies on the high-fidelity **Google Takeout Ingest Bridge** (Story 5): parsing JSON sidecars, resolving truncated filenames, and consolidating metadata into canonical `.xmp` sidecars on the local disk.
@@ -71,6 +76,7 @@ This document strictly tracks pending and deferred features calibrated against o
 - **Serverless Local Peer-to-Peer Mobile Bridge**: Parked under **Deferred / On Hold** below alongside Android camera companion work.
 
 ### 5.8 Narrative Photo Essays & Editorial Sequencing (Post-v1)
+
 - **Album Title & Description**:
   - Builds directly on Story 5.3 Manual Albums (`name`, `description`), presenting the essay header cleanly above the sequence.
 - **Interleaved Narrative Blocks**:
@@ -83,6 +89,7 @@ This document strictly tracks pending and deferred features calibrated against o
   - Store essay text blocks and display options in a portable, human-readable album manifest alongside the catalog (`.firstproof/essays/` or open Markdown/JSON), keeping per-photo `.xmp` sidecars clean.
 
 ### 5.9 Linear DNG (`LinearRaw`) Decoding & Third-Party Cache Bundle Exclusions (Post-v1)
+
 - **3-Channel Linear DNG Decoding (`firstproof-engine::raw`)**:
   - Detect `SamplesPerPixel = 3` (`raw.cpp == 3`) and `PhotometricInterpretation = 34892` (`LinearRaw`) in `RawSensorFrame::decode_from_raw_image`, routing to `CfaPattern::LinearRgb` instead of falling back to Bayer `Rggb`.
   - Implement `CfaPattern::LinearRgb` support in `to_binned_linear_f16` and `to_full_demosaiced_linear_f16` (supporting 3-channel ProRAW, Pixel computational DNGs, Lightroom Enhance DNGs, and standalone Linear DNGs with accurate WB/ColorMatrix handling).
@@ -90,14 +97,14 @@ This document strictly tracks pending and deferred features calibrated against o
   - Skip proprietary preview/smart-preview bundles (e.g., `*.lrdata`, `*.photoslibrary` internal caches) during recursive directory scans so proxy files are not imported alongside camera RAW negatives.
 
 ### Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core
+
 *Architecture & decisions governed by [native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md) and [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md).*
 
-> **Completed Waves**: Waves 1–4 (Ergonomic Slider Audit, Typed `schema.rs`, `ShaderUniformsRaw`, macOS/UniFFI CI Gates, `firstproof-app-core` Shared Crate, Wave 3 Early Web Adopter / Story 5.7, and Wave 4 Native GTK 4 Darkroom Vertical Slice) have been archived to [completed.md](completed.md#13-epic-18-native-linux-darkroom-gtk-4--shared-cross-desktop-app-core-in-progress--waves-14-complete).
+> **Completed Waves**: Waves 1–5B (Ergonomic Slider Audit, Typed `schema.rs`, `ShaderUniformsRaw`, macOS/UniFFI CI Gates, `firstproof-app-core` Shared Crate, Wave 3 Early Web Adopter / Story 5.7, Wave 4 Native GTK 4 Darkroom Vertical Slice, Wave 5A Grid/Filmstrip/Library/`udisks2`, and Wave 5B Main Library/Project Sessions & Context-Sensitive Culling Inspector) have been archived to [completed.md](completed.md#13-epic-18-native-linux-darkroom-gtk-4--shared-cross-desktop-app-core-in-progress--waves-15b-complete).
 
-- **Wave 5 — Native Linux Library, Full Darkroom Instruments, Printing & Flatpak Packaging** (`Wave 5A` virtualized Grid/Filmstrip/Library/`udisks2` complete; `Wave 5B` instruments/export/print & `Wave 5C` packaging remaining):
-  - Build virtualized Contact Sheet Grid (`GtkGridView` / `GListModel`), Manual & Smart Albums, camera sidebar, and `gio::VolumeMonitor` (`udisks2`) SD card / portable catalog detection.
-  - Add bespoke darkroom instruments (Tone Curve, Color Wheels, Histogram/Waveform, Filmstrip with `isIntermediate = 1` GPU snapshot invalidation, Metadata inspector).
-  - Wire off-thread archival CPU export queue + Freedesktop notifications, `GtkPrintOperation` (print portal), `.desktop` camera RAW MIME associations, Flatpak manifest + Meson/Cargo install layout, and cross-DE manual verification (Kubuntu Plasma X11 & Wayland, GNOME Wayland, Flatpak sandbox).
+- **Wave 5C & 5D — Native Linux Darkroom Instruments, Printing & Flatpak Packaging** (`Waves 5A–5B` complete; `Wave 5C` instruments/export/print & `Wave 5D` packaging remaining):
+  - **Wave 5C**: Add bespoke darkroom instruments (Tone Curve, Color Wheels, Histogram/Waveform, Filmstrip `isIntermediate = 1` GPU snapshot invalidation), off-thread archival CPU export queue + Freedesktop notifications, and `GtkPrintOperation` (print portal).
+  - **Wave 5D**: `.desktop` camera RAW MIME associations, Flatpak manifest + Meson/Cargo install layout, and cross-DE manual verification (Kubuntu Plasma X11 & Wayland, GNOME Wayland, Flatpak sandbox).
 - **Wave 6 — Post-Linux Android Adoption (`android/`)**:
   - Expose `firstproof-app-core` via UniFFI to Kotlin, migrating Jetpack Compose develop/crop decks (`CropCategoryDeck.kt`) and the gallery grid onto normalized `[0.0, 1.0]` sliders, `DarkroomSession`, `ViewportController`, `LibrarySession`, and 368-byte `ShaderUniformsRaw` on GLES 3.0 (keeping Camera / Capture Mode strictly mobile-only; also clearing the deferred `uniffi 0.33` upgrade alongside Gradle verification).
 - **Wave 7 — Incremental macOS Adoption (`FirstProofApp`)**:
@@ -110,6 +117,7 @@ This document strictly tracks pending and deferred features calibrated against o
 ## Phase 6: Modern Platform Architecture & macOS 27 Alignment (Gated on macOS 27 GA)
 
 ### 6.1 Minimum Deployment Target Bump (N-2 Window on macOS 27 Launch)
+
 - **Target Bump & Toolchain Modernization**:
   - Upon general availability of macOS 27, bump minimum deployment target in `Package.swift` from `.macOS(.v14)` to `.macOS(.v25)`.
   - Preserves the standard "N-2" pro-photographer workstation support window (supporting macOS 25, 26, and 27).
@@ -125,9 +133,11 @@ This document strictly tracks pending and deferred features calibrated against o
 ---
 
 ## Deferred / On Hold (Android & Notarization / App Store Pause)
+
 *These initiatives are intentionally deprioritized to avoid app-store review and notarization friction while focusing on desktop, web, and core engine capabilities.*
 
 ### Epic 13: macOS Desktop Release Packaging & Notarization
+
 - Compile `libfirstproof_core.a` static archive with release optimization flags.
 - Generate Swift bridge bindings via `uniffi-bindgen`.
 - Build release `.app` bundle via Xcode / `xcodebuild`.
@@ -136,6 +146,7 @@ This document strictly tracks pending and deferred features calibrated against o
 - Compressed `.dmg` disk image and `.zip` distribution archive generation.
 
 ### Epic 14 (Remaining): Android Camera App — Milestone 6 & Foldable Ergonomics
+
 *Brings the quiet presence, tactile pleasure, and deliberate pace of manual camera craft to mobile devices: "Pure capture. Honest color. Zero digital plastic."*
 
 > **Completed Milestones**: Milestones 1–5 (Low-Level Sensor Interop & Pure RAW Capture, Real-Time AgX Filmic Viewfinder & Photochemical Chemistry, Tactile Rangefinder UI & Pro Controls, Sensitometric Metering & Ansel Adams Zone System Assistant, and Integrated Mobile Darkroom Parity Increments 0–7) have been archived to [completed.md](completed.md#8-android-camera-app--pure-optical-capture--tactile-viewfinder).
@@ -163,5 +174,6 @@ This document strictly tracks pending and deferred features calibrated against o
     - Deferred until real-world user adoption warrants it. Rely strictly on standard Android `WindowSizeClass` and Jetpack WindowManager posture abstractions (`FoldingFeature`) when building, avoiding vendor-specific SDK bloat.
 
 ### Deferred Dependency Follow-Ups (from Epic 16)
+
 - Upgrade `uniffi` (`0.32` -> `0.33.0`) on Linux alongside Android Gradle Kotlin verification when Android work resumes.
 - Drop transitive `chrono` (`RUSTSEC-2026-0543`) once upstream `rawler` removes it.

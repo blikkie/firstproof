@@ -10,3 +10,4 @@ pub mod shortcuts;
 pub mod state;
 pub mod thumbnails;
 pub mod widgets;
+pub mod workspace;

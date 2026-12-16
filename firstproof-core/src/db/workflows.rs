@@ -309,11 +309,7 @@ impl Database {
         for src_str in source_paths_or_folders {
             let p = Path::new(src_str);
             if p.is_dir() {
-                for entry in WalkDir::new(p)
-                    .follow_links(false)
-                    .into_iter()
-                    .filter_map(|e| e.ok())
-                {
+                for entry in WalkDir::new(p).follow_links(false).into_iter().filter_entry(super::indexer::should_descend_dir).filter_map(|e| e.ok()) {
                     let path = entry.path();
                     if path.is_file() && is_supported_image(path) {
                         candidates.push(path.to_path_buf());

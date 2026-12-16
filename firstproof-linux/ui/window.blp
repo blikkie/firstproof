@@ -37,12 +37,14 @@ Adw.ApplicationWindow main_window {
           tooltip-text: "Open Folder (Ctrl+Shift+O)";
         }
 
-        Gtk.Separator {
+        Gtk.Separator view_mode_sep {
           orientation: vertical;
+          visible: false;
         }
 
-        Gtk.Box {
+        Gtk.Box view_mode_box {
           orientation: horizontal;
+          visible: false;
           css-classes: ["linked"];
 
           Gtk.ToggleButton view_grid_btn {
@@ -52,22 +54,27 @@ Adw.ApplicationWindow main_window {
 
           Gtk.ToggleButton view_loupe_btn {
             label: "Loupe";
-            active: true;
             group: view_grid_btn;
             tooltip-text: "Darkroom Loupe View (E)";
           }
         }
 
-        Gtk.Button prev_photo_btn {
-          icon-name: "go-previous-symbolic";
-          tooltip-text: "Previous Photo (Left)";
-          sensitive: false;
-        }
+        Gtk.Box loupe_nav_box {
+          orientation: horizontal;
+          spacing: 4;
+          visible: false;
 
-        Gtk.Button next_photo_btn {
-          icon-name: "go-next-symbolic";
-          tooltip-text: "Next Photo (Right)";
-          sensitive: false;
+          Gtk.Button prev_photo_btn {
+            icon-name: "go-previous-symbolic";
+            tooltip-text: "Previous Photo (Left)";
+            sensitive: false;
+          }
+
+          Gtk.Button next_photo_btn {
+            icon-name: "go-next-symbolic";
+            tooltip-text: "Next Photo (Right)";
+            sensitive: false;
+          }
         }
       }
 
@@ -76,41 +83,47 @@ Adw.ApplicationWindow main_window {
         orientation: horizontal;
         spacing: 4;
 
-        Gtk.Button undo_btn {
-          icon-name: "edit-undo-symbolic";
-          tooltip-text: "Undo (Ctrl+Z)";
-          sensitive: false;
-        }
+        Gtk.Box loupe_tools_box {
+          orientation: horizontal;
+          spacing: 4;
+          visible: false;
 
-        Gtk.Button redo_btn {
-          icon-name: "edit-redo-symbolic";
-          tooltip-text: "Redo (Ctrl+Shift+Z)";
-          sensitive: false;
-        }
+          Gtk.Button undo_btn {
+            icon-name: "edit-undo-symbolic";
+            tooltip-text: "Undo (Ctrl+Z)";
+            sensitive: false;
+          }
 
-        Gtk.Separator {
-          orientation: vertical;
-        }
+          Gtk.Button redo_btn {
+            icon-name: "edit-redo-symbolic";
+            tooltip-text: "Redo (Ctrl+Shift+Z)";
+            sensitive: false;
+          }
 
-        Gtk.ToggleButton original_toggle {
-          label: "Original";
-          tooltip-text: "Compare Original (\\)";
-        }
+          Gtk.Separator {
+            orientation: vertical;
+          }
 
-        Gtk.ToggleButton crop_toggle {
-          icon-name: "edit-cut-symbolic";
-          tooltip-text: "Crop & Straighten (C)";
-        }
+          Gtk.ToggleButton original_toggle {
+            label: "Original";
+            tooltip-text: "Compare Original (\\)";
+          }
 
-        Gtk.ToggleButton zoom_toggle {
-          label: "Fit";
-          tooltip-text: "Toggle 100% Zoom (Z)";
+          Gtk.ToggleButton crop_toggle {
+            icon-name: "edit-cut-symbolic";
+            tooltip-text: "Crop & Straighten (C)";
+          }
+
+          Gtk.ToggleButton zoom_toggle {
+            label: "Fit";
+            tooltip-text: "Toggle 100% Zoom (Z)";
+          }
         }
 
         Gtk.ToggleButton inspector_toggle {
           icon-name: "sidebar-show-right-symbolic";
           active: true;
-          tooltip-text: "Toggle Develop Inspector";
+          tooltip-text: "Toggle Culling & Metadata Inspector";
         }
       }
     }
@@ -199,6 +212,7 @@ Adw.ApplicationWindow main_window {
                 Gtk.Button add_to_album_btn {
                   label: "Add to Album";
                   sensitive: false;
+                  tooltip-text: "Add selected photos to a Manual Album";
                 }
 
                 Gtk.Scale tile_size_scale {
@@ -302,13 +316,32 @@ Adw.ApplicationWindow main_window {
           vscrollbar-policy: automatic;
           css-classes: ["darkroom-inspector"];
 
-          child: Gtk.Box inspector_box {
-            orientation: vertical;
-            spacing: 12;
-            margin-start: 14;
-            margin-end: 14;
-            margin-top: 12;
-            margin-bottom: 18;
+          child: Gtk.Stack inspector_stack {
+            transition-type: crossfade;
+
+            Gtk.StackPage {
+              name: "culling";
+              child: Gtk.Box culling_inspector_box {
+                orientation: vertical;
+                spacing: 12;
+                margin-start: 14;
+                margin-end: 14;
+                margin-top: 12;
+                margin-bottom: 18;
+              };
+            }
+
+            Gtk.StackPage {
+              name: "develop";
+              child: Gtk.Box inspector_box {
+                orientation: vertical;
+                spacing: 12;
+                margin-start: 14;
+                margin-end: 14;
+                margin-top: 12;
+                margin-bottom: 18;
+              };
+            }
           };
         };
       };

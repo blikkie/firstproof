@@ -1,34 +1,44 @@
+mod dialogs;
+
 use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use firstproof_app_core::LibraryScope;
-use firstproof_engine::catalog::{
-    CatalogSortOrder, EqualityOp, MatchMode, NumericOp, PredicateRule, SmartAlbumQuery,
-    StringMatchOp,
-};
+use firstproof_app_core::{LibraryScope, WorkspaceScope};
+use firstproof_engine::catalog::CatalogSortOrder;
 use gtk4::glib;
 use gtk4::prelude::*;
 use libadwaita as adw;
-use libadwaita::prelude::*;
 
-use crate::catalog::{builtin_smart_albums, create_manual_album, delete_manual_album, delete_smart_album_rule, save_smart_album_rule};
+use dialogs::{
+    append_muted_note, append_section_box, clear_box, clear_status_filter, make_sidebar_btn,
+    prompt_new_album, prompt_new_smart_album,
+};
+use crate::catalog::{builtin_smart_albums, delete_manual_album, delete_smart_album_rule};
 use crate::state::DarkroomAppState;
 
-/// Callbacks emitted when library filters, scopes, albums, or devices change.
+/// Callbacks emitted when library filters, workspace sessions, scopes, albums, or devices change.
 pub struct SidebarCallbacks {
     pub on_library_changed: Rc<dyn Fn()>,
+    pub on_select_workspace: Rc<dyn Fn(WorkspaceScope)>,
+    pub on_add_session: Rc<dyn Fn()>,
+    pub on_remove_session: Rc<dyn Fn(String)>,
+    pub on_choose_main_library: Rc<dyn Fn()>,
+    pub on_import_folder: Rc<dyn Fn(PathBuf)>,
     pub on_open_device_folder: Rc<dyn Fn(PathBuf)>,
     pub on_add_selected_to_album: Rc<dyn Fn(i64, String)>,
+    pub on_filter_prefs_changed: Rc<dyn Fn(bool)>,
 }
 
-/// Left darkroom Library sidebar rendering Search/Filter controls, SidebarCounts,
-/// Top-5 Cameras, Manual Albums, Dynamic Smart Albums, and `udisks2` Removable Devices.
+/// Left darkroom Library sidebar rendering Search/Filter controls, Main Library,
+/// pinned Project Sessions, SidebarCounts, Cameras, Albums, Smart Albums, and `udisks2` Devices.
 pub struct LibrarySidebarWidget {
     parent_window: adw::ApplicationWindow,
     raw_only_toggle: gtk4::ToggleButton,
     min_rating_dropdown: gtk4::DropDown,
     sort_dropdown: gtk4::DropDown,
+    main_library_box: gtk4::Box,
+    sessions_box: gtk4::Box,
     library_box: gtk4::Box,
     cameras_box: gtk4::Box,
     albums_box: gtk4::Box,
@@ -61,11 +71,22 @@ impl LibrarySidebarWidget {
             "Newest", "Oldest", "Filename", "Rating", "Sequence",
         ]);
         sort_dropdown.set_hexpand(true);
-
         filter_row.append(&raw_only_toggle);
         filter_row.append(&min_rating_dropdown);
         filter_row.append(&sort_dropdown);
         container.append(&filter_row);
+
+        let choose_lib_btn = gtk4::Button::from_icon_name("folder-symbolic");
+        choose_lib_btn.set_tooltip_text(Some("Choose Main Library Folder..."));
+        choose_lib_btn.add_css_class("flat");
+        let main_library_box =
+            append_section_box(container, "MAIN LIBRARY", Some(&choose_lib_btn));
+
+        let add_session_btn = gtk4::Button::from_icon_name("list-add-symbolic");
+        add_session_btn.set_tooltip_text(Some("Open Project Session Folder (Ctrl+Shift+O)"));
+        add_session_btn.add_css_class("flat");
+        let sessions_box =
+            append_section_box(container, "PROJECT SESSIONS", Some(&add_session_btn));
 
         let library_box = append_section_box(container, "LIBRARY", None);
         let cameras_box = append_section_box(container, "CAMERAS", None);
@@ -88,6 +109,8 @@ impl LibrarySidebarWidget {
             raw_only_toggle: raw_only_toggle.clone(),
             min_rating_dropdown: min_rating_dropdown.clone(),
             sort_dropdown: sort_dropdown.clone(),
+            main_library_box,
+            sessions_box,
             library_box,
             cameras_box,
             albums_box,
@@ -98,7 +121,6 @@ impl LibrarySidebarWidget {
             callbacks,
         });
 
-        // 150ms debounced search filter
         let search_timer: Rc<RefCell<Option<glib::SourceId>>> = Rc::new(RefCell::new(None));
         let w_search = Rc::downgrade(&widget);
         search_entry.connect_search_changed(move |entry| {
@@ -134,9 +156,14 @@ impl LibrarySidebarWidget {
             if w.syncing.get() {
                 return;
             }
-            let mut filter = w.state.borrow().library.filter().clone();
-            filter.raw_only = btn.is_active();
-            w.state.borrow_mut().library.set_filter(filter);
+            let active = btn.is_active();
+            {
+                let mut st = w.state.borrow_mut();
+                let mut filter = st.library.filter().clone();
+                filter.raw_only = active;
+                st.library.set_filter(filter);
+            }
+            (w.callbacks.on_filter_prefs_changed)(active);
             (w.callbacks.on_library_changed)();
         });
 
@@ -173,17 +200,31 @@ impl LibrarySidebarWidget {
             (w.callbacks.on_library_changed)();
         });
 
+        let w_lib = Rc::downgrade(&widget);
+        choose_lib_btn.connect_clicked(move |_| {
+            if let Some(w) = w_lib.upgrade() {
+                (w.callbacks.on_choose_main_library)();
+            }
+        });
+
+        let w_sess = Rc::downgrade(&widget);
+        add_session_btn.connect_clicked(move |_| {
+            if let Some(w) = w_sess.upgrade() {
+                (w.callbacks.on_add_session)();
+            }
+        });
+
         let w_na = Rc::downgrade(&widget);
         new_album_btn.connect_clicked(move |_| {
             if let Some(w) = w_na.upgrade() {
-                prompt_new_album(&w);
+                prompt_new_album(&w.parent_window, &w.state, &w.callbacks.on_library_changed);
             }
         });
 
         let w_ns = Rc::downgrade(&widget);
         new_smart_btn.connect_clicked(move |_| {
             if let Some(w) = w_ns.upgrade() {
-                prompt_new_smart_album(&w);
+                prompt_new_smart_album(&w.parent_window, &w.state, &w.callbacks.on_library_changed);
             }
         });
 
@@ -191,10 +232,21 @@ impl LibrarySidebarWidget {
         widget
     }
 
-    /// Rebuilds sidebar counts, scopes, cameras, albums, smart albums, and devices cleanly.
+    /// Rebuilds workspace scopes, sidebar counts, cameras, albums, smart albums, and devices cleanly.
     pub fn refresh(self: &Rc<Self>) {
         self.syncing.set(true);
-        let (counts, scope, filter, sort_order, albums, smart_albums, devices) = {
+        let (
+            counts,
+            scope,
+            filter,
+            sort_order,
+            albums,
+            smart_albums,
+            devices,
+            ws_scope,
+            opened_sessions,
+            main_lib_path,
+        ) = {
             let st = self.state.borrow();
             (
                 st.library.sidebar_counts().clone(),
@@ -204,6 +256,9 @@ impl LibrarySidebarWidget {
                 st.albums.clone(),
                 st.smart_albums.clone(),
                 st.devices.clone(),
+                st.workspace_scope.clone(),
+                st.workspace_prefs.opened_sessions.clone(),
+                st.main_library_path.clone(),
             )
         };
         self.raw_only_toggle.set_active(filter.raw_only);
@@ -218,13 +273,83 @@ impl LibrarySidebarWidget {
         });
         self.syncing.set(false);
 
+        // 0a. MAIN LIBRARY
+        clear_box(&self.main_library_box);
+        let is_main = matches!(ws_scope, WorkspaceScope::MainLibrary);
+        let main_count = is_main.then_some(counts.total);
+        let main_btn = make_sidebar_btn("Main Library", main_count, is_main);
+        main_btn.set_tooltip_text(Some(&main_lib_path.to_string_lossy()));
+        let w_main = Rc::downgrade(self);
+        main_btn.connect_clicked(move |_| {
+            if let Some(w) = w_main.upgrade() {
+                (w.callbacks.on_select_workspace)(WorkspaceScope::MainLibrary);
+            }
+        });
+        self.main_library_box.append(&main_btn);
+
+        // 0b. PROJECT SESSIONS
+        clear_box(&self.sessions_box);
+        if opened_sessions.is_empty() {
+            append_muted_note(&self.sessions_box, "No open sessions");
+        } else {
+            for folder in &opened_sessions {
+                let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 2);
+                let folder_name = Path::new(folder)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(folder.as_str());
+                let active = matches!(&ws_scope, WorkspaceScope::Session { folder_path } if folder_path == folder);
+                let btn = make_sidebar_btn(folder_name, active.then_some(counts.total), active);
+                btn.set_hexpand(true);
+                btn.set_tooltip_text(Some(folder));
+                let w_sel = Rc::downgrade(self);
+                let f_sel = folder.clone();
+                btn.connect_clicked(move |_| {
+                    if let Some(w) = w_sel.upgrade() {
+                        (w.callbacks.on_select_workspace)(WorkspaceScope::Session {
+                            folder_path: f_sel.clone(),
+                        });
+                    }
+                });
+                row.append(&btn);
+
+                let import_btn = gtk4::Button::from_icon_name("go-up-symbolic");
+                import_btn.add_css_class("flat");
+                import_btn.set_tooltip_text(Some("Import session into Main Library"));
+                let w_imp = Rc::downgrade(self);
+                let f_imp = PathBuf::from(folder);
+                import_btn.connect_clicked(move |_| {
+                    if let Some(w) = w_imp.upgrade() {
+                        (w.callbacks.on_import_folder)(f_imp.clone());
+                    }
+                });
+                row.append(&import_btn);
+
+                let close_btn = gtk4::Button::from_icon_name("window-close-symbolic");
+                close_btn.add_css_class("flat");
+                close_btn.set_tooltip_text(Some("Remove session from sidebar"));
+                let w_rm = Rc::downgrade(self);
+                let f_rm = folder.clone();
+                close_btn.connect_clicked(move |_| {
+                    if let Some(w) = w_rm.upgrade() {
+                        (w.callbacks.on_remove_session)(f_rm.clone());
+                    }
+                });
+                row.append(&close_btn);
+                self.sessions_box.append(&row);
+            }
+        }
+
         // 1. LIBRARY quick scopes
         clear_box(&self.library_box);
         self.add_scope_button(
             &self.library_box,
             "All Photos",
             counts.total,
-            matches!(scope, LibraryScope::AllPhotos) && filter.status_filter.is_none() && !filter.raw_only,
+            matches!(scope, LibraryScope::AllPhotos)
+                && filter.status_filter.is_none()
+                && !filter.raw_only,
             Box::new(|st| {
                 st.library.set_scope(LibraryScope::AllPhotos);
                 let mut f = st.library.filter().clone();
@@ -237,7 +362,8 @@ impl LibrarySidebarWidget {
             &self.library_box,
             "Picks",
             counts.picks,
-            matches!(scope, LibraryScope::AllPhotos) && filter.status_filter.as_deref() == Some("Pick"),
+            matches!(scope, LibraryScope::AllPhotos)
+                && filter.status_filter.as_deref() == Some("Pick"),
             Box::new(|st| {
                 st.library.set_scope(LibraryScope::AllPhotos);
                 let mut f = st.library.filter().clone();
@@ -249,7 +375,8 @@ impl LibrarySidebarWidget {
             &self.library_box,
             "Rejects",
             counts.rejects,
-            matches!(scope, LibraryScope::AllPhotos) && filter.status_filter.as_deref() == Some("Reject"),
+            matches!(scope, LibraryScope::AllPhotos)
+                && filter.status_filter.as_deref() == Some("Reject"),
             Box::new(|st| {
                 st.library.set_scope(LibraryScope::AllPhotos);
                 let mut f = st.library.filter().clone();
@@ -261,7 +388,9 @@ impl LibrarySidebarWidget {
             &self.library_box,
             "RAW Negatives",
             counts.raw_count,
-            matches!(scope, LibraryScope::AllPhotos) && filter.raw_only && filter.status_filter.is_none(),
+            matches!(scope, LibraryScope::AllPhotos)
+                && filter.raw_only
+                && filter.status_filter.is_none(),
             Box::new(|st| {
                 st.library.set_scope(LibraryScope::AllPhotos);
                 let mut f = st.library.filter().clone();
@@ -337,14 +466,14 @@ impl LibrarySidebarWidget {
 
                 let del_btn = gtk4::Button::from_icon_name("user-trash-symbolic");
                 del_btn.add_css_class("flat");
-                del_btn.set_tooltip_text(Some("Delete album"));
                 let w_del = Rc::downgrade(self);
+                let del_id = album.id;
                 del_btn.connect_clicked(move |_| {
                     if let Some(w) = w_del.upgrade() {
                         {
                             let mut st = w.state.borrow_mut();
-                            if delete_manual_album(st.db.as_ref(), album_id).is_ok() {
-                                st.albums.retain(|a| a.id != album_id);
+                            if delete_manual_album(st.db.as_ref(), del_id).is_ok() {
+                                st.albums.retain(|a| a.id != del_id);
                                 st.library.set_scope(LibraryScope::AllPhotos);
                             }
                         }
@@ -410,12 +539,14 @@ impl LibrarySidebarWidget {
             append_muted_note(&self.devices_box, "No cards mounted");
         } else {
             for dev in devices {
+                let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 2);
                 let title = if dev.has_dcim {
                     format!("{} (DCIM)", dev.name)
                 } else {
                     dev.name.clone()
                 };
                 let btn = make_sidebar_btn(&title, None, false);
+                btn.set_hexpand(true);
                 let w_dev = Rc::downgrade(self);
                 let target = dev.open_target.clone();
                 btn.connect_clicked(move |_| {
@@ -423,7 +554,20 @@ impl LibrarySidebarWidget {
                         (w.callbacks.on_open_device_folder)(target.clone());
                     }
                 });
-                self.devices_box.append(&btn);
+                row.append(&btn);
+
+                let import_btn = gtk4::Button::from_icon_name("go-up-symbolic");
+                import_btn.add_css_class("flat");
+                import_btn.set_tooltip_text(Some("Import card into Main Library"));
+                let w_imp = Rc::downgrade(self);
+                let imp_target = dev.open_target;
+                import_btn.connect_clicked(move |_| {
+                    if let Some(w) = w_imp.upgrade() {
+                        (w.callbacks.on_import_folder)(imp_target.clone());
+                    }
+                });
+                row.append(&import_btn);
+                self.devices_box.append(&row);
             }
         }
     }
@@ -448,197 +592,5 @@ impl LibrarySidebarWidget {
             }
         });
         container.append(&btn);
-    }
-}
-
-fn prompt_new_album(widget: &Rc<LibrarySidebarWidget>) {
-    let entry = gtk4::Entry::new();
-    entry.set_placeholder_text(Some("Album name"));
-    let dialog = adw::AlertDialog::builder()
-        .heading("New Manual Album")
-        .body("Create a custom collection with drag-and-drop sequence ordering.")
-        .build();
-    dialog.set_extra_child(Some(&entry));
-    dialog.add_responses(&[("cancel", "Cancel"), ("create", "Create")]);
-    dialog.set_default_response(Some("create"));
-    dialog.set_response_appearance("create", adw::ResponseAppearance::Suggested);
-
-    let w = Rc::downgrade(widget);
-    dialog.connect_response(None, move |_dlg, resp| {
-        if resp != "create" {
-            return;
-        }
-        let Some(widget) = w.upgrade() else {
-            return;
-        };
-        let name = entry.text().to_string();
-        let created = {
-            let mut st = widget.state.borrow_mut();
-            match create_manual_album(st.db.as_ref(), &name) {
-                Ok(album) => {
-                    st.albums.push(album);
-                    true
-                }
-                Err(err) => {
-                    eprintln!("firstproof-linux: album creation failed: {err}");
-                    false
-                }
-            }
-        };
-        if created {
-            (widget.callbacks.on_library_changed)();
-        }
-    });
-    dialog.present(Some(&widget.parent_window));
-}
-
-fn prompt_new_smart_album(widget: &Rc<LibrarySidebarWidget>) {
-    let box_ui = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
-    let name_entry = gtk4::Entry::new();
-    name_entry.set_placeholder_text(Some("Smart album name"));
-    let min_rating = gtk4::DropDown::from_strings(&["Any ★", "3★+", "4★+", "5★"]);
-    let raw_check = gtk4::CheckButton::with_label("RAW negatives only");
-    let cam_entry = gtk4::Entry::new();
-    cam_entry.set_placeholder_text(Some("Camera contains (optional)"));
-    box_ui.append(&name_entry);
-    box_ui.append(&min_rating);
-    box_ui.append(&raw_check);
-    box_ui.append(&cam_entry);
-
-    let dialog = adw::AlertDialog::builder()
-        .heading("New Smart Album")
-        .body("Matches photos automatically across SQLite & in-memory predicates.")
-        .build();
-    dialog.set_extra_child(Some(&box_ui));
-    dialog.add_responses(&[("cancel", "Cancel"), ("save", "Save")]);
-    dialog.set_default_response(Some("save"));
-    dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
-
-    let w = Rc::downgrade(widget);
-    dialog.connect_response(None, move |_dlg, resp| {
-        if resp != "save" {
-            return;
-        }
-        let Some(widget) = w.upgrade() else {
-            return;
-        };
-        let mut rules = Vec::new();
-        let min_r = match min_rating.selected() {
-            1 => 3,
-            2 => 4,
-            3 => 5,
-            _ => 0,
-        };
-        if min_r > 0 {
-            rules.push(PredicateRule::Rating {
-                op: NumericOp::Gte,
-                value: min_r,
-            });
-        }
-        if raw_check.is_active() {
-            rules.push(PredicateRule::RawOnly { value: true });
-        }
-        let cam = cam_entry.text().trim().to_string();
-        if !cam.is_empty() {
-            rules.push(PredicateRule::Camera {
-                op: StringMatchOp::Contains,
-                value: cam,
-            });
-        }
-        if rules.is_empty() {
-            rules.push(PredicateRule::Status {
-                op: EqualityOp::Is,
-                value: "Pick".to_string(),
-            });
-        }
-
-        let query = SmartAlbumQuery {
-            match_mode: MatchMode::All,
-            rules,
-        };
-        let name = name_entry.text().to_string();
-        let saved = {
-            let mut st = widget.state.borrow_mut();
-            match save_smart_album_rule(st.db.as_ref(), None, &name, &query) {
-                Ok(rec) => {
-                    st.smart_albums.push(rec);
-                    true
-                }
-                Err(err) => {
-                    eprintln!("firstproof-linux: smart album save failed: {err}");
-                    false
-                }
-            }
-        };
-        if saved {
-            (widget.callbacks.on_library_changed)();
-        }
-    });
-    dialog.present(Some(&widget.parent_window));
-}
-
-fn append_section_box(
-    parent: &gtk4::Box,
-    heading: &str,
-    trailing_btn: Option<&gtk4::Button>,
-) -> gtk4::Box {
-    parent.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
-    let hdr = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
-    let title = gtk4::Label::new(Some(heading));
-    title.set_xalign(0.0);
-    title.set_hexpand(true);
-    title.add_css_class("inspector-section-title");
-    hdr.append(&title);
-    if let Some(btn) = trailing_btn {
-        hdr.append(btn);
-    }
-    parent.append(&hdr);
-
-    let section = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
-    parent.append(&section);
-    section
-}
-
-fn make_sidebar_btn(label: &str, count: Option<u32>, active: bool) -> gtk4::Button {
-    let btn = gtk4::Button::new();
-    btn.add_css_class("flat");
-    btn.add_css_class("sidebar-nav-btn");
-    if active {
-        btn.add_css_class("sidebar-nav-btn-active");
-    }
-    let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-    let text_lbl = gtk4::Label::new(Some(label));
-    text_lbl.set_xalign(0.0);
-    text_lbl.set_hexpand(true);
-    text_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-    row.append(&text_lbl);
-    if let Some(c) = count {
-        let count_lbl = gtk4::Label::new(Some(&c.to_string()));
-        count_lbl.add_css_class("slider-readout");
-        row.append(&count_lbl);
-    }
-    btn.set_child(Some(&row));
-    btn
-}
-
-fn append_muted_note(container: &gtk4::Box, text: &str) {
-    let lbl = gtk4::Label::new(Some(text));
-    lbl.set_xalign(0.0);
-    lbl.add_css_class("slider-readout");
-    lbl.set_margin_start(8);
-    container.append(&lbl);
-}
-
-fn clear_box(container: &gtk4::Box) {
-    while let Some(child) = container.first_child() {
-        container.remove(&child);
-    }
-}
-
-fn clear_status_filter(st: &mut DarkroomAppState) {
-    if st.library.filter().status_filter.is_some() {
-        let mut f = st.library.filter().clone();
-        f.status_filter = None;
-        st.library.set_filter(f);
     }
 }

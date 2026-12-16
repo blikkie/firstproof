@@ -6,6 +6,7 @@ pub mod library;
 pub mod platform;
 pub mod storage;
 pub mod viewport;
+pub mod workspace;
 
 #[cfg(test)]
 mod tests;
@@ -21,3 +22,4 @@ pub use viewport::{
     CanvasPoint, CanvasRect, CropHandle, OverlayPrimitives, ViewportCameraState,
     ViewportController, ViewportCursorHint, ViewportTool,
 };
+pub use workspace::{WorkspacePreferences, WorkspaceScope};

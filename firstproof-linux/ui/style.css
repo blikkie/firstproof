@@ -159,3 +159,21 @@ scale slider {
   border: 1px solid #181818;
   box-shadow: none;
 }
+
+.cull-btn-active {
+  background-color: #343434;
+  color: #f4f4f4;
+  font-weight: 700;
+}
+
+.cull-pick-active {
+  background-color: #1f3c29;
+  color: #8ee5a4;
+  font-weight: 700;
+}
+
+.cull-reject-active {
+  background-color: #462020;
+  color: #f39a9a;
+  font-weight: 700;
+}

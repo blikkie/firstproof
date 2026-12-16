@@ -847,7 +847,7 @@ This archive tracks completed stories and features moved from the active backlog
 
 ---
 
-## 13. Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (In Progress — Waves 1–5A Complete)
+## 13. Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (In Progress — Waves 1–5B Complete)
 
 - **Spec & Architecture Decision Record**: [native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md), [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md).
 - **Wave 1 (`26.1`): Ergonomic Slider Baseline Audit, Typed `schema.rs`, `ShaderUniformsRaw` & macOS/UniFFI CI Gates**:
@@ -868,3 +868,6 @@ This archive tracks completed stories and features moved from the active backlog
 - **Wave 5A (`26.5.1`): Native Linux Contact Sheet Grid, Filmstrip, Library Sidebar & `udisks2` Device Intake**:
   - Created `firstproof-linux/src/catalog.rs` (`<folder>/.firstproof/catalog.db` SQLite indexer + read-only fallback, `PhotoRecord -> LibraryPhotoItem` hydration, batch rating/flagging to SQLite + `.xmp`, Manual Album CRUD & 1000-step drag-reorder with `pm:collections` XMP sync, and built-in/custom Dynamic Smart Albums) alongside `scope()`/`filter()`/`sort_order()` accessors on `LibrarySession`.
   - Built asynchronous honest AgX thumbnail decoder & live-update cache (`thumbnails.rs`: 2x2 Bayer-binned Linear Rec.2020 `f16` downsampling -> `develop_pixel_pipeline`, orientation transforms, in-memory `render_thumbnail_from_loaded_photo`), `udisks2` / `gio::VolumeMonitor` removable media watcher (`devices.rs`), virtualized `GtkGridView` Contact Sheet & bottom `GtkListView` Filmstrip (`widgets/grid.rs`), and Library Sidebar (`widgets/library_sidebar.rs`).
+- **Wave 5B (`26.5.2`): Main (Home) Library, Multi-Session Workspace & Context-Sensitive Grid Culling Inspector**:
+  - Added pure-Rust `WorkspacePreferences` and `WorkspaceScope` (`firstproof-app-core/src/workspace.rs`) with `$XDG_CONFIG_HOME/firstproof/workspace.json` persistence (`firstproof-linux/src/workspace.rs`), custom Main Library directory selection (`~/Pictures/First Proof Library` default via XDG user-dirs), startup scope restoration, pinned multi-folder `PROJECT SESSIONS` (`add_session`/`remove_session`), non-destructive off-thread `import_to_library` (skipping `.lrdata`/`.photoslibrary`/`.captureone`), and `LibrarySession::set_photo_keywords`.
+  - Split `library_sidebar/` (`mod.rs`, `dialogs.rs`) and `app/workspace_actions.rs`, and added `inspector_stack` (`window.blp`) + `CullingInspectorPanel` (`widgets/culling_inspector.rs`) so Grid mode shows Star Rating / Pick / Reject batch culling and EXIF/IPTC Metadata editing (backed by SQLite + ordered FIFO XMP queue) while keeping Develop sliders exclusively in Loupe mode.

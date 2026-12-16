@@ -415,6 +415,20 @@ impl LibrarySession {
         }
     }
 
+    /// Updates a photo's in-memory keywords metadata and refreshes search/smart-album views.
+    pub fn set_photo_keywords(&mut self, path: &str, keywords: Option<String>) {
+        if let Some(&idx) = self.path_to_index.get(path) {
+            if self.all_items[idx].keywords != keywords {
+                self.all_items[idx].keywords = keywords;
+                if !self.filter.search_query.trim().is_empty()
+                    || matches!(self.scope, LibraryScope::SmartAlbum { .. })
+                {
+                    self.rebuild_visible_paths(false);
+                }
+            }
+        }
+    }
+
     /// Reorders Story 5.8 interleaved essay blocks (`Photo` and `TextParagraph`) deterministically.
     pub fn reorder_sequence_blocks(
         blocks: &[SequenceBlock],

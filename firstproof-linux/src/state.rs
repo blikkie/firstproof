@@ -1,6 +1,10 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 
-use firstproof_app_core::{DarkroomSession, LibrarySession, ViewportController};
+use firstproof_app_core::{
+    DarkroomSession, LibraryFilter, LibrarySession, ViewportController, WorkspacePreferences,
+    WorkspaceScope,
+};
 use firstproof_core::db::Database;
 use firstproof_engine::catalog::{AlbumRecord, SmartAlbumRecord};
 use firstproof_engine::EditSettings;
@@ -11,6 +15,8 @@ use crate::io::LoadedPhoto;
 use crate::platform::LinuxPlatformHost;
 use crate::renderer::GlDarkroomRenderer;
 use crate::thumbnails::ThumbnailManager;
+use crate::widgets::MetadataEditPayload;
+use crate::workspace::{load_workspace_preferences, resolve_main_library_dir};
 
 /// Primary workspace view mode inside `stage_stack`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,15 +48,30 @@ pub struct DarkroomAppState {
     pub phys_width: i32,
     pub phys_height: i32,
     pub thumbnails: ThumbnailManager,
+    pub workspace_prefs: WorkspacePreferences,
+    pub workspace_scope: WorkspaceScope,
+    pub main_library_path: PathBuf,
+    pub import_in_progress: bool,
+    pub iptc_overrides: HashMap<String, MetadataEditPayload>,
 }
 
 impl DarkroomAppState {
     pub fn new() -> Self {
+        let host = LinuxPlatformHost::from_env();
+        let workspace_prefs = load_workspace_preferences(&host);
+        let main_library_path = resolve_main_library_dir(&workspace_prefs);
+        let workspace_scope = workspace_prefs.startup_scope();
+        let mut library = LibrarySession::new();
+        library.set_filter(LibraryFilter {
+            raw_only: workspace_prefs.raw_only,
+            hide_derivatives: workspace_prefs.hide_derivatives,
+            ..LibraryFilter::default()
+        });
         Self {
             session: DarkroomSession::new(),
             viewport: ViewportController::new(),
-            library: LibrarySession::new(),
-            host: LinuxPlatformHost::from_env(),
+            library,
+            host,
             color_state: LinuxColorProfileState::default(),
             db: None,
             folder_root: None,
@@ -67,6 +88,11 @@ impl DarkroomAppState {
             phys_width: 1,
             phys_height: 1,
             thumbnails: ThumbnailManager::new(360),
+            workspace_prefs,
+            workspace_scope,
+            main_library_path,
+            import_in_progress: false,
+            iptc_overrides: HashMap::new(),
         }
     }
 

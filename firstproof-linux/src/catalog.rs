@@ -14,6 +14,7 @@ use firstproof_core::edits_has_modifications;
 use firstproof_engine::XmpData;
 
 use crate::io::{mutate_xmp_sidecar, scan_supported_photos_in_dir};
+use crate::widgets::MetadataEditPayload;
 
 /// Catalog snapshot returned when indexing a folder or removable volume.
 pub struct IndexedCatalog {
@@ -118,8 +119,19 @@ pub fn open_and_index_folder(dir: &Path) -> Result<IndexedCatalog, String> {
 
 /// Opens a folder progressively, immediately emitting cached SQLite rows or a fast filename
 /// listing so tiles start rendering while `index_folder_with_progress` extracts EXIF in parallel.
-pub fn open_and_index_folder_streaming(dir: &Path, tx: &Sender<FolderLoadEvent>) {
-    let db_path = Database::resolve_catalog_path(dir, true);
+pub fn open_and_index_folder_streaming(
+    dir: &Path,
+    portable: bool,
+    tx: &Sender<FolderLoadEvent>,
+) {
+    if !dir.is_dir() {
+        let _ = tx.send(FolderLoadEvent::Error(format!(
+            "Folder unavailable: '{}'",
+            dir.display()
+        )));
+        return;
+    }
+    let db_path = Database::resolve_catalog_path(dir, portable);
     if let Ok(db) = Database::open(&db_path) {
         let (cached_items, cached_albums, cached_smart) = hydrate_catalog_from_db(dir, &db);
         if !cached_items.is_empty() {
@@ -300,8 +312,13 @@ enum BgPersistJob {
     },
     AlbumSequence {
         folder_root: PathBuf,
+        portable: bool,
         album_id: i64,
         ordered_paths: Vec<String>,
+    },
+    MetadataEdit {
+        path: String,
+        payload: MetadataEditPayload,
     },
 }
 
@@ -320,14 +337,34 @@ fn enqueue_bg_persist(job: BgPersistJob) {
                     }
                     BgPersistJob::AlbumSequence {
                         folder_root,
+                        portable,
                         album_id,
                         ordered_paths,
                     } => {
-                        let db_path = Database::resolve_catalog_path(&folder_root, true);
+                        let db_path = Database::resolve_catalog_path(&folder_root, portable);
                         if let Ok(db) = Database::open(&db_path) {
                             if let Err(err) = db.reorder_album_photos(album_id, &ordered_paths) {
                                 eprintln!("firstproof-linux: SQLite album reorder failed: {err}");
                             }
+                        }
+                    }
+                    BgPersistJob::MetadataEdit { path, payload } => {
+                        if let Err(err) = mutate_xmp_sidecar(Path::new(&path), |data| {
+                            data.title = payload.title;
+                            data.description = payload.description;
+                            data.creator = payload.creator;
+                            data.copyright = payload.copyright;
+                            data.keywords = payload
+                                .keywords
+                                .map(|s| {
+                                    s.split(',')
+                                        .map(|k| k.trim().to_string())
+                                        .filter(|k| !k.is_empty())
+                                        .collect()
+                                })
+                                .unwrap_or_default();
+                        }) {
+                            eprintln!("firstproof-linux: XMP metadata save failed for '{path}': {err}");
                         }
                     }
                 }
@@ -336,6 +373,11 @@ fn enqueue_bg_persist(job: BgPersistJob) {
         tx
     });
     let _ = tx.send(job);
+}
+
+/// Enqueues an ordered IPTC metadata update to the adjacent `.xmp` sidecar.
+pub fn spawn_metadata_edit_xmp(path: String, payload: MetadataEditPayload) {
+    enqueue_bg_persist(BgPersistJob::MetadataEdit { path, payload });
 }
 
 /// Updates star ratings (`0..=5`) in SQLite immediately without blocking on XMP disk writes.
@@ -417,6 +459,7 @@ pub fn persist_batch_status(db: Option<&Database>, paths: &[String], status: &st
 
 pub fn spawn_persist_album_sequence(
     folder_root: PathBuf,
+    portable: bool,
     albums: Vec<AlbumRecord>,
     album_name: String,
     ordered_entries: Vec<AlbumPositionEntry>,
@@ -430,6 +473,7 @@ pub fn spawn_persist_album_sequence(
         .collect();
     enqueue_bg_persist(BgPersistJob::AlbumSequence {
         folder_root,
+        portable,
         album_id,
         ordered_paths,
     });
@@ -461,10 +505,11 @@ pub fn add_paths_to_album(
 /// returning the exact SQLite album list and persisted member paths.
 pub fn add_paths_to_album_on_disk(
     folder_root: &Path,
+    portable: bool,
     album_id: i64,
     paths: &[String],
 ) -> Result<(u32, Vec<AlbumRecord>, Vec<String>), String> {
-    let db_path = Database::resolve_catalog_path(folder_root, true);
+    let db_path = Database::resolve_catalog_path(folder_root, portable);
     let database = Database::open(&db_path).map_err(|e| format!("Failed opening catalog: {e}"))?;
     let added = database.add_photos_to_album(album_id, paths)?;
     let albums = database.list_albums().unwrap_or_default();
@@ -610,7 +655,7 @@ mod tests {
         img.save(dir.join("02.jpg")).unwrap();
 
         let (tx, rx) = std::sync::mpsc::channel();
-        open_and_index_folder_streaming(&dir, &tx);
+        open_and_index_folder_streaming(&dir, true, &tx);
         drop(tx);
 
         let events: Vec<FolderLoadEvent> = rx.into_iter().collect();
@@ -631,5 +676,24 @@ mod tests {
         assert!(finished.db.is_some());
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn missing_folder_emits_error_without_creating_catalog_dir() {
+        let missing = std::env::temp_dir().join(format!(
+            "firstproof_linux_missing_dir_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&missing);
+
+        let (tx, rx) = std::sync::mpsc::channel();
+        open_and_index_folder_streaming(&missing, true, &tx);
+        drop(tx);
+
+        let events: Vec<FolderLoadEvent> = rx.into_iter().collect();
+        assert!(events
+            .iter()
+            .any(|e| matches!(e, FolderLoadEvent::Error(msg) if msg.contains("Folder unavailable"))));
+        assert!(!missing.join(".firstproof").exists());
     }
 }
