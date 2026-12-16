@@ -52,6 +52,7 @@ pub struct DarkroomAppState {
     pub workspace_scope: WorkspaceScope,
     pub main_library_path: PathBuf,
     pub import_in_progress: bool,
+    pub print_in_progress: bool,
     pub iptc_overrides: HashMap<String, MetadataEditPayload>,
 }
 
@@ -92,6 +93,7 @@ impl DarkroomAppState {
             workspace_scope,
             main_library_path,
             import_in_progress: false,
+            print_in_progress: false,
             iptc_overrides: HashMap::new(),
         }
     }

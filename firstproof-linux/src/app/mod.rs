@@ -19,8 +19,9 @@ use actions::{
 };
 use workspace_actions::{
     import_folder_to_main_library, open_session_folder, persist_filter_prefs,
-    prompt_add_session, prompt_choose_main_library, remove_session_folder,
-    restore_startup_workspace, save_iptc_metadata, select_workspace_scope,
+    prompt_add_session, prompt_choose_main_library, prompt_export_selected, prompt_print_active,
+    prompt_print_pdf_active, remove_session_folder, restore_startup_workspace, save_iptc_metadata,
+    select_workspace_scope,
 };
 use crate::catalog::spawn_persist_album_sequence;
 use crate::devices::watch_removable_devices;
@@ -126,6 +127,16 @@ fn ensure_window(
     let view_mode_box: gtk4::Box = b.object("view_mode_box").expect("view_mode_box");
     let loupe_nav_box: gtk4::Box = b.object("loupe_nav_box").expect("loupe_nav_box");
     let loupe_tools_box: gtk4::Box = b.object("loupe_tools_box").expect("loupe_tools_box");
+    let photo_io_box: gtk4::Box = b.object("photo_io_box").expect("photo_io_box");
+    let export_btn: gtk4::Button = b.object("export_btn").expect("export_btn");
+    let print_btn: adw::SplitButton = b.object("print_btn").expect("print_btn");
+    let print_popover: gtk4::Popover = b.object("print_popover").expect("print_popover");
+    let print_dialog_menu_btn: gtk4::Button = b
+        .object("print_dialog_menu_btn")
+        .expect("print_dialog_menu_btn");
+    let print_pdf_menu_btn: gtk4::Button = b
+        .object("print_pdf_menu_btn")
+        .expect("print_pdf_menu_btn");
     let view_grid_btn: gtk4::ToggleButton = b.object("view_grid_btn").expect("view_grid_btn");
     let view_loupe_btn: gtk4::ToggleButton = b.object("view_loupe_btn").expect("view_loupe_btn");
     let prev_photo_btn: gtk4::Button = b.object("prev_photo_btn").expect("prev_photo_btn");
@@ -163,6 +174,7 @@ fn ensure_window(
         if let Some(cell) = weak_slot_redraw.upgrade() {
             if let Some(h) = cell.borrow().as_ref() {
                 h.viewport.queue_redraw();
+                h.inspector.refresh_histogram();
             }
         }
     });
@@ -404,6 +416,9 @@ fn ensure_window(
         view_mode_box,
         loupe_nav_box,
         loupe_tools_box,
+        photo_io_box,
+        export_btn,
+        print_btn,
         view_grid_btn,
         view_loupe_btn,
         library_toggle,
@@ -431,6 +446,9 @@ fn ensure_window(
         &open_folder_btn,
         &empty_open_photo_btn,
         &empty_open_folder_btn,
+        &print_popover,
+        &print_dialog_menu_btn,
+        &print_pdf_menu_btn,
     );
     start_thumbnail_pump(slot, state);
     refresh_chrome(&handles, state);
@@ -466,6 +484,9 @@ fn wire_header_and_shortcuts(
     open_folder_btn: &gtk4::Button,
     empty_open_photo_btn: &gtk4::Button,
     empty_open_folder_btn: &gtk4::Button,
+    print_popover: &gtk4::Popover,
+    print_dialog_menu_btn: &gtk4::Button,
+    print_pdf_menu_btn: &gtk4::Button,
 ) {
     for btn in [open_photo_btn, empty_open_photo_btn] {
         let hw = Rc::downgrade(handles);
@@ -552,7 +573,48 @@ fn wire_header_and_shortcuts(
             if !h.syncing_toggles.get() {
                 st_orig.borrow_mut().session.set_showing_original(btn.is_active());
                 h.viewport.queue_redraw();
+                h.inspector.refresh_histogram();
             }
+        }
+    });
+
+    let hw_exp = Rc::downgrade(handles);
+    let st_exp = Rc::clone(state);
+    handles.export_btn.connect_clicked(move |_| {
+        if let Some(h) = hw_exp.upgrade() {
+            prompt_export_selected(&h, &st_exp);
+        }
+    });
+
+    let hw_prt = Rc::downgrade(handles);
+    let st_prt = Rc::clone(state);
+    handles.print_btn.connect_clicked(move |_| {
+        if let Some(h) = hw_prt.upgrade() {
+            prompt_print_active(&h, &st_prt);
+        }
+    });
+
+    let hw_pd = Rc::downgrade(handles);
+    let st_pd = Rc::clone(state);
+    let pop_pd = print_popover.downgrade();
+    print_dialog_menu_btn.connect_clicked(move |_| {
+        if let Some(pop) = pop_pd.upgrade() {
+            pop.popdown();
+        }
+        if let Some(h) = hw_pd.upgrade() {
+            prompt_print_active(&h, &st_pd);
+        }
+    });
+
+    let hw_pp = Rc::downgrade(handles);
+    let st_pp = Rc::clone(state);
+    let pop_pp = print_popover.downgrade();
+    print_pdf_menu_btn.connect_clicked(move |_| {
+        if let Some(pop) = pop_pp.upgrade() {
+            pop.popdown();
+        }
+        if let Some(h) = hw_pp.upgrade() {
+            prompt_print_pdf_active(&h, &st_pp);
         }
     });
 

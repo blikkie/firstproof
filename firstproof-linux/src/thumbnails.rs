@@ -509,15 +509,17 @@ mod tests {
         // Synthetic tungsten-balanced grey frame already balanced in `to_binned_linear_f16`.
         let mid = f32_to_f16(0.18);
         let one = f32_to_f16(1.0);
+        let pixels = PhotoPixels::RawF16(vec![
+            mid, mid, mid, one, mid, mid, mid, one, mid, mid, mid, one, mid, mid, mid, one,
+        ]);
+        let histogram_f16 = crate::io::build_histogram_f16_proxy(2, 2, &pixels);
         let photo = LoadedPhoto {
             path: PathBuf::from("/tmp/tungsten.arw"),
             file_name: "tungsten.arw".to_string(),
             width: 2,
             height: 2,
             is_linear_raw: true,
-            pixels: PhotoPixels::RawF16(vec![
-                mid, mid, mid, one, mid, mid, mid, one, mid, mid, mid, one, mid, mid, mid, one,
-            ]),
+            pixels,
             edits: EditSettings {
                 temperature: 3200.0,
                 tint: -8.0,
@@ -527,6 +529,7 @@ mod tests {
             as_shot_tint: -8.0,
             rating: 0,
             status: "None".to_string(),
+            histogram_f16,
         };
 
         let thumb = render_thumbnail_from_loaded_photo(&photo, &photo.edits, 64);

@@ -100,11 +100,10 @@ This document strictly tracks pending and deferred features calibrated against o
 
 *Architecture & decisions governed by [native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md) and [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md).*
 
-> **Completed Waves**: Waves 1–5B (Ergonomic Slider Audit, Typed `schema.rs`, `ShaderUniformsRaw`, macOS/UniFFI CI Gates, `firstproof-app-core` Shared Crate, Wave 3 Early Web Adopter / Story 5.7, Wave 4 Native GTK 4 Darkroom Vertical Slice, Wave 5A Grid/Filmstrip/Library/`udisks2`, and Wave 5B Main Library/Project Sessions & Context-Sensitive Culling Inspector) have been archived to [completed.md](completed.md#13-epic-18-native-linux-darkroom-gtk-4--shared-cross-desktop-app-core-in-progress--waves-15b-complete).
+> **Completed Waves**: Waves 1–5C (Ergonomic Slider Audit, Typed `schema.rs`, `ShaderUniformsRaw`, macOS/UniFFI CI Gates, `firstproof-app-core` Shared Crate, Wave 3 Early Web Adopter / Story 5.7, Wave 4 Native GTK 4 Darkroom Vertical Slice, Wave 5A Grid/Filmstrip/Library/`udisks2`, Wave 5B Main Library/Project Sessions & Context-Sensitive Culling Inspector, and Wave 5C Tone Curve/Color Wheels/EV Histogram/Archival Export/`GtkPrintOperation`) have been archived to [completed.md](completed.md#13-epic-18-native-linux-darkroom-gtk-4--shared-cross-desktop-app-core-in-progress--waves-15c-complete).
 
-- **Wave 5C & 5D — Native Linux Darkroom Instruments, Printing & Flatpak Packaging** (`Waves 5A–5B` complete; `Wave 5C` instruments/export/print & `Wave 5D` packaging remaining):
-  - **Wave 5C**: Add bespoke darkroom instruments (Tone Curve, Color Wheels, Histogram/Waveform, Filmstrip `isIntermediate = 1` GPU snapshot invalidation), off-thread archival CPU export queue + Freedesktop notifications, and `GtkPrintOperation` (print portal).
-  - **Wave 5D**: `.desktop` camera RAW MIME associations, Flatpak manifest + Meson/Cargo install layout, and cross-DE manual verification (Kubuntu Plasma X11 & Wayland, GNOME Wayland, Flatpak sandbox).
+- **Wave 5D — Native Linux Desktop Integration & Flatpak Packaging** (`Waves 5A–5C` complete; `Wave 5D` packaging remaining):
+  - Add `.desktop` camera RAW MIME associations, AppStream metainfo, Flatpak manifest + Meson/Cargo install layout, and cross-DE manual verification (Kubuntu Plasma X11 & Wayland, GNOME Wayland, Flatpak sandbox).
 - **Wave 6 — Post-Linux Android Adoption (`android/`)**:
   - Expose `firstproof-app-core` via UniFFI to Kotlin, migrating Jetpack Compose develop/crop decks (`CropCategoryDeck.kt`) and the gallery grid onto normalized `[0.0, 1.0]` sliders, `DarkroomSession`, `ViewportController`, `LibrarySession`, and 368-byte `ShaderUniformsRaw` on GLES 3.0 (keeping Camera / Capture Mode strictly mobile-only; also clearing the deferred `uniffi 0.33` upgrade alongside Gradle verification).
 - **Wave 7 — Incremental macOS Adoption (`FirstProofApp`)**:

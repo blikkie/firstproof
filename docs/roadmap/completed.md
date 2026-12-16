@@ -847,7 +847,7 @@ This archive tracks completed stories and features moved from the active backlog
 
 ---
 
-## 13. Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (In Progress — Waves 1–5B Complete)
+## 13. Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (In Progress — Waves 1–5C Complete)
 
 - **Spec & Architecture Decision Record**: [native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md), [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md).
 - **Wave 1 (`26.1`): Ergonomic Slider Baseline Audit, Typed `schema.rs`, `ShaderUniformsRaw` & macOS/UniFFI CI Gates**:
@@ -871,3 +871,7 @@ This archive tracks completed stories and features moved from the active backlog
 - **Wave 5B (`26.5.2`): Main (Home) Library, Multi-Session Workspace & Context-Sensitive Grid Culling Inspector**:
   - Added pure-Rust `WorkspacePreferences` and `WorkspaceScope` (`firstproof-app-core/src/workspace.rs`) with `$XDG_CONFIG_HOME/firstproof/workspace.json` persistence (`firstproof-linux/src/workspace.rs`), custom Main Library directory selection (`~/Pictures/First Proof Library` default via XDG user-dirs), startup scope restoration, pinned multi-folder `PROJECT SESSIONS` (`add_session`/`remove_session`), non-destructive off-thread `import_to_library` (skipping `.lrdata`/`.photoslibrary`/`.captureone`), and `LibrarySession::set_photo_keywords`.
   - Split `library_sidebar/` (`mod.rs`, `dialogs.rs`) and `app/workspace_actions.rs`, and added `inspector_stack` (`window.blp`) + `CullingInspectorPanel` (`widgets/culling_inspector.rs`) so Grid mode shows Star Rating / Pick / Reject batch culling and EXIF/IPTC Metadata editing (backed by SQLite + ordered FIFO XMP queue) while keeping Develop sliders exclusively in Loupe mode.
+- **Wave 5C (`26.5.3`): Darkroom Instruments, Archival CPU Export & Native `GtkPrintOperation`**:
+  - Added precomputed `<256px` Linear Rec.2020 RGBA16F proxy buffer (`LoadedPhoto::histogram_f16` / `build_histogram_f16_proxy` in `firstproof-linux/src/io.rs`) driving sub-millisecond live updates for `EvHistogramWidget` (`widgets/histogram.rs`, `-8.0 EV`..`+4.0 EV` with Ansel Adams Zone hover readout and Shadow/Roll-off/Clip telemetry badges).
+  - Built interactive Fritsch-Carlson monotone cubic spline `ToneCurveWidget` (`widgets/tone_curve.rs`, `RGB`/`R`/`G`/`B` channels, quarter-tone grid, drag insert/clamp, right-click/double-click removal, single coalesced undo step per gesture) and dual HSV `SplitToningWidget` (`widgets/color_wheels.rs` with cached Cairo color wheels, chemical toning presets matching macOS `SplitToningPreset`, and schema-driven `SplitToningBalance` slider), mounted inside `InspectorPanel` (`widgets/inspector.rs`).
+  - Added off-thread Archival CPU Export (`export_dialog.rs` supporting JPEG 8-bit/ICC + Ultra HDR and 16-bit archival TIFF, `Archival`/`Standard` demosaicing, `sRGB`/`Display P3`, `AtomicBool` cancellation, and native `gio::Notification` completion alerts) and native `GtkPrintOperation` (`print.rs` rendering archival 16-bit TIFF off-thread into centered aspect-fit Cairo `Rgb24` pages), wired to `photo_io_box` (`window.blp`), `Ctrl+E`, `Ctrl+P`, and `H` shortcuts (`shortcuts.rs`).

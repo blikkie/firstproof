@@ -404,3 +404,154 @@ fn apply_indexed_catalog(
     handles.sidebar.refresh();
     refresh_chrome(handles, state);
 }
+
+/// Opens the off-thread Archival Export modal for the active selection (or active Loupe frame).
+pub(crate) fn prompt_export_selected(
+    handles: &Rc<UiHandles>,
+    state: &Rc<RefCell<DarkroomAppState>>,
+) {
+    let (paths, active_override) = {
+        let st = state.borrow();
+        let mut selected: Vec<PathBuf> = st
+            .library
+            .selected_paths()
+            .into_iter()
+            .map(PathBuf::from)
+            .collect();
+        if selected.is_empty() {
+            if let Some(active) = st.library.active_path() {
+                selected.push(PathBuf::from(active));
+            } else if let Some(ref photo) = st.active_photo {
+                selected.push(photo.path.clone());
+            }
+        }
+        let ov = st
+            .active_photo
+            .as_ref()
+            .map(|p| (p.path.to_string_lossy().to_string(), st.session.edits.clone()));
+        (selected, ov)
+    };
+    let hw = Rc::downgrade(handles);
+    let st_cb = Rc::clone(state);
+    let on_status: Rc<dyn Fn(String)> = Rc::new(move |msg| {
+        if let Some(h) = hw.upgrade() {
+            report_status(&h, &st_cb, &msg);
+        }
+    });
+    crate::export_dialog::open_export_dialog(&handles.window, paths, active_override, on_status);
+}
+
+/// Opens the native `GtkPrintOperation` dialog immediately and renders each archival page on draw.
+pub(crate) fn prompt_print_active(
+    handles: &Rc<UiHandles>,
+    state: &Rc<RefCell<DarkroomAppState>>,
+) {
+    prompt_print_or_pdf(false, handles, state);
+}
+
+/// Opens a native XDG/Dolphin Save File chooser for PDF output and exports via `GtkPrintOperationAction::Export`.
+pub(crate) fn prompt_print_pdf_active(
+    handles: &Rc<UiHandles>,
+    state: &Rc<RefCell<DarkroomAppState>>,
+) {
+    prompt_print_or_pdf(true, handles, state);
+}
+
+fn prompt_print_or_pdf(
+    save_as_pdf: bool,
+    handles: &Rc<UiHandles>,
+    state: &Rc<RefCell<DarkroomAppState>>,
+) {
+    let targets: Vec<crate::print::PrintTarget> = {
+        let mut st = state.borrow_mut();
+        if st.print_in_progress {
+            return;
+        }
+        let active_override = st
+            .active_photo
+            .as_ref()
+            .map(|p| (p.path.to_string_lossy().to_string(), st.session.edits.clone()));
+        let active_dims = st.active_photo.as_ref().map(|p| {
+            (
+                p.path.to_string_lossy().to_string(),
+                (p.width.max(1), p.height.max(1)),
+            )
+        });
+
+        let mut selected: Vec<PathBuf> = if st.view_mode == ViewMode::Loupe {
+            st.active_photo
+                .as_ref()
+                .map(|p| vec![p.path.clone()])
+                .or_else(|| st.library.active_path().map(|p| vec![PathBuf::from(p)]))
+                .unwrap_or_default()
+        } else {
+            let mut paths: Vec<PathBuf> = st
+                .library
+                .selected_paths()
+                .into_iter()
+                .map(PathBuf::from)
+                .collect();
+            if paths.is_empty() {
+                if let Some(active) = st.library.active_path() {
+                    paths.push(PathBuf::from(active));
+                } else if let Some(ref photo) = st.active_photo {
+                    paths.push(photo.path.clone());
+                }
+            }
+            paths
+        };
+
+        let built: Vec<crate::print::PrintTarget> = selected
+            .drain(..)
+            .map(|p| {
+                let p_str = p.to_string_lossy();
+                let edits = crate::export_dialog::resolve_edits_for_io(&p, active_override.as_ref());
+                let known_dimensions = active_dims
+                    .as_ref()
+                    .and_then(|(ap, d)| (ap == p_str.as_ref()).then_some(*d));
+                crate::print::PrintTarget {
+                    path: p,
+                    edits,
+                    known_dimensions,
+                }
+            })
+            .collect();
+
+        if !built.is_empty() {
+            st.print_in_progress = true;
+        }
+        built
+    };
+
+    if targets.is_empty() {
+        let msg = if save_as_pdf {
+            "Select a photo to save as PDF."
+        } else {
+            "Select a photo to print."
+        };
+        report_status(handles, state, msg);
+        return;
+    }
+    refresh_chrome(handles, state);
+
+    let hw = Rc::downgrade(handles);
+    let st_cb = Rc::clone(state);
+    let on_status: Rc<dyn Fn(String)> = Rc::new(move |msg| {
+        if let Some(h) = hw.upgrade() {
+            report_status(&h, &st_cb, &msg);
+        }
+    });
+    let hw_fin = Rc::downgrade(handles);
+    let st_fin = Rc::clone(state);
+    let on_finished: Rc<dyn Fn()> = Rc::new(move || {
+        st_fin.borrow_mut().print_in_progress = false;
+        if let Some(h) = hw_fin.upgrade() {
+            refresh_chrome(&h, &st_fin);
+        }
+    });
+    if save_as_pdf {
+        crate::print::export_photos_to_pdf_async(&handles.window, targets, on_status, on_finished);
+    } else {
+        crate::print::print_photos_async(&handles.window, targets, on_status, on_finished);
+    }
+}

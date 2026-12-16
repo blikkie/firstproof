@@ -7,6 +7,9 @@ use firstproof_engine::{
 };
 use gtk4::prelude::*;
 
+use super::color_wheels::SplitToningWidget;
+use super::histogram::EvHistogramWidget;
+use super::tone_curve::ToneCurveWidget;
 use crate::state::DarkroomAppState;
 
 struct SliderRow {
@@ -25,8 +28,22 @@ pub struct InspectorCallbacks {
 /// Schema-driven Develop Inspector consuming `all_slider_specs()` on unified `[0.0, 1.0]` ranges.
 pub struct InspectorPanel {
     rows: Vec<SliderRow>,
+    histogram: Rc<EvHistogramWidget>,
+    tone_curve: Rc<ToneCurveWidget>,
+    split_toning: Rc<SplitToningWidget>,
     is_syncing: Rc<Cell<bool>>,
     state: Rc<RefCell<DarkroomAppState>>,
+}
+
+fn is_split_toning_id(id: AdjustmentId) -> bool {
+    matches!(
+        id,
+        AdjustmentId::SplitToningShadowHue
+            | AdjustmentId::SplitToningShadowSat
+            | AdjustmentId::SplitToningHighlightHue
+            | AdjustmentId::SplitToningHighlightSat
+            | AdjustmentId::SplitToningBalance
+    )
 }
 
 impl InspectorPanel {
@@ -37,6 +54,9 @@ impl InspectorPanel {
     ) -> Rc<Self> {
         let is_syncing = Rc::new(Cell::new(false));
         let mut rows = Vec::new();
+
+        // Sensitometric EV Zone Histogram at top of Develop Inspector
+        let histogram = EvHistogramWidget::build(container, Rc::clone(&state));
 
         // Compact Geometry & Reset Action Bar
         let actions_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
@@ -67,10 +87,13 @@ impl InspectorPanel {
             (SliderCategory::OpticsGeometry, "OPTICS & GEOMETRY"),
         ];
 
+        let mut tone_curve_slot: Option<Rc<ToneCurveWidget>> = None;
+        let mut split_toning_slot: Option<Rc<SplitToningWidget>> = None;
+
         for (category, heading) in categories {
             let matching: Vec<&SliderSpec> = all_specs
                 .iter()
-                .filter(|s| s.category == category)
+                .filter(|s| s.category == category && !is_split_toning_id(s.id))
                 .collect();
             if matching.is_empty() {
                 continue;
@@ -94,10 +117,27 @@ impl InspectorPanel {
                 );
                 rows.push(row);
             }
+
+            if category == SliderCategory::Light {
+                tone_curve_slot =
+                    Some(ToneCurveWidget::build(container, Rc::clone(&state), &callbacks));
+            } else if category == SliderCategory::Color {
+                split_toning_slot = Some(SplitToningWidget::build(
+                    container,
+                    Rc::clone(&state),
+                    &callbacks,
+                ));
+            }
         }
+
+        let tone_curve = tone_curve_slot.expect("ToneCurveWidget mounted after Light");
+        let split_toning = split_toning_slot.expect("SplitToningWidget mounted after Color");
 
         let panel = Rc::new(Self {
             rows,
+            histogram,
+            tone_curve,
+            split_toning,
             is_syncing,
             state,
         });
@@ -128,6 +168,14 @@ impl InspectorPanel {
         panel
     }
 
+    pub fn refresh_histogram(&self) {
+        self.histogram.refresh();
+    }
+
+    pub fn toggle_histogram(&self) {
+        self.histogram.toggle_visible();
+    }
+
     pub fn sync_from_current(&self) {
         let values: Vec<(f64, String)> = {
             let st = self.state.borrow();
@@ -147,6 +195,9 @@ impl InspectorPanel {
             row.readout.set_text(&readout);
         }
         self.is_syncing.set(false);
+        self.tone_curve.queue_redraw();
+        self.split_toning.sync_from_current();
+        self.histogram.refresh();
     }
 
     pub fn sync_from_session(&self, session: &DarkroomSession) {
@@ -156,6 +207,9 @@ impl InspectorPanel {
             row.readout.set_text(&session.slider_readout(row.id));
         }
         self.is_syncing.set(false);
+        self.tone_curve.queue_redraw();
+        self.split_toning.sync_from_current();
+        self.histogram.refresh();
     }
 
     fn build_slider_row(

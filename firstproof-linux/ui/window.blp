@@ -118,6 +118,47 @@ Adw.ApplicationWindow main_window {
             label: "Fit";
             tooltip-text: "Toggle 100% Zoom (Z)";
           }
+
+          Gtk.Separator {
+            orientation: vertical;
+          }
+        }
+
+        Gtk.Box photo_io_box {
+          orientation: horizontal;
+          spacing: 4;
+          visible: false;
+
+          Gtk.Button export_btn {
+            icon-name: "document-save-symbolic";
+            tooltip-text: "Export Archival Copy (Ctrl+E)";
+          }
+
+          Adw.SplitButton print_btn {
+            icon-name: "printer-symbolic";
+            tooltip-text: "Print Photo (Ctrl+P)";
+            dropdown-tooltip: "Print or Save as PDF";
+            popover: Gtk.Popover print_popover {
+              child: Gtk.Box {
+                orientation: vertical;
+                spacing: 4;
+                margin-start: 4;
+                margin-end: 4;
+                margin-top: 4;
+                margin-bottom: 4;
+
+                Gtk.Button print_dialog_menu_btn {
+                  label: "Print... (Ctrl+P)";
+                  css-classes: ["flat"];
+                }
+
+                Gtk.Button print_pdf_menu_btn {
+                  label: "Save as PDF... (Ctrl+Shift+P)";
+                  css-classes: ["flat"];
+                }
+              };
+            };
+          }
         }
 
         Gtk.ToggleButton inspector_toggle {

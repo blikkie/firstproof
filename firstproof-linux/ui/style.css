@@ -177,3 +177,26 @@ scale slider {
   color: #f39a9a;
   font-weight: 700;
 }
+
+.instrument-surface {
+  background-color: #161616;
+  border: 1px solid #2b2b2b;
+  border-radius: 6px;
+  padding: 6px;
+}
+
+.hist-badge {
+  background-color: #202020;
+  color: #a8a8a8;
+  border: 1px solid #2e2e2e;
+  border-radius: 3px;
+  padding: 2px 5px;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hist-badge-warn {
+  background-color: #36221b;
+  color: #f0a878;
+  border-color: #5a3322;
+}

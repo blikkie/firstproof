@@ -43,6 +43,9 @@ pub(crate) struct UiHandles {
     pub view_mode_box: gtk4::Box,
     pub loupe_nav_box: gtk4::Box,
     pub loupe_tools_box: gtk4::Box,
+    pub photo_io_box: gtk4::Box,
+    pub export_btn: gtk4::Button,
+    pub print_btn: adw::SplitButton,
     pub view_grid_btn: gtk4::ToggleButton,
     pub view_loupe_btn: gtk4::ToggleButton,
     pub library_toggle: gtk4::ToggleButton,
@@ -84,13 +87,24 @@ pub(crate) fn handle_shortcut(
         }
         ShortcutAction::Undo if is_loupe => apply_undo(handles, state),
         ShortcutAction::Redo if is_loupe => apply_redo(handles, state),
+        ShortcutAction::ToggleHistogram if is_loupe => handles.inspector.toggle_histogram(),
         ShortcutAction::ToggleCrop
         | ShortcutAction::ToggleZoom100
         | ShortcutAction::RotateCcw
         | ShortcutAction::RotateCw
         | ShortcutAction::ToggleOriginal
         | ShortcutAction::Undo
-        | ShortcutAction::Redo => {}
+        | ShortcutAction::Redo
+        | ShortcutAction::ToggleHistogram => {}
+        ShortcutAction::Export => {
+            super::workspace_actions::prompt_export_selected(handles, state);
+        }
+        ShortcutAction::Print => {
+            super::workspace_actions::prompt_print_active(handles, state);
+        }
+        ShortcutAction::PrintPdf => {
+            super::workspace_actions::prompt_print_pdf_active(handles, state);
+        }
         ShortcutAction::SelectAll => {
             state.borrow_mut().library.select_all();
             handles.grid.refresh_all_bound();
@@ -553,6 +567,8 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
         can_redo,
         visible_count,
         can_add_album,
+        has_export_target,
+        has_print_target,
         view_mode,
         zoom,
         showing_original,
@@ -586,6 +602,13 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
             st.library.visible_paths().len(),
             !st.albums.is_empty()
                 && (st.library.has_selection() || st.library.active_path().is_some()),
+            !st.library.selected_paths().is_empty()
+                || st.library.active_path().is_some()
+                || st.active_photo.is_some(),
+            !st.print_in_progress
+                && (!st.library.selected_paths().is_empty()
+                    || st.library.active_path().is_some()
+                    || st.active_photo.is_some()),
             st.view_mode,
             st.viewport.camera.zoom_scale,
             st.session.is_showing_original,
@@ -612,6 +635,9 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
     handles.view_mode_box.set_visible(has_photos);
     handles.loupe_nav_box.set_visible(is_loupe);
     handles.loupe_tools_box.set_visible(is_loupe);
+    handles.photo_io_box.set_visible(has_photos);
+    handles.export_btn.set_sensitive(has_export_target);
+    handles.print_btn.set_sensitive(has_print_target);
     handles.inspector_toggle.set_tooltip_text(Some(if is_loupe {
         "Toggle Develop Inspector"
     } else {

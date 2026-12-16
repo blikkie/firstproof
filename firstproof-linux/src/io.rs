@@ -10,9 +10,10 @@ static XMP_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 use firstproof_core::raw;
 use firstproof_core::raw_decoder::{RawDecoder, RawlerDecoder};
 use firstproof_core::xmp::{read_xmp_file, resolve_xmp_write_path};
+use firstproof_engine::color::{Color3, LINEAR_SRGB_TO_REC2020};
 use firstproof_engine::{
-    decode_exif_orientation, generate_xmp_sidecar, is_raw_file_path, parse_xmp_sidecar,
-    EditSettings, XmpData,
+    decode_exif_orientation, f32_to_f16, generate_xmp_sidecar, is_raw_file_path,
+    parse_xmp_sidecar, srgb_gamma_to_linear, EditSettings, XmpData,
 };
 
 /// Decoded image buffer ready for upload into `GlDarkroomRenderer`.
@@ -36,6 +37,63 @@ pub struct LoadedPhoto {
     pub as_shot_tint: f32,
     pub rating: i32,
     pub status: String,
+    /// Precomputed Linear Rec.2020 RGBA16F proxy (`<= 256px` longest edge) for <1ms live histogram updates.
+    pub histogram_f16: (u32, u32, Vec<u8>),
+}
+
+/// Downsamples an active `PhotoPixels` buffer into a Linear Rec.2020 RGBA16F byte buffer
+/// (`<= 256px` longest edge) compatible with `compute_ev_histogram_from_f16_buffer`.
+pub fn build_histogram_f16_proxy(
+    width: u32,
+    height: u32,
+    pixels: &PhotoPixels,
+) -> (u32, u32, Vec<u8>) {
+    let w = width.max(1) as usize;
+    let h = height.max(1) as usize;
+    let step = w.max(h).div_ceil(256).max(1);
+    let tw = w.div_ceil(step);
+    let th = h.div_ceil(step);
+    let mut out = Vec::with_capacity(tw * th * 8);
+    let one_f16 = f32_to_f16(1.0).to_le_bytes();
+
+    match pixels {
+        PhotoPixels::RawF16(buf) => {
+            for y in (0..h).step_by(step) {
+                for x in (0..w).step_by(step) {
+                    let base = (y * w + x) * 4;
+                    if base + 3 < buf.len() {
+                        out.extend_from_slice(&buf[base].to_le_bytes());
+                        out.extend_from_slice(&buf[base + 1].to_le_bytes());
+                        out.extend_from_slice(&buf[base + 2].to_le_bytes());
+                        out.extend_from_slice(&buf[base + 3].to_le_bytes());
+                    } else {
+                        out.extend_from_slice(&[0u8; 8]);
+                    }
+                }
+            }
+        }
+        PhotoPixels::RasterRgba8(buf) => {
+            for y in (0..h).step_by(step) {
+                for x in (0..w).step_by(step) {
+                    let base = (y * w + x) * 4;
+                    if base + 2 < buf.len() {
+                        let lr = srgb_gamma_to_linear(buf[base] as f32 / 255.0);
+                        let lg = srgb_gamma_to_linear(buf[base + 1] as f32 / 255.0);
+                        let lb = srgb_gamma_to_linear(buf[base + 2] as f32 / 255.0);
+                        let rec = LINEAR_SRGB_TO_REC2020.multiply_vector(Color3::new(lr, lg, lb));
+                        out.extend_from_slice(&f32_to_f16(rec.r()).to_le_bytes());
+                        out.extend_from_slice(&f32_to_f16(rec.g()).to_le_bytes());
+                        out.extend_from_slice(&f32_to_f16(rec.b()).to_le_bytes());
+                        out.extend_from_slice(&one_f16);
+                    } else {
+                        out.extend_from_slice(&[0u8; 8]);
+                    }
+                }
+            }
+        }
+    }
+
+    (tw as u32, th as u32, out)
 }
 
 const SUPPORTED_RASTER_EXTS: &[&str] = &["jpg", "jpeg", "png", "tif", "tiff", "webp", "heic"];
@@ -198,6 +256,7 @@ pub fn decode_photo_from_path(path: &Path) -> Result<LoadedPhoto, String> {
         }
     }
 
+    let histogram_f16 = build_histogram_f16_proxy(width, height, &pixels);
     Ok(LoadedPhoto {
         path: path.to_path_buf(),
         file_name,
@@ -210,6 +269,7 @@ pub fn decode_photo_from_path(path: &Path) -> Result<LoadedPhoto, String> {
         as_shot_tint,
         rating,
         status,
+        histogram_f16,
     })
 }
 
@@ -387,5 +447,33 @@ mod tests {
         assert_eq!(names, vec!["b.dng", "a.RAF"]);
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn builds_histogram_f16_proxy_for_raw_and_raster() {
+        use firstproof_engine::compute_ev_histogram_from_f16_buffer;
+        let mid = f32_to_f16(0.18);
+        let one = f32_to_f16(1.0);
+        let raw_px = PhotoPixels::RawF16([mid, mid, mid, one].repeat(600 * 400));
+        let (rw, rh, rbytes) = build_histogram_f16_proxy(600, 400, &raw_px);
+        assert!(rw <= 256 && rh <= 256);
+        assert_eq!(rbytes.len(), (rw * rh * 8) as usize);
+        let rhist = compute_ev_histogram_from_f16_buffer(
+            rw, rh, &rbytes, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, false, false, false,
+            0.0, 0.0, 0.0,
+        )
+        .expect("raw proxy histogram");
+        assert_eq!(rhist.bins_luminance.len(), 120);
+
+        let raster_px = PhotoPixels::RasterRgba8([119, 119, 119, 255].repeat(512 * 256));
+        let (gw, gh, gbytes) = build_histogram_f16_proxy(512, 256, &raster_px);
+        assert_eq!((gw, gh), (256, 128));
+        assert_eq!(gbytes.len(), (gw * gh * 8) as usize);
+        let ghist = compute_ev_histogram_from_f16_buffer(
+            gw, gh, &gbytes, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, false, false, false,
+            0.0, 0.0, 0.0,
+        )
+        .expect("raster proxy histogram");
+        assert_eq!(ghist.bins_luminance.len(), 120);
     }
 }

@@ -19,6 +19,10 @@ pub enum ShortcutAction {
     ViewGrid,
     ViewLoupe,
     ToggleLibrarySidebar,
+    ToggleHistogram,
+    Export,
+    Print,
+    PrintPdf,
     CancelEscape,
     PrevPhoto,
     NextPhoto,
@@ -61,6 +65,11 @@ pub fn classify_shortcut(
         return match key {
             gdk::Key::o | gdk::Key::O if shift => Some(ShortcutAction::OpenFolder),
             gdk::Key::o | gdk::Key::O => Some(ShortcutAction::OpenPhoto),
+            gdk::Key::e | gdk::Key::E if !text_input_focused => Some(ShortcutAction::Export),
+            gdk::Key::p | gdk::Key::P if shift && !text_input_focused => {
+                Some(ShortcutAction::PrintPdf)
+            }
+            gdk::Key::p | gdk::Key::P if !text_input_focused => Some(ShortcutAction::Print),
             _ if text_input_focused => None,
             gdk::Key::z | gdk::Key::Z if shift => Some(ShortcutAction::Redo),
             gdk::Key::z | gdk::Key::Z => Some(ShortcutAction::Undo),
@@ -91,6 +100,7 @@ pub fn classify_shortcut(
             Some(ShortcutAction::ViewLoupe)
         }
         gdk::Key::l | gdk::Key::L => Some(ShortcutAction::ToggleLibrarySidebar),
+        gdk::Key::h | gdk::Key::H => Some(ShortcutAction::ToggleHistogram),
         gdk::Key::bracketleft => Some(ShortcutAction::RotateCcw),
         gdk::Key::bracketright => Some(ShortcutAction::RotateCw),
         gdk::Key::backslash => Some(ShortcutAction::ToggleOriginal),
@@ -181,6 +191,38 @@ mod tests {
         assert_eq!(
             classify_shortcut(gdk::Key::Down, none, false),
             Some(ShortcutAction::MoveDown)
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::h, none, false),
+            Some(ShortcutAction::ToggleHistogram)
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::e, gdk::ModifierType::CONTROL_MASK, false),
+            Some(ShortcutAction::Export)
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::p, gdk::ModifierType::CONTROL_MASK, false),
+            Some(ShortcutAction::Print)
+        );
+        assert_eq!(
+            classify_shortcut(
+                gdk::Key::p,
+                gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK,
+                false
+            ),
+            Some(ShortcutAction::PrintPdf)
+        );
+        assert_eq!(
+            classify_shortcut(
+                gdk::Key::p,
+                gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK,
+                true
+            ),
+            None
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::e, gdk::ModifierType::CONTROL_MASK, true),
+            None
         );
     }
 }
