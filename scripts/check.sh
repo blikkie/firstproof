@@ -343,6 +343,14 @@ if [[ "$RUN_RUST" -eq 1 || "$RUN_WEB" -eq 1 || "$RUN_SWIFT" -eq 1 || "$RUN_ANDRO
                 LIBGL_ALWAYS_SOFTWARE=1 cargo test -p firstproof-linux --quiet
                 echo "    [Linux] Running Clippy linter..."
                 cargo clippy -p firstproof-linux --all-targets -- -D warnings
+                echo "    [Linux] Validating desktop metadata & Flatpak manifest..."
+                if command -v desktop-file-validate >/dev/null 2>&1; then
+                    desktop-file-validate firstproof-linux/data/photo.firstproof.App.desktop
+                fi
+                if command -v appstreamcli >/dev/null 2>&1; then
+                    appstreamcli validate --no-net firstproof-linux/data/photo.firstproof.App.metainfo.xml >/dev/null
+                fi
+                "$PYTHON" -c "import json, struct, xml.etree.ElementTree as ET; m = json.load(open('firstproof-linux/packaging/flatpak/photo.firstproof.App.json')); assert m['id'] == 'photo.firstproof.App'; ET.parse('firstproof-linux/data/icons/hicolor/symbolic/apps/photo.firstproof.App-symbolic.svg'); [assert_ok for s in (64, 128, 256, 512) for hdr in [open(f'firstproof-linux/data/icons/hicolor/{s}x{s}/apps/photo.firstproof.App.png', 'rb').read(24)] for assert_ok in [True] if (hdr[:8] == b'\x89PNG\r\n\x1a\n' and struct.unpack('>II', hdr[16:24]) == (s, s)) or (_ for _ in ()).throw(AssertionError(s))]"
                 echo "    ✅ [Linux Track] Passed cleanly"
                 echo $(( $(date +%s) - T_START )) > "$TMP_DIR/linux.time"
             ) > "$TMP_DIR/linux.log" 2>&1 &

@@ -45,6 +45,7 @@ pub fn run() -> glib::ExitCode {
         .build();
 
     app.connect_startup(|_| {
+        gtk4::Window::set_default_icon_name(APP_ID);
         adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
         let provider = gtk4::CssProvider::new();
         provider.load_from_string(APP_CSS);

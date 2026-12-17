@@ -1,0 +1,62 @@
+{
+  "id": "photo.firstproof.App",
+  "runtime": "org.gnome.Platform",
+  "runtime-version": "48",
+  "sdk": "org.gnome.Sdk",
+  "sdk-extensions": [
+    "org.freedesktop.Sdk.Extension.rust-stable"
+  ],
+  "command": "firstproof-linux",
+  "finish-args": [
+    "--share=ipc",
+    "--socket=fallback-x11",
+    "--socket=wayland",
+    "--device=dri",
+    "--filesystem=xdg-pictures",
+    "--talk-name=org.freedesktop.UDisks2"
+  ],
+  "build-options": {
+    "append-path": "/usr/lib/sdk/rust-stable/bin",
+    "env": {
+      "CARGO_HOME": "/run/build/firstproof/cargo",
+      "RUST_BACKTRACE": "1"
+    }
+  },
+  "modules": [
+    {
+      "name": "blueprint-compiler",
+      "buildsystem": "meson",
+      "cleanup": [
+        "*"
+      ],
+      "sources": [
+        {
+          "type": "git",
+          "url": "https://gitlab.gnome.org/jwestman/blueprint-compiler.git",
+          "tag": "v0.16.0"
+        }
+      ]
+    },
+    {
+      "name": "firstproof",
+      "buildsystem": "simple",
+      "build-commands": [
+        "cargo build --release --manifest-path Cargo.toml -p firstproof-linux",
+        "install -Dm755 target/release/firstproof-linux /app/bin/firstproof-linux",
+        "install -Dm644 firstproof-linux/data/photo.firstproof.App.desktop /app/share/applications/photo.firstproof.App.desktop",
+        "install -Dm644 firstproof-linux/data/photo.firstproof.App.metainfo.xml /app/share/metainfo/photo.firstproof.App.metainfo.xml",
+        "install -Dm644 firstproof-linux/data/icons/hicolor/64x64/apps/photo.firstproof.App.png /app/share/icons/hicolor/64x64/apps/photo.firstproof.App.png",
+        "install -Dm644 firstproof-linux/data/icons/hicolor/128x128/apps/photo.firstproof.App.png /app/share/icons/hicolor/128x128/apps/photo.firstproof.App.png",
+        "install -Dm644 firstproof-linux/data/icons/hicolor/256x256/apps/photo.firstproof.App.png /app/share/icons/hicolor/256x256/apps/photo.firstproof.App.png",
+        "install -Dm644 firstproof-linux/data/icons/hicolor/512x512/apps/photo.firstproof.App.png /app/share/icons/hicolor/512x512/apps/photo.firstproof.App.png",
+        "install -Dm644 firstproof-linux/data/icons/hicolor/symbolic/apps/photo.firstproof.App-symbolic.svg /app/share/icons/hicolor/symbolic/apps/photo.firstproof.App-symbolic.svg"
+      ],
+      "sources": [
+        {
+          "type": "dir",
+          "path": "../../.."
+        }
+      ]
+    }
+  ]
+}

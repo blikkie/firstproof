@@ -100,14 +100,21 @@ This document strictly tracks pending and deferred features calibrated against o
 
 *Architecture & decisions governed by [native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md) and [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md).*
 
-> **Completed Waves**: Waves 1–5C (Ergonomic Slider Audit, Typed `schema.rs`, `ShaderUniformsRaw`, macOS/UniFFI CI Gates, `firstproof-app-core` Shared Crate, Wave 3 Early Web Adopter / Story 5.7, Wave 4 Native GTK 4 Darkroom Vertical Slice, Wave 5A Grid/Filmstrip/Library/`udisks2`, Wave 5B Main Library/Project Sessions & Context-Sensitive Culling Inspector, and Wave 5C Tone Curve/Color Wheels/EV Histogram/Archival Export/`GtkPrintOperation`) have been archived to [completed.md](completed.md#13-epic-18-native-linux-darkroom-gtk-4--shared-cross-desktop-app-core-in-progress--waves-15c-complete).
+> **Completed Waves**: Waves 1–5D (Ergonomic Slider Audit, Typed `schema.rs`, `ShaderUniformsRaw`, macOS/UniFFI CI Gates, `firstproof-app-core` Shared Crate, Wave 3 Early Web Adopter / Story 5.7, Wave 4 Native GTK 4 Darkroom Vertical Slice, Wave 5A Grid/Filmstrip/Library/`udisks2`, Wave 5B Main Library/Project Sessions & Context-Sensitive Culling Inspector, Wave 5C Tone Curve/Color Wheels/EV Histogram/Archival Export/`GtkPrintOperation`, and Wave 5D `.desktop` RAW MIME Associations/AppStream/Flatpak Packaging) have been archived to [completed.md](completed.md#13-epic-18-native-linux-darkroom-gtk-4--shared-cross-desktop-app-core-in-progress--waves-15d-complete).
 
-- **Wave 5D — Native Linux Desktop Integration & Flatpak Packaging** (`Waves 5A–5C` complete; `Wave 5D` packaging remaining):
-  - Add `.desktop` camera RAW MIME associations, AppStream metainfo, Flatpak manifest + Meson/Cargo install layout, and cross-DE manual verification (Kubuntu Plasma X11 & Wayland, GNOME Wayland, Flatpak sandbox).
+- **Wave 5E — Targeted Linux/macOS UX Alignment**:
+  - Port standout macOS creature comforts to `firstproof-linux` and document Linux-first UX improvements (e.g., direct PDF save UX, print job ergonomics) to bundle into **Wave 7 (`FirstProofApp`)**.
+- **Wave 5F — Full macOS-to-Linux Feature & Behavior Audit**:
+  - Audit `FirstProofApp` end-to-end against `firstproof-linux` and close any remaining Linux implementation holes before locking down the shared abstractions.
+- **Next Release (`v0.11.0+`) — GitHub Releases `.flatpak` Bundle & Website Download Card**:
+  - Add a `build-linux-flatpak` job in `.github/workflows/release.yml` building `firstproof-linux/packaging/flatpak/photo.firstproof.App.json` against `org.gnome.Platform//48` and publishing a single-file `FirstProof-<version>-linux-x86_64.flatpak` bundle (`flatpak build-bundle`) directly on GitHub Releases.
+  - Add the **First Proof for Linux** download card and updated platform copy in `web/index.html`, and extend `scripts/bump_version.py` so the Linux `.flatpak` release URL bumps in lockstep with `.dmg`.
+- **Pre-Wave-6 Shared Core Extraction**:
+  - Lift zero-GTK primitives accumulated in `firstproof-linux` into `firstproof-app-core` / `firstproof-engine` / `firstproof-core` before Android/macOS/Windows adoption: Split Toning chemical presets & wheel math, Tone Curve point editing, EV Zone readouts & `f16` histogram proxy, `ViewportController::effective_display_dimensions`, built-in Smart Albums, print fit/naming helpers, AgX thumbnail pipeline, atomic XMP/scan helpers, and the streaming catalog/FIFO persistence queue.
 - **Wave 6 — Post-Linux Android Adoption (`android/`)**:
   - Expose `firstproof-app-core` via UniFFI to Kotlin, migrating Jetpack Compose develop/crop decks (`CropCategoryDeck.kt`) and the gallery grid onto normalized `[0.0, 1.0]` sliders, `DarkroomSession`, `ViewportController`, `LibrarySession`, and 368-byte `ShaderUniformsRaw` on GLES 3.0 (keeping Camera / Capture Mode strictly mobile-only; also clearing the deferred `uniffi 0.33` upgrade alongside Gradle verification).
-- **Wave 7 — Incremental macOS Adoption (`FirstProofApp`)**:
-  - Incrementally migrate `FirstProofApp` onto `ShaderUniformsRaw`, normalized `[0.0, 1.0]` `schema.rs` descriptors, `ViewportController`, and `LibrarySession` / `GridController` in small isolated commits gated by `.github/workflows/ci-macos.yml` (`macos-15`) and local `uniffi-bindgen`, retiring redundant legacy FFI wrappers once complete.
+- **Wave 7 — Incremental macOS Adoption & UX Backports (`FirstProofApp`)**:
+  - Incrementally migrate `FirstProofApp` onto `ShaderUniformsRaw`, normalized `[0.0, 1.0]` `schema.rs` descriptors, `ViewportController`, and `LibrarySession` / `GridController` while folding in the Wave 5E Linux-first UX improvements in small isolated commits gated by `.github/workflows/ci-macos.yml` (`macos-15`) and local `uniffi-bindgen`, retiring redundant legacy FFI wrappers once complete.
 - **Wave 8 — Phase 2 `wgpu` Renderer (Linux Vulkan/DMA-BUF & Windows Direct3D 12 Readiness)**:
   - Build shared `firstproof-renderer` on `wgpu` consuming canonical WGSL directly behind `ViewportRenderer`: Linux Vulkan + `GdkDmabufTexture` (explicit sync + 10/16-bit Wayland HDR opt-in) and Windows Direct3D 12 + `SwapChainPanel` / Windows Advanced Color groundwork for a future native WinUI 3 client.
 
@@ -143,6 +150,13 @@ This document strictly tracks pending and deferred features calibrated against o
 - Apple Developer ID Application codesigning (`codesign --deep --strict`).
 - Apple `notarytool` submission and ticket stapling (`xcrun stapler staple`).
 - Compressed `.dmg` disk image and `.zip` distribution archive generation.
+
+### Linux Storefront & Distro Distribution (Flathub, AUR, Native Packages — On Hold)
+
+- **Flathub Submission** *(deferred until Waves 5E–5F settle the Linux UI)*:
+  - Maintain Flathub manifest repo, generate offline `cargo-sources.json` crate lockfile manifests (`flatpak-cargo-generator.py`) on dependency updates, host live AppStream screenshots referenced from `firstproof-linux/data/photo.firstproof.App.metainfo.xml`, and complete Flathub permission review for `--filesystem=xdg-pictures` and `--talk-name=org.freedesktop.UDisks2`.
+- **Distribution Packages** *(optional later)*:
+  - AUR (`PKGBUILD`), `.deb`, and Nix derivations backed directly by `make install-linux DESTDIR=... PREFIX=/usr`.
 
 ### Epic 14 (Remaining): Android Camera App — Milestone 6 & Foldable Ergonomics
 

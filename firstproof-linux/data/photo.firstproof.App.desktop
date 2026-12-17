@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=First Proof
+GenericName=RAW Photo Darkroom
+Comment=Develop RAW photographs grounded in optics and film chemistry
+Exec=firstproof-linux %U
+Icon=photo.firstproof.App
+Terminal=false
+Categories=Graphics;Photography;2DGraphics;RasterGraphics;GTK;
+Keywords=raw;photo;photography;darkroom;dng;negative;film;print;
+StartupNotify=true
+StartupWMClass=photo.firstproof.App
+MimeType=image/x-adobe-dng;image/x-canon-cr2;image/x-canon-cr3;image/x-nikon-nef;image/x-nikon-nrw;image/x-sony-arw;image/x-fuji-raf;image/x-olympus-orf;image/x-panasonic-rw2;image/x-pentax-pef;image/x-samsung-srw;image/x-dcraw;image/jpeg;image/png;image/tiff;image/webp;image/heif;

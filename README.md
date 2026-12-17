@@ -87,8 +87,10 @@ The project is structured as a unified monorepo sharing color science and domain
 ```
 ├── firstproof-engine/     # Shared pure-Rust core: CFA unpacking, AgX tonemapping, curves, XMP
 ├── firstproof-core/       # Desktop Rust library: demosaicing (RCD), LittleCMS, Lensfun, SQLite
+├── firstproof-app-core/   # Shared cross-desktop session, viewport, slider schema, and library state
 ├── FirstProofApp/         # Native macOS application (SwiftUI + Metal shaders)
 ├── FirstProofBridge/      # UniFFI bridge bindings connecting Rust core to Swift
+├── firstproof-linux/      # Native Linux darkroom (GTK 4 / libadwaita + OpenGL)
 ├── firstproof-wasm/       # WebAssembly compilation target (wasm-bindgen / wasm-pack)
 ├── web/                   # Web darkroom & static release site (TypeScript + WebGL 2 + Vite)
 ├── scripts/               # Pre-flight verification and anti-slop sensor suite
@@ -135,7 +137,18 @@ npm run dev
 # Open http://localhost:5173 in Chrome, Edge, or Safari
 ```
 
-### 4. Run Verification Suite
+### 4. Build & Install Native Linux App (`firstproof-linux`)
+Requires GTK 4 (`>= 4.16`), libadwaita (`>= 1.6`), `blueprint-compiler`, `liblcms2-dev`, and `libsqlite3-dev`:
+```bash
+# Build and run directly
+make run-linux
+
+# Install binary, .desktop RAW MIME associations, AppStream metadata, and icons locally
+make install-linux PREFIX="$HOME/.local"
+```
+See [firstproof-linux/packaging/README.md](firstproof-linux/packaging/README.md) for Flatpak packaging notes and desktop environment checks.
+
+### 5. Run Verification Suite
 First Proof enforces mathematical parity, license compliance, and anti-slop invariants via an automated sensor suite:
 ```bash
 # Fast targeted tests (Rust engine)

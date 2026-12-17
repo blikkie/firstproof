@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>photo.firstproof.App</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>First Proof</name>
+  <summary>Local-first RAW darkroom grounded in optics and film chemistry</summary>
+  <developer id="photo.firstproof">
+    <name>First Proof Contributors</name>
+  </developer>
+  <launchable type="desktop-id">photo.firstproof.App.desktop</launchable>
+  <description>
+    <p>
+      First Proof is a local-first RAW photograph darkroom built around optical sensor physics,
+      Linear Rec.2020 color science, and film chemistry rather than synthetic filters or cloud
+      subscriptions.
+    </p>
+    <ul>
+      <li>AgX filmic tone mapping and camera-matching color profiles evaluated in Linear Rec.2020</li>
+      <li>Virtualized contact sheet grid, filmstrip, manual albums, and smart albums backed by SQLite and portable XMP sidecars</li>
+      <li>Hardware-accelerated OpenGL darkroom viewport with live Linear Rec.2020 EV histogram, Fritsch-Carlson tone curves, and split toning</li>
+      <li>16-bit archival TIFF export, ICC-profiled JPEG output, direct PDF export, and multi-page printing</li>
+    </ul>
+  </description>
+  <url type="homepage">https://firstproof.photo/</url>
+  <url type="bugtracker">https://github.com/blikkie/firstproof/issues</url>
+  <url type="vcs-browser">https://github.com/blikkie/firstproof</url>
+  <branding>
+    <color type="primary" scheme_preference="light">#d6cfc2</color>
+    <color type="primary" scheme_preference="dark">#1e1e1e</color>
+  </branding>
+  <provides>
+    <binary>firstproof-linux</binary>
+  </provides>
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+  <recommends>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </recommends>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.10.0" date="2026-12-16">
+      <description>
+        <p>
+          Initial native Linux GTK 4 and libadwaita darkroom release featuring contact sheet culling,
+          GPU-accelerated AgX RAW development, darkroom instruments, archival export, and desktop
+          integration.
+        </p>
+      </description>
+    </release>
+  </releases>
+</component>

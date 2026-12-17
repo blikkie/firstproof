@@ -847,7 +847,7 @@ This archive tracks completed stories and features moved from the active backlog
 
 ---
 
-## 13. Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (In Progress — Waves 1–5C Complete)
+## 13. Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (In Progress — Waves 1–5D Complete)
 
 - **Spec & Architecture Decision Record**: [native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md), [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md).
 - **Wave 1 (`26.1`): Ergonomic Slider Baseline Audit, Typed `schema.rs`, `ShaderUniformsRaw` & macOS/UniFFI CI Gates**:
@@ -875,3 +875,6 @@ This archive tracks completed stories and features moved from the active backlog
   - Added precomputed `<256px` Linear Rec.2020 RGBA16F proxy buffer (`LoadedPhoto::histogram_f16` / `build_histogram_f16_proxy` in `firstproof-linux/src/io.rs`) driving sub-millisecond live updates for `EvHistogramWidget` (`widgets/histogram.rs`, `-8.0 EV`..`+4.0 EV` with Ansel Adams Zone hover readout and Shadow/Roll-off/Clip telemetry badges).
   - Built interactive Fritsch-Carlson monotone cubic spline `ToneCurveWidget` (`widgets/tone_curve.rs`, `RGB`/`R`/`G`/`B` channels, quarter-tone grid, drag insert/clamp, right-click/double-click removal, single coalesced undo step per gesture) and dual HSV `SplitToningWidget` (`widgets/color_wheels.rs` with cached Cairo color wheels, chemical toning presets matching macOS `SplitToningPreset`, and schema-driven `SplitToningBalance` slider), mounted inside `InspectorPanel` (`widgets/inspector.rs`).
   - Added off-thread Archival CPU Export (`export_dialog.rs` supporting JPEG 8-bit/ICC + Ultra HDR and 16-bit archival TIFF, `Archival`/`Standard` demosaicing, `sRGB`/`Display P3`, `AtomicBool` cancellation, and native `gio::Notification` completion alerts) and native `GtkPrintOperation` (`print.rs` rendering archival 16-bit TIFF off-thread into centered aspect-fit Cairo `Rgb24` pages), wired to `photo_io_box` (`window.blp`), `Ctrl+E`, `Ctrl+P`, and `H` shortcuts (`shortcuts.rs`).
+- **Wave 5D (`26.5.4`): Native Linux Desktop Integration & Flatpak Packaging**:
+  - Added FreeDesktop desktop entry (`firstproof-linux/data/photo.firstproof.App.desktop`) with camera RAW (`DNG`, `CR2`, `CR3`, `NEF`, `NRW`, `ARW`, `RAF`, `ORF`, `RW2`, `PEF`, `SRW`, `dcraw`) and raster MIME associations, AppStream metainfo (`photo.firstproof.App.metainfo.xml`), multi-resolution hicolor PNG icons exported from `FirstProofApp/Resources/AppIcon.icns` plus matching 35mm frame symbolic SVG, and `gtk4::Window::set_default_icon_name(APP_ID)` startup registration.
+  - Authored offline-ready Flatpak manifest (`firstproof-linux/packaging/flatpak/photo.firstproof.App.json` on `org.gnome.Platform//48` with `org.freedesktop.Sdk.Extension.rust-stable` and `blueprint-compiler`), `install-linux` / `uninstall-linux` / `validate-linux-packaging` FHS targets in `Makefile`, `desktop-file-validate` + `appstreamcli validate --no-net` checks in `scripts/check.sh`, and the Cross-DE Verification Matrix (`firstproof-linux/packaging/README.md`).

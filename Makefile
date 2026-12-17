@@ -1,8 +1,10 @@
-.PHONY: all check check-all check-uniffi anti-slop build-core build-bridge build-app build-linux run-linux run-linux-dev test-linux build-wasm build-web-app build-web dev-web lint-web test-web clean clean-android clean-web test test-swift test-all test-parity test-calibration run bundle build-cli package-dmg package-cli package harvest-hardware venv setup-hooks build-android-bridge build-android-core build-android install-android run-android test-android
+.PHONY: all check check-all check-uniffi anti-slop build-core build-bridge build-app build-linux run-linux run-linux-dev test-linux install-linux uninstall-linux validate-linux-packaging build-wasm build-web-app build-web dev-web lint-web test-web clean clean-android clean-web test test-swift test-all test-parity test-calibration run bundle build-cli package-dmg package-cli package harvest-hardware venv setup-hooks build-android-bridge build-android-core build-android install-android run-android test-android
 
 ARCH := $(shell uname -m)
 UNAME_S := $(shell uname -s)
 VERSION ?= 0.10.0
+PREFIX ?= /usr/local
+DESTDIR ?=
 ifeq ($(UNAME_S),Darwin)
 	HOST_DYLIB_EXT := dylib
 	ifeq ($(ARCH),arm64)
@@ -147,6 +149,48 @@ run-linux-dev:
 
 test-linux:
 	LIBGL_ALWAYS_SOFTWARE=1 cargo test -p firstproof-linux
+
+validate-linux-packaging:
+	@if command -v desktop-file-validate >/dev/null 2>&1; then \
+		desktop-file-validate firstproof-linux/data/photo.firstproof.App.desktop; \
+	fi
+	@if command -v appstreamcli >/dev/null 2>&1; then \
+		appstreamcli validate --no-net firstproof-linux/data/photo.firstproof.App.metainfo.xml; \
+	fi
+	$(PYTHON) -c "import json, struct, xml.etree.ElementTree as ET; m = json.load(open('firstproof-linux/packaging/flatpak/photo.firstproof.App.json')); assert m['id'] == 'photo.firstproof.App'; ET.parse('firstproof-linux/data/icons/hicolor/symbolic/apps/photo.firstproof.App-symbolic.svg'); [(lambda s, hdr: None if hdr[:8] == b'\x89PNG\r\n\x1a\n' and struct.unpack('>II', hdr[16:24]) == (s, s) else (_ for _ in ()).throw(AssertionError(s)))(s, open(f'firstproof-linux/data/icons/hicolor/{s}x{s}/apps/photo.firstproof.App.png', 'rb').read(24)) for s in (64, 128, 256, 512)]"
+	@echo "✅ Linux desktop metadata and Flatpak manifest validated"
+
+install-linux: build-linux
+	install -Dm755 target/release/firstproof-linux "$(DESTDIR)$(PREFIX)/bin/firstproof-linux"
+	install -Dm644 firstproof-linux/data/photo.firstproof.App.desktop "$(DESTDIR)$(PREFIX)/share/applications/photo.firstproof.App.desktop"
+	install -Dm644 firstproof-linux/data/photo.firstproof.App.metainfo.xml "$(DESTDIR)$(PREFIX)/share/metainfo/photo.firstproof.App.metainfo.xml"
+	install -Dm644 firstproof-linux/data/icons/hicolor/64x64/apps/photo.firstproof.App.png "$(DESTDIR)$(PREFIX)/share/icons/hicolor/64x64/apps/photo.firstproof.App.png"
+	install -Dm644 firstproof-linux/data/icons/hicolor/128x128/apps/photo.firstproof.App.png "$(DESTDIR)$(PREFIX)/share/icons/hicolor/128x128/apps/photo.firstproof.App.png"
+	install -Dm644 firstproof-linux/data/icons/hicolor/256x256/apps/photo.firstproof.App.png "$(DESTDIR)$(PREFIX)/share/icons/hicolor/256x256/apps/photo.firstproof.App.png"
+	install -Dm644 firstproof-linux/data/icons/hicolor/512x512/apps/photo.firstproof.App.png "$(DESTDIR)$(PREFIX)/share/icons/hicolor/512x512/apps/photo.firstproof.App.png"
+	install -Dm644 firstproof-linux/data/icons/hicolor/symbolic/apps/photo.firstproof.App-symbolic.svg "$(DESTDIR)$(PREFIX)/share/icons/hicolor/symbolic/apps/photo.firstproof.App-symbolic.svg"
+	@if [ -z "$(DESTDIR)" ]; then \
+		if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database -q "$(PREFIX)/share/applications" || true; fi; \
+		if command -v gtk4-update-icon-cache >/dev/null 2>&1; then gtk4-update-icon-cache -q -t -f "$(PREFIX)/share/icons/hicolor" || true; \
+		elif command -v gtk-update-icon-cache >/dev/null 2>&1; then gtk-update-icon-cache -q -t -f "$(PREFIX)/share/icons/hicolor" || true; fi; \
+	fi
+	@echo "✅ Installed First Proof to $(DESTDIR)$(PREFIX)"
+
+uninstall-linux:
+	rm -f "$(DESTDIR)$(PREFIX)/bin/firstproof-linux" \
+		"$(DESTDIR)$(PREFIX)/share/applications/photo.firstproof.App.desktop" \
+		"$(DESTDIR)$(PREFIX)/share/metainfo/photo.firstproof.App.metainfo.xml" \
+		"$(DESTDIR)$(PREFIX)/share/icons/hicolor/64x64/apps/photo.firstproof.App.png" \
+		"$(DESTDIR)$(PREFIX)/share/icons/hicolor/128x128/apps/photo.firstproof.App.png" \
+		"$(DESTDIR)$(PREFIX)/share/icons/hicolor/256x256/apps/photo.firstproof.App.png" \
+		"$(DESTDIR)$(PREFIX)/share/icons/hicolor/512x512/apps/photo.firstproof.App.png" \
+		"$(DESTDIR)$(PREFIX)/share/icons/hicolor/symbolic/apps/photo.firstproof.App-symbolic.svg"
+	@if [ -z "$(DESTDIR)" ]; then \
+		if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database -q "$(PREFIX)/share/applications" || true; fi; \
+		if command -v gtk4-update-icon-cache >/dev/null 2>&1; then gtk4-update-icon-cache -q -t -f "$(PREFIX)/share/icons/hicolor" || true; \
+		elif command -v gtk-update-icon-cache >/dev/null 2>&1; then gtk-update-icon-cache -q -t -f "$(PREFIX)/share/icons/hicolor" || true; fi; \
+	fi
+	@echo "✅ Uninstalled First Proof from $(DESTDIR)$(PREFIX)"
 
 build-wasm:
 	cd firstproof-wasm && wasm-pack build --target web --out-dir pkg
