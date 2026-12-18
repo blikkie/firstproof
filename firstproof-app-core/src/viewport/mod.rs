@@ -184,6 +184,21 @@ impl ViewportController {
         self.camera = ViewportCameraState::default();
     }
 
+    fn compute_zoom_to_100_scale(
+        canvas_w: f64,
+        canvas_h: f64,
+        img_w: f64,
+        img_h: f64,
+        rotation_deg: i32,
+        backing_scale: f64,
+    ) -> f64 {
+        let fit = Self::compute_image_rect(canvas_w, canvas_h, img_w, img_h, rotation_deg);
+        let rot = rotation_deg.rem_euclid(360);
+        let eff_w = if rot == 90 || rot == 270 { img_h } else { img_w };
+        let scale = backing_scale.max(1.0);
+        (eff_w / (fit.width * scale)).clamp(1.0, 16.0)
+    }
+
     pub fn zoom_to_100(
         &mut self,
         canvas_w: f64,
@@ -193,13 +208,43 @@ impl ViewportController {
         rotation_deg: i32,
         backing_scale: f64,
     ) {
-        let fit = Self::compute_image_rect(canvas_w, canvas_h, img_w, img_h, rotation_deg);
-        let rot = rotation_deg.rem_euclid(360);
-        let eff_w = if rot == 90 || rot == 270 { img_h } else { img_w };
-        let scale = backing_scale.max(1.0);
-        self.camera.zoom_scale = (eff_w / (fit.width * scale)).clamp(1.0, 16.0);
+        self.camera.zoom_scale = Self::compute_zoom_to_100_scale(
+            canvas_w,
+            canvas_h,
+            img_w,
+            img_h,
+            rotation_deg,
+            backing_scale,
+        );
         self.camera.is_zoomed_100 = true;
         self.clamp_pan(canvas_w, canvas_h);
+    }
+
+    pub fn zoom_to_100_at_point(
+        &mut self,
+        anchor: CanvasPoint,
+        canvas_w: f64,
+        canvas_h: f64,
+        img_w: f64,
+        img_h: f64,
+        rotation_deg: i32,
+        backing_scale: f64,
+    ) {
+        let target = Self::compute_zoom_to_100_scale(
+            canvas_w,
+            canvas_h,
+            img_w,
+            img_h,
+            rotation_deg,
+            backing_scale,
+        );
+        if (target - 1.0).abs() < 1e-4 {
+            self.zoom_to_fit();
+            return;
+        }
+        let factor = target / self.camera.zoom_scale.max(1e-6);
+        self.zoom_at_point(factor, anchor, canvas_w, canvas_h);
+        self.camera.is_zoomed_100 = true;
     }
 
     pub fn zoom_at_point(

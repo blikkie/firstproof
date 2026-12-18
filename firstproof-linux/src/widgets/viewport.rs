@@ -412,12 +412,13 @@ impl ViewportWidget {
         });
         gl_area.add_controller(zoom_gesture);
 
-        // Double-click toggles 100% zoom <-> Fit
+        // Double-click toggles 100% zoom <-> Fit anchored at click coordinates
         let click = gtk4::GestureClick::new();
         let st_click = Rc::clone(state);
         let gl_click = gl_area.downgrade();
+        let ov_click = crop_overlay.downgrade();
         let refresh_click = Rc::clone(on_status_refresh);
-        click.connect_pressed(move |_g, n_press, _x, _y| {
+        click.connect_pressed(move |_g, n_press, x, y| {
             let Some(area) = gl_click.upgrade() else {
                 return;
             };
@@ -427,23 +428,37 @@ impl ViewportWidget {
             }
             {
                 let mut st = st_click.borrow_mut();
+                if st.viewport.tool == ViewportTool::Crop {
+                    return;
+                }
                 if st.viewport.camera.is_zoomed_100 || st.viewport.camera.zoom_scale > 1.05 {
                     st.viewport.zoom_to_fit();
                 } else {
                     let (img_w, img_h) = st.image_dimensions();
-                    let rot = st.session.edits.rotation;
-                    let scale = area.scale_factor().max(1) as f64;
-                    st.viewport.zoom_to_100(
-                        area.width().max(1) as f64,
-                        area.height().max(1) as f64,
+                    let (fit_img_w, fit_img_h) = effective_display_dimensions(
                         img_w,
                         img_h,
+                        &st.session.edits,
+                        false,
+                        st.session.is_showing_original,
+                    );
+                    let rot = st.session.edits.rotation;
+                    let scale = area.scale_factor().max(1) as f64;
+                    st.viewport.zoom_to_100_at_point(
+                        CanvasPoint { x, y },
+                        area.width().max(1) as f64,
+                        area.height().max(1) as f64,
+                        fit_img_w,
+                        fit_img_h,
                         rot,
                         scale,
                     );
                 }
             }
             area.queue_render();
+            if let Some(ov) = ov_click.upgrade() {
+                ov.queue_draw();
+            }
             refresh_click();
         });
         gl_area.add_controller(click);

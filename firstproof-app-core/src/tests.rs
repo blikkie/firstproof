@@ -439,3 +439,29 @@ fn test_library_session_grid_selection_culling_prefetch_and_sequencing() {
         SequenceBlock::TextParagraph { .. }
     ));
 }
+
+#[test]
+fn test_zoom_to_100_at_point_preserves_clicked_image_uv() {
+    let mut vp = ViewportController::new();
+    let anchor = CanvasPoint { x: 900.0, y: 200.0 };
+    let uv_before = vp
+        .canvas_to_image_uv(anchor, 1200.0, 800.0, 3000.0, 2000.0, 0)
+        .expect("anchor hits image");
+
+    vp.zoom_to_100_at_point(anchor, 1200.0, 800.0, 3000.0, 2000.0, 0, 1.0);
+    assert!(vp.camera.is_zoomed_100);
+    assert!((vp.camera.zoom_scale - 2.5).abs() < 1e-4);
+    assert!((vp.camera.pan_x - (-450.0)).abs() < 1e-4);
+    assert!((vp.camera.pan_y - 300.0).abs() < 1e-4);
+
+    let uv_after = vp
+        .canvas_to_image_uv(anchor, 1200.0, 800.0, 3000.0, 2000.0, 0)
+        .expect("anchor still hits image after zoom");
+    assert!((uv_after.x - uv_before.x).abs() < 1e-5);
+    assert!((uv_after.y - uv_before.y).abs() < 1e-5);
+
+    vp.zoom_to_fit();
+    assert!((vp.camera.zoom_scale - 1.0).abs() < 1e-6);
+    assert!((vp.camera.pan_x).abs() < 1e-6);
+    assert!((vp.camera.pan_y).abs() < 1e-6);
+}
