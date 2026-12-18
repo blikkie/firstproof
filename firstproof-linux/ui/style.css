@@ -200,3 +200,59 @@ scale slider {
   color: #f0a878;
   border-color: #5a3322;
 }
+
+.photo-header-card {
+  background-color: #242424;
+  border: 1px solid #303030;
+  border-radius: 8px;
+  padding: 10px;
+}
+
+.photo-header-filename {
+  color: #ececec;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.exif-badge {
+  background-color: #191919;
+  border: 1px solid #2d2d2d;
+  border-radius: 5px;
+  padding: 4px 6px;
+}
+
+.exif-badge-label {
+  color: #848484;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+}
+
+.exif-badge-value {
+  color: #dcdcdc;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.inspector-tab-btn {
+  padding: 4px 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.history-row-btn {
+  padding: 3px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+.history-row-active {
+  background-color: #2d2d2d;
+  color: #f2f2f2;
+  font-weight: 600;
+}
+
+.history-row-future {
+  color: #7c7c7c;
+}

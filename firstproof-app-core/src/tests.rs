@@ -137,6 +137,36 @@ fn test_darkroom_session_scrub_coalescing_cancel_undo_and_uniforms() {
     session.redo().expect("redo available");
     assert!((session.slider_value(AdjustmentId::Exposure) - 1.8).abs() < 0.05);
 
+    // 4b. History inspection and time-travel jumping
+    session.set_scalar_clamped(AdjustmentId::Contrast, 25.0);
+    session.set_scalar_clamped(AdjustmentId::Saturation, -15.0);
+    assert_eq!(
+        session.undo_labels(),
+        vec!["Adjust Exposure", "Set Contrast", "Set Saturation"]
+    );
+    assert!(session.redo_labels().is_empty());
+
+    assert!(session.jump_to_history_index(1).is_some());
+    assert_eq!(session.edits.contrast, 0.0);
+    assert_eq!(session.edits.saturation, 0.0);
+    assert_eq!(session.undo_labels(), vec!["Adjust Exposure"]);
+    assert_eq!(
+        session.redo_labels(),
+        vec!["Set Contrast", "Set Saturation"]
+    );
+
+    assert!(session.jump_to_history_index(0).is_some());
+    assert_eq!(session.edits.exposure, 0.0);
+    assert_eq!(
+        session.redo_labels(),
+        vec!["Adjust Exposure", "Set Contrast", "Set Saturation"]
+    );
+
+    assert!(session.jump_to_history_index(3).is_some());
+    assert_eq!(session.edits.contrast, 25.0);
+    assert_eq!(session.edits.saturation, -15.0);
+    assert!(session.jump_to_history_index(3).is_none());
+
     assert!(session.toggle_original());
     let uniforms_orig = session.pack_uniforms(1.5, true, false, false, None, 0.0);
     assert_eq!(uniforms_orig.is_original, 1.0);

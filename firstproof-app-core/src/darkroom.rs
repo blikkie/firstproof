@@ -193,6 +193,41 @@ impl DarkroomSession {
         !self.redo_stack.is_empty()
     }
 
+    /// Returns applied history labels ordered oldest -> newest.
+    pub fn undo_labels(&self) -> Vec<String> {
+        self.undo_stack.iter().map(|e| e.label.clone()).collect()
+    }
+
+    /// Returns undone history labels ordered next-to-redo -> furthest-redo.
+    pub fn redo_labels(&self) -> Vec<String> {
+        self.redo_stack
+            .iter()
+            .rev()
+            .map(|e| e.label.clone())
+            .collect()
+    }
+
+    /// Jumps directly to `target_undo_len` (`0` = Original As-Shot), preserving redo steps cleanly.
+    pub fn jump_to_history_index(&mut self, target_undo_len: usize) -> Option<Vec<AppEffect>> {
+        self.active_scrub = None;
+        let max_len = self.undo_stack.len() + self.redo_stack.len();
+        let target = target_undo_len.min(max_len);
+        if target == self.undo_stack.len() {
+            return None;
+        }
+        while self.undo_stack.len() > target {
+            let entry = self.undo_stack.pop()?;
+            self.edits = entry.before.clone();
+            self.redo_stack.push(entry);
+        }
+        while self.undo_stack.len() < target {
+            let entry = self.redo_stack.pop()?;
+            self.edits = entry.after.clone();
+            self.undo_stack.push(entry);
+        }
+        Some(self.mark_dirty_effects())
+    }
+
     pub fn undo(&mut self) -> Option<Vec<AppEffect>> {
         self.active_scrub = None;
         let entry = self.undo_stack.pop()?;

@@ -70,6 +70,7 @@ pub(crate) fn handle_shortcut(
         ShortcutAction::Undo if is_loupe => apply_undo(handles, state),
         ShortcutAction::Redo if is_loupe => apply_redo(handles, state),
         ShortcutAction::ResetAllEdits if is_loupe => reset_all_active_edits(handles, state),
+        ShortcutAction::AutoTone if is_loupe => handles.inspector.apply_auto_tone(),
         ShortcutAction::ToggleHistogram if is_loupe => handles.inspector.toggle_histogram(),
         ShortcutAction::ToggleCrop
         | ShortcutAction::ToggleZoom100
@@ -79,6 +80,7 @@ pub(crate) fn handle_shortcut(
         | ShortcutAction::Undo
         | ShortcutAction::Redo
         | ShortcutAction::ResetAllEdits
+        | ShortcutAction::AutoTone
         | ShortcutAction::ToggleHistogram => {}
         ShortcutAction::Export => {
             super::workspace_actions::prompt_export_selected(handles, state);
@@ -136,6 +138,7 @@ fn rotate_active(delta: i32, handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
         st.session.commit_edits(label, next)
     };
     let thumb_path = process_effects(state, &effects);
+    handles.inspector.sync_from_current();
     if let Some(p) = thumb_path {
         handles.grid.refresh_tile_for_path(&p);
     }

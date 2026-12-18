@@ -441,6 +441,7 @@ mod tests {
             as_shot_tint: -8.0,
             rating: 0,
             status: "None".to_string(),
+            exif: Default::default(),
             histogram_f16,
         };
 

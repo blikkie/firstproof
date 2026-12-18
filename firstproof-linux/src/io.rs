@@ -13,7 +13,7 @@ use firstproof_core::xmp::{read_xmp_file, resolve_xmp_write_path};
 use firstproof_engine::color::{Color3, LINEAR_SRGB_TO_REC2020};
 use firstproof_engine::{
     decode_exif_orientation, f32_to_f16, generate_xmp_sidecar, is_raw_file_path,
-    parse_xmp_sidecar, srgb_gamma_to_linear, EditSettings, XmpData,
+    parse_xmp_sidecar, srgb_gamma_to_linear, EditSettings, ImageMetadataRecord, XmpData,
 };
 
 /// Decoded image buffer ready for upload into `GlDarkroomRenderer`.
@@ -37,6 +37,8 @@ pub struct LoadedPhoto {
     pub as_shot_tint: f32,
     pub rating: i32,
     pub status: String,
+    /// Off-thread extracted EXIF capture metadata (zero main-thread I/O in inspector).
+    pub exif: ImageMetadataRecord,
     /// Precomputed Linear Rec.2020 RGBA16F proxy (`<= 256px` longest edge) for <1ms live histogram updates.
     pub histogram_f16: (u32, u32, Vec<u8>),
 }
@@ -193,6 +195,7 @@ pub fn decode_photo_from_path(path: &Path) -> Result<LoadedPhoto, String> {
     let mut as_shot_tint = 0.0f32;
     let mut exif_orientation: Option<u32> = None;
 
+    let exif = raw::extract_metadata_fast(path).unwrap_or_default();
     let (width, height, is_linear_raw, pixels) = if is_raw_file_path(&path_str) {
         let frame = RawlerDecoder.decode(path)?;
         as_shot_temp = frame.as_shot_temperature();
@@ -202,10 +205,10 @@ pub fn decode_photo_from_path(path: &Path) -> Result<LoadedPhoto, String> {
         exif_orientation = frame.orientation;
 
         if let Some(orient) = exif_orientation {
-            let exif = decode_exif_orientation(orient);
-            edits.rotation = exif.rotation;
-            edits.flip_horizontal = exif.flip_horizontal;
-            edits.flip_vertical = exif.flip_vertical;
+            let ex = decode_exif_orientation(orient);
+            edits.rotation = ex.rotation;
+            edits.flip_horizontal = ex.flip_horizontal;
+            edits.flip_vertical = ex.flip_vertical;
         }
 
         let (f16_buf, w, h) = frame.to_binned_linear_f16();
@@ -215,13 +218,11 @@ pub fn decode_photo_from_path(path: &Path) -> Result<LoadedPhoto, String> {
             .map_err(|e| format!("Failed to read '{}': {e}", path.display()))?;
         let img = image::load_from_memory(&bytes)
             .map_err(|e| format!("Image decode failed for '{file_name}': {e}"))?;
-        if let Ok(meta) = raw::extract_metadata_fast(path) {
-            if let Some(orient) = meta.orientation {
-                let exif = decode_exif_orientation(orient);
-                edits.rotation = exif.rotation;
-                edits.flip_horizontal = exif.flip_horizontal;
-                edits.flip_vertical = exif.flip_vertical;
-            }
+        if let Some(orient) = exif.orientation {
+            let ex = decode_exif_orientation(orient);
+            edits.rotation = ex.rotation;
+            edits.flip_horizontal = ex.flip_horizontal;
+            edits.flip_vertical = ex.flip_vertical;
         }
         let rgba = img.to_rgba8();
         let (w, h) = rgba.dimensions();
@@ -269,6 +270,7 @@ pub fn decode_photo_from_path(path: &Path) -> Result<LoadedPhoto, String> {
         as_shot_tint,
         rating,
         status,
+        exif,
         histogram_f16,
     })
 }

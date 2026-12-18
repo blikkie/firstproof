@@ -847,7 +847,7 @@ This archive tracks completed stories and features moved from the active backlog
 
 ---
 
-## 13. Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (In Progress — Waves 1–5E-1 Complete)
+## 13. Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (In Progress — Waves 1–5E-2 Complete)
 
 - **Spec & Architecture Decision Record**: [native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md), [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md).
 - **Wave 1 (`26.1`): Ergonomic Slider Baseline Audit, Typed `schema.rs`, `ShaderUniformsRaw` & macOS/UniFFI CI Gates**:
@@ -882,3 +882,7 @@ This archive tracks completed stories and features moved from the active backlog
   - Added deterministic on-disk JPEG thumbnail cache (`thumb_disk_cache.rs`, keyed by canonical path, source size/mtime, both XMP sidecar stamps, and dimension) paired with a two-stage `ThumbnailManager` (`thumbnails/{mod.rs, decode.rs}`: fast Stage 1 disk-hit/2–5ms embedded preview + Stage 2 background Linear Rec.2020 AgX refinement) and an authoritative viewport-bounds scheduler (`set_viewport_queue` + `widgets/grid_viewport.rs`) ranking Grid tiles center-outward and centering active items in the bottom Filmstrip.
   - Added surrounding `LoadedPhoto` LRU pre-cache (`photo_cache.rs`, capacity 6) with `Arc<PhotoPixels>` zero-copy clones in `io.rs`, syncing edits/ratings/flags and pre-decoding `+1/-1/+2/-2` neighbors off-thread for instant Loupe arrow navigation.
   - Added deferred Grid/Filmstrip scroll restoration (`scroll_grid_to_active_deferred`, `scroll_filmstrip_to_active_deferred`) and standardized `Return` (Grid -> Loupe, commit Crop), `Esc` (blur text fields -> exit Crop -> Loupe -> Grid), and `Ctrl+Shift+R` (`ResetAllEdits`) across `shortcuts.rs` and `app/shortcut_dispatch.rs`.
+- **Wave 5E-2 (`26.5.5b`): Persistent EXIF Header Card, 4-Tab Loupe Inspector, History Time-Travel & `Auto Tone` / `Auto WB`**:
+  - Added `DarkroomSession::{undo_labels, redo_labels, jump_to_history_index}` in `firstproof-app-core/src/darkroom.rs` and collapsible `HistoryPanel` (`firstproof-linux/src/widgets/history_panel.rs`) for jumping cleanly across applied and undone history states.
+  - Added `PhotoHeaderCard` (`firstproof-linux/src/widgets/photo_header_card.rs`) displaying filename, format/focal badges, camera, and exposure triangle (`ISO`, `APERTURE`, `SHUTTER`) across both Grid culling and Loupe mode.
+  - Reorganized `InspectorPanel` (`firstproof-linux/src/widgets/inspector/{mod.rs, controls.rs}`) into 4 tabs (`Develop`, `Optics`, `Emulsion`, `Detail`), wired `Auto Tone` (`Ctrl+U`), `Auto WB`, `As Shot WB`, Flip Vertical, and `Constrain Crop`, leaving Linux's flat matte sliders untouched.

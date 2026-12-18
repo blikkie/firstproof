@@ -14,6 +14,7 @@ pub enum ShortcutAction {
     Undo,
     Redo,
     ResetAllEdits,
+    AutoTone,
     SelectAll,
     OpenPhoto,
     OpenFolder,
@@ -122,6 +123,7 @@ pub fn classify_shortcut_with_focus(
             gdk::Key::z | gdk::Key::Z if shift => Some(ShortcutAction::Redo),
             gdk::Key::z | gdk::Key::Z => Some(ShortcutAction::Undo),
             gdk::Key::r | gdk::Key::R if shift => Some(ShortcutAction::ResetAllEdits),
+            gdk::Key::u | gdk::Key::U if !shift => Some(ShortcutAction::AutoTone),
             gdk::Key::y | gdk::Key::Y => Some(ShortcutAction::Redo),
             gdk::Key::a | gdk::Key::A => Some(ShortcutAction::SelectAll),
             _ => None,
@@ -297,6 +299,14 @@ mod tests {
                 false
             ),
             Some(ShortcutAction::ResetAllEdits)
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::u, gdk::ModifierType::CONTROL_MASK, false),
+            Some(ShortcutAction::AutoTone)
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::u, gdk::ModifierType::CONTROL_MASK, true),
+            None
         );
         // Focused buttons/sidebar rows keep Return; open popovers keep Escape & single keys.
         let button_focus = FocusContext {

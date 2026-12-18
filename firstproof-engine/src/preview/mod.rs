@@ -30,7 +30,7 @@ pub fn decode_exif_orientation(orientation: u32) -> ExifOrientationRecord {
 }
 
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ImageMetadataRecord {
     pub camera_make: Option<String>,
     pub camera_model: Option<String>,

@@ -5,9 +5,10 @@ use std::rc::Rc;
 use firstproof_app_core::LibraryPhotoItem;
 use firstproof_core::db::PhotoRecord;
 use firstproof_core::xmp::read_xmp_file;
-use firstproof_engine::normalize_catalog_status;
+use firstproof_engine::{normalize_catalog_status, ImageMetadataRecord};
 use gtk4::prelude::*;
 
+use super::photo_header_card::{PhotoHeaderCard, PhotoHeaderData};
 use crate::io::has_adjacent_xmp_sidecar;
 use crate::state::DarkroomAppState;
 
@@ -46,6 +47,7 @@ enum CullingSnapshot {
     Single {
         item: Box<LibraryPhotoItem>,
         record: Option<Box<PhotoRecord>>,
+        loaded_exif: Option<Box<ImageMetadataRecord>>,
         iptc: MetadataEditPayload,
         has_xmp_sidecar: bool,
     },
@@ -113,9 +115,15 @@ impl CullingInspectorPanel {
                             has_xmp_sidecar,
                             st.iptc_overrides.get(target_path),
                         );
+                        let loaded_exif = st
+                            .active_photo
+                            .as_ref()
+                            .filter(|p| p.path.to_string_lossy() == *target_path)
+                            .map(|p| Box::new(p.exif.clone()));
                         CullingSnapshot::Single {
                             item: Box::new(item),
                             record,
+                            loaded_exif,
                             iptc,
                             has_xmp_sidecar,
                         }
@@ -162,10 +170,18 @@ impl CullingInspectorPanel {
             CullingSnapshot::Single {
                 item,
                 record,
+                loaded_exif,
                 iptc,
                 has_xmp_sidecar,
             } => {
-                self.append_single_header(&item);
+                let header_data = PhotoHeaderData::resolve(
+                    &item.path,
+                    Some(&item),
+                    record.as_deref(),
+                    loaded_exif.as_deref(),
+                );
+                let card = PhotoHeaderCard::build(&self.container);
+                card.update(Some(&header_data));
                 let norm_status = normalize_catalog_status(&item.status);
                 self.append_culling_controls(Some(item.rating), Some(norm_status));
                 self.append_develop_button();
@@ -173,23 +189,6 @@ impl CullingInspectorPanel {
                 self.append_iptc_editor(&item.path, &iptc);
             }
         }
-    }
-
-    fn append_single_header(&self, item: &LibraryPhotoItem) {
-        let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-        let name = gtk4::Label::new(Some(&item.file_name));
-        name.set_xalign(0.0);
-        name.set_hexpand(true);
-        name.set_ellipsize(gtk4::pango::EllipsizeMode::Middle);
-        name.add_css_class("slider-name");
-        row.append(&name);
-
-        if item.is_raw {
-            let badge = gtk4::Label::new(Some("RAW"));
-            badge.add_css_class("badge-raw");
-            row.append(&badge);
-        }
-        self.container.append(&row);
     }
 
     fn append_culling_controls(&self, current_rating: Option<i32>, current_status: Option<&str>) {
@@ -239,7 +238,7 @@ impl CullingInspectorPanel {
     }
 
     fn append_develop_button(&self) {
-        let btn = gtk4::Button::with_label("Develop in Loupe View (E)");
+        let btn = gtk4::Button::with_label("Develop in Loupe View (Return / E)");
         btn.add_css_class("suggested-action");
         let cb = Rc::clone(&self.callbacks.on_open_loupe);
         btn.connect_clicked(move |_| cb());
