@@ -1,4 +1,5 @@
 pub mod color_wheels;
+pub mod crop_hud;
 pub mod culling_inspector;
 pub mod grid;
 pub mod grid_viewport;
@@ -11,6 +12,7 @@ pub mod tone_curve;
 pub mod viewport;
 
 pub use color_wheels::SplitToningWidget;
+pub use crop_hud::{CropHudCallbacks, CropHudWidget};
 pub use culling_inspector::{CullingInspectorCallbacks, CullingInspectorPanel, MetadataEditPayload};
 pub use grid::GridAndFilmstripWidget;
 pub use histogram::EvHistogramWidget;

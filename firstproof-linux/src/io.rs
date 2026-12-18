@@ -2,10 +2,11 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 static XMP_IO_LOCK: Mutex<()> = Mutex::new(());
 static XMP_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
+static LENSFUN_DB: OnceLock<LensfunDatabase> = OnceLock::new();
 
 use firstproof_core::raw;
 use firstproof_core::raw_decoder::{RawDecoder, RawlerDecoder};
@@ -13,7 +14,8 @@ use firstproof_core::xmp::{read_xmp_file, resolve_xmp_write_path};
 use firstproof_engine::color::{Color3, LINEAR_SRGB_TO_REC2020};
 use firstproof_engine::{
     decode_exif_orientation, f32_to_f16, generate_xmp_sidecar, is_raw_file_path,
-    parse_xmp_sidecar, srgb_gamma_to_linear, EditSettings, ImageMetadataRecord, XmpData,
+    parse_xmp_sidecar, srgb_gamma_to_linear, EditSettings, ImageMetadataRecord,
+    LensCorrectionCoefficients, LensfunDatabase, XmpData,
 };
 
 /// Decoded image buffer ready for upload into `GlDarkroomRenderer`.
@@ -39,8 +41,85 @@ pub struct LoadedPhoto {
     pub status: String,
     /// Off-thread extracted EXIF capture metadata (zero main-thread I/O in inspector).
     pub exif: ImageMetadataRecord,
+    /// Off-thread resolved Lensfun calibration coefficients for distortion/TCA/vignetting.
+    pub lens_coefficients: Option<LensCorrectionCoefficients>,
     /// Precomputed Linear Rec.2020 RGBA16F proxy (`<= 256px` longest edge) for <1ms live histogram updates.
     pub histogram_f16: (u32, u32, Vec<u8>),
+}
+
+fn lensfun_database() -> &'static LensfunDatabase {
+    LENSFUN_DB.get_or_init(|| {
+        let mut json_candidates = vec![
+            PathBuf::from("assets/lensfun/lensfun.json"),
+            PathBuf::from("/app/share/firstproof/lensfun.json"),
+            PathBuf::from(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../assets/lensfun/lensfun.json"
+            )),
+        ];
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(dir) = exe.parent() {
+                json_candidates.push(dir.join("../share/firstproof/lensfun.json"));
+                json_candidates.push(dir.join("lensfun.json"));
+            }
+        }
+        for path in json_candidates {
+            if path.is_file() {
+                if let Ok(db) = LensfunDatabase::from_json_file(&path) {
+                    return db;
+                }
+            }
+        }
+        let mut db = LensfunDatabase::new();
+        for dir in ["/usr/share/lensfun/version_1", "/usr/share/lensfun"] {
+            if Path::new(dir).is_dir() && db.load_directory(dir).unwrap_or(0) > 0 {
+                break;
+            }
+        }
+        db
+    })
+}
+
+fn resolve_lens_coefficients(exif: &ImageMetadataRecord) -> Option<LensCorrectionCoefficients> {
+    let lens_model = exif.lens_model.as_deref().unwrap_or("").trim();
+    if lens_model.is_empty() {
+        return None;
+    }
+    let camera_make = exif.camera_make.as_deref().unwrap_or("");
+    let camera_model = exif.camera_model.as_deref().unwrap_or("");
+    let focal_length = exif.focal_length.unwrap_or(50.0);
+    let coeffs = lensfun_database().resolve_coefficients(
+        camera_make,
+        camera_model,
+        lens_model,
+        focal_length,
+        exif.aperture,
+    );
+    if coeffs.matched_model.is_some()
+        || coeffs.has_distortion
+        || coeffs.has_tca
+        || coeffs.has_vignetting
+    {
+        Some(coeffs)
+    } else {
+        None
+    }
+}
+
+/// Resolves Lensfun calibration coefficients off-thread for archival export / print when any
+/// lens correction toggle is enabled on `edits`.
+pub fn resolve_lens_coefficients_for_export(
+    path: &Path,
+    edits: &EditSettings,
+) -> Option<firstproof_core::LensCorrectionCoefficientsRecord> {
+    if !edits.lens_correction_enabled
+        && !edits.tca_correction_enabled
+        && !edits.vignetting_correction_enabled
+    {
+        return None;
+    }
+    let exif = raw::extract_metadata_fast(path).ok()?;
+    resolve_lens_coefficients(&exif).map(Into::into)
 }
 
 /// Downsamples an active `PhotoPixels` buffer into a Linear Rec.2020 RGBA16F byte buffer
@@ -257,6 +336,7 @@ pub fn decode_photo_from_path(path: &Path) -> Result<LoadedPhoto, String> {
         }
     }
 
+    let lens_coefficients = resolve_lens_coefficients(&exif);
     let histogram_f16 = build_histogram_f16_proxy(width, height, &pixels);
     Ok(LoadedPhoto {
         path: path.to_path_buf(),
@@ -271,6 +351,7 @@ pub fn decode_photo_from_path(path: &Path) -> Result<LoadedPhoto, String> {
         rating,
         status,
         exif,
+        lens_coefficients,
         histogram_f16,
     })
 }

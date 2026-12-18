@@ -34,6 +34,10 @@ pub struct InspectorPanel {
     last_header_path: RefCell<Option<String>>,
     rows: Vec<SliderRow>,
     constrain_switch: gtk4::Switch,
+    lens_profile_label: gtk4::Label,
+    lens_distortion_switch: gtk4::Switch,
+    lens_tca_switch: gtk4::Switch,
+    lens_vignetting_switch: gtk4::Switch,
     histogram: Rc<EvHistogramWidget>,
     tone_curve: Rc<ToneCurveWidget>,
     split_toning: Rc<SplitToningWidget>,
@@ -56,6 +60,20 @@ fn is_split_toning_id(id: AdjustmentId) -> bool {
 
 fn is_wb_id(id: AdjustmentId) -> bool {
     matches!(id, AdjustmentId::Temperature | AdjustmentId::Tint)
+}
+
+fn build_switch_row(parent: &gtk4::Box, label: &str) -> gtk4::Switch {
+    let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let lbl = gtk4::Label::new(Some(label));
+    lbl.set_xalign(0.0);
+    lbl.set_hexpand(true);
+    lbl.add_css_class("slider-name");
+    let sw = gtk4::Switch::new();
+    sw.set_valign(gtk4::Align::Center);
+    row.append(&lbl);
+    row.append(&sw);
+    parent.append(&row);
+    sw
 }
 
 impl InspectorPanel {
@@ -227,16 +245,18 @@ impl InspectorPanel {
                 &callbacks,
             ));
         }
-        let constrain_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-        let constrain_lbl = gtk4::Label::new(Some("Constrain Crop"));
-        constrain_lbl.set_xalign(0.0);
-        constrain_lbl.set_hexpand(true);
-        constrain_lbl.add_css_class("slider-name");
-        let constrain_switch = gtk4::Switch::new();
-        constrain_switch.set_valign(gtk4::Align::Center);
-        constrain_row.append(&constrain_lbl);
-        constrain_row.append(&constrain_switch);
-        optics_box.append(&constrain_row);
+        let constrain_switch = build_switch_row(&optics_box, "Constrain Crop");
+
+        optics_box.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
+        append_section_heading(&optics_box, "LENS CALIBRATION");
+        let lens_profile_label = gtk4::Label::new(Some("No Lensfun profile found"));
+        lens_profile_label.set_xalign(0.0);
+        lens_profile_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        lens_profile_label.add_css_class("slider-readout");
+        optics_box.append(&lens_profile_label);
+        let lens_distortion_switch = build_switch_row(&optics_box, "Distortion Correction");
+        let lens_tca_switch = build_switch_row(&optics_box, "Chromatic Aberration (TCA)");
+        let lens_vignetting_switch = build_switch_row(&optics_box, "Vignetting Correction");
 
         // --- TAB 3: EMULSION ---
         append_section_heading(&emulsion_box, "EMULSION & PRINT");
@@ -292,6 +312,10 @@ impl InspectorPanel {
             last_header_path: RefCell::new(None),
             rows,
             constrain_switch: constrain_switch.clone(),
+            lens_profile_label: lens_profile_label.clone(),
+            lens_distortion_switch: lens_distortion_switch.clone(),
+            lens_tca_switch: lens_tca_switch.clone(),
+            lens_vignetting_switch: lens_vignetting_switch.clone(),
             histogram,
             tone_curve,
             split_toning,
@@ -330,23 +354,51 @@ impl InspectorPanel {
             }
         });
 
-        let pw_cs = Rc::downgrade(&panel);
-        constrain_switch.connect_state_set(move |_sw, enabled| {
-            let Some(p) = pw_cs.upgrade() else {
-                return glib::Propagation::Proceed;
-            };
-            if p.is_syncing.get() {
-                return glib::Propagation::Proceed;
-            }
-            let effects = {
-                let mut st = p.state.borrow_mut();
-                let mut next = st.session.edits.clone();
-                next.crop_constrain = enabled;
-                st.session.commit_edits("Toggle Constrain Crop", next)
-            };
-            p.commit_panel_effects(effects);
-            glib::Propagation::Proceed
+        let wire_bool_toggle = |sw: &gtk4::Switch,
+                                label: &'static str,
+                                setter: fn(&mut EditSettings, bool)| {
+            let pw = Rc::downgrade(&panel);
+            sw.connect_state_set(move |_sw, enabled| {
+                let Some(p) = pw.upgrade() else {
+                    return glib::Propagation::Proceed;
+                };
+                if p.is_syncing.get() {
+                    return glib::Propagation::Proceed;
+                }
+                let effects = {
+                    let mut st = p.state.borrow_mut();
+                    let mut next = st.session.edits.clone();
+                    setter(&mut next, enabled);
+                    st.session.commit_edits(label, next)
+                };
+                p.commit_panel_effects(effects);
+                glib::Propagation::Proceed
+            });
+        };
+        wire_bool_toggle(&constrain_switch, "Toggle Constrain Crop", |e, v| {
+            e.crop_constrain = v;
         });
+        wire_bool_toggle(
+            &lens_distortion_switch,
+            "Toggle Distortion Correction",
+            |e, v| {
+                e.lens_correction_enabled = v;
+            },
+        );
+        wire_bool_toggle(
+            &lens_tca_switch,
+            "Toggle Chromatic Aberration",
+            |e, v| {
+                e.tca_correction_enabled = v;
+            },
+        );
+        wire_bool_toggle(
+            &lens_vignetting_switch,
+            "Toggle Vignetting Correction",
+            |e, v| {
+                e.vignetting_correction_enabled = v;
+            },
+        );
 
         panel
     }
@@ -440,7 +492,7 @@ impl InspectorPanel {
     }
 
     pub fn sync_from_current(&self) {
-        let (values, constrain, active_path, header_data) = {
+        let (values, flags, lens_status, active_path, header_data) = {
             let st = self.state.borrow();
             let values: Vec<(f64, String)> = self
                 .rows
@@ -452,7 +504,30 @@ impl InspectorPanel {
                     )
                 })
                 .collect();
-            let constrain = st.session.edits.crop_constrain;
+            let flags = (
+                st.session.edits.crop_constrain,
+                st.session.edits.lens_correction_enabled,
+                st.session.edits.tca_correction_enabled,
+                st.session.edits.vignetting_correction_enabled,
+            );
+            let lens_status = st
+                .active_photo
+                .as_ref()
+                .and_then(|p| p.lens_coefficients.as_ref())
+                .and_then(|c| c.matched_model.as_deref())
+                .map(|m| format!("Profile: {m}"))
+                .unwrap_or_else(|| {
+                    let detected_lens = st
+                        .active_photo
+                        .as_ref()
+                        .and_then(|p| p.exif.lens_model.as_deref())
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty());
+                    match detected_lens {
+                        Some(lens) => format!("{lens} \u{2014} No Lensfun profile"),
+                        None => "No Lensfun profile found".to_string(),
+                    }
+                });
             let active_path = st
                 .active_photo
                 .as_ref()
@@ -467,7 +542,7 @@ impl InspectorPanel {
             } else {
                 None
             };
-            (values, constrain, active_path, (should_update_header, header))
+            (values, flags, lens_status, active_path, (should_update_header, header))
         };
 
         if header_data.0 {
@@ -479,7 +554,11 @@ impl InspectorPanel {
             row.scale.set_value(norm);
             row.readout.set_text(&readout);
         }
-        self.constrain_switch.set_active(constrain);
+        self.constrain_switch.set_active(flags.0);
+        self.lens_distortion_switch.set_active(flags.1);
+        self.lens_tca_switch.set_active(flags.2);
+        self.lens_vignetting_switch.set_active(flags.3);
+        self.lens_profile_label.set_text(&lens_status);
         self.is_syncing.set(false);
         self.tone_curve.queue_redraw();
         self.split_toning.sync_from_current();

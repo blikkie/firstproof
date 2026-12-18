@@ -847,7 +847,7 @@ This archive tracks completed stories and features moved from the active backlog
 
 ---
 
-## 13. Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (In Progress — Waves 1–5E-2 Complete)
+## 13. Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (In Progress — Waves 1–5E-3 Complete)
 
 - **Spec & Architecture Decision Record**: [native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md), [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md).
 - **Wave 1 (`26.1`): Ergonomic Slider Baseline Audit, Typed `schema.rs`, `ShaderUniformsRaw` & macOS/UniFFI CI Gates**:
@@ -886,3 +886,7 @@ This archive tracks completed stories and features moved from the active backlog
   - Added `DarkroomSession::{undo_labels, redo_labels, jump_to_history_index}` in `firstproof-app-core/src/darkroom.rs` and collapsible `HistoryPanel` (`firstproof-linux/src/widgets/history_panel.rs`) for jumping cleanly across applied and undone history states.
   - Added `PhotoHeaderCard` (`firstproof-linux/src/widgets/photo_header_card.rs`) displaying filename, format/focal badges, camera, and exposure triangle (`ISO`, `APERTURE`, `SHUTTER`) across both Grid culling and Loupe mode.
   - Reorganized `InspectorPanel` (`firstproof-linux/src/widgets/inspector/{mod.rs, controls.rs}`) into 4 tabs (`Develop`, `Optics`, `Emulsion`, `Detail`), wired `Auto Tone` (`Ctrl+U`), `Auto WB`, `As Shot WB`, Flip Vertical, and `Constrain Crop`, leaving Linux's flat matte sliders untouched.
+- **Wave 5E-3 (`26.5.5c`): Floating Crop HUD & Optics Lens Calibration Parity**:
+  - Added shared crop session and aspect-preset APIs (`enter_crop_mode`, `commit_crop_mode`, `cancel_crop_mode`, `apply_crop_aspect_preset`, `flip_crop_orientation`, `reset_crop`) in `firstproof-app-core/src/viewport/{mod.rs, crop.rs}` with unit test coverage (`test_crop_session_presets_flip_reset_and_cancel`).
+  - Built `CropHudWidget` (`firstproof-linux/src/widgets/crop_hud.rs`, mounted over `canvas_overlay` in `window.blp` / `style.css`) with aspect presets (`Original`, `1:1`, `4:3`, `3:2`, `16:9`, `Free`), `Flip (X)`, Rotate 90° L/R, Mirror H/V, schema-normalized Horizon/Straighten slider + readout, Constrain Crop toggle, and Reset / Cancel (`Esc`) / Done (`Return`) actions.
+  - Added off-thread Lensfun database resolution into `LoadedPhoto::lens_coefficients` (`firstproof-linux/src/io.rs`), wired coefficients into `pack_uniforms` (`widgets/viewport.rs`), and added the Optics `LENS CALIBRATION` profile readout + Distortion / TCA / Vignetting switches in `widgets/inspector/mod.rs`.

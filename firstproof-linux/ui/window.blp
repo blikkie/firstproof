@@ -309,6 +309,17 @@ Adw.ApplicationWindow main_window {
                 }
 
                 [overlay]
+                Gtk.Box crop_hud_box {
+                  orientation: vertical;
+                  spacing: 6;
+                  halign: center;
+                  valign: end;
+                  margin-bottom: 18;
+                  visible: false;
+                  css-classes: ["crop-hud"];
+                }
+
+                [overlay]
                 Gtk.Box status_pill {
                   halign: start;
                   valign: end;

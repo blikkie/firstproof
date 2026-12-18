@@ -49,7 +49,8 @@
         "install -Dm644 firstproof-linux/data/icons/hicolor/128x128/apps/photo.firstproof.App.png /app/share/icons/hicolor/128x128/apps/photo.firstproof.App.png",
         "install -Dm644 firstproof-linux/data/icons/hicolor/256x256/apps/photo.firstproof.App.png /app/share/icons/hicolor/256x256/apps/photo.firstproof.App.png",
         "install -Dm644 firstproof-linux/data/icons/hicolor/512x512/apps/photo.firstproof.App.png /app/share/icons/hicolor/512x512/apps/photo.firstproof.App.png",
-        "install -Dm644 firstproof-linux/data/icons/hicolor/symbolic/apps/photo.firstproof.App-symbolic.svg /app/share/icons/hicolor/symbolic/apps/photo.firstproof.App-symbolic.svg"
+        "install -Dm644 firstproof-linux/data/icons/hicolor/symbolic/apps/photo.firstproof.App-symbolic.svg /app/share/icons/hicolor/symbolic/apps/photo.firstproof.App-symbolic.svg",
+        "install -Dm644 assets/lensfun/lensfun.json /app/share/firstproof/lensfun.json"
       ],
       "sources": [
         {

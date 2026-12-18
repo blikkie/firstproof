@@ -53,6 +53,9 @@ pub(crate) fn handle_shortcut(
     let is_loupe = state.borrow().view_mode == ViewMode::Loupe;
     match action {
         ShortcutAction::SetRating(r) => apply_batch_rating(r, handles, state),
+        ShortcutAction::SetStatus("rejected") if is_loupe && handles.crop_toggle.is_active() => {
+            handles.crop_hud.flip_orientation();
+        }
         ShortcutAction::SetStatus(s) => apply_batch_status(s, handles, state),
         ShortcutAction::ToggleCrop if is_loupe => {
             handles.crop_toggle.set_active(!handles.crop_toggle.is_active());
@@ -105,7 +108,7 @@ pub(crate) fn handle_shortcut(
             if mode == ViewMode::Grid {
                 switch_view_mode(ViewMode::Loupe, handles, state);
             } else if mode == ViewMode::Loupe && handles.crop_toggle.is_active() {
-                handles.crop_toggle.set_active(false);
+                handles.crop_hud.commit_and_exit();
             }
         }
         ShortcutAction::ToggleLibrarySidebar => {
@@ -117,7 +120,7 @@ pub(crate) fn handle_shortcut(
             if is_text_input_focused(&handles.window) {
                 gtk4::prelude::GtkWindowExt::set_focus(&handles.window, None::<&gtk4::Widget>);
             } else if handles.crop_toggle.is_active() {
-                handles.crop_toggle.set_active(false);
+                handles.crop_hud.cancel_and_exit();
             } else if state.borrow().view_mode == ViewMode::Loupe {
                 switch_view_mode(ViewMode::Grid, handles, state);
             }

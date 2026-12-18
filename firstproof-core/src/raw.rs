@@ -171,6 +171,7 @@ pub fn extract_metadata_fast<P: AsRef<Path>>(path: P) -> std::io::Result<ImageMe
 
     if let Some(ref rec) = reader_rec {
         if rec.camera_model.is_some()
+            && rec.lens_model.is_some()
             && rec.taken_time.is_some()
             && (rec.iso.is_some() || rec.aperture.is_some() || rec.focal_length.is_some())
         {

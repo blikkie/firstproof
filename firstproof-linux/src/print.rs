@@ -383,11 +383,12 @@ fn render_archival_print_image(
         std::process::id(),
         seq
     ));
+    let lens_coeffs = crate::io::resolve_lens_coefficients_for_export(photo_path, edits);
     let res = export_photo_file_advanced(
         photo_path,
         &tmp_tif,
         edits,
-        None,
+        lens_coeffs.as_ref(),
         100,
         Some(4800),
         ExportColorSpace::Srgb,

@@ -6,7 +6,7 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use firstproof_app_core::{AppEffect, GridDirection, ViewportTool, WorkspaceScope};
+use firstproof_app_core::{AppEffect, GridDirection, WorkspaceScope};
 use gtk4::gdk;
 use gtk4::gio;
 use gtk4::glib;
@@ -29,6 +29,7 @@ use crate::catalog::spawn_persist_album_sequence;
 use crate::devices::watch_removable_devices;
 use crate::shortcuts::{classify_shortcut_with_focus, inspect_focus_context};
 use crate::state::{DarkroomAppState, ViewMode};
+use crate::widgets::crop_hud::{CropHudCallbacks, CropHudWidget};
 use crate::widgets::culling_inspector::{CullingInspectorCallbacks, CullingInspectorPanel};
 use crate::widgets::grid::{GridAndFilmstripWidget, GridCallbacks};
 use crate::widgets::inspector::{InspectorCallbacks, InspectorPanel};
@@ -117,6 +118,7 @@ fn ensure_window(
     let add_to_album_btn: gtk4::Button = b.object("add_to_album_btn").expect("add_to_album_btn");
     let gl_area: gtk4::GLArea = b.object("gl_area").expect("gl_area");
     let crop_overlay: gtk4::DrawingArea = b.object("crop_overlay").expect("crop_overlay");
+    let crop_hud_box: gtk4::Box = b.object("crop_hud_box").expect("crop_hud_box");
     let inspector_stack: gtk4::Stack = b.object("inspector_stack").expect("inspector_stack");
     let culling_inspector_box: gtk4::Box = b.object("culling_inspector_box").expect("culling_inspector_box");
     let inspector_box: gtk4::Box = b.object("inspector_box").expect("inspector_box");
@@ -198,6 +200,15 @@ fn ensure_window(
         Rc::clone(state),
         Rc::clone(&on_effects),
         Rc::clone(&on_status_refresh),
+    );
+    let crop_hud = CropHudWidget::build(
+        crop_hud_box,
+        Rc::clone(state),
+        CropHudCallbacks {
+            on_redraw: Rc::clone(&on_redraw),
+            on_effects: Rc::clone(&on_effects),
+            on_chrome_refresh: Rc::clone(&on_status_refresh),
+        },
     );
     let inspector = InspectorPanel::build(
         &inspector_box,
@@ -433,6 +444,7 @@ fn ensure_window(
         status_meta_label,
         status_rating_label,
         viewport,
+        crop_hud,
         inspector,
         culling_inspector,
         grid,
@@ -604,11 +616,16 @@ fn wire_header_and_shortcuts(
     handles.crop_toggle.connect_toggled(move |btn| {
         if let Some(h) = hw_crop.upgrade() {
             if !h.syncing_toggles.get() {
-                st_crop.borrow_mut().viewport.tool = if btn.is_active() {
-                    ViewportTool::Crop
-                } else {
-                    ViewportTool::None
-                };
+                {
+                    let mut st = st_crop.borrow_mut();
+                    if btn.is_active() {
+                        let (img_w, img_h) = st.image_dimensions();
+                        let edits = st.session.edits.clone();
+                        st.viewport.enter_crop_mode(&edits, img_w, img_h);
+                    } else {
+                        let _ = st.viewport.commit_crop_mode();
+                    }
+                }
                 h.viewport.queue_redraw();
                 refresh_chrome(&h, &st_crop);
             }

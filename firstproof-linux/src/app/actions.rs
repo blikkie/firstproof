@@ -17,6 +17,7 @@ use crate::catalog::{
 use crate::io::{decode_photo_from_path, save_xmp_sidecar, scan_supported_photos_in_dir, LoadedPhoto};
 use crate::state::{DarkroomAppState, ViewMode};
 use crate::thumbnails::render_thumbnail_from_loaded_photo;
+use crate::widgets::crop_hud::CropHudWidget;
 use crate::widgets::culling_inspector::CullingInspectorPanel;
 use crate::widgets::grid::GridAndFilmstripWidget;
 use crate::widgets::inspector::InspectorPanel;
@@ -56,6 +57,7 @@ pub(crate) struct UiHandles {
     pub status_meta_label: gtk4::Label,
     pub status_rating_label: gtk4::Label,
     pub viewport: ViewportWidget,
+    pub crop_hud: Rc<CropHudWidget>,
     pub inspector: Rc<InspectorPanel>,
     pub culling_inspector: Rc<CullingInspectorPanel>,
     pub grid: Rc<GridAndFilmstripWidget>,
@@ -76,7 +78,7 @@ pub(crate) fn switch_view_mode(
         }
         st.view_mode = target;
         if target != ViewMode::Loupe && st.viewport.tool == ViewportTool::Crop {
-            st.viewport.tool = ViewportTool::None;
+            let _ = st.viewport.commit_crop_mode();
         }
         let load_path = if target == ViewMode::Loupe {
             let active_str = st
@@ -474,6 +476,7 @@ fn apply_loaded_photo(
             photo.as_shot_temperature,
             photo.as_shot_tint,
         );
+        let _ = st.viewport.commit_crop_mode();
         st.viewport.zoom_to_fit();
         st.library.select_single(&path_str);
         st.view_mode = target_view;
@@ -620,4 +623,5 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
 
     handles.status_meta_label.set_text(&backend_label);
     handles.status_rating_label.set_text(&rating_text);
+    handles.crop_hud.sync_from_state();
 }

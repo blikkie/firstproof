@@ -373,11 +373,12 @@ fn run_export_worker(
 
                 let out_path = resolve_unique_export_path(&req.dest_dir, src, ext);
                 let edits = resolve_edits_for_io(src, req.active_override.as_ref());
+                let lens_coeffs = crate::io::resolve_lens_coefficients_for_export(src, &edits);
                 match export_photo_file_advanced(
                     src,
                     &out_path,
                     &edits,
-                    None,
+                    lens_coeffs.as_ref(),
                     req.jpeg_quality,
                     req.max_dimension,
                     req.color_space,

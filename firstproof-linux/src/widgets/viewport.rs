@@ -4,7 +4,7 @@ use std::rc::Rc;
 use firstproof_app_core::{
     AppEffect, CanvasPoint, CropHandle, ViewportController, ViewportCursorHint, ViewportTool,
 };
-use firstproof_engine::{CropAspectRatioPreset, EditSettings};
+use firstproof_engine::EditSettings;
 use gtk4::gdk;
 use gtk4::glib;
 use gtk4::prelude::*;
@@ -186,12 +186,16 @@ impl ViewportWidget {
             let phys_w = st.phys_width.max(area.width() * area.scale_factor()).max(1);
             let phys_h = st.phys_height.max(area.height() * area.scale_factor()).max(1);
 
+            let lens_coeffs = st
+                .active_photo
+                .as_ref()
+                .and_then(|p| p.lens_coefficients.as_ref());
             let mut uniforms = st.session.pack_uniforms(
                 (img_w / img_h) as f32,
                 is_linear_raw,
                 is_crop_active,
                 false,
-                None,
+                lens_coeffs,
                 0.0,
             );
             if let Some(ref r) = st.renderer {
@@ -487,7 +491,8 @@ impl ViewportWidget {
                 let ch = area.height().max(1) as f64;
                 let (img_w, img_h) = st.image_dimensions();
                 let edits_snapshot = st.session.edits.clone();
-                let is_portrait = img_h > img_w;
+                let preset = st.viewport.crop_aspect_preset;
+                let is_portrait = st.viewport.crop_is_portrait;
                 st.viewport.begin_crop_drag(
                     CanvasPoint { x, y },
                     cw,
@@ -495,7 +500,7 @@ impl ViewportWidget {
                     img_w,
                     img_h,
                     &edits_snapshot,
-                    CropAspectRatioPreset::Freeform,
+                    preset,
                     is_portrait,
                 );
                 *dbe_b.borrow_mut() = Some(edits_snapshot);

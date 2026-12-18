@@ -63,6 +63,62 @@ pub(crate) fn cursor_for_crop_handle(handle: CropHandle, dragging: bool) -> View
     }
 }
 
+pub(crate) fn apply_aspect_ratio_preset_bounds(
+    edits: &mut EditSettings,
+    image_aspect: f32,
+    preset: CropAspectRatioPreset,
+) -> bool {
+    let img_asp = (image_aspect as f64).max(0.05);
+    let cur_w = ((edits.crop_right - edits.crop_left) as f64).clamp(MIN_CROP_UV_SPAN, 1.0);
+    let cur_h = ((edits.crop_bottom - edits.crop_top) as f64).clamp(MIN_CROP_UV_SPAN, 1.0);
+    let cur_photo_aspect = (cur_w / cur_h) * img_asp;
+    let is_portrait = if (cur_w >= 0.99 && cur_h >= 0.99) || (cur_photo_aspect - 1.0).abs() < 1e-3 {
+        img_asp < 1.0
+    } else {
+        cur_photo_aspect < 1.0
+    };
+
+    let Some(target_ratio) = preset
+        .target_ratio(image_aspect, is_portrait)
+        .map(|r| (r as f64).max(0.05))
+    else {
+        return is_portrait;
+    };
+
+    let cx = ((edits.crop_left + edits.crop_right) * 0.5) as f64;
+    let cy = ((edits.crop_top + edits.crop_bottom) * 0.5) as f64;
+
+    let r_curr = cur_photo_aspect / img_asp;
+    let max_w_curr = if r_curr >= 1.0 { 1.0 } else { r_curr };
+    let max_h_curr = if r_curr >= 1.0 { 1.0 / r_curr.max(0.001) } else { 1.0 };
+    let raw_scale = (cur_w / max_w_curr.max(0.001))
+        .min(cur_h / max_h_curr.max(0.001))
+        .min(1.0);
+    let scale = if raw_scale > 0.995 { 1.0 } else { raw_scale };
+
+    let r_target = target_ratio / img_asp;
+    let max_w_target = if r_target >= 1.0 { 1.0 } else { r_target };
+    let max_h_target = if r_target >= 1.0 { 1.0 / r_target.max(0.001) } else { 1.0 };
+    let w = (max_w_target * scale).clamp(MIN_CROP_UV_SPAN, 1.0);
+    let h = (max_h_target * scale).clamp(MIN_CROP_UV_SPAN, 1.0);
+
+    let nl = (cx - w * 0.5).clamp(0.0, 1.0 - w);
+    let nt = (cy - h * 0.5).clamp(0.0, 1.0 - h);
+    edits.crop_left = nl as f32;
+    edits.crop_top = nt as f32;
+    edits.crop_right = (nl + w) as f32;
+    edits.crop_bottom = (nt + h) as f32;
+    is_portrait
+}
+
+pub(crate) fn reset_crop_bounds(edits: &mut EditSettings) {
+    edits.crop_left = 0.0;
+    edits.crop_top = 0.0;
+    edits.crop_right = 1.0;
+    edits.crop_bottom = 1.0;
+    edits.crop_angle = 0.0;
+}
+
 pub(crate) fn toggle_aspect_orientation_bounds(
     edits: &mut EditSettings,
     image_aspect: f32,

@@ -282,6 +282,7 @@ mod tests {
             rating: 0,
             status: "None".to_string(),
             exif: Default::default(),
+            lens_coefficients: None,
             histogram_f16,
         }
     }

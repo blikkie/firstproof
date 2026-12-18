@@ -465,3 +465,46 @@ fn test_zoom_to_100_at_point_preserves_clicked_image_uv() {
     assert!((vp.camera.pan_x).abs() < 1e-6);
     assert!((vp.camera.pan_y).abs() < 1e-6);
 }
+
+#[test]
+fn test_crop_session_presets_flip_reset_and_cancel() {
+    let mut vp = ViewportController::new();
+    let mut edits = EditSettings::default();
+    edits.crop_angle = 2.5;
+
+    vp.enter_crop_mode(&edits, 3000.0, 2000.0);
+    assert_eq!(vp.tool, ViewportTool::Crop);
+    assert!(!vp.crop_is_portrait);
+
+    // Apply 1:1 square preset on 3:2 landscape image -> width UV = 2/3, height UV = 1.0
+    vp.apply_crop_aspect_preset(&mut edits, 3000.0, 2000.0, CropAspectRatioPreset::Square);
+    assert_eq!(vp.crop_aspect_preset, CropAspectRatioPreset::Square);
+    let w_sq = edits.crop_right - edits.crop_left;
+    let h_sq = edits.crop_bottom - edits.crop_top;
+    assert!(((w_sq * 1.5) / h_sq - 1.0).abs() < 1e-4);
+
+    // Apply 16:9 and flip landscape -> portrait
+    vp.apply_crop_aspect_preset(&mut edits, 3000.0, 2000.0, CropAspectRatioPreset::SixteenNine);
+    let w_land = edits.crop_right - edits.crop_left;
+    let h_land = edits.crop_bottom - edits.crop_top;
+    assert!(((w_land * 1.5) / h_land - (16.0 / 9.0)).abs() < 1e-3);
+
+    vp.flip_crop_orientation(&mut edits, 3000.0, 2000.0);
+    assert!(vp.crop_is_portrait);
+    let w_port = edits.crop_right - edits.crop_left;
+    let h_port = edits.crop_bottom - edits.crop_top;
+    assert!(((w_port * 1.5) / h_port - (9.0 / 16.0)).abs() < 1e-3);
+    assert!(edits.crop_left >= 0.0 && edits.crop_right <= 1.0);
+    assert!(edits.crop_top >= 0.0 && edits.crop_bottom <= 1.0);
+
+    // Reset crop clears rect and angle
+    vp.reset_crop(&mut edits, 3000.0, 2000.0);
+    assert_eq!(edits.crop_left, 0.0);
+    assert_eq!(edits.crop_right, 1.0);
+    assert_eq!(edits.crop_angle, 0.0);
+
+    // Cancel restores pre-crop snapshot
+    let restored = vp.cancel_crop_mode().expect("snapshot saved on enter");
+    assert_eq!(vp.tool, ViewportTool::None);
+    assert!((restored.crop_angle - 2.5).abs() < 1e-6);
+}

@@ -1,8 +1,8 @@
 mod crop;
 
 use crop::{
-    cursor_for_crop_handle, hit_test_crop_rect, resize_crop_bounds,
-    toggle_aspect_orientation_bounds,
+    apply_aspect_ratio_preset_bounds, cursor_for_crop_handle, hit_test_crop_rect,
+    reset_crop_bounds, resize_crop_bounds, toggle_aspect_orientation_bounds,
 };
 use firstproof_engine::{CropAspectRatioPreset, EditSettings};
 use serde::{Deserialize, Serialize};
@@ -129,6 +129,9 @@ struct ActiveCropDrag {
 pub struct ViewportController {
     pub tool: ViewportTool,
     pub camera: ViewportCameraState,
+    pub crop_aspect_preset: CropAspectRatioPreset,
+    pub crop_is_portrait: bool,
+    crop_session_snapshot: Option<EditSettings>,
     active_drag: Option<ActiveCropDrag>,
 }
 
@@ -143,8 +146,76 @@ impl ViewportController {
         Self {
             tool: ViewportTool::None,
             camera: ViewportCameraState::default(),
+            crop_aspect_preset: CropAspectRatioPreset::Original,
+            crop_is_portrait: false,
+            crop_session_snapshot: None,
             active_drag: None,
         }
+    }
+
+    fn effective_image_aspect(img_w: f64, img_h: f64, rotation_deg: i32) -> f32 {
+        let rot = rotation_deg.rem_euclid(360);
+        let (eff_w, eff_h) = if rot == 90 || rot == 270 {
+            (img_h.max(1.0), img_w.max(1.0))
+        } else {
+            (img_w.max(1.0), img_h.max(1.0))
+        };
+        (eff_w / eff_h) as f32
+    }
+
+    pub fn enter_crop_mode(&mut self, edits: &EditSettings, img_w: f64, img_h: f64) {
+        self.tool = ViewportTool::Crop;
+        self.crop_session_snapshot = Some(edits.clone());
+        let img_aspect = Self::effective_image_aspect(img_w, img_h, edits.rotation);
+        let cur_w = (edits.crop_right - edits.crop_left).max(0.05);
+        let cur_h = (edits.crop_bottom - edits.crop_top).max(0.05);
+        self.crop_is_portrait = if cur_w >= 0.99 && cur_h >= 0.99 {
+            img_aspect < 1.0
+        } else {
+            (cur_w / cur_h) * img_aspect < 1.0
+        };
+        self.zoom_to_fit();
+    }
+
+    pub fn commit_crop_mode(&mut self) -> Option<EditSettings> {
+        self.tool = ViewportTool::None;
+        self.active_drag = None;
+        self.crop_session_snapshot.take()
+    }
+
+    pub fn cancel_crop_mode(&mut self) -> Option<EditSettings> {
+        self.tool = ViewportTool::None;
+        self.active_drag = None;
+        self.crop_session_snapshot.take()
+    }
+
+    pub fn apply_crop_aspect_preset(
+        &mut self,
+        edits: &mut EditSettings,
+        img_w: f64,
+        img_h: f64,
+        preset: CropAspectRatioPreset,
+    ) {
+        self.crop_aspect_preset = preset;
+        let img_aspect = Self::effective_image_aspect(img_w, img_h, edits.rotation);
+        self.crop_is_portrait = apply_aspect_ratio_preset_bounds(edits, img_aspect, preset);
+    }
+
+    pub fn flip_crop_orientation(&mut self, edits: &mut EditSettings, img_w: f64, img_h: f64) {
+        let img_aspect = Self::effective_image_aspect(img_w, img_h, edits.rotation);
+        toggle_aspect_orientation_bounds(
+            edits,
+            img_aspect,
+            self.crop_aspect_preset,
+            self.crop_is_portrait,
+        );
+        self.crop_is_portrait = !self.crop_is_portrait;
+    }
+
+    pub fn reset_crop(&mut self, edits: &mut EditSettings, img_w: f64, img_h: f64) {
+        reset_crop_bounds(edits);
+        let img_aspect = Self::effective_image_aspect(img_w, img_h, edits.rotation);
+        self.crop_is_portrait = img_aspect < 1.0;
     }
 
     /// Computes aspect-fit image bounds in logical canvas points, accounting for orthogonal rotation.
