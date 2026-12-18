@@ -223,8 +223,8 @@ impl GlDarkroomRenderer {
         let master_curve_tex = create_2d_texture(&gl, glow::TEXTURE2)?;
         let rgb_curve_tex = create_2d_texture(&gl, glow::TEXTURE3)?;
         let identity_curve = identity_curve_256x1();
-        upload_rgba8_to_tex(&gl, master_curve_tex, glow::TEXTURE2, 256, 1, &identity_curve);
-        upload_rgba8_to_tex(&gl, rgb_curve_tex, glow::TEXTURE3, 256, 1, &identity_curve);
+        upload_rgba16f_to_tex(&gl, master_curve_tex, glow::TEXTURE2, 256, 1, &identity_curve);
+        upload_rgba16f_to_tex(&gl, rgb_curve_tex, glow::TEXTURE3, 256, 1, &identity_curve);
 
         let gain_map_tex = create_2d_texture(&gl, glow::TEXTURE4)?;
         upload_rgba8_to_tex(&gl, gain_map_tex, glow::TEXTURE4, 1, 1, &[0, 0, 0, 255]);
@@ -289,39 +289,34 @@ impl GlDarkroomRenderer {
         }
     }
 
-    /// Evaluates master and per-channel RGB tone curve LUTs via `firstproof-engine` and uploads them.
+    /// Evaluates master and per-channel RGB tone curve LUTs via `firstproof-engine` and uploads them as RGBA16F.
     pub fn upload_tone_curves(&self, edits: &EditSettings) {
         let lut = evaluate_all_curves_lut(&edits.curves);
-        let to_u8 = |v: f32| -> u8 { (v.clamp(0.0, 1.0) * 255.0).round() as u8 };
-
-        let mut master_rgba8 = Vec::with_capacity(256 * 4);
-        let mut rgb_rgba8 = Vec::with_capacity(256 * 4);
+        let push_f16 = |dst: &mut Vec<u8>, v: f32| {
+            dst.extend_from_slice(&f32_to_f16(v.clamp(0.0, 1.0)).to_le_bytes());
+        };
+        let mut master_f16 = Vec::with_capacity(256 * 8);
+        let mut rgb_f16 = Vec::with_capacity(256 * 8);
+        let one_f16 = f32_to_f16(1.0).to_le_bytes();
         for i in 0..256 {
-            let m = to_u8(*lut.master.get(i).unwrap_or(&(i as f32 / 255.0)));
-            let r = to_u8(*lut.red.get(i).unwrap_or(&(i as f32 / 255.0)));
-            let g = to_u8(*lut.green.get(i).unwrap_or(&(i as f32 / 255.0)));
-            let b = to_u8(*lut.blue.get(i).unwrap_or(&(i as f32 / 255.0)));
-            master_rgba8.extend_from_slice(&[m, m, m, 255]);
-            rgb_rgba8.extend_from_slice(&[r, g, b, 255]);
+            let fallback = i as f32 / 255.0;
+            let m = *lut.master.get(i).unwrap_or(&fallback);
+            let r = *lut.red.get(i).unwrap_or(&fallback);
+            let g = *lut.green.get(i).unwrap_or(&fallback);
+            let b = *lut.blue.get(i).unwrap_or(&fallback);
+            for c in [m, m, m] {
+                push_f16(&mut master_f16, c);
+            }
+            master_f16.extend_from_slice(&one_f16);
+            for c in [r, g, b] {
+                push_f16(&mut rgb_f16, c);
+            }
+            rgb_f16.extend_from_slice(&one_f16);
         }
 
         unsafe {
-            upload_rgba8_to_tex(
-                &self.gl,
-                self.master_curve_tex,
-                glow::TEXTURE2,
-                256,
-                1,
-                &master_rgba8,
-            );
-            upload_rgba8_to_tex(
-                &self.gl,
-                self.rgb_curve_tex,
-                glow::TEXTURE3,
-                256,
-                1,
-                &rgb_rgba8,
-            );
+            upload_rgba16f_to_tex(&self.gl, self.master_curve_tex, glow::TEXTURE2, 256, 1, &master_f16);
+            upload_rgba16f_to_tex(&self.gl, self.rgb_curve_tex, glow::TEXTURE3, 256, 1, &rgb_f16);
         }
     }
 
@@ -592,6 +587,30 @@ unsafe fn upload_rgba8_to_tex(
     );
 }
 
+unsafe fn upload_rgba16f_to_tex(
+    gl: &glow::Context,
+    tex: glow::Texture,
+    unit: u32,
+    width: u32,
+    height: u32,
+    rgba16f_bytes: &[u8],
+) {
+    gl.active_texture(unit);
+    gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+    gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 2);
+    gl.tex_image_2d(
+        glow::TEXTURE_2D,
+        0,
+        glow::RGBA16F as i32,
+        width as i32,
+        height as i32,
+        0,
+        glow::RGBA,
+        glow::HALF_FLOAT,
+        glow::PixelUnpackData::Slice(Some(rgba16f_bytes)),
+    );
+}
+
 unsafe fn upload_identity_3d_lut(gl: &glow::Context, tex: glow::Texture, unit: u32) {
     let mut bytes = Vec::with_capacity(8 * 4 * 2);
     for b in 0..2 {
@@ -622,10 +641,14 @@ unsafe fn upload_identity_3d_lut(gl: &glow::Context, tex: glow::Texture, unit: u
 }
 
 fn identity_curve_256x1() -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(256 * 4);
+    let mut bytes = Vec::with_capacity(256 * 8);
+    let one = f32_to_f16(1.0).to_le_bytes();
     for i in 0..256 {
-        let v = i as u8;
-        bytes.extend_from_slice(&[v, v, v, 255]);
+        let h = f32_to_f16(i as f32 / 255.0).to_le_bytes();
+        bytes.extend_from_slice(&h);
+        bytes.extend_from_slice(&h);
+        bytes.extend_from_slice(&h);
+        bytes.extend_from_slice(&one);
     }
     bytes
 }

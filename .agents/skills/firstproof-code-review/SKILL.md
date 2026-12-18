@@ -4,7 +4,7 @@ description: >-
   Pre-commit adversarial code review, cross-platform parity audit, and automated test harness verification subagent.
   Executes in a fresh subagent to eliminate confirmation bias, running mechanical checks (./scripts/check.sh),
   anti-slop invariants, adversarial diff reviews (races, retain cycles, texture clobbering, magic numbers),
-  cross-platform feature completeness (macOS, Web, CLI), and feedback loop performance monitoring before any commit tour.
+  cross-platform feature completeness (macOS, Web, Linux, Android, CLI), and feedback loop performance monitoring before any commit tour.
 ---
 
 # Pre-Commit Code Review & Cross-Platform Parity Protocol
@@ -31,14 +31,20 @@ Before presenting an educational commit tour or requesting sign-off to commit, F
 The review subagent evaluates the diff against five strict pillars:
 
 ### Pillar 1: Mechanical Verification & Harness Execution
+
 Run the complete automated sensor gatekeeper:
+
 ```bash
 ./scripts/check.sh
 ```
+
 Verify that all concurrent tracks succeed:
+
 - **Anti-Slop Sensor**: `./scripts/anti_slop_sensor.py` passes with zero violations.
 - **License Compliance**: `cargo-deny` / license checks pass cleanly.
-- **Rust Core & Engine Tests**: Workspace tests (`cargo test --workspace`) pass without failures.
+- **Rust Core & Engine Tests**: Workspace `default-members` tests (`cargo test --workspace`) pass without failures (note: `firstproof-linux` is excluded from `default-members` per ADR-0009, so verify Linux explicitly).
+- **Shared App Core Tests**: `cargo test -p firstproof-app-core` passes cleanly.
+- **Linux Track**: `LIBGL_ALWAYS_SOFTWARE=1 cargo test -p firstproof-linux`, `cargo clippy -p firstproof-linux --all-targets -- -D warnings`, and `make validate-linux-packaging` pass cleanly.
 - **Canonical Shader Parity**: WGSL cross-compilation via Naga (`firstproof-cli shaders --check`) confirms bit-level sync between `Shaders.metal`, `GeneratedGLSL.ts`, `CanonicalWGSL.ts`, and `ViewfinderShader.kt`.
 - **MCP Sensor**: Model Context Protocol integration test passes.
 - **Linters**:
@@ -52,7 +58,9 @@ Verify that all concurrent tracks succeed:
 ---
 
 ### Pillar 2: AI Slop & Anti-Hedge Audit
+
 Inspect every modified and newly added line in `git diff` for digital slop and speculative defensive patterns:
+
 1. **Zero Defensive Shims for First-Party Code**:
    - Forbid `typeof x === 'function'`, `fn?: ...`, or optional property chaining on first-party internal crates (`firstproof-wasm`, `firstproof-core`, UniFFI bridge).
    - First-party code must be statically imported and directly invoked.
@@ -69,38 +77,45 @@ Inspect every modified and newly added line in `git diff` for digital slop and s
 ---
 
 ### Pillar 3: Bog-Standard Adversarial Code Review
+
 Perform a deep, adversarial inspection of the diff looking for common failure modes:
+
 1. **Concurrency & Race Conditions**:
    - Are async promises or network requests properly synchronized or cancelled when the user rapidly switches photos (e.g. `requestId` stamping in loaders)?
+   - On Linux, do async thumbnail, filmstrip, and photo pre-cache loads stamp and check a generation/epoch ID so stale results from rapid scrolling or photo switching are discarded silently?
+   - On Linux (`gtk4-rs`), are `Rc<RefCell<...>>` borrows dropped *before* mutating GTK widgets (`set_value`, `set_active`, `set_paintable`, etc.) to prevent re-entrant `BorrowMutError` panics, with programmatic syncs guarded by a `Cell<bool>` flag?
    - Are debounce timers cleared before setting new ones (`clearTimeout`, `Timer`)?
    - Are mutable states accessed safely across threads in Rust/Swift (`Mutex`, `RwLock`, actor isolation)?
 2. **Memory & Lifecycle Management**:
    - Are event listeners cleaned up on unbind / `.onDisappear`?
    - Are WebGL/Metal textures, VAOs, or buffers leaked or overwritten without proper reallocation?
+   - On Linux (`GtkGLArea`), are all GL textures, buffers, VAOs, and programs released in `unrealize` after `area.make_current()`, and do `gdk::Texture` / `photo_cache` caches enforce bounded eviction?
    - Are retain cycles prevented in Swift closures (`[weak self]`, `[weak viewModel]`)?
 3. **Main-Thread Responsiveness**:
-   - Are heavy demosaicing, large XMP parsing, or disk operations offloaded to background queues/workers?
-   - Is keyboard event monitoring guarded by first-responder shielding so typing in metadata text fields never triggers single-key shortcuts?
+   - Are heavy demosaicing, large XMP parsing, SQLite queries, or disk cache I/O offloaded to background queues/workers (never blocking the GTK/AppKit/UI main thread)?
+   - Is keyboard event monitoring guarded by first-responder shielding (including `gtk4::Editable` / `TextView` focus checks on Linux) so typing in metadata text fields never triggers single-key shortcuts?
 4. **Anti-Magic Number Audit**:
    - Rigorously inspect every camera processing, color science, and develop adjustment for arbitrary magic numbers, localized scalar multipliers, or piecewise if/else heuristics.
    - Every parameter must trace directly to published optical, sensitometric, or sensor standards (e.g. CIE 1931, AgX, DNG specification, Lensfun optical polynomials).
 5. **ADR Alignment & Trigger Audit**:
-   - Verify the diff respects all accepted ADRs (e.g. Linear Rec.2020 working gamut, canonical WGSL via Naga, XMP sidecar primacy, dual-domain performance asymmetry).
+   - Verify the diff respects all accepted ADRs (e.g. Linear Rec.2020 working gamut, canonical WGSL via Naga, XMP sidecar primacy, dual-domain performance asymmetry, and ADR-0009 thin-shell `firstproof-app-core` boundary + `schema.rs` normalized sliders).
    - If the diff introduces a significant architectural decision (new protocol, storage format, concurrency model, external subsystem boundary) without an accompanying ADR in `docs/adr/`, flag as `ACTION REQUIRED` to create the ADR.
 
 ---
 
 ### Pillar 4: Universal Cross-Platform Feature Completeness & Parity
+
 **The Parity Invariant**: Every feature, slider, toggle, metadata field, or workflow touched **MUST be implemented on all supported platforms** unless explicitly documented and justified as platform-exclusive (e.g. macOS AppKit window management, external volume portable catalog dotfiles).
 
 The subagent must verify cross-platform completeness:
-| Layer | macOS Native (`FirstProofApp`) | Web Darkroom (`web/`) | Android Native (`android/`) | Rust Engine / CLI (`firstproof-core`) |
-| :--- | :--- | :--- | :--- | :--- |
-| **Domain Models & Settings** | UniFFI `EditSettings` / `FirstProofBridge` | `EditSettingsPayload` in `firstproof-wasm` | UniFFI `EditSettings` & `DefaultEditSettings.kt` | `EditSettings` in `firstproof-engine` |
-| **GPU Viewport Shaders** | `Shaders.metal` & `MetalCanvasView` | `GeneratedGLSL.ts` & `WebGLRenderer` | `darkroom.frag.glsl`, `DarkroomGlRenderer`, `DarkroomUniformPacker`, `ViewfinderShader` | `darkroom.wgsl`, `viewfinder.wgsl` & Naga |
-| **Inspector & Camera Controls** | SwiftUI Inspector Workspace View | `index.html` & `InspectorSyncController` | Jetpack Compose `MainScreen` & Tactile Decks | Serialization & XMP sidecar persistence |
-| **Optical / Calibration** | `FirstProofLensfun` bundle resolution | `WasmBridge.resolveLensCoefficients` | `DeviceSensorGeometry` & `PrimeLens` | `LensfunDatabase` in `firstproof-engine` |
-| **Export Parity** | `export.rs` / `encoders.rs` | `WasmBridge.exportRawFromScratchpad` | `ProofStorageService` & Pure Raw DNG | CLI headless export / ICC injection |
+
+| Layer | macOS Native (`FirstProofApp`) | Web Darkroom (`web/`) | Linux Native (`firstproof-linux`) | Android Native (`android/`) | Rust Engine / CLI (`firstproof-core`) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Domain Models & Settings** | UniFFI `EditSettings` / `FirstProofBridge` | `EditSettingsPayload` in `firstproof-wasm` | `firstproof-app-core` + `schema.rs` (`[0.0, 1.0]`) | UniFFI `EditSettings` & `DefaultEditSettings.kt` | `EditSettings` in `firstproof-engine` |
+| **GPU Viewport Shaders** | `Shaders.metal` & `MetalCanvasView` | `GeneratedGLSL.ts` & `WebGLRenderer` | `GlDarkroomRenderer` + `ShaderUniformsRaw` | `darkroom.frag.glsl`, `DarkroomGlRenderer`, `DarkroomUniformPacker`, `ViewfinderShader` | `darkroom.wgsl`, `viewfinder.wgsl` & Naga |
+| **Inspector & Camera Controls** | SwiftUI Inspector Workspace View | `index.html` & `InspectorSyncController` | `InspectorPanel` + GTK 4 / Blueprint (`.blp`) | Jetpack Compose `MainScreen` & Tactile Decks | Serialization & XMP sidecar persistence |
+| **Optical / Calibration** | `FirstProofLensfun` bundle resolution | `WasmBridge.resolveLensCoefficients` | `firstproof-engine` `LensfunDatabase` | `DeviceSensorGeometry` & `PrimeLens` | `LensfunDatabase` in `firstproof-engine` |
+| **Export Parity** | `export.rs` / `encoders.rs` | `WasmBridge.exportRawFromScratchpad` | `export_dialog.rs` / `print.rs` via `firstproof-core` | `ProofStorageService` & Pure Raw DNG | CLI headless export / ICC injection |
 
 **Rule**: If a feature is implemented on one platform but left as a stub or hardcoded constant in another without documented justification, the review **FAILS**.
 
@@ -109,7 +124,9 @@ The subagent must verify cross-platform completeness:
 ---
 
 ### Pillar 5: Feedback Loop Health & Performance Monitoring
+
 The speed of the computational steering loop is vital. The subagent must inspect execution times and flag feedback loop regressions:
+
 1. **Outer-Loop Gatekeeper Baseline**:
    - Healthy `./scripts/check.sh` runtime is **under 45 seconds**.
    - If `./scripts/check.sh` exceeds 60 seconds, investigate and flag the offending test or build step.
@@ -121,7 +138,9 @@ The speed of the computational steering loop is vital. The subagent must inspect
 ---
 
 ### Pillar 6: Tone & Copy Restraint Audit
+
 Inspect any newly added or modified copy, UI labels, tooltips, onboarding, error messages, dialogs, docstrings, or commit messages in the diff:
+
 1. **Understated, Factual, Warm Tone**:
    - First Proof is dedicated to photographic restraint and pure capture: *"Pure capture. Honest color. Zero digital plastic."*
    - Copy must read quiet, factual, warm, and understated. We are not a hungry startup pitching users; less is more; the software speaks through its optical output.
@@ -133,7 +152,9 @@ Inspect any newly added or modified copy, UI labels, tooltips, onboarding, error
 ---
 
 ### Pillar 7: Roadmap & Backlog Hygiene Audit
+
 Inspect `docs/roadmap/backlog.md`, `docs/roadmap/completed.md`, and `docs/roadmap/execution_checklist.md`:
+
 1. **Archive Completed Stories Prior to Commit**:
    - Any feature, story, or milestone completed in the working tree / commit cycle **MUST be moved from `docs/roadmap/backlog.md` into `docs/roadmap/completed.md`**.
    - Completed checklist items in `docs/roadmap/execution_checklist.md` must be checked off (`[x]`).
@@ -160,7 +181,7 @@ The review subagent must end its report with a clear, structured summary:
 | **Mechanical Sensor Gate** | `./scripts/check.sh` | PASS / FAIL | XX.Xs |
 | **Anti-Slop Sensor** | `./scripts/anti_slop_sensor.py` | PASS / FAIL | X.Xs |
 | **Adversarial Diff Audit** | Concurrency, Memory, Logic, ADRs | PASS / FAIL | - |
-| **Cross-Platform Parity** | macOS / Web / Android / Engine Sync | PASS / FAIL | - |
+| **Cross-Platform Parity** | macOS / Web / Linux / Android / Engine Sync | PASS / FAIL | - |
 | **Roadmap & Backlog Hygiene** | `backlog.md` -> `completed.md` sync | PASS / FAIL | - |
 | **Feedback Loop Health** | Check suite duration (<45s) | PASS / REGRESSION | XX.Xs |
 | **Tone & Copy Restraint** | Factual, quiet, zero hype | PASS / FAIL | - |
@@ -172,6 +193,7 @@ The review subagent must end its report with a clear, structured summary:
 - **Feature Scope**: *(What features/subsystems were touched)*
 - **Native macOS Implementation**: *(Status & files)*
 - **Web Darkroom Implementation**: *(Status & files)*
+- **Linux Native Implementation**: *(Status & files)*
 - **Android Native Implementation**: *(Status & files)*
 - **Shared Rust Engine / WASM**: *(Status & files)*
 - **Parity Status**: `100% Verified Parity` or `Divergence Identified`
@@ -192,6 +214,7 @@ The review subagent must end its report with a clear, structured summary:
 ## 4. Primary Agent Workflow Integration
 
 Whenever an agent finishes implementing or modifying code:
+
 1. **Roadmap & Backlog Archival**: Verify whether completed stories or milestones are still listed in `docs/roadmap/backlog.md`. Move them to `docs/roadmap/completed.md` and check off completed items in `docs/roadmap/execution_checklist.md`.
 2. **Do NOT run a commit tour immediately.**
 3. Launch the `firstproof-code-review` subagent.

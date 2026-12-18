@@ -1,0 +1,82 @@
+name: Linux CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'firstproof-linux/**'
+      - 'firstproof-app-core/**'
+      - 'firstproof-core/**'
+      - 'firstproof-engine/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'Makefile'
+      - 'scripts/anti_slop_sensor.py'
+      - '.github/workflows/ci-linux.yml'
+  pull_request:
+    paths:
+      - 'firstproof-linux/**'
+      - 'firstproof-app-core/**'
+      - 'firstproof-core/**'
+      - 'firstproof-engine/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'Makefile'
+      - 'scripts/anti_slop_sensor.py'
+      - '.github/workflows/ci-linux.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: linux-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-check:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - name: Install Linux GTK4, libadwaita, Mesa & Packaging Dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential \
+            pkg-config \
+            curl \
+            ca-certificates \
+            git \
+            python3 \
+            libgtk-4-dev \
+            libadwaita-1-dev \
+            blueprint-compiler \
+            libegl1 \
+            libgles2 \
+            libgl1-mesa-dri \
+            libsqlite3-dev \
+            desktop-file-utils \
+            appstream
+          rm -rf /var/lib/apt/lists/*
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Run Architectural Anti-Slop Sensor
+        run: python3 scripts/anti_slop_sensor.py
+
+      - name: Run Shared App Core Tests
+        run: cargo test -p firstproof-app-core
+
+      - name: Run Linux GTK4 & Mesa llvmpipe EGL Parity Tests
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: cargo test -p firstproof-linux
+
+      - name: Run Linux & App Core Clippy
+        run: cargo clippy -p firstproof-linux -p firstproof-app-core --all-targets -- -D warnings
+
+      - name: Validate Linux Desktop Metadata & Flatpak Manifest
+        run: make validate-linux-packaging

@@ -1658,15 +1658,19 @@ fn fragmentShader(in: VertexOutput) -> @location(0) vec4<f32> {
     // 5. RGB Tone Curves (Master + R + G + B) in Linear Rec.2020 Working Space
     if (uniforms.hasCurves != 0 && uniforms.isOriginal < 0.5) {
         if (uniforms.hasMasterCurve != 0) {
-            rec2020Color.r = textureSample(u_curve_master_lut, u_curve_sampler, clamp(rec2020Color.r, 0.0, 1.0)).r;
-            rec2020Color.g = textureSample(u_curve_master_lut, u_curve_sampler, clamp(rec2020Color.g, 0.0, 1.0)).r;
-            rec2020Color.b = textureSample(u_curve_master_lut, u_curve_sampler, clamp(rec2020Color.b, 0.0, 1.0)).r;
+            let cm = (clamp(rec2020Color, vec3<f32>(0.0), vec3<f32>(1.0)) * 255.0 + vec3<f32>(0.5)) / 256.0;
+            rec2020Color = vec3<f32>(
+                textureSample(u_curve_master_lut, u_curve_sampler, cm.r).r,
+                textureSample(u_curve_master_lut, u_curve_sampler, cm.g).r,
+                textureSample(u_curve_master_lut, u_curve_sampler, cm.b).r
+            );
         }
         if (uniforms.hasRgbCurves != 0) {
+            let crgb = (clamp(rec2020Color, vec3<f32>(0.0), vec3<f32>(1.0)) * 255.0 + vec3<f32>(0.5)) / 256.0;
             rec2020Color = vec3<f32>(
-                textureSample(u_curve_rgb_lut, u_curve_sampler, clamp(rec2020Color.r, 0.0, 1.0)).r,
-                textureSample(u_curve_rgb_lut, u_curve_sampler, clamp(rec2020Color.g, 0.0, 1.0)).g,
-                textureSample(u_curve_rgb_lut, u_curve_sampler, clamp(rec2020Color.b, 0.0, 1.0)).b
+                textureSample(u_curve_rgb_lut, u_curve_sampler, crgb.r).r,
+                textureSample(u_curve_rgb_lut, u_curve_sampler, crgb.g).g,
+                textureSample(u_curve_rgb_lut, u_curve_sampler, crgb.b).b
             );
         }
     }

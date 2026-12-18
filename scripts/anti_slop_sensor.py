@@ -592,6 +592,48 @@ def check_no_legacy_remnants():
 
     return violations
 
+def check_linux_inspector_schema_compliance():
+    """Enforce ADR-0009: Linux Develop Inspector must stay schema-driven on normalized [0.0, 1.0] ranges."""
+    inspector_rs = ROOT_DIR / "firstproof-linux" / "src" / "widgets" / "inspector.rs"
+    if not inspector_rs.exists():
+        return []
+
+    violations = []
+    content = inspector_rs.read_text(encoding="utf-8")
+    stripped = re.sub(r"//.*", "", content)
+
+    if "all_slider_specs" not in stripped:
+        violations.append(
+            "firstproof-linux/src/widgets/inspector.rs must drive scalar sliders from firstproof_engine::all_slider_specs()"
+        )
+
+    if "Scale::with_range(" in stripped:
+        for idx, line in enumerate(content.splitlines(), start=1):
+            if "Scale::with_range(" in line and not line.lstrip().startswith("//"):
+                violations.append(
+                    f"firstproof-linux/src/widgets/inspector.rs:{idx} -> Forbidden gtk4::Scale::with_range (use normalized [0.0, 1.0] Adjustment driven by schema.rs)"
+                )
+
+    for match in re.finditer(r"Adjustment::new\s*\(", stripped):
+        line_num = stripped[:match.start()].count("\n") + 1
+        pos = match.end()
+        depth = 1
+        while pos < len(stripped) and depth > 0:
+            ch = stripped[pos]
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+            pos += 1
+        args_str = stripped[match.end():pos - 1]
+        args = [a.strip() for a in args_str.split(",")]
+        if len(args) < 3 or args[1] != "0.0" or args[2] != "1.0":
+            violations.append(
+                f"firstproof-linux/src/widgets/inspector.rs:{line_num} -> Adjustment::new must use normalized bounds (0.0, 1.0), found ({args_str})"
+            )
+
+    return violations
+
 def main():
     all_violations = []
     
@@ -654,6 +696,10 @@ def main():
     legacy_violations = check_no_legacy_remnants()
     if legacy_violations:
         all_violations.extend(["[Retired Pre-Rename Identifier Violations]", *legacy_violations])
+
+    linux_schema_violations = check_linux_inspector_schema_compliance()
+    if linux_schema_violations:
+        all_violations.extend(["[Linux Inspector Schema Compliance Violations]", *linux_schema_violations])
 
     if all_violations:
         print("❌ Architectural Anti-Slop & Invariant Sensor FAILED:")

@@ -6,7 +6,7 @@ description: >-
 
 # Subsystem Parity & Reference Deconstruction Protocol
 
-Whenever implementing, porting, or refactoring a subsystem in a secondary target (`web/`, `android/`, `firstproof-wasm/`, Linux, CLI) where a primary reference implementation exists in `FirstProofApp/` (macOS Swift/Metal) or `firstproof-core/` (Rust):
+Whenever implementing, porting, or refactoring a subsystem in a secondary target (`web/`, `android/`, `firstproof-wasm/`, `firstproof-linux/`, CLI) where a primary reference implementation exists in `FirstProofApp/` (macOS Swift/Metal) or `firstproof-core/` (Rust):
 
 **NEVER design or write the target subsystem from first principles or generic web/platform heuristics.**
 Every edge case (orientation, display vs sensor space, full-bleed zoom, stationary HUD anchoring, gesture hit testing) has already been solved in the native app. Designing from scratch inevitably causes regressions that re-discover solved problems one symptom at a time.
@@ -17,18 +17,19 @@ Every edge case (orientation, display vs sensor space, full-bleed zoom, stationa
 
 Whenever analyzing whether a pattern, mathematical model, coordinate mapping, or state transition is being reimplemented or ported:
 
-**The DEFAULT architectural preference must be to extract the logic into the centralized shared library (`firstproof-engine` or `firstproof-core`) rather than duplicating it across Swift and TypeScript.**
+**The DEFAULT architectural preference must be to extract the logic into the centralized shared libraries (`firstproof-engine`, `firstproof-app-core`, or `firstproof-core`) rather than duplicating it across Swift, TypeScript, Kotlin, and GTK/Rust.**
 
 1. **Test for Shared Extraction**:
-   - Can this logic (aspect ratio calculation, viewport quad fitting, pan offset clamping, EXIF orientation decoding, curve evaluation, color transforms) be expressed as a pure function without UI framework dependencies?
-   - If **YES**: Extract it into Rust in `firstproof-engine`.
-     - UniFFI generates Swift bindings for native macOS (`FirstProofBridge`).
+   - Can this logic (aspect ratio calculation, viewport quad fitting, pan offset clamping, EXIF orientation decoding, curve evaluation, color transforms, darkroom/grid/library state transitions, selection/filter/shortcut intent, cache/prefetch policy) be expressed without UI framework dependencies?
+   - If **YES**: Extract color/math/schema primitives into `firstproof-engine` and OS-agnostic darkroom/grid/library controllers into `firstproof-app-core`.
+     - UniFFI generates Swift/Kotlin bindings for native macOS (`FirstProofBridge`) and Android.
      - WASM exports the exact same compiled binary to TypeScript (`WasmBridge`).
+     - `firstproof-linux` (GTK 4 + libadwaita thin shell) consumes `firstproof-engine` and `firstproof-app-core` directly without FFI.
      - Pure Rust unit tests (`cargo test`) verify bounds, inversions, and invariants once for all platforms.
-     - Both native macOS and Web darkroom become thin consumers of the identical compiled source of truth, eliminating the possibility of behavioral divergence.
+     - All frontends become thin consumers of the identical compiled source of truth, eliminating behavioral divergence.
 2. **What Stays Platform-Specific**:
-   - Only view hierarchy layout (`SwiftUI.View`, DOM HTML), CSS/AppKit visual styling, and window server event monitors (`NSEvent`, `PointerEvent`) remain in platform code.
-   - All underlying sensitometric math, geometry, and schema rules belong to the single shared source of truth.
+   - Only view hierarchy layout (`SwiftUI.View`, DOM HTML, Jetpack Compose, GTK 4/Blueprint `.blp`), CSS/AppKit visual styling, texture/GL upload glue, portals, and window server event monitors (`NSEvent`, `PointerEvent`, `gtk4::EventController`) remain in platform code.
+   - All underlying sensitometric math, geometry, grid/session state transitions, and schema rules belong to the shared sources of truth.
 
 ---
 
@@ -55,29 +56,37 @@ Before writing a single line of target code, locate and inspect the authoritativ
 Read the reference code and answer these 4 questions explicitly before designing the target solution:
 
 ### 1. Coordinate Spaces & Transforms
-* What space do coordinate values live in?
-  * *Sensor space* (raw unrotated sensor pixels, e.g. 6000×4000)
-  * *Container space* (normalized 0.0..1.0 relative to unrotated raw file)
-  * *Display space* (normalized 0.0..1.0 or pixel coordinates relative to the rotated/oriented on-screen image)
-* **Invariant**: Interactive overlay tools (Crop, Loupe) always operate in **display space**. The vertex shader or rendering pipeline maps display space back to container/texture space.
+
+- What space do coordinate values live in?
+  - *Sensor space* (raw unrotated sensor pixels, e.g. 6000×4000)
+  - *Container space* (normalized 0.0..1.0 relative to unrotated raw file)
+  - *Display space* (normalized 0.0..1.0 or pixel coordinates relative to the rotated/oriented on-screen image)
+
+- **Invariant**: Interactive overlay tools (Crop, Loupe) always operate in **display space**. The vertex shader or rendering pipeline maps display space back to container/texture space.
 
 ### 2. Viewport & Sizing Negotiation
-* Does the render surface size to the image or to the window?
-* **Invariant**: The viewport rendering surface (`MTKView`, WebGL `<canvas>`) must **always span 100% of the viewport container** (`width: 100%, height: 100%`). Aspect fitting (`fitScaleX`, `fitScaleY`), zoom scale, and pan offsets must strictly execute in the **vertex stage** (NDC quad bounds).
-* **Anti-Pattern**: Never delegate aspect containment to CSS `object-fit: contain` or native fixed-frame container bounds. Doing so traps the image in letterbox/pillarbox bars when zoomed.
+
+- Does the render surface size to the image or to the window?
+
+- **Invariant**: The viewport rendering surface (`MTKView`, WebGL `<canvas>`) must **always span 100% of the viewport container** (`width: 100%, height: 100%`). Aspect fitting (`fitScaleX`, `fitScaleY`), zoom scale, and pan offsets must strictly execute in the **vertex stage** (NDC quad bounds).
+- **Anti-Pattern**: Never delegate aspect containment to CSS `object-fit: contain` or native fixed-frame container bounds. Doing so traps the image in letterbox/pillarbox bars when zoomed.
 
 ### 3. State Lifecycle & HUD Placement
-* Where are floating tool controls anchored?
-* **Invariant**: Tool controls (Crop HUD, Straighten readout, Loupe controls) must reside in **stationary overlay containers** pinned to the viewport periphery (e.g. floating at bottom center above the filmstrip). They must never be nested inside or transform with the image/crop layer.
-* What state is saved on exit?
-* **Invariant**: Committing a tool (via "Done" button, Return, Escape, or unmount) must commit pending drag scrubs (`endSliderScrub`) and trigger sidecar serialization.
+
+- Where are floating tool controls anchored?
+
+- **Invariant**: Tool controls (Crop HUD, Straighten readout, Loupe controls) must reside in **stationary overlay containers** pinned to the viewport periphery (e.g. floating at bottom center above the filmstrip). They must never be nested inside or transform with the image/crop layer.
+- What state is saved on exit?
+- **Invariant**: Committing a tool (via "Done" button, Return, Escape, or unmount) must commit pending drag scrubs (`endSliderScrub`) and trigger sidecar serialization.
 
 ### 4. Orientation & Edge Cases
-* How does the reference handle:
-  * Native portrait photos ($w < h$)?
-  * Orthogonal 90° / 270° camera orientation or manual rotation?
-  * Flipped / mirrored orientation?
-* **Invariant**: When displayed in portrait orientation ($w_{\text{disp}} < h_{\text{disp}}$), aspect presets must automatically invert ($3:2 \to 2:3$, $4:3 \to 3:4$, $16:9 \to 9:16$). Single-key shortcut <kbd>X</kbd> and the **Flip (X)** action must invert this ratio symmetrically.
+
+- How does the reference handle:
+  - Native portrait photos ($w < h$)?
+  - Orthogonal 90° / 270° camera orientation or manual rotation?
+  - Flipped / mirrored orientation?
+
+- **Invariant**: When displayed in portrait orientation ($w_{\text{disp}} < h_{\text{disp}}$), aspect presets must automatically invert ($3:2 \to 2:3$, $4:3 \to 3:4$, $16:9 \to 9:16$). Single-key shortcut <kbd>X</kbd> and the **Flip (X)** action must invert this ratio symmetrically.
 
 ---
 
