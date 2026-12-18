@@ -1,4 +1,5 @@
 mod actions;
+mod shortcut_dispatch;
 mod workspace_actions;
 
 use std::cell::{Cell, RefCell};
@@ -13,10 +14,11 @@ use gtk4::prelude::*;
 use libadwaita as adw;
 
 use actions::{
-    add_selected_to_album, apply_batch_rating, apply_batch_status, apply_redo, apply_undo,
-    handle_shortcut, open_photo_async, process_effects, prompt_open_folder, prompt_open_photo,
-    refresh_chrome, step_library_selection, switch_view_mode, UiHandles,
+    add_selected_to_album, apply_batch_rating, apply_batch_status, open_photo_async,
+    process_effects, prompt_open_folder, prompt_open_photo, refresh_chrome,
+    step_library_selection, switch_view_mode, UiHandles,
 };
+use shortcut_dispatch::{apply_redo, apply_undo, handle_shortcut, start_background_pump};
 use workspace_actions::{
     import_folder_to_main_library, open_session_folder, persist_filter_prefs,
     prompt_add_session, prompt_choose_main_library, prompt_export_selected, prompt_print_active,
@@ -25,7 +27,7 @@ use workspace_actions::{
 };
 use crate::catalog::spawn_persist_album_sequence;
 use crate::devices::watch_removable_devices;
-use crate::shortcuts::{classify_shortcut, is_text_input_focused};
+use crate::shortcuts::{classify_shortcut_with_focus, inspect_focus_context};
 use crate::state::{DarkroomAppState, ViewMode};
 use crate::widgets::culling_inspector::{CullingInspectorCallbacks, CullingInspectorPanel};
 use crate::widgets::grid::{GridAndFilmstripWidget, GridCallbacks};
@@ -451,31 +453,9 @@ fn ensure_window(
         &print_dialog_menu_btn,
         &print_pdf_menu_btn,
     );
-    start_thumbnail_pump(slot, state);
+    start_background_pump(slot, state);
     refresh_chrome(&handles, state);
     handles
-}
-
-fn start_thumbnail_pump(
-    slot: &Rc<RefCell<Option<Rc<UiHandles>>>>,
-    state: &Rc<RefCell<DarkroomAppState>>,
-) {
-    let weak_slot = Rc::downgrade(slot);
-    let st_pump = Rc::clone(state);
-    glib::timeout_add_local(std::time::Duration::from_millis(24), move || {
-        let Some(cell) = weak_slot.upgrade() else {
-            return glib::ControlFlow::Break;
-        };
-        let updated = st_pump.borrow_mut().thumbnails.drain_ready();
-        if !updated.is_empty() {
-            if let Some(h) = cell.borrow().as_ref() {
-                for path in &updated {
-                    h.grid.refresh_tile_for_path(path);
-                }
-            }
-        }
-        glib::ControlFlow::Continue
-    });
 }
 
 fn wire_header_and_shortcuts(
@@ -681,12 +661,16 @@ fn wire_header_and_shortcuts(
     key_ctrl.set_propagation_phase(gtk4::PropagationPhase::Capture);
     let hw_keys = Rc::downgrade(handles);
     let st_keys = Rc::clone(state);
+    let pop_keys = print_popover.downgrade();
     key_ctrl.connect_key_pressed(move |_ctrl, key, _code, mods| {
         let Some(h_keys) = hw_keys.upgrade() else {
             return glib::Propagation::Proceed;
         };
-        let focused = is_text_input_focused(&h_keys.window);
-        let Some(action) = classify_shortcut(key, mods, focused) else {
+        let mut focus = inspect_focus_context(&h_keys.window);
+        if pop_keys.upgrade().is_some_and(|p| p.is_visible()) {
+            focus.popover_open = true;
+        }
+        let Some(action) = classify_shortcut_with_focus(key, mods, focus) else {
             return glib::Propagation::Proceed;
         };
         handle_shortcut(action, &h_keys, &st_keys);

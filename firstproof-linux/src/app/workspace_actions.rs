@@ -369,6 +369,7 @@ fn apply_indexed_catalog(
         let mut st = state.borrow_mut();
         if reset_view_and_thumbs {
             st.thumbnails.clear();
+            st.photo_cache.clear();
             st.iptc_overrides.clear();
             st.library.set_scope(LibraryScope::AllPhotos);
         }

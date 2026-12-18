@@ -119,7 +119,7 @@ impl ViewportWidget {
             if pending_upload {
                 let upload_result = match (&st.renderer, &st.active_photo) {
                     (Some(r), Some(photo)) => {
-                        match &photo.pixels {
+                        match &*photo.pixels {
                             PhotoPixels::RawF16(buf) => r.upload_raw_f16(photo.width, photo.height, buf),
                             PhotoPixels::RasterRgba8(buf) => r.upload_rgba8(photo.width, photo.height, buf),
                         }

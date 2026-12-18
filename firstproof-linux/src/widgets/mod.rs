@@ -1,6 +1,7 @@
 pub mod color_wheels;
 pub mod culling_inspector;
 pub mod grid;
+pub mod grid_viewport;
 pub mod histogram;
 pub mod inspector;
 pub mod library_sidebar;

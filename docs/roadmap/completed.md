@@ -847,7 +847,7 @@ This archive tracks completed stories and features moved from the active backlog
 
 ---
 
-## 13. Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (In Progress — Waves 1–5D Complete)
+## 13. Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (In Progress — Waves 1–5E-1 Complete)
 
 - **Spec & Architecture Decision Record**: [native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md), [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md).
 - **Wave 1 (`26.1`): Ergonomic Slider Baseline Audit, Typed `schema.rs`, `ShaderUniformsRaw` & macOS/UniFFI CI Gates**:
@@ -878,3 +878,7 @@ This archive tracks completed stories and features moved from the active backlog
 - **Wave 5D (`26.5.4`): Native Linux Desktop Integration & Flatpak Packaging**:
   - Added FreeDesktop desktop entry (`firstproof-linux/data/photo.firstproof.App.desktop`) with camera RAW (`DNG`, `CR2`, `CR3`, `NEF`, `NRW`, `ARW`, `RAF`, `ORF`, `RW2`, `PEF`, `SRW`, `dcraw`) and raster MIME associations, AppStream metainfo (`photo.firstproof.App.metainfo.xml`), multi-resolution hicolor PNG icons exported from `FirstProofApp/Resources/AppIcon.icns` plus matching 35mm frame symbolic SVG, and `gtk4::Window::set_default_icon_name(APP_ID)` startup registration.
   - Authored offline-ready Flatpak manifest (`firstproof-linux/packaging/flatpak/photo.firstproof.App.json` on `org.gnome.Platform//48` with `org.freedesktop.Sdk.Extension.rust-stable` and `blueprint-compiler`), `install-linux` / `uninstall-linux` / `validate-linux-packaging` FHS targets in `Makefile`, `desktop-file-validate` + `appstreamcli validate --no-net` checks in `scripts/check.sh`, and the Cross-DE Verification Matrix (`firstproof-linux/packaging/README.md`).
+- **Wave 5E-1 (`26.5.5a`): Fast Culling Engine, Scroll/Filmstrip Thumbnail Reliability & Standardized Shortcuts**:
+  - Added deterministic on-disk JPEG thumbnail cache (`thumb_disk_cache.rs`, keyed by canonical path, source size/mtime, both XMP sidecar stamps, and dimension) paired with a two-stage `ThumbnailManager` (`thumbnails/{mod.rs, decode.rs}`: fast Stage 1 disk-hit/2–5ms embedded preview + Stage 2 background Linear Rec.2020 AgX refinement) and an authoritative viewport-bounds scheduler (`set_viewport_queue` + `widgets/grid_viewport.rs`) ranking Grid tiles center-outward and centering active items in the bottom Filmstrip.
+  - Added surrounding `LoadedPhoto` LRU pre-cache (`photo_cache.rs`, capacity 6) with `Arc<PhotoPixels>` zero-copy clones in `io.rs`, syncing edits/ratings/flags and pre-decoding `+1/-1/+2/-2` neighbors off-thread for instant Loupe arrow navigation.
+  - Added deferred Grid/Filmstrip scroll restoration (`scroll_grid_to_active_deferred`, `scroll_filmstrip_to_active_deferred`) and standardized `Return` (Grid -> Loupe, commit Crop), `Esc` (blur text fields -> exit Crop -> Loupe -> Grid), and `Ctrl+Shift+R` (`ResetAllEdits`) across `shortcuts.rs` and `app/shortcut_dispatch.rs`.

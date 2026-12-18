@@ -15,7 +15,6 @@ use crate::catalog::{
     spawn_batch_rating_xmp_writes, spawn_batch_status_xmp_writes,
 };
 use crate::io::{decode_photo_from_path, save_xmp_sidecar, scan_supported_photos_in_dir, LoadedPhoto};
-use crate::shortcuts::ShortcutAction;
 use crate::state::{DarkroomAppState, ViewMode};
 use crate::thumbnails::render_thumbnail_from_loaded_photo;
 use crate::widgets::culling_inspector::CullingInspectorPanel;
@@ -63,70 +62,6 @@ pub(crate) struct UiHandles {
     pub sidebar: Rc<LibrarySidebarWidget>,
     pub _volume_monitor: gio::VolumeMonitor,
     pub syncing_toggles: Cell<bool>,
-}
-
-pub(crate) fn handle_shortcut(
-    action: ShortcutAction,
-    handles: &Rc<UiHandles>,
-    state: &Rc<RefCell<DarkroomAppState>>,
-) {
-    let is_loupe = state.borrow().view_mode == ViewMode::Loupe;
-    match action {
-        ShortcutAction::SetRating(r) => apply_batch_rating(r, handles, state),
-        ShortcutAction::SetStatus(s) => apply_batch_status(s, handles, state),
-        ShortcutAction::ToggleCrop if is_loupe => {
-            handles.crop_toggle.set_active(!handles.crop_toggle.is_active());
-        }
-        ShortcutAction::ToggleZoom100 if is_loupe => {
-            handles.zoom_toggle.set_active(!handles.zoom_toggle.is_active());
-        }
-        ShortcutAction::RotateCcw if is_loupe => rotate_active(-90, handles, state),
-        ShortcutAction::RotateCw if is_loupe => rotate_active(90, handles, state),
-        ShortcutAction::ToggleOriginal if is_loupe => {
-            handles.original_toggle.set_active(!handles.original_toggle.is_active());
-        }
-        ShortcutAction::Undo if is_loupe => apply_undo(handles, state),
-        ShortcutAction::Redo if is_loupe => apply_redo(handles, state),
-        ShortcutAction::ToggleHistogram if is_loupe => handles.inspector.toggle_histogram(),
-        ShortcutAction::ToggleCrop
-        | ShortcutAction::ToggleZoom100
-        | ShortcutAction::RotateCcw
-        | ShortcutAction::RotateCw
-        | ShortcutAction::ToggleOriginal
-        | ShortcutAction::Undo
-        | ShortcutAction::Redo
-        | ShortcutAction::ToggleHistogram => {}
-        ShortcutAction::Export => {
-            super::workspace_actions::prompt_export_selected(handles, state);
-        }
-        ShortcutAction::Print => {
-            super::workspace_actions::prompt_print_active(handles, state);
-        }
-        ShortcutAction::PrintPdf => {
-            super::workspace_actions::prompt_print_pdf_active(handles, state);
-        }
-        ShortcutAction::SelectAll => {
-            state.borrow_mut().library.select_all();
-            handles.grid.refresh_all_bound();
-            refresh_chrome(handles, state);
-        }
-        ShortcutAction::OpenPhoto => prompt_open_photo(handles, state),
-        ShortcutAction::OpenFolder => prompt_open_folder(handles, state),
-        ShortcutAction::ViewGrid => switch_view_mode(ViewMode::Grid, handles, state),
-        ShortcutAction::ViewLoupe => switch_view_mode(ViewMode::Loupe, handles, state),
-        ShortcutAction::ToggleLibrarySidebar => {
-            handles.library_toggle.set_active(!handles.library_toggle.is_active());
-        }
-        ShortcutAction::CancelEscape => {
-            if handles.crop_toggle.is_active() {
-                handles.crop_toggle.set_active(false);
-            }
-        }
-        ShortcutAction::PrevPhoto => step_library_selection(GridDirection::Left, handles, state),
-        ShortcutAction::NextPhoto => step_library_selection(GridDirection::Right, handles, state),
-        ShortcutAction::MoveUp => step_library_selection(GridDirection::Up, handles, state),
-        ShortcutAction::MoveDown => step_library_selection(GridDirection::Down, handles, state),
-    }
 }
 
 pub(crate) fn switch_view_mode(
@@ -187,6 +122,11 @@ pub(crate) fn switch_view_mode(
             handles.window_title.set_subtitle(&sub);
         }
         refresh_chrome(handles, state);
+        match target {
+            ViewMode::Grid => handles.grid.scroll_grid_to_active_deferred(),
+            ViewMode::Loupe => handles.grid.scroll_filmstrip_to_active_deferred(),
+            ViewMode::Empty => {}
+        }
     }
 }
 
@@ -196,13 +136,24 @@ pub(crate) fn step_library_selection(
     state: &Rc<RefCell<DarkroomAppState>>,
 ) {
     let cols = handles.grid.estimated_columns();
-    let (next_path, in_loupe) = {
+    let (next_path, in_loupe, active_idx) = {
         let mut st = state.borrow_mut();
         let loupe = st.view_mode == ViewMode::Loupe;
         let next = st.library.move_selection(dir, cols, false);
-        (next, loupe)
+        let idx = st.library.active_visible_index();
+        (next, loupe, idx)
     };
     handles.grid.refresh_all_bound();
+    if let Some(idx) = active_idx {
+        if in_loupe {
+            handles.grid.scroll_filmstrip_to_index(idx);
+        } else {
+            handles.grid.scroll_grid_to_index(idx);
+            handles
+                .grid
+                .reconcile_viewport_thumbnails(ViewMode::Grid, true);
+        }
+    }
     if let Some(p) = next_path {
         if in_loupe {
             open_photo_async(PathBuf::from(p), false, ViewMode::Loupe, handles, state);
@@ -225,6 +176,9 @@ pub(crate) fn apply_batch_rating(
     {
         let mut st = state.borrow_mut();
         persist_batch_rating_db(st.db.as_ref(), &paths, rating);
+        for p in &paths {
+            st.photo_cache.update_cached_metadata(p, Some(rating), None, None);
+        }
         if let Some(ref mut photo) = st.active_photo {
             let active_s = photo.path.to_string_lossy().to_string();
             if paths.contains(&active_s) {
@@ -253,6 +207,9 @@ pub(crate) fn apply_batch_status(
     {
         let mut st = state.borrow_mut();
         persist_batch_status_db(st.db.as_ref(), &paths, status);
+        for p in &paths {
+            st.photo_cache.update_cached_metadata(p, None, Some(status), None);
+        }
         if let Some(ref mut photo) = st.active_photo {
             let active_s = photo.path.to_string_lossy().to_string();
             if paths.contains(&active_s) {
@@ -324,44 +281,6 @@ pub(crate) fn add_selected_to_album(
     );
 }
 
-fn rotate_active(delta: i32, handles: &Rc<UiHandles>, state: &Rc<RefCell<DarkroomAppState>>) {
-    let effects = {
-        let mut st = state.borrow_mut();
-        let mut next = st.session.edits.clone();
-        next.rotation = (next.rotation + delta).rem_euclid(360);
-        let label = if delta < 0 { "Rotate Left" } else { "Rotate Right" };
-        st.session.commit_edits(label, next)
-    };
-    let thumb_path = process_effects(state, &effects);
-    if let Some(p) = thumb_path {
-        handles.grid.refresh_tile_for_path(&p);
-    }
-    handles.viewport.queue_redraw();
-    refresh_chrome(handles, state);
-}
-
-pub(crate) fn apply_undo(handles: &Rc<UiHandles>, state: &Rc<RefCell<DarkroomAppState>>) {
-    let effects = state.borrow_mut().session.undo().unwrap_or_default();
-    let thumb_path = process_effects(state, &effects);
-    handles.inspector.sync_from_current();
-    if let Some(p) = thumb_path {
-        handles.grid.refresh_tile_for_path(&p);
-    }
-    handles.viewport.queue_redraw();
-    refresh_chrome(handles, state);
-}
-
-pub(crate) fn apply_redo(handles: &Rc<UiHandles>, state: &Rc<RefCell<DarkroomAppState>>) {
-    let effects = state.borrow_mut().session.redo().unwrap_or_default();
-    let thumb_path = process_effects(state, &effects);
-    handles.inspector.sync_from_current();
-    if let Some(p) = thumb_path {
-        handles.grid.refresh_tile_for_path(&p);
-    }
-    handles.viewport.queue_redraw();
-    refresh_chrome(handles, state);
-}
-
 pub(crate) fn process_effects(
     state: &Rc<RefCell<DarkroomAppState>>,
     effects: &[AppEffect],
@@ -395,6 +314,9 @@ pub(crate) fn process_effects(
             edited_update = Some((photo.path.to_string_lossy().to_string(), edited));
         }
         if let Some((path_str, edited)) = edited_update {
+            let edits_copy = st.session.edits.clone();
+            st.photo_cache
+                .update_cached_metadata(&path_str, None, None, Some(&edits_copy));
             st.library.set_photo_has_edits(&path_str, edited);
             if let Some(ref db) = st.db {
                 let _ = db.mark_photo_edited_state(&path_str, edited);
@@ -484,6 +406,7 @@ pub(crate) fn open_photo_async(
                     st.albums.clear();
                     st.smart_albums.clear();
                     st.thumbnails.clear();
+                    st.photo_cache.clear();
                     st.iptc_overrides.clear();
                     st.workspace_scope = if parent == st.main_library_path {
                         WorkspaceScope::MainLibrary
@@ -503,11 +426,17 @@ pub(crate) fn open_photo_async(
         }
     }
 
-    let req_id = {
+    let path_str = path.to_string_lossy().to_string();
+    let (req_id, cached_hit) = {
         let mut st = state.borrow_mut();
         st.load_request_id = st.load_request_id.wrapping_add(1);
-        st.load_request_id
+        (st.load_request_id, st.photo_cache.get(&path_str))
     };
+
+    if let Some(photo) = cached_hit {
+        apply_loaded_photo(photo, target_view, handles, state);
+        return;
+    }
 
     handles.window_title.set_subtitle("Decoding negative...");
     let hw_done = Rc::downgrade(handles);
@@ -548,17 +477,29 @@ fn apply_loaded_photo(
         st.viewport.zoom_to_fit();
         st.library.select_single(&path_str);
         st.view_mode = target_view;
+        st.photo_cache.put(photo.clone());
         st.active_photo = Some(photo);
+
+        let mut neighbors = Vec::new();
+        if let Some(idx) = st.library.active_visible_index() {
+            let vis = st.library.visible_paths();
+            for offset in [1isize, -1, 2, -2] {
+                let target = idx as isize + offset;
+                if target >= 0 && (target as usize) < vis.len() {
+                    neighbors.push(vis[target as usize].clone());
+                }
+            }
+        }
+        st.photo_cache.prefetch_paths(&neighbors);
     }
     handles.window_title.set_subtitle(&subtitle);
     handles.inspector.sync_from_current();
     handles.viewport.load_photo_into_gpu();
-    let active_idx = state.borrow().library.active_visible_index();
-    if let Some(idx) = active_idx {
-        handles.grid.scroll_filmstrip_to_index(idx);
-    }
     handles.grid.refresh_all_bound();
     refresh_chrome(handles, state);
+    if target_view == ViewMode::Loupe {
+        handles.grid.scroll_filmstrip_to_active_deferred();
+    }
 }
 
 pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<DarkroomAppState>>) {

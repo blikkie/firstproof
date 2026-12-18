@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 static XMP_IO_LOCK: Mutex<()> = Mutex::new(());
 static XMP_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -31,7 +31,7 @@ pub struct LoadedPhoto {
     pub width: u32,
     pub height: u32,
     pub is_linear_raw: bool,
-    pub pixels: PhotoPixels,
+    pub pixels: Arc<PhotoPixels>,
     pub edits: EditSettings,
     pub as_shot_temperature: f32,
     pub as_shot_tint: f32,
@@ -263,7 +263,7 @@ pub fn decode_photo_from_path(path: &Path) -> Result<LoadedPhoto, String> {
         width,
         height,
         is_linear_raw,
-        pixels,
+        pixels: Arc::new(pixels),
         edits,
         as_shot_temperature: as_shot_temp,
         as_shot_tint,

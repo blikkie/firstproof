@@ -13,11 +13,13 @@ pub enum ShortcutAction {
     ToggleOriginal,
     Undo,
     Redo,
+    ResetAllEdits,
     SelectAll,
     OpenPhoto,
     OpenFolder,
     ViewGrid,
     ViewLoupe,
+    ConfirmEnter,
     ToggleLibrarySidebar,
     ToggleHistogram,
     Export,
@@ -30,56 +32,107 @@ pub enum ShortcutAction {
     MoveDown,
 }
 
-/// Checks whether keyboard focus is currently inside a text input widget so single-key
-/// darkroom shortcuts (`1`..`5`, `P`/`X`/`U`, `C`, `Z`, `[`, `]`, `\`, `G`, `E`, `L`)
-/// never hijack typing inside SearchEntry or Album name fields.
-pub fn is_text_input_focused(window: &impl IsA<gtk4::Window>) -> bool {
+/// Keyboard focus context used to keep capture-phase shortcuts from hijacking text inputs,
+/// open popovers, or focused interactive buttons/rows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FocusContext {
+    pub text_input: bool,
+    pub popover_open: bool,
+    pub interactive_control: bool,
+}
+
+/// Inspects the focused widget ancestry inside `window`.
+pub fn inspect_focus_context(window: &impl IsA<gtk4::Window>) -> FocusContext {
+    let mut ctx = FocusContext::default();
     let Some(mut widget) = RootExt::focus(window.as_ref()) else {
-        return false;
+        return ctx;
     };
     loop {
-        if widget.is::<gtk4::Editable>() || widget.is::<gtk4::TextView>() {
-            return true;
+        if widget.is::<gtk4::Editable>()
+            || widget.is::<gtk4::TextView>()
+            || widget.is::<gtk4::SearchEntry>()
+        {
+            ctx.text_input = true;
+        }
+        if widget.is::<gtk4::Popover>() {
+            ctx.popover_open = true;
+        }
+        if widget.is::<gtk4::Button>()
+            || widget.is::<gtk4::ToggleButton>()
+            || widget.is::<gtk4::MenuButton>()
+            || widget.is::<libadwaita::SplitButton>()
+            || widget.is::<gtk4::CheckButton>()
+            || widget.is::<gtk4::Switch>()
+            || widget.is::<gtk4::DropDown>()
+            || widget.is::<gtk4::ListBoxRow>()
+        {
+            ctx.interactive_control = true;
         }
         let Some(parent) = widget.parent() else {
-            return false;
+            return ctx;
         };
-        if parent.is::<gtk4::SearchEntry>() || parent.is::<gtk4::Editable>() {
-            return true;
-        }
         widget = parent;
     }
 }
 
-/// Maps a GDK key event cleanly to a `ShortcutAction`, shielding single-key shortcuts when typing.
+/// Checks whether keyboard focus is currently inside a text input widget so single-key
+/// darkroom shortcuts (`1`..`5`, `P`/`X`/`U`, `C`, `Z`, `[`, `]`, `\`, `G`, `E`, `L`)
+/// never hijack typing inside SearchEntry or Album name fields.
+pub fn is_text_input_focused(window: &impl IsA<gtk4::Window>) -> bool {
+    inspect_focus_context(window).text_input
+}
+
+/// Maps a GDK key event cleanly to a `ShortcutAction`, respecting text inputs, popovers, and buttons.
 pub fn classify_shortcut(
     key: gdk::Key,
     mods: gdk::ModifierType,
     text_input_focused: bool,
 ) -> Option<ShortcutAction> {
+    classify_shortcut_with_focus(
+        key,
+        mods,
+        FocusContext {
+            text_input: text_input_focused,
+            ..Default::default()
+        },
+    )
+}
+
+/// Maps a GDK key event using full window `FocusContext`.
+pub fn classify_shortcut_with_focus(
+    key: gdk::Key,
+    mods: gdk::ModifierType,
+    focus: FocusContext,
+) -> Option<ShortcutAction> {
     let ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
     let shift = mods.contains(gdk::ModifierType::SHIFT_MASK);
     let alt = mods.contains(gdk::ModifierType::ALT_MASK);
+    let super_mod = mods.contains(gdk::ModifierType::SUPER_MASK);
 
     if ctrl && !alt {
         return match key {
             gdk::Key::o | gdk::Key::O if shift => Some(ShortcutAction::OpenFolder),
             gdk::Key::o | gdk::Key::O => Some(ShortcutAction::OpenPhoto),
-            gdk::Key::e | gdk::Key::E if !text_input_focused => Some(ShortcutAction::Export),
-            gdk::Key::p | gdk::Key::P if shift && !text_input_focused => {
+            gdk::Key::e | gdk::Key::E if !focus.text_input => Some(ShortcutAction::Export),
+            gdk::Key::p | gdk::Key::P if shift && !focus.text_input => {
                 Some(ShortcutAction::PrintPdf)
             }
-            gdk::Key::p | gdk::Key::P if !text_input_focused => Some(ShortcutAction::Print),
-            _ if text_input_focused => None,
+            gdk::Key::p | gdk::Key::P if !focus.text_input => Some(ShortcutAction::Print),
+            _ if focus.text_input => None,
             gdk::Key::z | gdk::Key::Z if shift => Some(ShortcutAction::Redo),
             gdk::Key::z | gdk::Key::Z => Some(ShortcutAction::Undo),
+            gdk::Key::r | gdk::Key::R if shift => Some(ShortcutAction::ResetAllEdits),
             gdk::Key::y | gdk::Key::Y => Some(ShortcutAction::Redo),
             gdk::Key::a | gdk::Key::A => Some(ShortcutAction::SelectAll),
             _ => None,
         };
     }
 
-    if text_input_focused || alt || mods.contains(gdk::ModifierType::SUPER_MASK) {
+    if !alt && !super_mod && key == gdk::Key::Escape {
+        return (!focus.popover_open).then_some(ShortcutAction::CancelEscape);
+    }
+
+    if focus.text_input || focus.popover_open || alt || super_mod {
         return None;
     }
 
@@ -96,8 +149,9 @@ pub fn classify_shortcut(
         gdk::Key::c | gdk::Key::C => Some(ShortcutAction::ToggleCrop),
         gdk::Key::z | gdk::Key::Z => Some(ShortcutAction::ToggleZoom100),
         gdk::Key::g | gdk::Key::G => Some(ShortcutAction::ViewGrid),
-        gdk::Key::e | gdk::Key::E | gdk::Key::Return | gdk::Key::KP_Enter => {
-            Some(ShortcutAction::ViewLoupe)
+        gdk::Key::e | gdk::Key::E => Some(ShortcutAction::ViewLoupe),
+        gdk::Key::Return | gdk::Key::KP_Enter if !focus.interactive_control => {
+            Some(ShortcutAction::ConfirmEnter)
         }
         gdk::Key::l | gdk::Key::L => Some(ShortcutAction::ToggleLibrarySidebar),
         gdk::Key::h | gdk::Key::H => Some(ShortcutAction::ToggleHistogram),
@@ -222,6 +276,47 @@ mod tests {
         );
         assert_eq!(
             classify_shortcut(gdk::Key::e, gdk::ModifierType::CONTROL_MASK, true),
+            None
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::Return, none, false),
+            Some(ShortcutAction::ConfirmEnter)
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::Escape, none, false),
+            Some(ShortcutAction::CancelEscape)
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::Escape, none, true),
+            Some(ShortcutAction::CancelEscape)
+        );
+        assert_eq!(
+            classify_shortcut(
+                gdk::Key::r,
+                gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK,
+                false
+            ),
+            Some(ShortcutAction::ResetAllEdits)
+        );
+        // Focused buttons/sidebar rows keep Return; open popovers keep Escape & single keys.
+        let button_focus = FocusContext {
+            interactive_control: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            classify_shortcut_with_focus(gdk::Key::Return, none, button_focus),
+            None
+        );
+        let popover_focus = FocusContext {
+            popover_open: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            classify_shortcut_with_focus(gdk::Key::Escape, none, popover_focus),
+            None
+        );
+        assert_eq!(
+            classify_shortcut_with_focus(gdk::Key::Return, none, popover_focus),
             None
         );
     }

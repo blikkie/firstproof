@@ -12,11 +12,13 @@ use firstproof_engine::EditSettings;
 use crate::color_mgmt::LinuxColorProfileState;
 use crate::devices::DetectedDevice;
 use crate::io::LoadedPhoto;
+use crate::photo_cache::PhotoPreloadCache;
 use crate::platform::LinuxPlatformHost;
 use crate::renderer::GlDarkroomRenderer;
 use crate::thumbnails::ThumbnailManager;
 use crate::widgets::MetadataEditPayload;
 use crate::workspace::{load_workspace_preferences, resolve_main_library_dir};
+use firstproof_app_core::PlatformHost;
 
 /// Primary workspace view mode inside `stage_stack`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,6 +50,7 @@ pub struct DarkroomAppState {
     pub phys_width: i32,
     pub phys_height: i32,
     pub thumbnails: ThumbnailManager,
+    pub photo_cache: PhotoPreloadCache,
     pub workspace_prefs: WorkspacePreferences,
     pub workspace_scope: WorkspaceScope,
     pub main_library_path: PathBuf,
@@ -68,6 +71,7 @@ impl DarkroomAppState {
             hide_derivatives: workspace_prefs.hide_derivatives,
             ..LibraryFilter::default()
         });
+        let thumb_cache_dir = PathBuf::from(&host.storage_paths().cache_dir).join("thumbnails");
         Self {
             session: DarkroomSession::new(),
             viewport: ViewportController::new(),
@@ -88,7 +92,8 @@ impl DarkroomAppState {
             pending_gpu_upload: false,
             phys_width: 1,
             phys_height: 1,
-            thumbnails: ThumbnailManager::new(360),
+            thumbnails: ThumbnailManager::with_disk_cache(360, thumb_cache_dir),
+            photo_cache: PhotoPreloadCache::default(),
             workspace_prefs,
             workspace_scope,
             main_library_path,
