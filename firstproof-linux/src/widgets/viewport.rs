@@ -95,6 +95,8 @@ impl ViewportWidget {
                     .set_display_color_info(color_state.display_color_info.clone());
                 st.color_state = color_state;
                 st.renderer = Some(renderer);
+                st.last_uploaded_curves = None;
+                st.last_uploaded_lut = None;
                 st.pending_gpu_upload = true;
             }
             refresh_realize();
@@ -143,6 +145,36 @@ impl ViewportWidget {
                 }
                 st.last_uploaded_curves = Some(st.session.edits.clone());
             }
+
+            let target_lut = st.session.edits.lut_name.clone();
+            let cached_name = st.last_uploaded_lut.as_ref().map(|(n, _)| n.as_str());
+            if cached_name != target_lut.as_deref() {
+                let uploaded_size = if let Some(ref r) = st.renderer {
+                    match target_lut.as_deref() {
+                        Some(name) if !name.is_empty() => {
+                            if let Ok(cube) = firstproof_core::lut::load_global_or_cube_lut(name) {
+                                r.upload_lut3d(cube.size as u32, &cube.data);
+                                cube.size as f32
+                            } else {
+                                r.clear_lut3d();
+                                0.0
+                            }
+                        }
+                        _ => {
+                            r.clear_lut3d();
+                            0.0
+                        }
+                    }
+                } else {
+                    0.0
+                };
+                st.last_uploaded_lut = target_lut.map(|name| (name, uploaded_size));
+            }
+            let lut_size = st
+                .last_uploaded_lut
+                .as_ref()
+                .map(|(_, sz)| *sz)
+                .unwrap_or(0.0);
 
             let logical_w = area.width().max(1) as f64;
             let logical_h = area.height().max(1) as f64;
@@ -196,7 +228,7 @@ impl ViewportWidget {
                 is_crop_active,
                 false,
                 lens_coeffs,
-                0.0,
+                lut_size,
             );
             if let Some(ref r) = st.renderer {
                 if r.has_display_icc_lut() && !st.session.is_showing_original {

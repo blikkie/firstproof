@@ -359,6 +359,45 @@ impl GlDarkroomRenderer {
         self.has_display_icc_lut = false;
     }
 
+    /// Uploads a creative 3D `.cube` LUT (`data` in red-fastest order) to texture unit 1 as `GL_RGBA16F`.
+    pub fn upload_lut3d(&self, size: u32, data: &[[f32; 3]]) {
+        let expected = (size as usize).saturating_pow(3);
+        if size < 2 || data.len() != expected {
+            return;
+        }
+        let mut f16_bytes = Vec::with_capacity(expected * 8);
+        let one_f16 = f32_to_f16(1.0).to_le_bytes();
+        for &[r, g, b] in data {
+            f16_bytes.extend_from_slice(&f32_to_f16(r).to_le_bytes());
+            f16_bytes.extend_from_slice(&f32_to_f16(g).to_le_bytes());
+            f16_bytes.extend_from_slice(&f32_to_f16(b).to_le_bytes());
+            f16_bytes.extend_from_slice(&one_f16);
+        }
+        unsafe {
+            self.gl.active_texture(glow::TEXTURE1);
+            self.gl.bind_texture(glow::TEXTURE_3D, Some(self.lut3d_tex));
+            self.gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 2);
+            self.gl.tex_image_3d(
+                glow::TEXTURE_3D,
+                0,
+                glow::RGBA16F as i32,
+                size as i32,
+                size as i32,
+                size as i32,
+                0,
+                glow::RGBA,
+                glow::HALF_FLOAT,
+                glow::PixelUnpackData::Slice(Some(&f16_bytes)),
+            );
+        }
+    }
+
+    pub fn clear_lut3d(&self) {
+        unsafe {
+            upload_identity_3d_lut(&self.gl, self.lut3d_tex, glow::TEXTURE1);
+        }
+    }
+
     /// Draws one darkroom frame into the currently bound framebuffer (`GtkGLArea` or offscreen FBO).
     pub fn render(
         &self,

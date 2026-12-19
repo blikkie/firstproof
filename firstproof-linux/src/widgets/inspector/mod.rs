@@ -14,8 +14,10 @@ use self::controls::{
 };
 pub use self::controls::{compute_auto_tone_for_photo, compute_auto_wb_for_photo, SliderRow};
 use super::color_wheels::SplitToningWidget;
+use super::emulsion_panel::EmulsionPanel;
 use super::histogram::EvHistogramWidget;
 use super::history_panel::{HistoryPanel, HistoryPanelCallbacks};
+use super::lut_picker::LutPickerWidget;
 use super::photo_header_card::{PhotoHeaderCard, PhotoHeaderData};
 use super::tone_curve::ToneCurveWidget;
 use crate::state::DarkroomAppState;
@@ -40,8 +42,10 @@ pub struct InspectorPanel {
     lens_tca_switch: gtk4::Switch,
     lens_vignetting_switch: gtk4::Switch,
     histogram: Rc<EvHistogramWidget>,
+    lut_picker: Rc<LutPickerWidget>,
     tone_curve: Rc<ToneCurveWidget>,
     split_toning: Rc<SplitToningWidget>,
+    emulsion_panel: Rc<EmulsionPanel>,
     history: Rc<HistoryPanel>,
     is_syncing: Rc<Cell<bool>>,
     state: Rc<RefCell<DarkroomAppState>>,
@@ -272,19 +276,9 @@ impl InspectorPanel {
         optics_box.append(&lens_attr);
 
         // --- TAB 3: EMULSION ---
-        append_section_heading(&emulsion_box, "EMULSION & PRINT");
-        for spec in all_specs
-            .iter()
-            .filter(|s| s.category == SliderCategory::Emulsion)
-        {
-            rows.push(build_slider_row(
-                &emulsion_box,
-                spec,
-                &is_syncing,
-                &state,
-                &callbacks,
-            ));
-        }
+        let emulsion_panel = EmulsionPanel::build(&emulsion_box, Rc::clone(&state), &callbacks);
+        emulsion_box.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
+        let lut_picker = LutPickerWidget::build(&emulsion_box, Rc::clone(&state), &callbacks);
 
         // --- TAB 4: DETAIL ---
         append_section_heading(&detail_box, "DETAIL & SHARPENING");
@@ -331,8 +325,10 @@ impl InspectorPanel {
             lens_tca_switch: lens_tca_switch.clone(),
             lens_vignetting_switch: lens_vignetting_switch.clone(),
             histogram,
+            lut_picker,
             tone_curve,
             split_toning,
+            emulsion_panel,
             history,
             is_syncing: Rc::clone(&is_syncing),
             state,
@@ -610,8 +606,10 @@ impl InspectorPanel {
             self.lens_caps_label.set_visible(false);
         }
         self.is_syncing.set(false);
+        self.lut_picker.sync_from_current();
         self.tone_curve.queue_redraw();
         self.split_toning.sync_from_current();
+        self.emulsion_panel.sync_from_current();
         self.histogram.refresh();
         self.history.refresh();
     }

@@ -148,7 +148,7 @@
     - `[ ]` 26.5.5d Wave 5E-4: Sidebar, Albums, Smart Albums, Context Menus & Grid/Filmstrip parity (Cameras `"Show all..."`, composable filters, 10-field Smart Album editor + autocomplete, album rename/remove/drag-to-album, right-click context menus + Reveal in File Manager, Bulk Selection `Space`, scroll anchoring, Filmstrip multi-select, external drag-and-drop)
   - `[ ]` 26.5.6 Wave 5F: Full `FirstProofApp` vs. `firstproof-linux` parity closure (chunked from 6-domain audit)
     - `[x]` 26.5.6a Wave 5F-1: Audit bug sweep (10 defects) & canonical Loupe ergonomics (HiDPI `200%` / non-Retina `100%` double-click zoom, scroll-wheel pan, press-and-hold `\` Original banner, zoom/grid shortcuts)
-    - `[ ]` 26.5.6b Wave 5F-2: Emulsion & Darkroom Print Media mode pickers (all 6 pickers + calibrated grain defaults) & 3D `.cube` LUT library + GL upload
+    - `[x]` 26.5.6b Wave 5F-2: Emulsion & Darkroom Print Media mode pickers (all 6 pickers + calibrated grain defaults) & 3D `.cube` LUT library + GL upload
     - `[ ]` 26.5.6c Wave 5F-3: Stage 2B full-res RAW demosaic, Soft Proofing & Gamut Warning (`Ctrl+Y`/`Ctrl+Shift+Y`), WB presets & Eyedropper, Clipping Overlay (`J`) + interactive Histogram, and slider/curve ergonomics
     - `[ ]` 26.5.6d Wave 5F-4: Loupe left-sidebar `MetadataSidebarView`, 400ms debounced IPTC auto-save + multiline Description + Date Taken + GPS map launch, per-photo & catalog Undo persistence, and Copy/Paste Edits
     - `[ ]` 26.5.6e Wave 5F-5: `ImportSheet` (`Ctrl+Shift+I`) + Camera Card banner, Export Portable Package (`Ctrl+Shift+E`), Archival DNG Conversion, Cull Duplicates, non-blocking Batch Export + Custom size, `Adw.PreferencesDialog` (`Ctrl+,`), Primary Menu / About / `F11`, window geometry & shutdown flush

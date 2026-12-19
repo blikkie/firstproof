@@ -40,7 +40,7 @@ pub fn compute_auto_wb_for_photo(photo: &LoadedPhoto) -> (f32, f32) {
     (temp, tint)
 }
 
-pub(super) fn append_section_heading(parent: &gtk4::Box, heading: &str) {
+pub fn append_section_heading(parent: &gtk4::Box, heading: &str) {
     let title = gtk4::Label::new(Some(heading));
     title.set_xalign(0.0);
     title.add_css_class("inspector-section-title");
@@ -165,7 +165,7 @@ pub fn schedule_scale_keyboard_commit(
     *pending_timer.borrow_mut() = Some(src);
 }
 
-pub(super) fn build_slider_row(
+pub fn build_slider_row(
     container: &gtk4::Box,
     spec: &SliderSpec,
     is_syncing: &Rc<Cell<bool>>,
