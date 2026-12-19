@@ -9,8 +9,9 @@ use gtk4::glib;
 use gtk4::prelude::*;
 
 use self::controls::{
-    append_section_heading, build_slider_row, build_switch_row, build_tone_header, build_wb_header,
-    is_split_toning_id, is_wb_id, wire_geometry_actions, WB_PRESETS,
+    append_section_heading, build_section_header_with_reset, build_slider_row, build_switch_row,
+    build_tone_header, build_wb_header, is_split_toning_id, is_wb_id, summarize_lens_status,
+    wire_geometry_actions, wire_section_reset, WB_PRESETS,
 };
 pub use self::controls::{
     compute_auto_tone_for_photo, compute_auto_wb_for_photo, sample_photo_wb_at_uv, SliderRow,
@@ -21,6 +22,7 @@ use super::histogram::EvHistogramWidget;
 use super::history_panel::{HistoryPanel, HistoryPanelCallbacks};
 use super::lut_picker::LutPickerWidget;
 use super::photo_header_card::{PhotoHeaderCard, PhotoHeaderData};
+use super::soft_proof_panel::SoftProofPanel;
 use super::tone_curve::ToneCurveWidget;
 use crate::state::DarkroomAppState;
 
@@ -50,6 +52,7 @@ pub struct InspectorPanel {
     tone_curve: Rc<ToneCurveWidget>,
     split_toning: Rc<SplitToningWidget>,
     emulsion_panel: Rc<EmulsionPanel>,
+    soft_proof: Rc<SoftProofPanel>,
     history: Rc<HistoryPanel>,
     is_syncing: Rc<Cell<bool>>,
     state: Rc<RefCell<DarkroomAppState>>,
@@ -225,7 +228,11 @@ impl InspectorPanel {
         );
 
         optics_box.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
-        append_section_heading(&optics_box, "PERSPECTIVE & STRAIGHTEN");
+        let (persp_hdr, reset_geom_btn) = build_section_header_with_reset(
+            "PERSPECTIVE & STRAIGHTEN",
+            "Reset Perspective & Straighten",
+        );
+        optics_box.append(&persp_hdr);
         for spec in all_specs
             .iter()
             .filter(|s| s.category == SliderCategory::OpticsGeometry)
@@ -265,9 +272,13 @@ impl InspectorPanel {
         let emulsion_panel = EmulsionPanel::build(&emulsion_box, Rc::clone(&state), &callbacks);
         emulsion_box.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
         let lut_picker = LutPickerWidget::build(&emulsion_box, Rc::clone(&state), &callbacks);
+        emulsion_box.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
+        let soft_proof = SoftProofPanel::build(&emulsion_box, Rc::clone(&state), &callbacks);
 
         // --- TAB 4: DETAIL ---
-        append_section_heading(&detail_box, "DETAIL & SHARPENING");
+        let (detail_hdr, reset_detail_btn) =
+            build_section_header_with_reset("DETAIL & SHARPENING", "Reset Detail & Sharpening");
+        detail_box.append(&detail_hdr);
         for spec in all_specs
             .iter()
             .filter(|s| s.category == SliderCategory::Detail)
@@ -317,12 +328,31 @@ impl InspectorPanel {
             tone_curve,
             split_toning,
             emulsion_panel,
+            soft_proof,
             history,
             is_syncing: Rc::clone(&is_syncing),
             state,
             callbacks,
         });
         *sync_cell.borrow_mut() = Some(Rc::downgrade(&panel));
+        let pw_rg = Rc::downgrade(&panel);
+        wire_section_reset(
+            &reset_geom_btn,
+            &panel.state,
+            &panel.callbacks,
+            Rc::new(move || { if let Some(p) = pw_rg.upgrade() { p.sync_from_current(); } }),
+            "Reset Geometry",
+            |e| { let d = EditSettings::default(); e.perspective_vertical = d.perspective_vertical; e.perspective_horizontal = d.perspective_horizontal; e.crop_angle = d.crop_angle; e.crop_constrain = d.crop_constrain; },
+        );
+        let pw_rd = Rc::downgrade(&panel);
+        wire_section_reset(
+            &reset_detail_btn,
+            &panel.state,
+            &panel.callbacks,
+            Rc::new(move || { if let Some(p) = pw_rd.upgrade() { p.sync_from_current(); } }),
+            "Reset Detail",
+            |e| { let d = EditSettings::default(); e.sharpening_amount = d.sharpening_amount; e.sharpening_radius = d.sharpening_radius; e.sharpening_masking = d.sharpening_masking; e.noise_reduction = d.noise_reduction; e.defringe_amount = d.defringe_amount; },
+        );
 
         let pw_ra = Rc::downgrade(&panel);
         reset_all_btn.connect_clicked(move |_| {
@@ -527,6 +557,14 @@ impl InspectorPanel {
         self.commit_panel_effects(effects);
     }
 
+    pub fn set_soft_proof_enabled(&self, enabled: bool) {
+        self.soft_proof.set_soft_proof_enabled(enabled);
+    }
+
+    pub fn set_gamut_warning_enabled(&self, enabled: bool) {
+        self.soft_proof.set_gamut_warning_enabled(enabled);
+    }
+
     fn reset_all_edits(&self) {
         let effects = {
             let mut st = self.state.borrow_mut();
@@ -585,45 +623,7 @@ impl InspectorPanel {
                 wb_idx,
                 eye_active,
             );
-            let lens_status = st
-                .active_photo
-                .as_ref()
-                .and_then(|p| p.lens_coefficients.as_ref())
-                .and_then(|c| c.matched_model.as_deref())
-                .map(|m| format!("Profile: {m}"))
-                .unwrap_or_else(|| {
-                    let detected_lens = st
-                        .active_photo
-                        .as_ref()
-                        .and_then(|p| p.exif.lens_model.as_deref())
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty());
-                    match detected_lens {
-                        Some(lens) => format!("{lens} \u{2014} No Lensfun profile"),
-                        None => "No Lensfun profile found".to_string(),
-                    }
-                });
-            let lens_caps = st
-                .active_photo
-                .as_ref()
-                .and_then(|p| p.lens_coefficients.as_ref())
-                .map(|c| (c.has_distortion, c.has_tca, c.has_vignetting))
-                .unwrap_or((false, false, false));
-            let lens_caps_text = st
-                .active_photo
-                .as_ref()
-                .and_then(|p| p.lens_coefficients.as_ref())
-                .and_then(|c| {
-                    c.matched_model.as_ref()?;
-                    let dist = if c.has_distortion {
-                        c.distortion_model.to_uppercase()
-                    } else {
-                        "None".to_string()
-                    };
-                    let tca = if c.has_tca { "Calibrated" } else { "Uncalibrated" };
-                    let vig = if c.has_vignetting { "Calibrated" } else { "Uncalibrated" };
-                    Some(format!("Distortion: {dist} · TCA: {tca} · Vignetting: {vig}"))
-                });
+            let lens_status = summarize_lens_status(st.active_photo.as_ref());
             let active_path = st
                 .active_photo
                 .as_ref()
@@ -641,7 +641,7 @@ impl InspectorPanel {
             (
                 values,
                 flags,
-                (lens_status, lens_caps, lens_caps_text),
+                lens_status,
                 active_path,
                 (should_update_header, header),
             )

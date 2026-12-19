@@ -259,6 +259,57 @@ pub fn scan_supported_photos_in_dir(dir: &Path, recursive: bool) -> Result<Vec<P
     Ok(photos)
 }
 
+/// Stage 2B RAW refinement: full-resolution Linear Rec.2020 demosaic, box-downsampled to at most
+/// `max_edge` pixels on the longest side so Loupe zoom stays sharp without bloating GPU RAM.
+pub fn decode_raw_stage2b_f16(path: &Path, max_edge: u32) -> Result<(u32, u32, PhotoPixels), String> {
+    let frame = RawlerDecoder.decode(path)?;
+    let (full, fw, fh) = frame.to_full_demosaiced_linear_f16();
+    let cap = max_edge.max(256);
+    if fw.max(fh) <= cap {
+        return Ok((fw, fh, PhotoPixels::RawF16(full)));
+    }
+    let scale = cap as f32 / fw.max(fh) as f32;
+    let tw = ((fw as f32 * scale).round() as u32).max(1);
+    let th = ((fh as f32 * scale).round() as u32).max(1);
+    let out = downsample_rgba16f_linear(&full, fw as usize, fh as usize, tw as usize, th as usize);
+    Ok((tw, th, PhotoPixels::RawF16(out)))
+}
+
+fn downsample_rgba16f_linear(src: &[u16], sw: usize, sh: usize, dw: usize, dh: usize) -> Vec<u16> {
+    let mut dst = vec![0u16; dw * dh * 4];
+    for dy in 0..dh {
+        let y0 = (dy * sh) / dh;
+        let y1 = (((dy + 1) * sh) / dh).max(y0 + 1).min(sh);
+        for dx in 0..dw {
+            let x0 = (dx * sw) / dw;
+            let x1 = (((dx + 1) * sw) / dw).max(x0 + 1).min(sw);
+            let mut sum = [0.0f32; 4];
+            let mut count = 0.0f32;
+            for sy in y0..y1 {
+                for sx in x0..x1 {
+                    let base = (sy * sw + sx) * 4;
+                    if base + 3 < src.len() {
+                        sum[0] += firstproof_engine::f16_to_f32(src[base]);
+                        sum[1] += firstproof_engine::f16_to_f32(src[base + 1]);
+                        sum[2] += firstproof_engine::f16_to_f32(src[base + 2]);
+                        sum[3] += firstproof_engine::f16_to_f32(src[base + 3]);
+                        count += 1.0;
+                    }
+                }
+            }
+            let out_base = (dy * dw + dx) * 4;
+            if count > 0.0 {
+                let inv = 1.0 / count;
+                dst[out_base] = f32_to_f16(sum[0] * inv);
+                dst[out_base + 1] = f32_to_f16(sum[1] * inv);
+                dst[out_base + 2] = f32_to_f16(sum[2] * inv);
+                dst[out_base + 3] = f32_to_f16(sum[3] * inv);
+            }
+        }
+    }
+    dst
+}
+
 /// Decodes a RAW negative (via fast 2x2 Bayer box binning in Linear Rec.2020) or raster photo,
 /// hydrating any adjacent `.xmp` sidecar without flashing embedded camera JPEGs.
 pub fn decode_photo_from_path(path: &Path) -> Result<LoadedPhoto, String> {

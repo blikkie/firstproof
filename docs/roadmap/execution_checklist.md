@@ -150,7 +150,7 @@
     - `[x]` 26.5.6a Wave 5F-1: Audit bug sweep (10 defects) & canonical Loupe ergonomics (HiDPI `200%` / non-Retina `100%` double-click zoom, scroll-wheel pan, press-and-hold `\` Original banner, zoom/grid shortcuts)
     - `[x]` 26.5.6b Wave 5F-2: Emulsion & Darkroom Print Media mode pickers (all 6 pickers + calibrated grain defaults) & 3D `.cube` LUT library + GL upload
     - `[x]` 26.5.6c1 Wave 5F-3a: WB illuminant presets + viewport WB Eyedropper, Clipping Overlay (`J`) + interactive Histogram badges/hairline/Zone footer, `Esc` scrub/eyedropper cancel, and Tone Curve endpoint reset
-    - `[ ]` 26.5.6c2 Wave 5F-3b: Stage 2B full-res RAW demosaic + 2560px intermediate cache, Soft Proofing & Gamut Warning (`Ctrl+Y`/`Ctrl+Shift+Y`), slider `Shift`/detent polish, Tone Curve `In/Out` readout, and Optics/Detail quick buttons
+    - `[x]` 26.5.6c2 Wave 5F-3b: Stage 2B full-res RAW demosaic + 2560px intermediate cache, Soft Proofing & Gamut Warning (`Ctrl+Y`/`Ctrl+Shift+Y`), slider `Shift`/detent polish, Tone Curve `In/Out` readout, and Optics/Detail quick buttons
     - `[ ]` 26.5.6d Wave 5F-4: Loupe left-sidebar `MetadataSidebarView`, 400ms debounced IPTC auto-save + multiline Description + Date Taken + GPS map launch, per-photo & catalog Undo persistence, and Copy/Paste Edits
     - `[ ]` 26.5.6e Wave 5F-5: `ImportSheet` (`Ctrl+Shift+I`) + Camera Card banner, Export Portable Package (`Ctrl+Shift+E`), Archival DNG Conversion, Cull Duplicates, non-blocking Batch Export + Custom size, `Adw.PreferencesDialog` (`Ctrl+,`), Primary Menu / About / `F11`, window geometry & shutdown flush
     - `[ ]` 26.5.6f Wave 5F-6: Linux Debug IPC Unix socket server (`firstproof-debug.sock`) for `tools/mcp/firstproof_mcp.py` & `firstproof-cli --socket` parity

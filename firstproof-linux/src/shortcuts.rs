@@ -28,6 +28,8 @@ pub enum ShortcutAction {
     ToggleLibrarySidebar,
     ToggleHistogram,
     ToggleClippingOverlay,
+    ToggleSoftProof,
+    ToggleGamutWarning,
     Export,
     Print,
     PrintPdf,
@@ -129,6 +131,8 @@ pub fn classify_shortcut_with_focus(
             gdk::Key::z | gdk::Key::Z => Some(ShortcutAction::Undo),
             gdk::Key::r | gdk::Key::R if shift => Some(ShortcutAction::ResetAllEdits),
             gdk::Key::u | gdk::Key::U if !shift => Some(ShortcutAction::AutoTone),
+            gdk::Key::y | gdk::Key::Y if shift => Some(ShortcutAction::ToggleGamutWarning),
+            gdk::Key::y | gdk::Key::Y => Some(ShortcutAction::ToggleSoftProof),
             gdk::Key::a | gdk::Key::A => Some(ShortcutAction::SelectAll),
             gdk::Key::d | gdk::Key::D => Some(ShortcutAction::DeselectAll),
             gdk::Key::_0 | gdk::Key::KP_0 => Some(ShortcutAction::ZoomFit),
@@ -269,7 +273,7 @@ mod tests {
         );
         assert_eq!(
             classify_shortcut(gdk::Key::y, gdk::ModifierType::CONTROL_MASK, false),
-            None
+            Some(ShortcutAction::ToggleSoftProof)
         );
         assert_eq!(
             classify_shortcut(gdk::Key::l, none, false),
@@ -346,6 +350,18 @@ mod tests {
         assert_eq!(
             classify_shortcut(gdk::Key::u, gdk::ModifierType::CONTROL_MASK, true),
             None
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::y, gdk::ModifierType::CONTROL_MASK, false),
+            Some(ShortcutAction::ToggleSoftProof)
+        );
+        assert_eq!(
+            classify_shortcut(
+                gdk::Key::y,
+                gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK,
+                false
+            ),
+            Some(ShortcutAction::ToggleGamutWarning)
         );
         // Focused buttons/sidebar rows keep Return; open popovers keep Escape & single keys.
         let button_focus = FocusContext {

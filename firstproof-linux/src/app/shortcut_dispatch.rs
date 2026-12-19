@@ -148,6 +148,14 @@ pub(crate) fn handle_shortcut(
             handles.viewport.queue_redraw();
             handles.inspector.refresh_histogram();
         }
+        ShortcutAction::ToggleSoftProof if is_loupe => {
+            let next = !state.borrow().soft_proof_enabled;
+            handles.inspector.set_soft_proof_enabled(next);
+        }
+        ShortcutAction::ToggleGamutWarning if is_loupe => {
+            let next = !state.borrow().gamut_warning_enabled;
+            handles.inspector.set_gamut_warning_enabled(next);
+        }
         ShortcutAction::ToggleCrop
         | ShortcutAction::ToggleZoom100
         | ShortcutAction::ZoomFit
@@ -161,7 +169,9 @@ pub(crate) fn handle_shortcut(
         | ShortcutAction::ResetAllEdits
         | ShortcutAction::AutoTone
         | ShortcutAction::ToggleHistogram
-        | ShortcutAction::ToggleClippingOverlay => {}
+        | ShortcutAction::ToggleClippingOverlay
+        | ShortcutAction::ToggleSoftProof
+        | ShortcutAction::ToggleGamutWarning => {}
         ShortcutAction::Export => {
             super::workspace_actions::prompt_export_selected(handles, state);
         }

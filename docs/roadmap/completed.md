@@ -847,7 +847,7 @@ This archive tracks completed stories and features moved from the active backlog
 
 ---
 
-## 13. Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (In Progress — Waves 1–5F-3a Complete)
+## 13. Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (In Progress — Waves 1–5F-3b Complete)
 
 - **Spec & Architecture Decision Record**: [native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md), [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md).
 - **Wave 1 (`26.1`): Ergonomic Slider Baseline Audit, Typed `schema.rs`, `ShaderUniformsRaw` & macOS/UniFFI CI Gates**:
@@ -901,3 +901,7 @@ This archive tracks completed stories and features moved from the active backlog
   - Added `WhiteBalancePreset` dropdown (all 10 presets via `firstproof-engine::modes`), Eyedropper toggle button (`color-select-symbolic`), and 3×3 `sample_photo_wb_at_uv` sampling (`inspector/controls.rs`, `inspector/mod.rs`, `viewport/mod.rs`), cancelling cleanly on `Esc`.
   - Wired `ShortcutAction::ToggleClippingOverlay` (`J`, Loupe-only) and `DarkroomAppState::clipping_overlay_active` into `uniforms.clipping_overlay_active`, upgraded `EvHistogramWidget` (`widgets/histogram.rs`) `Shadow` / `Clip` badges to interactive toggle buttons (`0.05%` threshold), added vertical hover hairline and Ansel Adams Zone captions.
   - Wired `Esc` to cancel active slider scrubs (`DarkroomSession::cancel_scrub()`), added double-click Tone Curve endpoint reset (`widgets/tone_curve.rs`), and extracted `viewport/overlay.rs` to keep every file well under the 700-line modularity cap.
+- **Wave 5F-3b (`26.5.6c2`): Stage 2B Full-Res RAW Demosaic, Soft Proofing (`Ctrl+Y`/`Ctrl+Shift+Y`) & Slider/Curve/Reset Polish**:
+  - Added Stage 2B background RAW demosaic refinement (`decode_raw_stage2b_f16` capped at `2560px` longest edge with linear Rec.2020 box downsampling in `io.rs`) and bounded 3-entry LRU cache (`DarkroomAppState::stage2b_cache`), swapped seamlessly into Loupe mode with generation stamping.
+  - Added `SoftProofPanel` (`widgets/soft_proof_panel.rs`, mounted under `Emulsion`) with `discover_icc_profiles()`, rendering intent dropdown (`Relative`/`Perceptual`/`Absolute`), off-thread 33³ LittleCMS2 proof LUT compilation (`generate_soft_proof_lut`), `Ctrl+Y` (`ToggleSoftProof`) and `Ctrl+Shift+Y` (`ToggleGamutWarning`) shortcuts, and clean texture unit 5 separation from X11 display ICC LUTs via `last_uploaded_proof_key`.
+  - Added `Shift` fine-scrub (`0.2×` drag delta) and magnetic default detent (`±0.015`) in `inspector/controls.rs`, live `In/Out` percentage readout on `ToneCurveWidget` hover/drag, and `Reset` buttons on `PERSPECTIVE & STRAIGHTEN` and `DETAIL & SHARPENING`.

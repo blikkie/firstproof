@@ -10,6 +10,7 @@ pub mod inspector;
 pub mod library_sidebar;
 pub mod lut_picker;
 pub mod photo_header_card;
+pub mod soft_proof_panel;
 pub mod tone_curve;
 pub mod viewport;
 
@@ -24,5 +25,6 @@ pub use inspector::InspectorPanel;
 pub use library_sidebar::LibrarySidebarWidget;
 pub use lut_picker::LutPickerWidget;
 pub use photo_header_card::{PhotoHeaderCard, PhotoHeaderData};
+pub use soft_proof_panel::SoftProofPanel;
 pub use tone_curve::ToneCurveWidget;
 pub use viewport::ViewportWidget;

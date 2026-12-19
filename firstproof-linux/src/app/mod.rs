@@ -1,5 +1,6 @@
 mod actions;
 mod shortcut_dispatch;
+mod stage2b;
 mod workspace_actions;
 
 use std::cell::{Cell, RefCell};

@@ -99,6 +99,7 @@ impl ViewportWidget {
                 st.renderer = Some(renderer);
                 st.last_uploaded_curves = None;
                 st.last_uploaded_lut = None;
+                st.last_uploaded_proof_key = None;
                 st.pending_gpu_upload = true;
             }
             refresh_realize();
@@ -232,9 +233,55 @@ impl ViewportWidget {
                 lens_coeffs,
                 lut_size,
             );
+            let desired_proof_key = if st.soft_proof_enabled && !st.session.is_showing_original {
+                if let Some((ref pid, intent, _, _)) = st.soft_proof_lut {
+                    if pid == &st.soft_proof_profile_id && intent == st.soft_proof_intent {
+                        format!("soft:{pid}:{intent:?}")
+                    } else {
+                        "identity".to_string()
+                    }
+                } else {
+                    "identity".to_string()
+                }
+            } else if st.color_state.display_icc_lut.is_some() && !st.session.is_showing_original {
+                "display_icc".to_string()
+            } else {
+                "identity".to_string()
+            };
+
+            if st.last_uploaded_proof_key.as_deref() != Some(desired_proof_key.as_str()) {
+                let mut uploaded = false;
+                let s = &mut *st;
+                if let Some(ref mut r) = s.renderer {
+                    if desired_proof_key.starts_with("soft:") {
+                        if let Some((_, _, sz, ref bytes)) = s.soft_proof_lut {
+                            r.upload_display_icc_lut(sz, bytes);
+                            uploaded = true;
+                        }
+                    } else if desired_proof_key == "display_icc" {
+                        if let Some(ref lut) = s.color_state.display_icc_lut {
+                            r.upload_display_icc_lut(lut.size, &lut.data_rgba32f);
+                            uploaded = true;
+                        }
+                    }
+                    if !uploaded {
+                        r.clear_display_icc_lut();
+                    }
+                }
+                s.last_uploaded_proof_key = Some(desired_proof_key.clone());
+            }
+
             if let Some(ref r) = st.renderer {
-                if r.has_display_icc_lut() && !st.session.is_showing_original {
+                let is_soft = desired_proof_key.starts_with("soft:");
+                if is_soft {
                     uniforms.soft_proof_enabled = 1;
+                    uniforms.gamut_warning_enabled = i32::from(st.gamut_warning_enabled);
+                } else if desired_proof_key == "display_icc" && r.has_display_icc_lut() {
+                    uniforms.soft_proof_enabled = 1;
+                    uniforms.gamut_warning_enabled = 0;
+                } else {
+                    uniforms.soft_proof_enabled = 0;
+                    uniforms.gamut_warning_enabled = 0;
                 }
                 uniforms.clipping_overlay_active =
                     i32::from(st.clipping_overlay_active && !st.session.is_showing_original);

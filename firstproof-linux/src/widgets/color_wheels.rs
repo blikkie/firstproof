@@ -287,7 +287,7 @@ impl SplitToningWidget {
             eff_c(eff);
             hist_c();
         });
-        let (pointer_down, pending_timer) = crate::widgets::inspector::controls::wire_scale_scrub_commit(
+        let (pointer_down, pending_timer, _shift_down, _last_norm) = crate::widgets::inspector::controls::wire_scale_scrub_commit(
             scale,
             id,
             state,

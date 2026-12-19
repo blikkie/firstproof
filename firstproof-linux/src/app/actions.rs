@@ -408,6 +408,9 @@ pub(crate) fn open_photo_async(
                     st.smart_albums.clear();
                     st.thumbnails.clear();
                     st.photo_cache.clear();
+                    st.stage2b_cache.clear();
+                    st.stage2b_active_key = None;
+                    st.stage2b_request_id = st.stage2b_request_id.wrapping_add(1);
                     st.iptc_overrides.clear();
                     st.workspace_scope = if parent == st.main_library_path {
                         WorkspaceScope::MainLibrary
@@ -460,14 +463,33 @@ pub(crate) fn open_photo_async(
 }
 
 fn apply_loaded_photo(
-    photo: LoadedPhoto,
+    mut photo: LoadedPhoto,
     target_view: ViewMode,
     handles: &Rc<UiHandles>,
     state: &Rc<RefCell<DarkroomAppState>>,
 ) {
-    let subtitle = format!("{} ({}×{})", photo.file_name, photo.width, photo.height);
     let path_str = photo.path.to_string_lossy().to_string();
-    {
+    let is_raw = photo.is_linear_raw;
+    let photo_path_for_2b = photo.path.clone();
+    let stage2b_hit = {
+        let st = state.borrow();
+        if is_raw && target_view == ViewMode::Loupe {
+            st.stage2b_cache
+                .iter()
+                .find(|(k, _, _, _)| k == &path_str)
+                .map(|(_, w, h, p)| (*w, *h, std::sync::Arc::clone(p)))
+        } else {
+            None
+        }
+    };
+    let already_stage2b = stage2b_hit.is_some();
+    if let Some((cw, ch, cpix)) = stage2b_hit {
+        photo.width = cw;
+        photo.height = ch;
+        photo.pixels = cpix;
+    }
+    let subtitle = format!("{} ({}×{})", photo.file_name, photo.width, photo.height);
+    let stage2b_req_id = {
         let mut st = state.borrow_mut();
         st.session.load_photo(
             path_str.clone(),
@@ -481,6 +503,8 @@ fn apply_loaded_photo(
         st.view_mode = target_view;
         st.photo_cache.put(photo.clone());
         st.active_photo = Some(photo);
+        st.stage2b_request_id = st.stage2b_request_id.wrapping_add(1);
+        st.stage2b_active_key = already_stage2b.then(|| path_str.clone());
 
         let mut neighbors = Vec::new();
         if let Some(idx) = st.library.active_visible_index() {
@@ -493,7 +517,8 @@ fn apply_loaded_photo(
             }
         }
         st.photo_cache.prefetch_paths(&neighbors);
-    }
+        st.stage2b_request_id
+    };
     handles.window_title.set_subtitle(&subtitle);
     handles.inspector.sync_from_current();
     handles.viewport.load_photo_into_gpu();
@@ -501,6 +526,16 @@ fn apply_loaded_photo(
     refresh_chrome(handles, state);
     if target_view == ViewMode::Loupe {
         handles.grid.scroll_filmstrip_to_active_deferred();
+    }
+
+    if is_raw && target_view == ViewMode::Loupe && !already_stage2b {
+        super::stage2b::spawn_stage2b_refinement(
+            photo_path_for_2b,
+            path_str,
+            stage2b_req_id,
+            handles,
+            state,
+        );
     }
 }
 

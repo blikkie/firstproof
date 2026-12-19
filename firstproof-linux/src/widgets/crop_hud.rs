@@ -219,7 +219,7 @@ impl CropHudWidget {
                 w.dispatch_effects(effects);
             }
         });
-        let (pointer_down, pending_timer) =
+        let (pointer_down, pending_timer, _shift_down, _last_norm) =
             crate::widgets::inspector::controls::wire_scale_scrub_commit(
                 &straighten_scale,
                 AdjustmentId::CropAngle,

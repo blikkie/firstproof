@@ -154,6 +154,23 @@ pub fn append_section_heading(parent: &gtk4::Box, heading: &str) {
     parent.append(&title);
 }
 
+pub(super) fn build_section_header_with_reset(
+    heading: &str,
+    tooltip: &str,
+) -> (gtk4::Box, gtk4::Button) {
+    let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    let title = gtk4::Label::new(Some(heading));
+    title.set_xalign(0.0);
+    title.set_hexpand(true);
+    title.add_css_class("inspector-section-title");
+    let reset_btn = gtk4::Button::with_label("Reset");
+    reset_btn.add_css_class("flat");
+    reset_btn.set_tooltip_text(Some(tooltip));
+    row.append(&title);
+    row.append(&reset_btn);
+    (row, reset_btn)
+}
+
 pub(super) fn build_wb_header() -> (gtk4::Box, gtk4::ToggleButton, gtk4::DropDown) {
     let col = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
     let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
@@ -205,20 +222,34 @@ pub fn wire_scale_scrub_commit(
     id: AdjustmentId,
     state: &Rc<RefCell<DarkroomAppState>>,
     on_commit: Rc<dyn Fn(Vec<AppEffect>)>,
-) -> (Rc<Cell<bool>>, Rc<RefCell<Option<glib::SourceId>>>) {
+) -> (
+    Rc<Cell<bool>>,
+    Rc<RefCell<Option<glib::SourceId>>>,
+    Rc<Cell<bool>>,
+    Rc<Cell<f64>>,
+) {
     let pointer_down = Rc::new(Cell::new(false));
+    let shift_down = Rc::new(Cell::new(false));
+    let last_norm = Rc::new(Cell::new(scale.value()));
     let pending_timer: Rc<RefCell<Option<glib::SourceId>>> = Rc::new(RefCell::new(None));
 
     let legacy = gtk4::EventControllerLegacy::new();
     legacy.set_propagation_phase(gtk4::PropagationPhase::Capture);
     let st_ev = Rc::clone(state);
     let pd_ev = Rc::clone(&pointer_down);
+    let sd_ev = Rc::clone(&shift_down);
+    let ln_ev = Rc::clone(&last_norm);
+    let scale_ev = scale.downgrade();
     let pt_ev = Rc::clone(&pending_timer);
     let commit_ev = Rc::clone(&on_commit);
     legacy.connect_event(move |_ctrl, event| {
+        sd_ev.set(event.modifier_state().contains(gdk::ModifierType::SHIFT_MASK));
         match event.event_type() {
             gdk::EventType::ButtonPress | gdk::EventType::TouchBegin => {
                 pd_ev.set(true);
+                if let Some(s) = scale_ev.upgrade() {
+                    ln_ev.set(s.value());
+                }
                 if let Some(src) = pt_ev.borrow_mut().take() {
                     src.remove();
                 }
@@ -258,7 +289,7 @@ pub fn wire_scale_scrub_commit(
         glib::Propagation::Proceed
     });
     scale.add_controller(legacy);
-    (pointer_down, pending_timer)
+    (pointer_down, pending_timer, shift_down, last_norm)
 }
 
 pub fn schedule_scale_keyboard_commit(
@@ -324,7 +355,7 @@ pub fn build_slider_row(
         cb_effects(effects);
         cb_hist();
     });
-    let (pointer_down, pending_timer) =
+    let (pointer_down, pending_timer, shift_down, last_norm) =
         wire_scale_scrub_commit(&scale, id, state, Rc::clone(&on_commit));
 
     let label_reset = gtk4::GestureClick::new();
@@ -380,7 +411,21 @@ pub fn build_slider_row(
             return;
         }
         let norm = s.value();
-        let result = st_chg.borrow_mut().session.update_scrub_norm(id, norm);
+        let effective_norm = if pointer_down.get() && shift_down.get() {
+            let prev = last_norm.get();
+            (prev + (norm - prev) * 0.2).clamp(0.0, 1.0)
+        } else if !shift_down.get() && (norm - default_norm).abs() < 0.015 {
+            default_norm
+        } else {
+            norm
+        };
+        if (effective_norm - norm).abs() > 1e-6 {
+            syncing_chg.set(true);
+            s.set_value(effective_norm);
+            syncing_chg.set(false);
+        }
+        last_norm.set(effective_norm);
+        let result = st_chg.borrow_mut().session.update_scrub_norm(id, effective_norm);
         if let Some(lbl) = readout_chg.upgrade() {
             lbl.set_text(&result.formatted);
         }
@@ -454,6 +499,74 @@ pub(super) fn wire_geometry_actions(
     };
     wire_flip(true, flip_h);
     wire_flip(false, flip_v);
+}
+
+pub(super) fn wire_section_reset(
+    btn: &gtk4::Button,
+    state: &Rc<RefCell<DarkroomAppState>>,
+    callbacks: &InspectorCallbacks,
+    on_sync: Rc<dyn Fn()>,
+    label: &'static str,
+    reset_fn: fn(&mut firstproof_engine::EditSettings),
+) {
+    let st = Rc::clone(state);
+    let redraw = Rc::clone(&callbacks.on_redraw);
+    let eff_cb = Rc::clone(&callbacks.on_effects);
+    let hist_cb = Rc::clone(&callbacks.on_history_ui);
+    btn.connect_clicked(move |_| {
+        let effects = {
+            let mut s = st.borrow_mut();
+            if s.active_photo.is_none() {
+                return;
+            }
+            let mut next = s.session.edits.clone();
+            reset_fn(&mut next);
+            s.session.commit_edits(label, next)
+        };
+        on_sync();
+        redraw();
+        if !effects.is_empty() {
+            eff_cb(effects);
+            hist_cb();
+        }
+    });
+}
+
+pub(super) fn summarize_lens_status(
+    photo: Option<&LoadedPhoto>,
+) -> (String, (bool, bool, bool), Option<String>) {
+    let label = photo
+        .and_then(|p| p.lens_coefficients.as_ref())
+        .and_then(|c| c.matched_model.as_deref())
+        .map(|m| format!("Profile: {m}"))
+        .unwrap_or_else(|| {
+            let detected = photo
+                .and_then(|p| p.exif.lens_model.as_deref())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            match detected {
+                Some(lens) => format!("{lens} \u{2014} No Lensfun profile"),
+                None => "No Lensfun profile found".to_string(),
+            }
+        });
+    let caps = photo
+        .and_then(|p| p.lens_coefficients.as_ref())
+        .map(|c| (c.has_distortion, c.has_tca, c.has_vignetting))
+        .unwrap_or((false, false, false));
+    let caps_text = photo
+        .and_then(|p| p.lens_coefficients.as_ref())
+        .and_then(|c| {
+            c.matched_model.as_ref()?;
+            let dist = if c.has_distortion {
+                c.distortion_model.to_uppercase()
+            } else {
+                "None".to_string()
+            };
+            let tca = if c.has_tca { "Calibrated" } else { "Uncalibrated" };
+            let vig = if c.has_vignetting { "Calibrated" } else { "Uncalibrated" };
+            Some(format!("Distortion: {dist} · TCA: {tca} · Vignetting: {vig}"))
+        });
+    (label, caps, caps_text)
 }
 
 #[cfg(test)]

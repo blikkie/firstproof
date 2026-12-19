@@ -110,6 +110,11 @@ impl ToneCurveWidget {
         aspect.set_child(Some(&drawing_area));
         container.append(&aspect);
 
+        let io_label = gtk4::Label::new(Some("In \u{2014}  \u{00B7}  Out \u{2014}"));
+        io_label.set_xalign(1.0);
+        io_label.add_css_class("slider-readout");
+        container.append(&io_label);
+
         let active_channel = Rc::new(Cell::new(CurveChannel::Master));
         let drag_session: Rc<RefCell<Option<CurveDragSession>>> = Rc::new(RefCell::new(None));
 
@@ -122,6 +127,7 @@ impl ToneCurveWidget {
 
         Self::wire_gestures(
             &drawing_area,
+            &io_label,
             &state,
             &active_channel,
             &drag_session,
@@ -204,11 +210,39 @@ impl ToneCurveWidget {
 
     fn wire_gestures(
         drawing_area: &gtk4::DrawingArea,
+        io_label: &gtk4::Label,
         state: &Rc<RefCell<DarkroomAppState>>,
         active_channel: &Rc<Cell<CurveChannel>>,
         drag_session: &Rc<RefCell<Option<CurveDragSession>>>,
         callbacks: &InspectorCallbacks,
     ) {
+        let motion = gtk4::EventControllerMotion::new();
+        let st_m = Rc::clone(state);
+        let ch_m = Rc::clone(active_channel);
+        let da_m = drawing_area.downgrade();
+        let lbl_m = io_label.downgrade();
+        motion.connect_motion(move |_ctrl, x, _y| {
+            let (Some(da), Some(lbl)) = (da_m.upgrade(), lbl_m.upgrade()) else {
+                return;
+            };
+            let w = da.width().max(1) as f64;
+            let nx = (x / w).clamp(0.0, 1.0) as f32;
+            let ny = {
+                let st = st_m.borrow();
+                let lut = evaluate_curve_lut(ch_m.get().points(&st.session.edits.curves));
+                let idx = ((nx * 255.0).round() as usize).min(lut.len().saturating_sub(1));
+                lut.get(idx).copied().unwrap_or(nx)
+            };
+            lbl.set_text(&format!("In {:>3}%  \u{00B7}  Out {:>3}%", (nx * 100.0).round() as i32, (ny * 100.0).round() as i32));
+        });
+        let lbl_leave = io_label.downgrade();
+        motion.connect_leave(move |_ctrl| {
+            if let Some(lbl) = lbl_leave.upgrade() {
+                lbl.set_text("In \u{2014}  \u{00B7}  Out \u{2014}");
+            }
+        });
+        drawing_area.add_controller(motion);
+
         let drag = gtk4::GestureDrag::new();
         let st_b = Rc::clone(state);
         let ch_b = Rc::clone(active_channel);
@@ -251,6 +285,7 @@ impl ToneCurveWidget {
         let ch_u = Rc::clone(active_channel);
         let ds_u = Rc::clone(drag_session);
         let da_u = drawing_area.downgrade();
+        let lbl_u = io_label.downgrade();
         let redraw_u = callbacks.on_redraw.clone();
         drag.connect_drag_update(move |_g, off_x, off_y| {
             let Some(da) = da_u.upgrade() else {
@@ -271,6 +306,9 @@ impl ToneCurveWidget {
                 let mut st = st_u.borrow_mut();
                 let pts = ch_u.get().points_mut(&mut st.session.edits.curves);
                 move_curve_point(pts, idx, nx, ny);
+            }
+            if let Some(lbl) = lbl_u.upgrade() {
+                lbl.set_text(&format!("In {:>3}%  \u{00B7}  Out {:>3}%", (nx * 100.0).round() as i32, (ny * 100.0).round() as i32));
             }
             da.queue_draw();
             redraw_u();

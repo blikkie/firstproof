@@ -6,12 +6,14 @@ use firstproof_app_core::{
     WorkspaceScope,
 };
 use firstproof_core::db::Database;
+use firstproof_core::proof::ProofIntent;
 use firstproof_engine::catalog::{AlbumRecord, SmartAlbumRecord};
 use firstproof_engine::EditSettings;
 
 use crate::color_mgmt::LinuxColorProfileState;
 use crate::devices::DetectedDevice;
-use crate::io::LoadedPhoto;
+use crate::io::{LoadedPhoto, PhotoPixels};
+use std::sync::Arc;
 use crate::photo_cache::PhotoPreloadCache;
 use crate::platform::LinuxPlatformHost;
 use crate::renderer::GlDarkroomRenderer;
@@ -47,6 +49,16 @@ pub struct DarkroomAppState {
     pub renderer: Option<GlDarkroomRenderer>,
     pub last_uploaded_curves: Option<EditSettings>,
     pub last_uploaded_lut: Option<(String, f32)>,
+    pub last_uploaded_proof_key: Option<String>,
+    pub soft_proof_enabled: bool,
+    pub gamut_warning_enabled: bool,
+    pub soft_proof_profile_id: String,
+    pub soft_proof_intent: ProofIntent,
+    pub soft_proof_lut: Option<(String, ProofIntent, u32, Vec<u8>)>,
+    pub soft_proof_request_id: u64,
+    pub stage2b_request_id: u64,
+    pub stage2b_active_key: Option<String>,
+    pub stage2b_cache: Vec<(String, u32, u32, Arc<PhotoPixels>)>,
     pub pending_gpu_upload: bool,
     pub phys_width: i32,
     pub phys_height: i32,
@@ -93,6 +105,16 @@ impl DarkroomAppState {
             renderer: None,
             last_uploaded_curves: None,
             last_uploaded_lut: None,
+            last_uploaded_proof_key: None,
+            soft_proof_enabled: false,
+            gamut_warning_enabled: false,
+            soft_proof_profile_id: "builtin:srgb".to_string(),
+            soft_proof_intent: ProofIntent::RelativeColorimetric,
+            soft_proof_lut: None,
+            soft_proof_request_id: 0,
+            stage2b_request_id: 0,
+            stage2b_active_key: None,
+            stage2b_cache: Vec::new(),
             pending_gpu_upload: false,
             phys_width: 1,
             phys_height: 1,
