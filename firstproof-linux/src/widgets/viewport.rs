@@ -226,7 +226,10 @@ impl ViewportWidget {
         let gl_weak = gl_area.downgrade();
         crop_overlay.set_draw_func(move |_area, cr, width, height| {
             let st = state_draw.borrow();
-            if st.viewport.tool != ViewportTool::Crop || st.active_photo.is_none() {
+            if st.viewport.tool != ViewportTool::Crop
+                || st.active_photo.is_none()
+                || st.session.is_showing_original
+            {
                 return;
             }
             let (img_w, img_h) = st.image_dimensions();
@@ -348,28 +351,38 @@ impl ViewportWidget {
         let gl_scroll = gl_area.downgrade();
         let ov_scroll = crop_overlay.downgrade();
         let refresh_scroll = Rc::clone(on_status_refresh);
-        scroll.connect_scroll(move |ctrl, _dx, dy| {
+        scroll.connect_scroll(move |ctrl, dx, dy| {
             let Some(area) = gl_scroll.upgrade() else {
                 return glib::Propagation::Proceed;
             };
             let mods = ctrl.current_event_state();
-            if mods.contains(gdk::ModifierType::SHIFT_MASK) && !mods.contains(gdk::ModifierType::CONTROL_MASK) {
-                return glib::Propagation::Proceed;
-            }
-            let (px, py) = lp_scroll.get();
-            let anchor = CanvasPoint {
-                x: if px > 0.0 { px } else { area.width() as f64 * 0.5 },
-                y: if py > 0.0 { py } else { area.height() as f64 * 0.5 },
-            };
-            let factor = (-dy * 0.14).exp().clamp(0.75, 1.35);
-            {
+            let cw = area.width().max(1) as f64;
+            let ch = area.height().max(1) as f64;
+            let handled = if mods.contains(gdk::ModifierType::CONTROL_MASK) {
+                let (px, py) = lp_scroll.get();
+                let anchor = CanvasPoint {
+                    x: if px > 0.0 { px } else { cw * 0.5 },
+                    y: if py > 0.0 { py } else { ch * 0.5 },
+                };
+                let factor = (-dy * 0.14).exp().clamp(0.75, 1.35);
+                st_scroll.borrow_mut().viewport.zoom_at_point(factor, anchor, cw, ch);
+                true
+            } else {
                 let mut st = st_scroll.borrow_mut();
-                st.viewport.zoom_at_point(
-                    factor,
-                    anchor,
-                    area.width().max(1) as f64,
-                    area.height().max(1) as f64,
-                );
+                if st.viewport.camera.zoom_scale > 1.001 {
+                    let (pan_dx, pan_dy) = if mods.contains(gdk::ModifierType::SHIFT_MASK) && dx.abs() < 1e-6 {
+                        (-dy * 48.0, 0.0)
+                    } else {
+                        (-dx * 48.0, -dy * 48.0)
+                    };
+                    st.viewport.pan_by(pan_dx, pan_dy, cw, ch);
+                    true
+                } else {
+                    false
+                }
+            };
+            if !handled {
+                return glib::Propagation::Proceed;
             }
             area.queue_render();
             if let Some(ov) = ov_scroll.upgrade() {
@@ -448,7 +461,7 @@ impl ViewportWidget {
                     );
                     let rot = st.session.edits.rotation;
                     let scale = area.scale_factor().max(1) as f64;
-                    st.viewport.zoom_to_100_at_point(
+                    st.viewport.zoom_to_double_click_at_point(
                         CanvasPoint { x, y },
                         area.width().max(1) as f64,
                         area.height().max(1) as f64,

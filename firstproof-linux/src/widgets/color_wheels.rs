@@ -281,33 +281,18 @@ impl SplitToningWidget {
         callbacks: &InspectorCallbacks,
     ) {
         let id = AdjustmentId::SplitToningBalance;
-        let scrub = gtk4::GestureClick::new();
-        scrub.set_propagation_phase(gtk4::PropagationPhase::Capture);
-        let st_b = Rc::clone(state);
-        scrub.connect_pressed(move |_, _, _, _| {
-            st_b.borrow_mut().session.begin_scrub(id);
+        let eff_c = callbacks.on_effects.clone();
+        let hist_c = callbacks.on_history_ui.clone();
+        let on_commit: Rc<dyn Fn(Vec<firstproof_app_core::AppEffect>)> = Rc::new(move |eff| {
+            eff_c(eff);
+            hist_c();
         });
-        let st_e = Rc::clone(state);
-        let eff_e = callbacks.on_effects.clone();
-        let hist_e = callbacks.on_history_ui.clone();
-        scrub.connect_released(move |_, _, _, _| {
-            let eff = st_e.borrow_mut().session.commit_scrub();
-            if !eff.is_empty() {
-                eff_e(eff);
-                hist_e();
-            }
-        });
-        let st_seq = Rc::clone(state);
-        let eff_seq = callbacks.on_effects.clone();
-        let hist_seq = callbacks.on_history_ui.clone();
-        scrub.connect_end(move |_, _| {
-            let eff = st_seq.borrow_mut().session.commit_scrub();
-            if !eff.is_empty() {
-                eff_seq(eff);
-                hist_seq();
-            }
-        });
-        scale.add_controller(scrub);
+        let (pointer_down, pending_timer) = crate::widgets::inspector::controls::wire_scale_scrub_commit(
+            scale,
+            id,
+            state,
+            Rc::clone(&on_commit),
+        );
 
         let st_c = Rc::clone(state);
         let sy_c = Rc::clone(syncing);
@@ -322,6 +307,12 @@ impl SplitToningWidget {
                 lbl.set_text(&res.formatted);
             }
             redraw_c();
+            crate::widgets::inspector::controls::schedule_scale_keyboard_commit(
+                &pointer_down,
+                &pending_timer,
+                &st_c,
+                &on_commit,
+            );
         });
     }
 }

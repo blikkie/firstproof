@@ -286,7 +286,9 @@ impl CullingInspectorPanel {
             }
             if let Some(ref ss) = rec.shutter_speed {
                 if !ss.is_empty() {
-                    append_meta_row(&self.container, "Shutter", &format!("{ss} s"));
+                    let formatted =
+                        crate::widgets::photo_header_card::format_shutter_speed(Some(ss));
+                    append_meta_row(&self.container, "Shutter", &formatted);
                 }
             }
             if let (Some(lat), Some(lon)) = (rec.latitude, rec.longitude) {

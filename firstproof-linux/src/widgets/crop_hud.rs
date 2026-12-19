@@ -213,39 +213,36 @@ impl CropHudWidget {
         });
 
         // Horizon / Straighten live scrub + release commit + double-click reset
-        let scrub_gesture = gtk4::GestureClick::new();
-        scrub_gesture.set_propagation_phase(gtk4::PropagationPhase::Capture);
+        let ww_commit = Rc::downgrade(&widget);
+        let on_commit: Rc<dyn Fn(Vec<AppEffect>)> = Rc::new(move |effects| {
+            if let Some(w) = ww_commit.upgrade() {
+                w.dispatch_effects(effects);
+            }
+        });
+        let (pointer_down, pending_timer) =
+            crate::widgets::inspector::controls::wire_scale_scrub_commit(
+                &straighten_scale,
+                AdjustmentId::CropAngle,
+                &widget.state,
+                Rc::clone(&on_commit),
+            );
+
+        let dbl_reset = gtk4::GestureClick::new();
+        dbl_reset.set_propagation_phase(gtk4::PropagationPhase::Capture);
         let ww_sp = Rc::downgrade(&widget);
-        scrub_gesture.connect_pressed(move |g, n_press, _, _| {
+        dbl_reset.connect_pressed(move |g, n_press, _, _| {
+            if n_press != 2 {
+                return;
+            }
             let Some(w) = ww_sp.upgrade() else {
                 return;
             };
-            if n_press == 2 {
-                g.set_state(gtk4::EventSequenceState::Claimed);
-                w.apply_discrete_edit("Reset Horizon", |e| {
-                    e.crop_angle = 0.0;
-                });
-                return;
-            }
-            w.state.borrow_mut().session.begin_scrub(AdjustmentId::CropAngle);
+            g.set_state(gtk4::EventSequenceState::Claimed);
+            w.apply_discrete_edit("Reset Horizon", |e| {
+                e.crop_angle = 0.0;
+            });
         });
-        let ww_sr = Rc::downgrade(&widget);
-        scrub_gesture.connect_released(move |_g, _, _, _| {
-            let Some(w) = ww_sr.upgrade() else {
-                return;
-            };
-            let effects = w.state.borrow_mut().session.commit_scrub();
-            w.dispatch_effects(effects);
-        });
-        let ww_se = Rc::downgrade(&widget);
-        scrub_gesture.connect_end(move |_g, _seq| {
-            let Some(w) = ww_se.upgrade() else {
-                return;
-            };
-            let effects = w.state.borrow_mut().session.commit_scrub();
-            w.dispatch_effects(effects);
-        });
-        straighten_scale.add_controller(scrub_gesture);
+        straighten_scale.add_controller(dbl_reset);
 
         let ww_sv = Rc::downgrade(&widget);
         straighten_scale.connect_value_changed(move |sc| {
@@ -264,6 +261,12 @@ impl CropHudWidget {
                 .formatted;
             w.straighten_readout.set_text(&readout);
             (w.callbacks.on_redraw)();
+            crate::widgets::inspector::controls::schedule_scale_keyboard_commit(
+                &pointer_down,
+                &pending_timer,
+                &w.state,
+                &on_commit,
+            );
         });
 
         let ww_con = Rc::downgrade(&widget);

@@ -163,6 +163,12 @@ impl EvHistogramWidget {
                     )
                 } else {
                     let e = &st.session.edits;
+                    let (vk1, vk2, vk3) = photo
+                        .lens_coefficients
+                        .as_ref()
+                        .filter(|c| c.has_vignetting && c.vignetting.len() >= 3)
+                        .map(|c| (c.vignetting[0], c.vignetting[1], c.vignetting[2]))
+                        .unwrap_or((0.0, 0.0, 0.0));
                     compute_ev_histogram_from_f16_buffer(
                         pw,
                         ph,
@@ -180,9 +186,9 @@ impl EvHistogramWidget {
                         e.lens_correction_enabled,
                         e.tca_correction_enabled,
                         e.vignetting_correction_enabled,
-                        0.0,
-                        0.0,
-                        0.0,
+                        vk1,
+                        vk2,
+                        vk3,
                     )
                 }
             })

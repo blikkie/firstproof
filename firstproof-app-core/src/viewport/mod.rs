@@ -318,6 +318,46 @@ impl ViewportController {
         self.camera.is_zoomed_100 = true;
     }
 
+    /// Double-click loupe zoom anchored at `anchor`: targets 200% on HiDPI/Retina displays
+    /// (`backing_scale > 1.0`) and 100% on standard-DPI displays (`backing_scale <= 1.0`).
+    pub fn zoom_to_double_click_at_point(
+        &mut self,
+        anchor: CanvasPoint,
+        canvas_w: f64,
+        canvas_h: f64,
+        img_w: f64,
+        img_h: f64,
+        rotation_deg: i32,
+        backing_scale: f64,
+    ) {
+        let raw_100 = Self::compute_zoom_to_100_scale(
+            canvas_w,
+            canvas_h,
+            img_w,
+            img_h,
+            rotation_deg,
+            backing_scale,
+        );
+        let base = if raw_100 > 1.05 { raw_100 } else { 2.0 };
+        let target = if backing_scale > 1.0 {
+            (base * 2.0).clamp(1.0, 16.0)
+        } else {
+            base.clamp(1.0, 16.0)
+        };
+        let factor = target / self.camera.zoom_scale.max(1e-6);
+        self.zoom_at_point(factor, anchor, canvas_w, canvas_h);
+        self.camera.is_zoomed_100 = true;
+    }
+
+    /// Steps zoom around canvas center (e.g. `1.3` for zoom in, `1.0 / 1.3` for zoom out).
+    pub fn zoom_step(&mut self, factor: f64, canvas_w: f64, canvas_h: f64) {
+        let center = CanvasPoint {
+            x: canvas_w * 0.5,
+            y: canvas_h * 0.5,
+        };
+        self.zoom_at_point(factor, center, canvas_w, canvas_h);
+    }
+
     pub fn zoom_at_point(
         &mut self,
         factor: f64,

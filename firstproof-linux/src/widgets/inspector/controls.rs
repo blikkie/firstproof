@@ -1,11 +1,13 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use firstproof_app_core::AppEffect;
 use firstproof_engine::auto::{
     compute_auto_adjustments_from_f16_buffer, compute_auto_white_balance_from_f16_buffer,
     AutoAdjustments,
 };
 use firstproof_engine::{slider_spec, AdjustmentId, SliderSpec};
+use gtk4::{gdk, glib};
 use gtk4::prelude::*;
 
 use super::InspectorCallbacks;
@@ -76,6 +78,93 @@ pub(super) fn build_tone_header() -> (gtk4::Box, gtk4::Button) {
     (row, auto_btn)
 }
 
+/// Wires reliable scrub begin/commit handling onto a `gtk4::Scale`.
+///
+/// `GtkScale` owns an internal `GtkGestureDrag` that claims pointer sequences on press, which
+/// denies external `GtkGestureClick` controllers before release. `EventControllerLegacy` in
+/// `Capture` phase observes raw press/release without claiming or being denied, and a 220ms
+/// debounced fallback commits keyboard/scroll-wheel changes cleanly.
+pub fn wire_scale_scrub_commit(
+    scale: &gtk4::Scale,
+    id: AdjustmentId,
+    state: &Rc<RefCell<DarkroomAppState>>,
+    on_commit: Rc<dyn Fn(Vec<AppEffect>)>,
+) -> (Rc<Cell<bool>>, Rc<RefCell<Option<glib::SourceId>>>) {
+    let pointer_down = Rc::new(Cell::new(false));
+    let pending_timer: Rc<RefCell<Option<glib::SourceId>>> = Rc::new(RefCell::new(None));
+
+    let legacy = gtk4::EventControllerLegacy::new();
+    legacy.set_propagation_phase(gtk4::PropagationPhase::Capture);
+    let st_ev = Rc::clone(state);
+    let pd_ev = Rc::clone(&pointer_down);
+    let pt_ev = Rc::clone(&pending_timer);
+    let commit_ev = Rc::clone(&on_commit);
+    legacy.connect_event(move |_ctrl, event| {
+        match event.event_type() {
+            gdk::EventType::ButtonPress | gdk::EventType::TouchBegin => {
+                pd_ev.set(true);
+                if let Some(src) = pt_ev.borrow_mut().take() {
+                    src.remove();
+                }
+                st_ev.borrow_mut().session.begin_scrub(id);
+            }
+            gdk::EventType::ButtonRelease
+            | gdk::EventType::TouchEnd
+            | gdk::EventType::TouchCancel => {
+                pd_ev.set(false);
+                if let Some(src) = pt_ev.borrow_mut().take() {
+                    src.remove();
+                }
+                let st_idle = Rc::clone(&st_ev);
+                let pd_idle = Rc::clone(&pd_ev);
+                let commit_idle = Rc::clone(&commit_ev);
+                glib::idle_add_local_once(move || {
+                    if pd_idle.get() {
+                        return;
+                    }
+                    let effects = st_idle.borrow_mut().session.commit_scrub();
+                    if !effects.is_empty() {
+                        commit_idle(effects);
+                    }
+                });
+            }
+            _ => {}
+        }
+        glib::Propagation::Proceed
+    });
+    scale.add_controller(legacy);
+    (pointer_down, pending_timer)
+}
+
+pub fn schedule_scale_keyboard_commit(
+    pointer_down: &Rc<Cell<bool>>,
+    pending_timer: &Rc<RefCell<Option<glib::SourceId>>>,
+    state: &Rc<RefCell<DarkroomAppState>>,
+    on_commit: &Rc<dyn Fn(Vec<AppEffect>)>,
+) {
+    if pointer_down.get() {
+        return;
+    }
+    if let Some(src) = pending_timer.borrow_mut().take() {
+        src.remove();
+    }
+    let st_t = Rc::clone(state);
+    let pd_t = Rc::clone(pointer_down);
+    let pt_t = Rc::clone(pending_timer);
+    let commit_t = Rc::clone(on_commit);
+    let src = glib::timeout_add_local_once(std::time::Duration::from_millis(220), move || {
+        pt_t.borrow_mut().take();
+        if pd_t.get() {
+            return;
+        }
+        let effects = st_t.borrow_mut().session.commit_scrub();
+        if !effects.is_empty() {
+            commit_t(effects);
+        }
+    });
+    *pending_timer.borrow_mut() = Some(src);
+}
+
 pub(super) fn build_slider_row(
     container: &gtk4::Box,
     spec: &SliderSpec,
@@ -104,36 +193,14 @@ pub(super) fn build_slider_row(
     scale.set_draw_value(false);
     scale.set_hexpand(true);
 
-    let scrub_click = gtk4::GestureClick::new();
-    scrub_click.set_propagation_phase(gtk4::PropagationPhase::Capture);
-
-    let st_begin = Rc::clone(state);
-    scrub_click.connect_pressed(move |_g, _n, _x, _y| {
-        st_begin.borrow_mut().session.begin_scrub(id);
-    });
-
-    let st_end = Rc::clone(state);
     let cb_effects = callbacks.on_effects.clone();
     let cb_hist = callbacks.on_history_ui.clone();
-    scrub_click.connect_released(move |_g, _n, _x, _y| {
-        let effects = st_end.borrow_mut().session.commit_scrub();
-        if !effects.is_empty() {
-            cb_effects(effects);
-            cb_hist();
-        }
+    let on_commit: Rc<dyn Fn(Vec<AppEffect>)> = Rc::new(move |effects| {
+        cb_effects(effects);
+        cb_hist();
     });
-
-    let st_seq_end = Rc::clone(state);
-    let cb_seq_effects = callbacks.on_effects.clone();
-    let cb_seq_hist = callbacks.on_history_ui.clone();
-    scrub_click.connect_end(move |_g, _seq| {
-        let effects = st_seq_end.borrow_mut().session.commit_scrub();
-        if !effects.is_empty() {
-            cb_seq_effects(effects);
-            cb_seq_hist();
-        }
-    });
-    scale.add_controller(scrub_click);
+    let (pointer_down, pending_timer) =
+        wire_scale_scrub_commit(&scale, id, state, Rc::clone(&on_commit));
 
     let label_reset = gtk4::GestureClick::new();
     let st_lreset = Rc::clone(state);
@@ -182,6 +249,7 @@ pub(super) fn build_slider_row(
             lbl.set_text(&result.formatted);
         }
         cb_redraw();
+        schedule_scale_keyboard_commit(&pointer_down, &pending_timer, &st_chg, &on_commit);
     });
 
     let row_box = gtk4::Box::new(gtk4::Orientation::Vertical, 2);

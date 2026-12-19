@@ -35,6 +35,7 @@ pub struct InspectorPanel {
     rows: Vec<SliderRow>,
     constrain_switch: gtk4::Switch,
     lens_profile_label: gtk4::Label,
+    lens_caps_label: gtk4::Label,
     lens_distortion_switch: gtk4::Switch,
     lens_tca_switch: gtk4::Switch,
     lens_vignetting_switch: gtk4::Switch,
@@ -187,10 +188,12 @@ impl InspectorPanel {
 
         develop_box.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
         append_section_heading(&develop_box, "COLOR & PRESENCE");
-        for spec in all_specs
-            .iter()
-            .filter(|s| s.category == SliderCategory::Color && !is_wb_id(s.id) && !is_split_toning_id(s.id))
-        {
+        for spec in all_specs.iter().filter(|s| {
+            s.category == SliderCategory::Color
+                && !is_wb_id(s.id)
+                && !is_split_toning_id(s.id)
+                && s.id != AdjustmentId::LutIntensity
+        }) {
             rows.push(build_slider_row(
                 &develop_box,
                 spec,
@@ -254,9 +257,19 @@ impl InspectorPanel {
         lens_profile_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
         lens_profile_label.add_css_class("slider-readout");
         optics_box.append(&lens_profile_label);
+        let lens_caps_label = gtk4::Label::new(None);
+        lens_caps_label.set_xalign(0.0);
+        lens_caps_label.set_wrap(true);
+        lens_caps_label.add_css_class("slider-readout");
+        lens_caps_label.set_visible(false);
+        optics_box.append(&lens_caps_label);
         let lens_distortion_switch = build_switch_row(&optics_box, "Distortion Correction");
         let lens_tca_switch = build_switch_row(&optics_box, "Chromatic Aberration (TCA)");
         let lens_vignetting_switch = build_switch_row(&optics_box, "Vignetting Correction");
+        let lens_attr = gtk4::Label::new(Some("Lens data: Lensfun (CC-BY-SA 3.0)"));
+        lens_attr.set_xalign(0.0);
+        lens_attr.add_css_class("slider-readout");
+        optics_box.append(&lens_attr);
 
         // --- TAB 3: EMULSION ---
         append_section_heading(&emulsion_box, "EMULSION & PRINT");
@@ -274,7 +287,7 @@ impl InspectorPanel {
         }
 
         // --- TAB 4: DETAIL ---
-        append_section_heading(&detail_box, "SHARPENING & GRAIN");
+        append_section_heading(&detail_box, "DETAIL & SHARPENING");
         for spec in all_specs
             .iter()
             .filter(|s| s.category == SliderCategory::Detail)
@@ -313,6 +326,7 @@ impl InspectorPanel {
             rows,
             constrain_switch: constrain_switch.clone(),
             lens_profile_label: lens_profile_label.clone(),
+            lens_caps_label: lens_caps_label.clone(),
             lens_distortion_switch: lens_distortion_switch.clone(),
             lens_tca_switch: lens_tca_switch.clone(),
             lens_vignetting_switch: lens_vignetting_switch.clone(),
@@ -528,6 +542,27 @@ impl InspectorPanel {
                         None => "No Lensfun profile found".to_string(),
                     }
                 });
+            let lens_caps = st
+                .active_photo
+                .as_ref()
+                .and_then(|p| p.lens_coefficients.as_ref())
+                .map(|c| (c.has_distortion, c.has_tca, c.has_vignetting))
+                .unwrap_or((false, false, false));
+            let lens_caps_text = st
+                .active_photo
+                .as_ref()
+                .and_then(|p| p.lens_coefficients.as_ref())
+                .and_then(|c| {
+                    c.matched_model.as_ref()?;
+                    let dist = if c.has_distortion {
+                        c.distortion_model.to_uppercase()
+                    } else {
+                        "None".to_string()
+                    };
+                    let tca = if c.has_tca { "Calibrated" } else { "Uncalibrated" };
+                    let vig = if c.has_vignetting { "Calibrated" } else { "Uncalibrated" };
+                    Some(format!("Distortion: {dist} · TCA: {tca} · Vignetting: {vig}"))
+                });
             let active_path = st
                 .active_photo
                 .as_ref()
@@ -542,7 +577,13 @@ impl InspectorPanel {
             } else {
                 None
             };
-            (values, flags, lens_status, active_path, (should_update_header, header))
+            (
+                values,
+                flags,
+                (lens_status, lens_caps, lens_caps_text),
+                active_path,
+                (should_update_header, header),
+            )
         };
 
         if header_data.0 {
@@ -558,7 +599,16 @@ impl InspectorPanel {
         self.lens_distortion_switch.set_active(flags.1);
         self.lens_tca_switch.set_active(flags.2);
         self.lens_vignetting_switch.set_active(flags.3);
-        self.lens_profile_label.set_text(&lens_status);
+        self.lens_distortion_switch.set_sensitive(lens_status.1 .0);
+        self.lens_tca_switch.set_sensitive(lens_status.1 .1);
+        self.lens_vignetting_switch.set_sensitive(lens_status.1 .2);
+        self.lens_profile_label.set_text(&lens_status.0);
+        if let Some(ref caps_txt) = lens_status.2 {
+            self.lens_caps_label.set_text(caps_txt);
+            self.lens_caps_label.set_visible(true);
+        } else {
+            self.lens_caps_label.set_visible(false);
+        }
         self.is_syncing.set(false);
         self.tone_curve.queue_redraw();
         self.split_toning.sync_from_current();

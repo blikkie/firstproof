@@ -8,6 +8,9 @@ pub enum ShortcutAction {
     SetStatus(&'static str),
     ToggleCrop,
     ToggleZoom100,
+    ZoomFit,
+    ZoomIn,
+    ZoomOut,
     RotateCcw,
     RotateCw,
     ToggleOriginal,
@@ -16,6 +19,7 @@ pub enum ShortcutAction {
     ResetAllEdits,
     AutoTone,
     SelectAll,
+    DeselectAll,
     OpenPhoto,
     OpenFolder,
     ViewGrid,
@@ -124,8 +128,13 @@ pub fn classify_shortcut_with_focus(
             gdk::Key::z | gdk::Key::Z => Some(ShortcutAction::Undo),
             gdk::Key::r | gdk::Key::R if shift => Some(ShortcutAction::ResetAllEdits),
             gdk::Key::u | gdk::Key::U if !shift => Some(ShortcutAction::AutoTone),
-            gdk::Key::y | gdk::Key::Y => Some(ShortcutAction::Redo),
             gdk::Key::a | gdk::Key::A => Some(ShortcutAction::SelectAll),
+            gdk::Key::d | gdk::Key::D => Some(ShortcutAction::DeselectAll),
+            gdk::Key::_0 | gdk::Key::KP_0 => Some(ShortcutAction::ZoomFit),
+            gdk::Key::equal | gdk::Key::plus | gdk::Key::KP_Add => Some(ShortcutAction::ZoomIn),
+            gdk::Key::minus | gdk::Key::KP_Subtract => Some(ShortcutAction::ZoomOut),
+            gdk::Key::bracketleft => Some(ShortcutAction::RotateCcw),
+            gdk::Key::bracketright => Some(ShortcutAction::RotateCw),
             _ => None,
         };
     }
@@ -151,7 +160,7 @@ pub fn classify_shortcut_with_focus(
         gdk::Key::c | gdk::Key::C => Some(ShortcutAction::ToggleCrop),
         gdk::Key::z | gdk::Key::Z => Some(ShortcutAction::ToggleZoom100),
         gdk::Key::g | gdk::Key::G => Some(ShortcutAction::ViewGrid),
-        gdk::Key::e | gdk::Key::E => Some(ShortcutAction::ViewLoupe),
+        gdk::Key::e | gdk::Key::E | gdk::Key::d | gdk::Key::D => Some(ShortcutAction::ViewLoupe),
         gdk::Key::Return | gdk::Key::KP_Enter if !focus.interactive_control => {
             Some(ShortcutAction::ConfirmEnter)
         }
@@ -235,6 +244,30 @@ mod tests {
         assert_eq!(
             classify_shortcut(gdk::Key::e, none, false),
             Some(ShortcutAction::ViewLoupe)
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::d, none, false),
+            Some(ShortcutAction::ViewLoupe)
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::d, gdk::ModifierType::CONTROL_MASK, false),
+            Some(ShortcutAction::DeselectAll)
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::_0, gdk::ModifierType::CONTROL_MASK, false),
+            Some(ShortcutAction::ZoomFit)
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::equal, gdk::ModifierType::CONTROL_MASK, false),
+            Some(ShortcutAction::ZoomIn)
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::minus, gdk::ModifierType::CONTROL_MASK, false),
+            Some(ShortcutAction::ZoomOut)
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::y, gdk::ModifierType::CONTROL_MASK, false),
+            None
         );
         assert_eq!(
             classify_shortcut(gdk::Key::l, none, false),

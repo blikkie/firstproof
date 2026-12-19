@@ -12,9 +12,9 @@ use libadwaita as adw;
 
 use crate::catalog::{
     add_paths_to_album_on_disk, persist_batch_rating_db, persist_batch_status_db,
-    spawn_batch_rating_xmp_writes, spawn_batch_status_xmp_writes,
+    spawn_batch_rating_xmp_writes, spawn_batch_status_xmp_writes, spawn_xmp_edits_save,
 };
-use crate::io::{decode_photo_from_path, save_xmp_sidecar, scan_supported_photos_in_dir, LoadedPhoto};
+use crate::io::{decode_photo_from_path, scan_supported_photos_in_dir, LoadedPhoto};
 use crate::state::{DarkroomAppState, ViewMode};
 use crate::thumbnails::render_thumbnail_from_loaded_photo;
 use crate::widgets::crop_hud::CropHudWidget;
@@ -56,6 +56,7 @@ pub(crate) struct UiHandles {
     pub status_zoom_label: gtk4::Label,
     pub status_meta_label: gtk4::Label,
     pub status_rating_label: gtk4::Label,
+    pub original_banner: gtk4::Label,
     pub viewport: ViewportWidget,
     pub crop_hud: Rc<CropHudWidget>,
     pub inspector: Rc<InspectorPanel>,
@@ -299,15 +300,13 @@ pub(crate) fn process_effects(
         let mut edited_update: Option<(String, bool)> = None;
         if let Some(ref mut photo) = st.active_photo {
             photo.edits = edits_snapshot;
-            if let Err(err) = save_xmp_sidecar(
-                &photo.path,
-                &photo.edits,
+            spawn_xmp_edits_save(
+                photo.path.clone(),
+                photo.edits.clone(),
                 photo.rating,
-                &photo.status,
+                photo.status.clone(),
                 Some((photo.as_shot_temperature, photo.as_shot_tint)),
-            ) {
-                eprintln!("XMP sidecar save failed: {err}");
-            }
+            );
             let edited = firstproof_core::edits_has_modifications(
                 &photo.edits,
                 Some(photo.as_shot_temperature),
@@ -623,5 +622,8 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
 
     handles.status_meta_label.set_text(&backend_label);
     handles.status_rating_label.set_text(&rating_text);
+    handles
+        .original_banner
+        .set_visible(is_loupe && showing_original);
     handles.crop_hud.sync_from_state();
 }

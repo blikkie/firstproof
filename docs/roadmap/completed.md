@@ -847,7 +847,7 @@ This archive tracks completed stories and features moved from the active backlog
 
 ---
 
-## 13. Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (In Progress — Waves 1–5E-3 Complete)
+## 13. Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (In Progress — Waves 1–5F-1 Complete)
 
 - **Spec & Architecture Decision Record**: [native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md), [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md).
 - **Wave 1 (`26.1`): Ergonomic Slider Baseline Audit, Typed `schema.rs`, `ShaderUniformsRaw` & macOS/UniFFI CI Gates**:
@@ -890,3 +890,7 @@ This archive tracks completed stories and features moved from the active backlog
   - Added shared crop session and aspect-preset APIs (`enter_crop_mode`, `commit_crop_mode`, `cancel_crop_mode`, `apply_crop_aspect_preset`, `flip_crop_orientation`, `reset_crop`) in `firstproof-app-core/src/viewport/{mod.rs, crop.rs}` with unit test coverage (`test_crop_session_presets_flip_reset_and_cancel`).
   - Built `CropHudWidget` (`firstproof-linux/src/widgets/crop_hud.rs`, mounted over `canvas_overlay` in `window.blp` / `style.css`) with aspect presets (`Original`, `1:1`, `4:3`, `3:2`, `16:9`, `Free`), `Flip (X)`, Rotate 90° L/R, Mirror H/V, schema-normalized Horizon/Straighten slider + readout, Constrain Crop toggle, and Reset / Cancel (`Esc`) / Done (`Return`) actions.
   - Added off-thread Lensfun database resolution into `LoadedPhoto::lens_coefficients` (`firstproof-linux/src/io.rs`), wired coefficients into `pack_uniforms` (`widgets/viewport.rs`), and added the Optics `LENS CALIBRATION` profile readout + Distortion / TCA / Vignetting switches in `widgets/inspector/mod.rs`.
+- **Wave 5F-1 (`26.5.6a`): Audit Bug Sweep, Reliable Slider Scrub Commit & Canonical Loupe Ergonomics**:
+  - Replaced `GtkGestureClick` scrub tracking on `GtkScale` across `inspector/controls.rs`, `color_wheels.rs`, and `crop_hud.rs` with `EventControllerLegacy` (`Capture` phase, non-claiming) + 220ms keyboard/scroll fallback so every slider edit commits immediately into undo history, XMP, and live thumbnails without waiting for a second edit; flushed open scrubs in `DarkroomSession::commit_edits`.
+  - Fixed `X` key in Crop mode (`"Reject"` vs `"rejected"`), hid orphaned `LUT Strength` slider, corrected Detail heading to `DETAIL & SHARPENING`, fixed double `"s"` shutter speed in `culling_inspector.rs`, routed Loupe XMP saves off-thread via `catalog/persist.rs` (`spawn_xmp_edits_save`), wired Lensfun vignetting `k1/k2/k3` into `histogram.rs`, added 500 MB LRU eviction to `thumb_disk_cache.rs`, unbound `Ctrl+Y` from Redo, disabled uncalibrated Optics lens switches with per-component status & Lensfun CC-BY-SA attribution, and persisted `hide_derivatives`.
+  - Added display-scale double-click zoom (`ViewportController::zoom_to_double_click_at_point`: `200%` on HiDPI, `100%` on non-Retina, anchored at cursor), macOS scroll-wheel pan (`Ctrl+Scroll` zooms), press-and-hold `\` Original Compare with `"ORIGINAL RAW (AS SHOT)"` banner (hiding crop overlay), and `D`, `Ctrl+D`, `Ctrl+0`/`=`/`-`, `Ctrl+[`/`]` shortcuts.

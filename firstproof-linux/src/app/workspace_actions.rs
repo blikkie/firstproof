@@ -135,6 +135,7 @@ pub(crate) fn persist_filter_prefs(
 ) {
     let mut st = state.borrow_mut();
     st.workspace_prefs.raw_only = raw_only;
+    st.workspace_prefs.hide_derivatives = st.library.filter().hide_derivatives;
     let _ = save_workspace_preferences(&st.host, &st.workspace_prefs);
 }
 

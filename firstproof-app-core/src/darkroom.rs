@@ -155,6 +155,7 @@ impl DarkroomSession {
     }
 
     pub fn reset_slider(&mut self, id: AdjustmentId) -> Vec<AppEffect> {
+        self.active_scrub = None;
         let target = match id {
             AdjustmentId::Temperature => self.as_shot_temperature as f64,
             AdjustmentId::Tint => self.as_shot_tint as f64,
@@ -178,11 +179,13 @@ impl DarkroomSession {
     }
 
     pub fn commit_edits(&mut self, label: impl Into<String>, next: EditSettings) -> Vec<AppEffect> {
+        let mut effects = self.commit_scrub();
         if self.edits == next {
-            return Vec::new();
+            return effects;
         }
         let before = std::mem::replace(&mut self.edits, next);
-        self.record_history(label.into(), before, self.edits.clone())
+        effects.extend(self.record_history(label.into(), before, self.edits.clone()));
+        effects
     }
 
     pub fn can_undo(&self) -> bool {

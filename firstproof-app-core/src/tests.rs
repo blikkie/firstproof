@@ -508,3 +508,31 @@ fn test_crop_session_presets_flip_reset_and_cancel() {
     assert_eq!(vp.tool, ViewportTool::None);
     assert!((restored.crop_angle - 2.5).abs() < 1e-6);
 }
+
+#[test]
+fn test_double_click_zoom_uses_200_percent_on_hidpi_and_100_percent_on_non_retina() {
+    let mut vp = ViewportController::new();
+    let anchor = CanvasPoint { x: 900.0, y: 200.0 };
+    let uv_before = vp
+        .canvas_to_image_uv(anchor, 1200.0, 800.0, 6000.0, 4000.0, 0)
+        .expect("anchor hits image");
+
+    // Non-Retina (backing_scale = 1.0): 6000 / 1200 = 5.0x (100% 1:1)
+    vp.zoom_to_double_click_at_point(anchor, 1200.0, 800.0, 6000.0, 4000.0, 0, 1.0);
+    assert!((vp.camera.zoom_scale - 5.0).abs() < 1e-4);
+    let uv_1x = vp
+        .canvas_to_image_uv(anchor, 1200.0, 800.0, 6000.0, 4000.0, 0)
+        .expect("anchor hits after 1x zoom");
+    assert!((uv_1x.x - uv_before.x).abs() < 1e-5);
+    assert!((uv_1x.y - uv_before.y).abs() < 1e-5);
+
+    // Retina / HiDPI (backing_scale = 2.0): base = 6000 / 2400 = 2.5x -> 200% = 5.0x
+    vp.zoom_to_fit();
+    vp.zoom_to_double_click_at_point(anchor, 1200.0, 800.0, 6000.0, 4000.0, 0, 2.0);
+    assert!((vp.camera.zoom_scale - 5.0).abs() < 1e-4);
+    let uv_2x = vp
+        .canvas_to_image_uv(anchor, 1200.0, 800.0, 6000.0, 4000.0, 0)
+        .expect("anchor hits after 2x zoom");
+    assert!((uv_2x.x - uv_before.x).abs() < 1e-5);
+    assert!((uv_2x.y - uv_before.y).abs() < 1e-5);
+}

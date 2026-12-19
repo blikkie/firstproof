@@ -10,8 +10,55 @@ use super::actions::{
     apply_batch_rating, apply_batch_status, process_effects, prompt_open_folder,
     prompt_open_photo, refresh_chrome, step_library_selection, switch_view_mode, UiHandles,
 };
-use crate::shortcuts::{is_text_input_focused, ShortcutAction};
+use crate::shortcuts::{
+    classify_shortcut_with_focus, inspect_focus_context, is_text_input_focused, ShortcutAction,
+};
 use crate::state::{DarkroomAppState, ViewMode};
+use gtk4::gdk;
+
+pub(crate) fn attach_window_key_controller(
+    handles: &Rc<UiHandles>,
+    state: &Rc<RefCell<DarkroomAppState>>,
+    print_popover: &gtk4::Popover,
+) {
+    let key_ctrl = gtk4::EventControllerKey::new();
+    key_ctrl.set_propagation_phase(gtk4::PropagationPhase::Capture);
+    let hw_keys = Rc::downgrade(handles);
+    let st_keys = Rc::clone(state);
+    let pop_keys = print_popover.downgrade();
+    key_ctrl.connect_key_pressed(move |_ctrl, key, _code, mods| {
+        let Some(h_keys) = hw_keys.upgrade() else {
+            return glib::Propagation::Proceed;
+        };
+        let mut focus = inspect_focus_context(&h_keys.window);
+        if pop_keys.upgrade().is_some_and(|p| p.is_visible()) {
+            focus.popover_open = true;
+        }
+        let Some(action) = classify_shortcut_with_focus(key, mods, focus) else {
+            return glib::Propagation::Proceed;
+        };
+        handle_shortcut(action, &h_keys, &st_keys);
+        glib::Propagation::Stop
+    });
+
+    let hw_rel = Rc::downgrade(handles);
+    let st_rel = Rc::clone(state);
+    key_ctrl.connect_key_released(move |_ctrl, key, _code, _mods| {
+        if key != gdk::Key::backslash {
+            return;
+        }
+        let Some(h_rel) = hw_rel.upgrade() else {
+            return;
+        };
+        if is_text_input_focused(&h_rel.window) {
+            return;
+        }
+        if st_rel.borrow().view_mode == ViewMode::Loupe && h_rel.original_toggle.is_active() {
+            h_rel.original_toggle.set_active(false);
+        }
+    });
+    handles.window.add_controller(key_ctrl);
+}
 
 pub(crate) fn start_background_pump(
     slot: &Rc<RefCell<Option<Rc<UiHandles>>>>,
@@ -53,7 +100,7 @@ pub(crate) fn handle_shortcut(
     let is_loupe = state.borrow().view_mode == ViewMode::Loupe;
     match action {
         ShortcutAction::SetRating(r) => apply_batch_rating(r, handles, state),
-        ShortcutAction::SetStatus("rejected") if is_loupe && handles.crop_toggle.is_active() => {
+        ShortcutAction::SetStatus("Reject") if is_loupe && handles.crop_toggle.is_active() => {
             handles.crop_hud.flip_orientation();
         }
         ShortcutAction::SetStatus(s) => apply_batch_status(s, handles, state),
@@ -63,12 +110,31 @@ pub(crate) fn handle_shortcut(
         ShortcutAction::ToggleZoom100 if is_loupe => {
             handles.zoom_toggle.set_active(!handles.zoom_toggle.is_active());
         }
+        ShortcutAction::ZoomFit if is_loupe => {
+            state.borrow_mut().viewport.zoom_to_fit();
+            handles.viewport.queue_redraw();
+            refresh_chrome(handles, state);
+        }
+        ShortcutAction::ZoomIn if is_loupe => {
+            let cw = handles.gl_area.width().max(1) as f64;
+            let ch = handles.gl_area.height().max(1) as f64;
+            state.borrow_mut().viewport.zoom_step(1.3, cw, ch);
+            handles.viewport.queue_redraw();
+            refresh_chrome(handles, state);
+        }
+        ShortcutAction::ZoomOut if is_loupe => {
+            let cw = handles.gl_area.width().max(1) as f64;
+            let ch = handles.gl_area.height().max(1) as f64;
+            state.borrow_mut().viewport.zoom_step(1.0 / 1.3, cw, ch);
+            handles.viewport.queue_redraw();
+            refresh_chrome(handles, state);
+        }
         ShortcutAction::RotateCcw if is_loupe => rotate_active(-90, handles, state),
         ShortcutAction::RotateCw if is_loupe => rotate_active(90, handles, state),
         ShortcutAction::ToggleOriginal if is_loupe => {
-            handles
-                .original_toggle
-                .set_active(!handles.original_toggle.is_active());
+            if !handles.original_toggle.is_active() {
+                handles.original_toggle.set_active(true);
+            }
         }
         ShortcutAction::Undo if is_loupe => apply_undo(handles, state),
         ShortcutAction::Redo if is_loupe => apply_redo(handles, state),
@@ -77,6 +143,9 @@ pub(crate) fn handle_shortcut(
         ShortcutAction::ToggleHistogram if is_loupe => handles.inspector.toggle_histogram(),
         ShortcutAction::ToggleCrop
         | ShortcutAction::ToggleZoom100
+        | ShortcutAction::ZoomFit
+        | ShortcutAction::ZoomIn
+        | ShortcutAction::ZoomOut
         | ShortcutAction::RotateCcw
         | ShortcutAction::RotateCw
         | ShortcutAction::ToggleOriginal
@@ -96,6 +165,11 @@ pub(crate) fn handle_shortcut(
         }
         ShortcutAction::SelectAll => {
             state.borrow_mut().library.select_all();
+            handles.grid.refresh_all_bound();
+            refresh_chrome(handles, state);
+        }
+        ShortcutAction::DeselectAll => {
+            state.borrow_mut().library.clear_selection();
             handles.grid.refresh_all_bound();
             refresh_chrome(handles, state);
         }

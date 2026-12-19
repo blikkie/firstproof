@@ -129,7 +129,53 @@ pub fn store_cached_thumbnail(
         let _ = fs::remove_file(&tmp_path);
         return Err(format!("Failed to commit cached thumbnail: {e}"));
     }
+    if seq.is_multiple_of(64) {
+        prune_disk_cache_if_needed(cache_dir, DEFAULT_MAX_DISK_CACHE_BYTES);
+    }
     Ok(())
+}
+
+/// Default 500 MB on-disk thumbnail cache cap (matching macOS `ThumbnailCache`).
+pub const DEFAULT_MAX_DISK_CACHE_BYTES: u64 = 500 * 1024 * 1024;
+
+/// Prunes the oldest 20% of cached `.jpg` thumbnails by mtime when `cache_dir` exceeds `max_bytes`.
+pub fn prune_disk_cache_if_needed(cache_dir: &Path, max_bytes: u64) -> usize {
+    let Ok(entries) = fs::read_dir(cache_dir) else {
+        return 0;
+    };
+    let mut files: Vec<(PathBuf, u64, std::time::SystemTime)> = Vec::new();
+    let mut total_bytes: u64 = 0;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("jpg") {
+            continue;
+        }
+        if let Ok(meta) = entry.metadata() {
+            if !meta.is_file() {
+                continue;
+            }
+            let len = meta.len();
+            let mtime = meta.modified().unwrap_or(std::time::UNIX_EPOCH);
+            total_bytes = total_bytes.saturating_add(len);
+            files.push((path, len, mtime));
+        }
+    }
+    if total_bytes <= max_bytes || files.is_empty() {
+        return 0;
+    }
+    files.sort_by_key(|(_, _, mtime)| *mtime);
+    let target_bytes = (max_bytes as f64 * 0.8) as u64;
+    let mut removed = 0usize;
+    for (path, len, _) in files {
+        if total_bytes <= target_bytes {
+            break;
+        }
+        if fs::remove_file(&path).is_ok() {
+            total_bytes = total_bytes.saturating_sub(len);
+            removed += 1;
+        }
+    }
+    removed
 }
 
 /// Fast Stage 1 Contact Sheet preview decoder (2–5ms via embedded camera JPEG for RAWs
@@ -209,5 +255,28 @@ mod tests {
         fs::write(&photo, b"raw-bytes-updated-longer").unwrap();
         assert_ne!(key_after_stem_xmp, thumbnail_cache_key(&photo, 360));
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn disk_cache_prunes_oldest_entries_above_byte_cap() {
+        let dir = std::env::temp_dir().join(format!(
+            "firstproof_thumb_prune_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        for idx in 0..5 {
+            let p = dir.join(format!("t_{idx}.jpg"));
+            fs::write(&p, vec![0xAAu8; 1024]).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+
+        let removed = prune_disk_cache_if_needed(&dir, 3000);
+        assert!(removed >= 3, "expected oldest entries pruned to <=80% of cap");
+        let remaining = fs::read_dir(&dir).unwrap().count();
+        assert!(remaining <= 2);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -18,7 +18,9 @@ use actions::{
     process_effects, prompt_open_folder, prompt_open_photo, refresh_chrome,
     step_library_selection, switch_view_mode, UiHandles,
 };
-use shortcut_dispatch::{apply_redo, apply_undo, handle_shortcut, start_background_pump};
+use shortcut_dispatch::{
+    apply_redo, apply_undo, attach_window_key_controller, start_background_pump,
+};
 use workspace_actions::{
     import_folder_to_main_library, open_session_folder, persist_filter_prefs,
     prompt_add_session, prompt_choose_main_library, prompt_export_selected, prompt_print_active,
@@ -27,7 +29,6 @@ use workspace_actions::{
 };
 use crate::catalog::spawn_persist_album_sequence;
 use crate::devices::watch_removable_devices;
-use crate::shortcuts::{classify_shortcut_with_focus, inspect_focus_context};
 use crate::state::{DarkroomAppState, ViewMode};
 use crate::widgets::crop_hud::{CropHudCallbacks, CropHudWidget};
 use crate::widgets::culling_inspector::{CullingInspectorCallbacks, CullingInspectorPanel};
@@ -155,6 +156,7 @@ fn ensure_window(
     let status_zoom_label: gtk4::Label = b.object("status_zoom_label").expect("status_zoom_label");
     let status_meta_label: gtk4::Label = b.object("status_meta_label").expect("status_meta_label");
     let status_rating_label: gtk4::Label = b.object("status_rating_label").expect("status_rating_label");
+    let original_banner: gtk4::Label = b.object("original_banner").expect("original_banner");
 
     let weak_slot_eff = Rc::downgrade(slot);
     let state_eff = Rc::clone(state);
@@ -443,6 +445,7 @@ fn ensure_window(
         status_zoom_label,
         status_meta_label,
         status_rating_label,
+        original_banner,
         viewport,
         crop_hud,
         inspector,
@@ -564,7 +567,13 @@ fn wire_header_and_shortcuts(
     handles.original_toggle.connect_toggled(move |btn| {
         if let Some(h) = hw_orig.upgrade() {
             if !h.syncing_toggles.get() {
-                st_orig.borrow_mut().session.set_showing_original(btn.is_active());
+                let active = btn.is_active();
+                let is_loupe = {
+                    let mut st = st_orig.borrow_mut();
+                    st.session.set_showing_original(active);
+                    st.view_mode == ViewMode::Loupe
+                };
+                h.original_banner.set_visible(is_loupe && active);
                 h.viewport.queue_redraw();
                 h.inspector.refresh_histogram();
             }
@@ -674,24 +683,5 @@ fn wire_header_and_shortcuts(
         split.set_show_sidebar(btn.is_active());
     });
 
-    let key_ctrl = gtk4::EventControllerKey::new();
-    key_ctrl.set_propagation_phase(gtk4::PropagationPhase::Capture);
-    let hw_keys = Rc::downgrade(handles);
-    let st_keys = Rc::clone(state);
-    let pop_keys = print_popover.downgrade();
-    key_ctrl.connect_key_pressed(move |_ctrl, key, _code, mods| {
-        let Some(h_keys) = hw_keys.upgrade() else {
-            return glib::Propagation::Proceed;
-        };
-        let mut focus = inspect_focus_context(&h_keys.window);
-        if pop_keys.upgrade().is_some_and(|p| p.is_visible()) {
-            focus.popover_open = true;
-        }
-        let Some(action) = classify_shortcut_with_focus(key, mods, focus) else {
-            return glib::Propagation::Proceed;
-        };
-        handle_shortcut(action, &h_keys, &st_keys);
-        glib::Propagation::Stop
-    });
-    handles.window.add_controller(key_ctrl);
+    attach_window_key_controller(handles, state, print_popover);
 }
