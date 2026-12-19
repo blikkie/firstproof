@@ -331,11 +331,18 @@ impl ToneCurveWidget {
                     return;
                 };
                 if idx == 0 || idx + 1 >= pts.len() {
-                    return;
+                    let target_y = if idx == 0 { 0.0 } else { 1.0 };
+                    if (pts[idx].y - target_y).abs() < 1e-4 {
+                        return;
+                    }
+                    let mut next = st.session.edits.clone();
+                    ch.points_mut(&mut next.curves)[idx].y = target_y;
+                    st.session.commit_edits("Reset Tone Curve Endpoint", next)
+                } else {
+                    let mut next = st.session.edits.clone();
+                    remove_curve_point(ch.points_mut(&mut next.curves), idx);
+                    st.session.commit_edits("Remove Tone Curve Point", next)
                 }
-                let mut next = st.session.edits.clone();
-                remove_curve_point(ch.points_mut(&mut next.curves), idx);
-                st.session.commit_edits("Remove Tone Curve Point", next)
             };
             gesture.set_state(gtk4::EventSequenceState::Claimed);
             da.queue_draw();

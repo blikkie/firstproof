@@ -57,6 +57,8 @@ pub struct DarkroomAppState {
     pub main_library_path: PathBuf,
     pub import_in_progress: bool,
     pub print_in_progress: bool,
+    pub clipping_overlay_active: bool,
+    pub ignore_scrub_until_release: bool,
     pub iptc_overrides: HashMap<String, MetadataEditPayload>,
 }
 
@@ -101,6 +103,8 @@ impl DarkroomAppState {
             main_library_path,
             import_in_progress: false,
             print_in_progress: false,
+            clipping_overlay_active: false,
+            ignore_scrub_until_release: false,
             iptc_overrides: HashMap::new(),
         }
     }

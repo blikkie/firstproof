@@ -27,6 +27,7 @@ pub enum ShortcutAction {
     ConfirmEnter,
     ToggleLibrarySidebar,
     ToggleHistogram,
+    ToggleClippingOverlay,
     Export,
     Print,
     PrintPdf,
@@ -166,6 +167,7 @@ pub fn classify_shortcut_with_focus(
         }
         gdk::Key::l | gdk::Key::L => Some(ShortcutAction::ToggleLibrarySidebar),
         gdk::Key::h | gdk::Key::H => Some(ShortcutAction::ToggleHistogram),
+        gdk::Key::j | gdk::Key::J => Some(ShortcutAction::ToggleClippingOverlay),
         gdk::Key::bracketleft => Some(ShortcutAction::RotateCcw),
         gdk::Key::bracketright => Some(ShortcutAction::RotateCw),
         gdk::Key::backslash => Some(ShortcutAction::ToggleOriginal),
@@ -284,6 +286,10 @@ mod tests {
         assert_eq!(
             classify_shortcut(gdk::Key::h, none, false),
             Some(ShortcutAction::ToggleHistogram)
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::j, none, false),
+            Some(ShortcutAction::ToggleClippingOverlay)
         );
         assert_eq!(
             classify_shortcut(gdk::Key::e, gdk::ModifierType::CONTROL_MASK, false),

@@ -252,6 +252,17 @@ impl CropHudWidget {
             if w.is_syncing.get() {
                 return;
             }
+            let revert_norm = {
+                let st = w.state.borrow();
+                st.ignore_scrub_until_release
+                    .then(|| st.session.slider_norm(AdjustmentId::CropAngle))
+            };
+            if let Some(norm) = revert_norm {
+                w.is_syncing.set(true);
+                sc.set_value(norm);
+                w.is_syncing.set(false);
+                return;
+            }
             let norm = sc.value();
             let readout = w
                 .state

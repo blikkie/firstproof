@@ -302,6 +302,17 @@ impl SplitToningWidget {
             if sy_c.get() {
                 return;
             }
+            let revert_norm = {
+                let st = st_c.borrow();
+                st.ignore_scrub_until_release
+                    .then(|| st.session.slider_norm(id))
+            };
+            if let Some(norm) = revert_norm {
+                sy_c.set(true);
+                s.set_value(norm);
+                sy_c.set(false);
+                return;
+            }
             let res = st_c.borrow_mut().session.update_scrub_norm(id, s.value());
             if let Some(lbl) = ro_c.upgrade() {
                 lbl.set_text(&res.formatted);

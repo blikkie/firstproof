@@ -9,10 +9,12 @@ use gtk4::glib;
 use gtk4::prelude::*;
 
 use self::controls::{
-    append_section_heading, build_slider_row, build_tone_header, build_wb_header,
-    wire_geometry_actions,
+    append_section_heading, build_slider_row, build_switch_row, build_tone_header, build_wb_header,
+    is_split_toning_id, is_wb_id, wire_geometry_actions, WB_PRESETS,
 };
-pub use self::controls::{compute_auto_tone_for_photo, compute_auto_wb_for_photo, SliderRow};
+pub use self::controls::{
+    compute_auto_tone_for_photo, compute_auto_wb_for_photo, sample_photo_wb_at_uv, SliderRow,
+};
 use super::color_wheels::SplitToningWidget;
 use super::emulsion_panel::EmulsionPanel;
 use super::histogram::EvHistogramWidget;
@@ -34,6 +36,8 @@ pub struct InspectorCallbacks {
 pub struct InspectorPanel {
     header_card: Rc<PhotoHeaderCard>,
     last_header_path: RefCell<Option<String>>,
+    wb_eyedropper_btn: gtk4::ToggleButton,
+    wb_preset_dd: gtk4::DropDown,
     rows: Vec<SliderRow>,
     constrain_switch: gtk4::Switch,
     lens_profile_label: gtk4::Label,
@@ -52,35 +56,6 @@ pub struct InspectorPanel {
     callbacks: InspectorCallbacks,
 }
 
-fn is_split_toning_id(id: AdjustmentId) -> bool {
-    matches!(
-        id,
-        AdjustmentId::SplitToningShadowHue
-            | AdjustmentId::SplitToningShadowSat
-            | AdjustmentId::SplitToningHighlightHue
-            | AdjustmentId::SplitToningHighlightSat
-            | AdjustmentId::SplitToningBalance
-    )
-}
-
-fn is_wb_id(id: AdjustmentId) -> bool {
-    matches!(id, AdjustmentId::Temperature | AdjustmentId::Tint)
-}
-
-fn build_switch_row(parent: &gtk4::Box, label: &str) -> gtk4::Switch {
-    let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-    let lbl = gtk4::Label::new(Some(label));
-    lbl.set_xalign(0.0);
-    lbl.set_hexpand(true);
-    lbl.add_css_class("slider-name");
-    let sw = gtk4::Switch::new();
-    sw.set_valign(gtk4::Align::Center);
-    row.append(&lbl);
-    row.append(&sw);
-    parent.append(&row);
-    sw
-}
-
 impl InspectorPanel {
     pub fn build(
         container: &gtk4::Box,
@@ -94,8 +69,19 @@ impl InspectorPanel {
         let header_card = PhotoHeaderCard::build(container);
         header_card.update(None);
 
-        // 2. Sensitometric EV Zone Histogram
-        let histogram = EvHistogramWidget::build(container, Rc::clone(&state));
+        // 2. Sensitometric EV Zone Histogram (with interactive clipping overlay toggle)
+        let st_clip = Rc::clone(&state);
+        let cb_redraw_clip = Rc::clone(&callbacks.on_redraw);
+        let cb_hist_clip = Rc::clone(&callbacks.on_history_ui);
+        let histogram = EvHistogramWidget::build(
+            container,
+            Rc::clone(&state),
+            Rc::new(move |active| {
+                st_clip.borrow_mut().clipping_overlay_active = active;
+                cb_redraw_clip();
+                cb_hist_clip();
+            }),
+        );
 
         // 3. Segmented 4-Tab Workspace Picker + Reset All
         let stack = gtk4::Stack::new();
@@ -161,7 +147,7 @@ impl InspectorPanel {
         let all_specs = all_slider_specs();
 
         // --- TAB 1: DEVELOP ---
-        let (wb_hdr, as_shot_btn, auto_wb_btn) = build_wb_header();
+        let (wb_hdr, wb_eyedropper_btn, wb_preset_dd) = build_wb_header();
         develop_box.append(&wb_hdr);
         for spec in all_specs.iter().filter(|s| is_wb_id(s.id)) {
             rows.push(build_slider_row(
@@ -317,6 +303,8 @@ impl InspectorPanel {
         let panel = Rc::new(Self {
             header_card,
             last_header_path: RefCell::new(None),
+            wb_eyedropper_btn: wb_eyedropper_btn.clone(),
+            wb_preset_dd: wb_preset_dd.clone(),
             rows,
             constrain_switch: constrain_switch.clone(),
             lens_profile_label: lens_profile_label.clone(),
@@ -350,18 +338,54 @@ impl InspectorPanel {
             }
         });
 
-        let pw_awb = Rc::downgrade(&panel);
-        auto_wb_btn.connect_clicked(move |_| {
-            if let Some(p) = pw_awb.upgrade() {
-                p.apply_auto_wb();
+        let pw_wb_drop = Rc::downgrade(&panel);
+        wb_preset_dd.connect_selected_notify(move |dd| {
+            let Some(p) = pw_wb_drop.upgrade() else {
+                return;
+            };
+            if p.is_syncing.get() {
+                return;
+            }
+            let Some(&preset) = WB_PRESETS.get(dd.selected() as usize) else {
+                return;
+            };
+            match preset {
+                firstproof_engine::WhiteBalancePreset::AsShot => p.apply_as_shot_wb(),
+                firstproof_engine::WhiteBalancePreset::Auto => p.apply_auto_wb(),
+                firstproof_engine::WhiteBalancePreset::Custom => {}
+                other => {
+                    if let Some((k, t)) = other.kelvin_and_tint() {
+                        p.apply_wb_values(
+                            &format!("White Balance: {}", other.display_name()),
+                            k as f32,
+                            t as f32,
+                        );
+                    }
+                }
             }
         });
 
-        let pw_as = Rc::downgrade(&panel);
-        as_shot_btn.connect_clicked(move |_| {
-            if let Some(p) = pw_as.upgrade() {
-                p.apply_as_shot_wb();
+        let pw_eye = Rc::downgrade(&panel);
+        wb_eyedropper_btn.connect_toggled(move |btn| {
+            let Some(p) = pw_eye.upgrade() else {
+                return;
+            };
+            if p.is_syncing.get() {
+                return;
             }
+            {
+                let mut st = p.state.borrow_mut();
+                st.viewport.tool = if btn.is_active() {
+                    firstproof_app_core::ViewportTool::WhiteBalanceEyedropper
+                } else if st.viewport.tool
+                    == firstproof_app_core::ViewportTool::WhiteBalanceEyedropper
+                {
+                    firstproof_app_core::ViewportTool::None
+                } else {
+                    st.viewport.tool
+                };
+            }
+            (p.callbacks.on_redraw)();
         });
 
         let wire_bool_toggle = |sw: &gtk4::Switch,
@@ -421,6 +445,16 @@ impl InspectorPanel {
         self.histogram.toggle_visible();
     }
 
+    /// Keeps the WB Eyedropper button synced with `ViewportTool::WhiteBalanceEyedropper` without
+    /// rebuilding sliders, curves, or history.
+    pub fn sync_wb_eyedropper(&self) {
+        let active = self.state.borrow().viewport.tool
+            == firstproof_app_core::ViewportTool::WhiteBalanceEyedropper;
+        self.is_syncing.set(true);
+        self.wb_eyedropper_btn.set_active(active);
+        self.is_syncing.set(false);
+    }
+
     pub fn apply_auto_tone(&self) {
         let effects = {
             let mut st = self.state.borrow_mut();
@@ -476,6 +510,23 @@ impl InspectorPanel {
         self.commit_panel_effects(effects);
     }
 
+    fn apply_wb_values(&self, label: &str, temp: f32, tint: f32) {
+        let effects = {
+            let mut st = self.state.borrow_mut();
+            if st.active_photo.is_none() {
+                return;
+            }
+            let mut next = st.session.edits.clone();
+            next.temperature = temp;
+            next.tint = tint;
+            st.session.commit_edits(label, next)
+        };
+        if effects.is_empty() {
+            self.sync_from_current();
+        }
+        self.commit_panel_effects(effects);
+    }
+
     fn reset_all_edits(&self) {
         let effects = {
             let mut st = self.state.borrow_mut();
@@ -514,11 +565,25 @@ impl InspectorPanel {
                     )
                 })
                 .collect();
+            let wb_preset = firstproof_engine::WhiteBalancePreset::detect(
+                st.session.edits.temperature as f64,
+                st.session.edits.tint as f64,
+                st.session.as_shot_temperature as f64,
+                st.session.as_shot_tint as f64,
+            );
+            let wb_idx = WB_PRESETS
+                .iter()
+                .position(|p| *p == wb_preset)
+                .unwrap_or(WB_PRESETS.len() - 1) as u32;
+            let eye_active =
+                st.viewport.tool == firstproof_app_core::ViewportTool::WhiteBalanceEyedropper;
             let flags = (
                 st.session.edits.crop_constrain,
                 st.session.edits.lens_correction_enabled,
                 st.session.edits.tca_correction_enabled,
                 st.session.edits.vignetting_correction_enabled,
+                wb_idx,
+                eye_active,
             );
             let lens_status = st
                 .active_photo
@@ -595,6 +660,8 @@ impl InspectorPanel {
         self.lens_distortion_switch.set_active(flags.1);
         self.lens_tca_switch.set_active(flags.2);
         self.lens_vignetting_switch.set_active(flags.3);
+        self.wb_preset_dd.set_selected(flags.4);
+        self.wb_eyedropper_btn.set_active(flags.5);
         self.lens_distortion_switch.set_sensitive(lens_status.1 .0);
         self.lens_tca_switch.set_sensitive(lens_status.1 .1);
         self.lens_vignetting_switch.set_sensitive(lens_status.1 .2);

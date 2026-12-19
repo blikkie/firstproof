@@ -141,6 +141,13 @@ pub(crate) fn handle_shortcut(
         ShortcutAction::ResetAllEdits if is_loupe => reset_all_active_edits(handles, state),
         ShortcutAction::AutoTone if is_loupe => handles.inspector.apply_auto_tone(),
         ShortcutAction::ToggleHistogram if is_loupe => handles.inspector.toggle_histogram(),
+        ShortcutAction::ToggleClippingOverlay if is_loupe => {
+            let mut st = state.borrow_mut();
+            st.clipping_overlay_active = !st.clipping_overlay_active;
+            drop(st);
+            handles.viewport.queue_redraw();
+            handles.inspector.refresh_histogram();
+        }
         ShortcutAction::ToggleCrop
         | ShortcutAction::ToggleZoom100
         | ShortcutAction::ZoomFit
@@ -153,7 +160,8 @@ pub(crate) fn handle_shortcut(
         | ShortcutAction::Redo
         | ShortcutAction::ResetAllEdits
         | ShortcutAction::AutoTone
-        | ShortcutAction::ToggleHistogram => {}
+        | ShortcutAction::ToggleHistogram
+        | ShortcutAction::ToggleClippingOverlay => {}
         ShortcutAction::Export => {
             super::workspace_actions::prompt_export_selected(handles, state);
         }
@@ -193,6 +201,19 @@ pub(crate) fn handle_shortcut(
         ShortcutAction::CancelEscape => {
             if is_text_input_focused(&handles.window) {
                 gtk4::prelude::GtkWindowExt::set_focus(&handles.window, None::<&gtk4::Widget>);
+            } else if state.borrow().session.is_scrubbing() {
+                let mut st = state.borrow_mut();
+                st.ignore_scrub_until_release = true;
+                st.session.cancel_scrub();
+                drop(st);
+                handles.inspector.sync_from_current();
+                handles.viewport.queue_redraw();
+            } else if state.borrow().viewport.tool
+                == firstproof_app_core::ViewportTool::WhiteBalanceEyedropper
+            {
+                state.borrow_mut().viewport.tool = firstproof_app_core::ViewportTool::None;
+                handles.inspector.sync_from_current();
+                handles.viewport.queue_redraw();
             } else if handles.crop_toggle.is_active() {
                 handles.crop_hud.cancel_and_exit();
             } else if state.borrow().view_mode == ViewMode::Loupe {

@@ -847,7 +847,7 @@ This archive tracks completed stories and features moved from the active backlog
 
 ---
 
-## 13. Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (In Progress — Waves 1–5F-2 Complete)
+## 13. Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core (In Progress — Waves 1–5F-3a Complete)
 
 - **Spec & Architecture Decision Record**: [native_linux_and_cross_desktop_architecture.md](../specs/native_linux_and_cross_desktop_architecture.md), [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md).
 - **Wave 1 (`26.1`): Ergonomic Slider Baseline Audit, Typed `schema.rs`, `ShaderUniformsRaw` & macOS/UniFFI CI Gates**:
@@ -897,3 +897,7 @@ This archive tracks completed stories and features moved from the active backlog
 - **Wave 5F-2 (`26.5.6b`): Emulsion & Darkroom Print Media Mode Pickers & 3D `.cube` LUT Library**:
   - Built `EmulsionPanel` (`firstproof-linux/src/widgets/emulsion_panel/{mod.rs, catalog.rs}`) implementing all 6 mode pickers (`EmulsionArchetype` with ISO 10505 calibrated grain defaults, `EmulsionFormat` with instant-print variants for `CambridgeDiffusion100`, `RemjetBackingMode` for `RochesterCinema500`, `EmulsionGrainMode` switch, `PrintMediaMode`, and `EnlargerFilterMode`), descriptions, conditional sliders, and per-section resets.
   - Added `GlDarkroomRenderer::{upload_lut3d, clear_lut3d}` (`renderer/gl_renderer.rs`, unit 1 `GL_RGBA16F`), `LutPickerWidget` (`widgets/lut_picker.rs`, mounted under the `Emulsion` tab) with global XDG LUT discovery, native `.cube` import portal, and conditional `LUT Strength` slider, wired lazily via `DarkroomAppState::last_uploaded_lut` in `widgets/viewport.rs`.
+- **Wave 5F-3a (`26.5.6c1`): WB Presets & Eyedropper, Clipping Overlay (`J`), Interactive Histogram & Curve/Scrub Polish**:
+  - Added `WhiteBalancePreset` dropdown (all 10 presets via `firstproof-engine::modes`), Eyedropper toggle button (`color-select-symbolic`), and 3×3 `sample_photo_wb_at_uv` sampling (`inspector/controls.rs`, `inspector/mod.rs`, `viewport/mod.rs`), cancelling cleanly on `Esc`.
+  - Wired `ShortcutAction::ToggleClippingOverlay` (`J`, Loupe-only) and `DarkroomAppState::clipping_overlay_active` into `uniforms.clipping_overlay_active`, upgraded `EvHistogramWidget` (`widgets/histogram.rs`) `Shadow` / `Clip` badges to interactive toggle buttons (`0.05%` threshold), added vertical hover hairline and Ansel Adams Zone captions.
+  - Wired `Esc` to cancel active slider scrubs (`DarkroomSession::cancel_scrub()`), added double-click Tone Curve endpoint reset (`widgets/tone_curve.rs`), and extracted `viewport/overlay.rs` to keep every file well under the 700-line modularity cap.

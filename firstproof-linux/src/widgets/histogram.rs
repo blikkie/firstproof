@@ -11,17 +11,22 @@ pub struct EvHistogramWidget {
     header_label: gtk4::Label,
     toggle_btn: gtk4::Button,
     body_box: gtk4::Box,
-    shadow_badge: gtk4::Label,
+    shadow_badge: gtk4::ToggleButton,
     rolloff_badge: gtk4::Label,
-    clip_badge: gtk4::Label,
+    clip_badge: gtk4::ToggleButton,
     canvas: gtk4::DrawingArea,
     latest: Rc<RefCell<Option<EvHistogramRecord>>>,
+    syncing_badges: Rc<Cell<bool>>,
     visible: Rc<Cell<bool>>,
     state: Rc<RefCell<DarkroomAppState>>,
 }
 
 impl EvHistogramWidget {
-    pub fn build(container: &gtk4::Box, state: Rc<RefCell<DarkroomAppState>>) -> Rc<Self> {
+    pub fn build(
+        container: &gtk4::Box,
+        state: Rc<RefCell<DarkroomAppState>>,
+        on_toggle_clipping: Rc<dyn Fn(bool)>,
+    ) -> Rc<Self> {
         let card = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
         card.add_css_class("instrument-surface");
 
@@ -42,11 +47,17 @@ impl EvHistogramWidget {
 
         let body_box = gtk4::Box::new(gtk4::Orientation::Vertical, 5);
 
-        // Telemetry clipping pills
+        // Telemetry clipping pills (Shadow & Clip toggle viewport clipping overlay)
         let badge_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-        let shadow_badge = make_badge("Shadow 0.0%");
+        let shadow_badge = make_toggle_badge(
+            "Shadow 0.0%",
+            "Toggle Highlight & Shadow Clipping Overlay (J)",
+        );
         let rolloff_badge = make_badge("Roll-off 0.0%");
-        let clip_badge = make_badge("Clip 0.0%");
+        let clip_badge = make_toggle_badge(
+            "Clip 0.0%",
+            "Toggle Highlight & Shadow Clipping Overlay (J)",
+        );
         badge_row.append(&shadow_badge);
         badge_row.append(&rolloff_badge);
         badge_row.append(&clip_badge);
@@ -68,39 +79,83 @@ impl EvHistogramWidget {
             scale_row.append(&lbl);
         }
         body_box.append(&scale_row);
+
+        // Ansel Adams Zone caption footer
+        let zone_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+        for (text, align, expand) in [
+            ("Zone 0 (Dmax)", 0.0, true),
+            ("Zone V (Grey)", 0.5, true),
+            ("Zone VIII+ (White)", 1.0, false),
+        ] {
+            let lbl = gtk4::Label::new(Some(text));
+            lbl.add_css_class("slider-readout");
+            lbl.set_xalign(align);
+            lbl.set_hexpand(expand);
+            zone_row.append(&lbl);
+        }
+        body_box.append(&zone_row);
         card.append(&body_box);
         container.append(&card);
 
         let latest: Rc<RefCell<Option<EvHistogramRecord>>> = Rc::new(RefCell::new(None));
+        let hover_frac: Rc<Cell<Option<f64>>> = Rc::new(Cell::new(None));
+        let syncing_badges = Rc::new(Cell::new(false));
         let visible = Rc::new(Cell::new(true));
 
         let latest_draw = Rc::clone(&latest);
+        let hf_draw = Rc::clone(&hover_frac);
         canvas.set_draw_func(move |_area, cr, width, height| {
-            draw_histogram(cr, width as f64, height as f64, latest_draw.borrow().as_ref());
+            draw_histogram(
+                cr,
+                width as f64,
+                height as f64,
+                latest_draw.borrow().as_ref(),
+                hf_draw.get(),
+            );
         });
 
         let motion = gtk4::EventControllerMotion::new();
         let hl_move = header_label.downgrade();
         let canvas_w = canvas.downgrade();
+        let hf_move = Rc::clone(&hover_frac);
         motion.connect_motion(move |_ctrl, x, _y| {
             let Some(lbl) = hl_move.upgrade() else {
                 return;
             };
-            let w = canvas_w
-                .upgrade()
-                .map(|c| c.width().max(1) as f64)
-                .unwrap_or(1.0);
+            let Some(c) = canvas_w.upgrade() else {
+                return;
+            };
+            let w = c.width().max(1) as f64;
             let frac = (x / w).clamp(0.0, 1.0);
+            hf_move.set(Some(frac));
             let (zone, ev, desc) = ev_zone_readout(frac);
             lbl.set_text(&format!("{zone} · {ev} · {desc}"));
+            c.queue_draw();
         });
         let hl_leave = header_label.downgrade();
+        let canvas_lv = canvas.downgrade();
+        let hf_leave = Rc::clone(&hover_frac);
         motion.connect_leave(move |_| {
+            hf_leave.set(None);
             if let Some(lbl) = hl_leave.upgrade() {
                 lbl.set_text("HISTOGRAM (EV)");
             }
+            if let Some(c) = canvas_lv.upgrade() {
+                c.queue_draw();
+            }
         });
         canvas.add_controller(motion);
+
+        for badge in [&shadow_badge, &clip_badge] {
+            let sy = Rc::clone(&syncing_badges);
+            let cb = Rc::clone(&on_toggle_clipping);
+            badge.connect_toggled(move |b| {
+                if sy.get() {
+                    return;
+                }
+                cb(b.is_active());
+            });
+        }
 
         let widget = Rc::new(Self {
             header_label,
@@ -111,6 +166,7 @@ impl EvHistogramWidget {
             clip_badge,
             canvas,
             latest,
+            syncing_badges,
             visible,
             state,
         });
@@ -152,9 +208,9 @@ impl EvHistogramWidget {
         if !self.visible.get() {
             return;
         }
-        let record_opt = {
+        let (record_opt, clipping_active) = {
             let st = self.state.borrow();
-            st.active_photo.as_ref().and_then(|photo| {
+            let rec = st.active_photo.as_ref().and_then(|photo| {
                 let (pw, ph, ref bytes) = photo.histogram_f16;
                 if st.session.is_showing_original {
                     compute_ev_histogram_from_f16_buffer(
@@ -191,21 +247,44 @@ impl EvHistogramWidget {
                         vk3,
                     )
                 }
-            })
+            });
+            (rec, st.clipping_overlay_active)
         };
 
+        self.syncing_badges.set(true);
+        self.shadow_badge.set_active(clipping_active);
+        self.clip_badge.set_active(clipping_active);
+        self.syncing_badges.set(false);
+
         if let Some(ref rec) = record_opt {
-            update_badge(&self.shadow_badge, "Shadow", rec.shadow_clip_percent, true);
+            update_toggle_badge(&self.shadow_badge, "Shadow", rec.shadow_clip_percent);
             update_badge(&self.rolloff_badge, "Roll-off", rec.display_rolloff_percent, false);
-            update_badge(&self.clip_badge, "Clip", rec.sensor_clip_percent, true);
+            update_toggle_badge(&self.clip_badge, "Clip", rec.sensor_clip_percent);
         } else {
-            update_badge(&self.shadow_badge, "Shadow", 0.0, true);
+            update_toggle_badge(&self.shadow_badge, "Shadow", 0.0);
             update_badge(&self.rolloff_badge, "Roll-off", 0.0, false);
-            update_badge(&self.clip_badge, "Clip", 0.0, true);
+            update_toggle_badge(&self.clip_badge, "Clip", 0.0);
         }
 
         *self.latest.borrow_mut() = record_opt;
         self.canvas.queue_draw();
+    }
+}
+
+fn make_toggle_badge(label: &str, tooltip: &str) -> gtk4::ToggleButton {
+    let btn = gtk4::ToggleButton::with_label(label);
+    btn.add_css_class("hist-badge");
+    btn.set_hexpand(true);
+    btn.set_tooltip_text(Some(tooltip));
+    btn
+}
+
+fn update_toggle_badge(btn: &gtk4::ToggleButton, name: &str, pct: f32) {
+    btn.set_label(&format!("{name} {pct:.1}%"));
+    if pct > 0.05 {
+        btn.add_css_class("hist-badge-warn");
+    } else {
+        btn.remove_css_class("hist-badge-warn");
     }
 }
 
@@ -262,6 +341,7 @@ fn draw_histogram(
     w: f64,
     h: f64,
     record: Option<&EvHistogramRecord>,
+    hover_frac: Option<f64>,
 ) {
     cr.set_source_rgb(0.07, 0.07, 0.07);
     cr.rectangle(0.0, 0.0, w, h);
@@ -289,6 +369,17 @@ fn draw_histogram(
     draw_channel_area(cr, w, h, &rec.bins_g, (0.25, 0.82, 0.36, 0.24), false);
     draw_channel_area(cr, w, h, &rec.bins_b, (0.28, 0.54, 0.94, 0.28), false);
     draw_channel_area(cr, w, h, &rec.bins_luminance, (0.86, 0.86, 0.86, 0.30), true);
+
+    if let Some(frac) = hover_frac {
+        let x = frac.clamp(0.0, 1.0) * w;
+        cr.set_line_width(1.0);
+        cr.set_dash(&[3.0, 3.0], 0.0);
+        cr.set_source_rgba(1.0, 1.0, 1.0, 0.65);
+        cr.move_to(x, 0.0);
+        cr.line_to(x, h);
+        let _ = cr.stroke();
+        cr.set_dash(&[], 0.0);
+    }
 }
 
 fn draw_channel_area(

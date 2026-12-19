@@ -626,4 +626,5 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
         .original_banner
         .set_visible(is_loupe && showing_original);
     handles.crop_hud.sync_from_state();
+    handles.inspector.sync_wb_eyedropper();
 }

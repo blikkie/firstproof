@@ -1,17 +1,19 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use firstproof_app_core::AppEffect;
+use firstproof_app_core::{AppEffect, CanvasPoint};
 use firstproof_engine::auto::{
-    compute_auto_adjustments_from_f16_buffer, compute_auto_white_balance_from_f16_buffer,
-    AutoAdjustments,
+    calculate_white_balance_from_sample, compute_auto_adjustments_from_f16_buffer,
+    compute_auto_white_balance_from_f16_buffer, AutoAdjustments,
 };
-use firstproof_engine::{slider_spec, AdjustmentId, SliderSpec};
+use firstproof_engine::{
+    f16_to_f32, slider_spec, srgb_gamma_to_linear, AdjustmentId, SliderSpec, WhiteBalancePreset,
+};
 use gtk4::{gdk, glib};
 use gtk4::prelude::*;
 
 use super::InspectorCallbacks;
-use crate::io::LoadedPhoto;
+use crate::io::{LoadedPhoto, PhotoPixels};
 use crate::state::DarkroomAppState;
 
 pub struct SliderRow {
@@ -40,6 +42,111 @@ pub fn compute_auto_wb_for_photo(photo: &LoadedPhoto) -> (f32, f32) {
     (temp, tint)
 }
 
+pub const WB_PRESETS: [WhiteBalancePreset; 10] = [
+    WhiteBalancePreset::AsShot,
+    WhiteBalancePreset::Auto,
+    WhiteBalancePreset::Daylight,
+    WhiteBalancePreset::Cloudy,
+    WhiteBalancePreset::Shade,
+    WhiteBalancePreset::Tungsten,
+    WhiteBalancePreset::Fluorescent,
+    WhiteBalancePreset::SodiumVapor,
+    WhiteBalancePreset::Flash,
+    WhiteBalancePreset::Custom,
+];
+
+/// Samples a 3x3 pixel patch at normalized UV `[0.0, 1.0]` from `photo.pixels` and computes
+/// calibrated Kelvin temperature and tint (mapping relative to camera As-Shot on pre-balanced RAWs).
+pub fn sample_photo_wb_at_uv(photo: &LoadedPhoto, uv: CanvasPoint) -> Option<(f32, f32)> {
+    let w = photo.width as isize;
+    let h = photo.height as isize;
+    if w <= 0 || h <= 0 {
+        return None;
+    }
+    let cx = (uv.x.clamp(0.0, 1.0) * (w - 1) as f64).round() as isize;
+    let cy = (uv.y.clamp(0.0, 1.0) * (h - 1) as f64).round() as isize;
+
+    let mut sum_r = 0.0f32;
+    let mut sum_g = 0.0f32;
+    let mut sum_b = 0.0f32;
+    let mut count = 0.0f32;
+
+    for dy in -1..=1 {
+        for dx in -1..=1 {
+            let x = (cx + dx).clamp(0, w - 1) as usize;
+            let y = (cy + dy).clamp(0, h - 1) as usize;
+            let idx = y * photo.width as usize + x;
+            match &*photo.pixels {
+                PhotoPixels::RawF16(buf) => {
+                    let off = idx * 4;
+                    if off + 2 < buf.len() {
+                        sum_r += f16_to_f32(buf[off]);
+                        sum_g += f16_to_f32(buf[off + 1]);
+                        sum_b += f16_to_f32(buf[off + 2]);
+                        count += 1.0;
+                    }
+                }
+                PhotoPixels::RasterRgba8(buf) => {
+                    let off = idx * 4;
+                    if off + 2 < buf.len() {
+                        sum_r += srgb_gamma_to_linear(buf[off] as f32 / 255.0);
+                        sum_g += srgb_gamma_to_linear(buf[off + 1] as f32 / 255.0);
+                        sum_b += srgb_gamma_to_linear(buf[off + 2] as f32 / 255.0);
+                        count += 1.0;
+                    }
+                }
+            }
+        }
+    }
+    if count <= 0.0 {
+        return None;
+    }
+    let wb = calculate_white_balance_from_sample(sum_r / count, sum_g / count, sum_b / count);
+    let temp_spec = slider_spec(AdjustmentId::Temperature);
+    let tint_spec = slider_spec(AdjustmentId::Tint);
+    let (temp, tint) = if photo.is_linear_raw {
+        (
+            photo.as_shot_temperature * (wb.temperature / 5500.0),
+            photo.as_shot_tint + wb.tint,
+        )
+    } else {
+        (wb.temperature, wb.tint)
+    };
+    Some((
+        temp.clamp(temp_spec.min as f32, temp_spec.max as f32),
+        tint.clamp(tint_spec.min as f32, tint_spec.max as f32),
+    ))
+}
+
+pub(super) fn is_split_toning_id(id: AdjustmentId) -> bool {
+    matches!(
+        id,
+        AdjustmentId::SplitToningShadowHue
+            | AdjustmentId::SplitToningShadowSat
+            | AdjustmentId::SplitToningHighlightHue
+            | AdjustmentId::SplitToningHighlightSat
+            | AdjustmentId::SplitToningBalance
+    )
+}
+
+pub(super) fn is_wb_id(id: AdjustmentId) -> bool {
+    matches!(id, AdjustmentId::Temperature | AdjustmentId::Tint)
+}
+
+pub(super) fn build_switch_row(parent: &gtk4::Box, label: &str) -> gtk4::Switch {
+    let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let lbl = gtk4::Label::new(Some(label));
+    lbl.set_xalign(0.0);
+    lbl.set_hexpand(true);
+    lbl.add_css_class("slider-name");
+    let sw = gtk4::Switch::new();
+    sw.set_valign(gtk4::Align::Center);
+    row.append(&lbl);
+    row.append(&sw);
+    parent.append(&row);
+    sw
+}
+
 pub fn append_section_heading(parent: &gtk4::Box, heading: &str) {
     let title = gtk4::Label::new(Some(heading));
     title.set_xalign(0.0);
@@ -47,20 +154,29 @@ pub fn append_section_heading(parent: &gtk4::Box, heading: &str) {
     parent.append(&title);
 }
 
-pub(super) fn build_wb_header() -> (gtk4::Box, gtk4::Button, gtk4::Button) {
+pub(super) fn build_wb_header() -> (gtk4::Box, gtk4::ToggleButton, gtk4::DropDown) {
+    let col = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
     let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
     let title = gtk4::Label::new(Some("WHITE BALANCE"));
     title.set_xalign(0.0);
     title.set_hexpand(true);
     title.add_css_class("inspector-section-title");
-    let as_shot = gtk4::Button::with_label("As Shot");
-    as_shot.set_tooltip_text(Some("Reset white balance to camera As-Shot"));
-    let auto_wb = gtk4::Button::with_label("Auto WB");
-    auto_wb.set_tooltip_text(Some("Gray-World auto white balance"));
+
+    let eyedropper = gtk4::ToggleButton::new();
+    eyedropper.set_icon_name("color-select-symbolic");
+    eyedropper.add_css_class("flat");
+    eyedropper.set_tooltip_text(Some("Sample neutral gray from canvas (Esc to cancel)"));
+
     row.append(&title);
-    row.append(&as_shot);
-    row.append(&auto_wb);
-    (row, as_shot, auto_wb)
+    row.append(&eyedropper);
+    col.append(&row);
+
+    let labels: Vec<&str> = WB_PRESETS.iter().map(|p| p.display_name()).collect();
+    let dropdown = gtk4::DropDown::from_strings(&labels);
+    dropdown.set_tooltip_text(Some("White Balance Preset"));
+    col.append(&dropdown);
+
+    (col, eyedropper, dropdown)
 }
 
 pub(super) fn build_tone_header() -> (gtk4::Box, gtk4::Button) {
@@ -106,7 +222,9 @@ pub fn wire_scale_scrub_commit(
                 if let Some(src) = pt_ev.borrow_mut().take() {
                     src.remove();
                 }
-                st_ev.borrow_mut().session.begin_scrub(id);
+                let mut st = st_ev.borrow_mut();
+                st.ignore_scrub_until_release = false;
+                st.session.begin_scrub(id);
             }
             gdk::EventType::ButtonRelease
             | gdk::EventType::TouchEnd
@@ -122,7 +240,14 @@ pub fn wire_scale_scrub_commit(
                     if pd_idle.get() {
                         return;
                     }
-                    let effects = st_idle.borrow_mut().session.commit_scrub();
+                    let effects = {
+                        let mut st = st_idle.borrow_mut();
+                        if st.ignore_scrub_until_release {
+                            st.ignore_scrub_until_release = false;
+                            return;
+                        }
+                        st.session.commit_scrub()
+                    };
                     if !effects.is_empty() {
                         commit_idle(effects);
                     }
@@ -241,6 +366,17 @@ pub fn build_slider_row(
     let cb_redraw = callbacks.on_redraw.clone();
     scale.connect_value_changed(move |s| {
         if syncing_chg.get() {
+            return;
+        }
+        let revert_norm = {
+            let st = st_chg.borrow();
+            st.ignore_scrub_until_release
+                .then(|| st.session.slider_norm(id))
+        };
+        if let Some(norm) = revert_norm {
+            syncing_chg.set(true);
+            s.set_value(norm);
+            syncing_chg.set(false);
             return;
         }
         let norm = s.value();
@@ -372,5 +508,28 @@ mod tests {
             "Underexposed grey frame should receive positive EV lift: got {}",
             adj.exposure
         );
+    }
+
+    #[test]
+    fn sample_photo_wb_at_uv_handles_raw_f16_and_raster_rgba8() {
+        let mut raw = synthetic_photo_with_lums(0.18, 3200.0, -5.0);
+        raw.width = 4;
+        raw.height = 4;
+        let f16_val = f32_to_f16(0.18);
+        raw.pixels = Arc::new(PhotoPixels::RawF16(vec![f16_val; 4 * 4 * 4]));
+        let (temp, tint) = sample_photo_wb_at_uv(&raw, CanvasPoint { x: 0.5, y: 0.5 })
+            .expect("samples neutral RAW patch");
+        assert!((temp - 3200.0).abs() < 25.0, "got {temp}");
+        assert!((tint - (-5.0)).abs() < 1.0, "got {tint}");
+
+        let mut raster = synthetic_photo_with_lums(0.5, 5500.0, 0.0);
+        raster.is_linear_raw = false;
+        raster.width = 4;
+        raster.height = 4;
+        raster.pixels = Arc::new(PhotoPixels::RasterRgba8(vec![128; 4 * 4 * 4]));
+        let (r_temp, r_tint) = sample_photo_wb_at_uv(&raster, CanvasPoint { x: 0.5, y: 0.5 })
+            .expect("samples neutral raster patch");
+        assert!((r_temp - 5500.0).abs() < 25.0, "got {r_temp}");
+        assert!(r_tint.abs() < 1.0, "got {r_tint}");
     }
 }
