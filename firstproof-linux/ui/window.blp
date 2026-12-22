@@ -52,14 +52,14 @@ Adw.ApplicationWindow main_window {
             tooltip-text: "Contact Sheet Grid (G)";
           }
 
-          Gtk.ToggleButton view_loupe_btn {
+          Gtk.ToggleButton view_detail_btn {
             label: "Detail";
             group: view_grid_btn;
             tooltip-text: "Detail View (E / D)";
           }
         }
 
-        Gtk.Box loupe_nav_box {
+        Gtk.Box detail_nav_box {
           orientation: horizontal;
           spacing: 4;
           visible: false;
@@ -83,7 +83,7 @@ Adw.ApplicationWindow main_window {
         orientation: horizontal;
         spacing: 4;
 
-        Gtk.Box loupe_tools_box {
+        Gtk.Box detail_tools_box {
           orientation: horizontal;
           spacing: 4;
           visible: false;
@@ -283,7 +283,7 @@ Adw.ApplicationWindow main_window {
 
           Gtk.StackPage {
             name: "canvas";
-            child: Gtk.Box loupe_page {
+            child: Gtk.Box detail_page {
               orientation: vertical;
               css-classes: ["darkroom-stage"];
 

@@ -33,7 +33,7 @@ pub struct InspectorCallbacks {
     pub on_history_ui: Rc<dyn Fn()>,
 }
 
-/// Organized 4-tab Loupe Develop Inspector (`Develop`, `Optics`, `Emulsion`, `Detail`)
+/// Organized 4-tab Detail Develop Inspector (`Develop`, `Optics`, `Emulsion`, `Detail`)
 /// paired with a persistent EXIF header card, EV histogram, Auto-Tone/WB, and History panel.
 pub struct InspectorPanel {
     header_card: Rc<PhotoHeaderCard>,

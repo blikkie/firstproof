@@ -29,7 +29,7 @@ struct PendingMetadataPatch {
     edits: Option<EditSettings>,
 }
 
-/// Bounded off-thread LRU cache of decoded `LoadedPhoto` frames for instant Loupe arrow navigation.
+/// Bounded off-thread LRU cache of decoded `LoadedPhoto` frames for instant Detail arrow navigation.
 ///
 /// Cloning out of this cache is O(1) because pixel buffers live behind `Arc<PhotoPixels>`.
 pub struct PhotoPreloadCache {

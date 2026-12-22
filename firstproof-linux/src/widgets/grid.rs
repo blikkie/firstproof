@@ -214,7 +214,7 @@ impl GridAndFilmstripWidget {
         });
     }
 
-    /// Scrolls the bottom Filmstrip to center the active photo after `stage_stack` maps Loupe.
+    /// Scrolls the bottom Filmstrip to center the active photo after `stage_stack` maps Detail.
     pub fn scroll_filmstrip_to_active_deferred(self: &Rc<Self>) {
         self.viewport_dirty.set(true);
         let weak = Rc::downgrade(self);
@@ -227,7 +227,7 @@ impl GridAndFilmstripWidget {
                     .scroll_to(idx, gtk4::ListScrollFlags::NONE, None);
                 g.scroll_filmstrip_to_index(idx);
             }
-            g.reconcile_viewport_thumbnails(ViewMode::Loupe, true);
+            g.reconcile_viewport_thumbnails(ViewMode::Detail, true);
 
             let weak2 = Rc::downgrade(&g);
             glib::timeout_add_local_once(std::time::Duration::from_millis(32), move || {
@@ -237,7 +237,7 @@ impl GridAndFilmstripWidget {
                 if let Some(idx) = g2.state.borrow().library.active_visible_index() {
                     g2.scroll_filmstrip_to_index(idx);
                 }
-                g2.reconcile_viewport_thumbnails(ViewMode::Loupe, true);
+                g2.reconcile_viewport_thumbnails(ViewMode::Detail, true);
             });
         });
     }
@@ -276,7 +276,7 @@ impl GridAndFilmstripWidget {
         let (match_kind, horizontal, scroll_widget): (TileKind, bool, Option<gtk4::Widget>) =
             match mode {
                 ViewMode::Grid => (TileKind::Grid, false, self.contact_grid_view.parent()),
-                ViewMode::Loupe => (TileKind::Filmstrip, true, self.filmstrip_list_view.parent()),
+                ViewMode::Detail => (TileKind::Filmstrip, true, self.filmstrip_list_view.parent()),
                 ViewMode::Empty => return,
             };
         if !force && !self.viewport_dirty.get() {
@@ -319,7 +319,7 @@ impl GridAndFilmstripWidget {
     pub fn has_missing_visible_thumbnail(&self, mode: ViewMode) -> bool {
         let (match_kind, scroll_widget) = match mode {
             ViewMode::Grid => (TileKind::Grid, self.contact_grid_view.parent()),
-            ViewMode::Loupe => (TileKind::Filmstrip, self.filmstrip_list_view.parent()),
+            ViewMode::Detail => (TileKind::Filmstrip, self.filmstrip_list_view.parent()),
             ViewMode::Empty => return false,
         };
         let Some(scroll) = scroll_widget else {

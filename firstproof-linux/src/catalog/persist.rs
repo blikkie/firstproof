@@ -112,7 +112,7 @@ pub fn spawn_metadata_edit_xmp(path: String, payload: MetadataEditPayload) {
     enqueue_bg_persist(BgPersistJob::MetadataEdit { path, payload });
 }
 
-/// Persists Loupe develop edits to the photo's `.xmp` sidecar off-thread on the ordered FIFO queue.
+/// Persists Detail develop edits to the photo's `.xmp` sidecar off-thread on the ordered FIFO queue.
 pub fn spawn_xmp_edits_save(
     path: PathBuf,
     edits: firstproof_engine::EditSettings,

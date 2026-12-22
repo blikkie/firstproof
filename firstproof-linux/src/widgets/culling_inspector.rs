@@ -26,7 +26,7 @@ pub struct MetadataEditPayload {
 pub struct CullingInspectorCallbacks {
     pub on_set_rating: Rc<dyn Fn(i32)>,
     pub on_set_status: Rc<dyn Fn(&'static str)>,
-    pub on_open_loupe: Rc<dyn Fn()>,
+    pub on_open_detail: Rc<dyn Fn()>,
     pub on_save_metadata: Rc<dyn Fn(String, MetadataEditPayload)>,
 }
 
@@ -53,7 +53,7 @@ enum CullingSnapshot {
     },
 }
 
-/// Context-sensitive right inspector shown in Grid mode (hides Loupe-only develop sliders).
+/// Context-sensitive right inspector shown in Grid mode (hides Detail-only develop sliders).
 pub struct CullingInspectorPanel {
     container: gtk4::Box,
     state: Rc<RefCell<DarkroomAppState>>,
@@ -240,7 +240,7 @@ impl CullingInspectorPanel {
     fn append_develop_button(&self) {
         let btn = gtk4::Button::with_label("Open in Detail View (Return / D)");
         btn.add_css_class("suggested-action");
-        let cb = Rc::clone(&self.callbacks.on_open_loupe);
+        let cb = Rc::clone(&self.callbacks.on_open_detail);
         btn.connect_clicked(move |_| cb());
         self.container.append(&btn);
     }

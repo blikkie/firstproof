@@ -8,7 +8,7 @@ use crate::dialogs::spawn_cancellable_worker;
 use crate::io::decode_raw_stage2b_f16;
 use crate::state::DarkroomAppState;
 
-/// Refines an active RAW Loupe preview in the background using Stage 2B full-resolution demosaic
+/// Refines an active RAW Detail preview in the background using Stage 2B full-resolution demosaic
 /// (capped at 2560px longest edge) with bounded 3-entry LRU caching and generation stamping.
 pub(crate) fn spawn_stage2b_refinement(
     photo_path: PathBuf,

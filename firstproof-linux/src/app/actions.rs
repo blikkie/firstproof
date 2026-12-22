@@ -41,13 +41,13 @@ pub(crate) struct UiHandles {
     pub next_photo_btn: gtk4::Button,
     pub view_mode_sep: gtk4::Separator,
     pub view_mode_box: gtk4::Box,
-    pub loupe_nav_box: gtk4::Box,
-    pub loupe_tools_box: gtk4::Box,
+    pub detail_nav_box: gtk4::Box,
+    pub detail_tools_box: gtk4::Box,
     pub photo_io_box: gtk4::Box,
     pub export_btn: gtk4::Button,
     pub print_btn: adw::SplitButton,
     pub view_grid_btn: gtk4::ToggleButton,
-    pub view_loupe_btn: gtk4::ToggleButton,
+    pub view_detail_btn: gtk4::ToggleButton,
     pub library_toggle: gtk4::ToggleButton,
     pub original_toggle: gtk4::ToggleButton,
     pub crop_toggle: gtk4::ToggleButton,
@@ -78,10 +78,10 @@ pub(crate) fn switch_view_mode(
             return;
         }
         st.view_mode = target;
-        if target != ViewMode::Loupe && st.viewport.tool == ViewportTool::Crop {
+        if target != ViewMode::Detail && st.viewport.tool == ViewportTool::Crop {
             let _ = st.viewport.commit_crop_mode();
         }
-        let load_path = if target == ViewMode::Loupe {
+        let load_path = if target == ViewMode::Detail {
             let active_str = st
                 .library
                 .active_path()
@@ -106,7 +106,7 @@ pub(crate) fn switch_view_mode(
                     .folder_root
                     .as_ref()
                     .map(|p| p.to_string_lossy().to_string()),
-                ViewMode::Loupe => st
+                ViewMode::Detail => st
                     .active_photo
                     .as_ref()
                     .map(|p| format!("{} ({}×{})", p.file_name, p.width, p.height)),
@@ -119,7 +119,7 @@ pub(crate) fn switch_view_mode(
     };
 
     if let Some(p) = load_path {
-        open_photo_async(p, false, ViewMode::Loupe, handles, state);
+        open_photo_async(p, false, ViewMode::Detail, handles, state);
     } else {
         if let Some(sub) = subtitle_update {
             handles.window_title.set_subtitle(&sub);
@@ -127,7 +127,7 @@ pub(crate) fn switch_view_mode(
         refresh_chrome(handles, state);
         match target {
             ViewMode::Grid => handles.grid.scroll_grid_to_active_deferred(),
-            ViewMode::Loupe => handles.grid.scroll_filmstrip_to_active_deferred(),
+            ViewMode::Detail => handles.grid.scroll_filmstrip_to_active_deferred(),
             ViewMode::Empty => {}
         }
     }
@@ -139,16 +139,16 @@ pub(crate) fn step_library_selection(
     state: &Rc<RefCell<DarkroomAppState>>,
 ) {
     let cols = handles.grid.estimated_columns();
-    let (next_path, in_loupe, active_idx) = {
+    let (next_path, in_detail, active_idx) = {
         let mut st = state.borrow_mut();
-        let loupe = st.view_mode == ViewMode::Loupe;
+        let detail = st.view_mode == ViewMode::Detail;
         let next = st.library.move_selection(dir, cols, false);
         let idx = st.library.active_visible_index();
-        (next, loupe, idx)
+        (next, detail, idx)
     };
     handles.grid.refresh_all_bound();
     if let Some(idx) = active_idx {
-        if in_loupe {
+        if in_detail {
             handles.grid.scroll_filmstrip_to_index(idx);
         } else {
             handles.grid.scroll_grid_to_index(idx);
@@ -158,8 +158,8 @@ pub(crate) fn step_library_selection(
         }
     }
     if let Some(p) = next_path {
-        if in_loupe {
-            open_photo_async(PathBuf::from(p), false, ViewMode::Loupe, handles, state);
+        if in_detail {
+            open_photo_async(PathBuf::from(p), false, ViewMode::Detail, handles, state);
             return;
         }
     }
@@ -368,7 +368,7 @@ pub(crate) fn prompt_open_photo(
         &handles.window,
         move |path| {
             if let Some(h) = hw_ok.upgrade() {
-                open_photo_async(path, true, ViewMode::Loupe, &h, &st_ok);
+                open_photo_async(path, true, ViewMode::Detail, &h, &st_ok);
             }
         },
         move |err| {
@@ -473,7 +473,7 @@ fn apply_loaded_photo(
     let photo_path_for_2b = photo.path.clone();
     let stage2b_hit = {
         let st = state.borrow();
-        if is_raw && target_view == ViewMode::Loupe {
+        if is_raw && target_view == ViewMode::Detail {
             st.stage2b_cache
                 .iter()
                 .find(|(k, _, _, _)| k == &path_str)
@@ -524,11 +524,11 @@ fn apply_loaded_photo(
     handles.viewport.load_photo_into_gpu();
     handles.grid.refresh_all_bound();
     refresh_chrome(handles, state);
-    if target_view == ViewMode::Loupe {
+    if target_view == ViewMode::Detail {
         handles.grid.scroll_filmstrip_to_active_deferred();
     }
 
-    if is_raw && target_view == ViewMode::Loupe && !already_stage2b {
+    if is_raw && target_view == ViewMode::Detail && !already_stage2b {
         super::stage2b::spawn_stage2b_refinement(
             photo_path_for_2b,
             path_str,
@@ -607,16 +607,16 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
         .set_text(&format!("{visible_count} photos"));
     handles.add_to_album_btn.set_sensitive(can_add_album);
 
-    let is_loupe = view_mode == ViewMode::Loupe;
+    let is_detail = view_mode == ViewMode::Detail;
     let has_photos = view_mode != ViewMode::Empty;
     handles.view_mode_sep.set_visible(has_photos);
     handles.view_mode_box.set_visible(has_photos);
-    handles.loupe_nav_box.set_visible(is_loupe);
-    handles.loupe_tools_box.set_visible(is_loupe);
+    handles.detail_nav_box.set_visible(is_detail);
+    handles.detail_tools_box.set_visible(is_detail);
     handles.photo_io_box.set_visible(has_photos);
     handles.export_btn.set_sensitive(has_export_target);
     handles.print_btn.set_sensitive(has_print_target);
-    handles.inspector_toggle.set_tooltip_text(Some(if is_loupe {
+    handles.inspector_toggle.set_tooltip_text(Some(if is_detail {
         "Toggle Develop Inspector"
     } else {
         "Toggle Culling & Metadata Inspector"
@@ -625,21 +625,21 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
     let stage_name = match view_mode {
         ViewMode::Empty => "empty",
         ViewMode::Grid => "grid",
-        ViewMode::Loupe => "canvas",
+        ViewMode::Detail => "canvas",
     };
     handles.stage_stack.set_visible_child_name(stage_name);
 
-    let inspector_page = if is_loupe { "develop" } else { "culling" };
+    let inspector_page = if is_detail { "develop" } else { "culling" };
     handles
         .inspector_stack
         .set_visible_child_name(inspector_page);
-    if !is_loupe {
+    if !is_detail {
         handles.culling_inspector.refresh();
     }
 
     handles.syncing_toggles.set(true);
     handles.view_grid_btn.set_active(view_mode == ViewMode::Grid);
-    handles.view_loupe_btn.set_active(is_loupe);
+    handles.view_detail_btn.set_active(is_detail);
     handles.original_toggle.set_active(showing_original);
     handles.crop_toggle.set_active(crop_active);
     handles.zoom_toggle.set_active(zoom > 1.01);
@@ -659,7 +659,7 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
     handles.status_rating_label.set_text(&rating_text);
     handles
         .original_banner
-        .set_visible(is_loupe && showing_original);
+        .set_visible(is_detail && showing_original);
     handles.crop_hud.sync_from_state();
     handles.inspector.sync_wb_eyedropper();
 }

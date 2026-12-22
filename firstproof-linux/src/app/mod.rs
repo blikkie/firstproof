@@ -86,7 +86,7 @@ pub fn run() -> glib::ExitCode {
             if first.is_dir() {
                 open_session_folder(first, &handles, &state_open);
             } else {
-                open_photo_async(first, true, ViewMode::Loupe, &handles, &state_open);
+                open_photo_async(first, true, ViewMode::Detail, &handles, &state_open);
             }
         }
     });
@@ -132,8 +132,8 @@ fn ensure_window(
     let empty_open_folder_btn: gtk4::Button = b.object("empty_open_folder_btn").expect("empty_open_folder_btn");
     let view_mode_sep: gtk4::Separator = b.object("view_mode_sep").expect("view_mode_sep");
     let view_mode_box: gtk4::Box = b.object("view_mode_box").expect("view_mode_box");
-    let loupe_nav_box: gtk4::Box = b.object("loupe_nav_box").expect("loupe_nav_box");
-    let loupe_tools_box: gtk4::Box = b.object("loupe_tools_box").expect("loupe_tools_box");
+    let detail_nav_box: gtk4::Box = b.object("detail_nav_box").expect("detail_nav_box");
+    let detail_tools_box: gtk4::Box = b.object("detail_tools_box").expect("detail_tools_box");
     let photo_io_box: gtk4::Box = b.object("photo_io_box").expect("photo_io_box");
     let export_btn: gtk4::Button = b.object("export_btn").expect("export_btn");
     let print_btn: adw::SplitButton = b.object("print_btn").expect("print_btn");
@@ -145,7 +145,7 @@ fn ensure_window(
         .object("print_pdf_menu_btn")
         .expect("print_pdf_menu_btn");
     let view_grid_btn: gtk4::ToggleButton = b.object("view_grid_btn").expect("view_grid_btn");
-    let view_loupe_btn: gtk4::ToggleButton = b.object("view_loupe_btn").expect("view_loupe_btn");
+    let view_detail_btn: gtk4::ToggleButton = b.object("view_detail_btn").expect("view_detail_btn");
     let prev_photo_btn: gtk4::Button = b.object("prev_photo_btn").expect("prev_photo_btn");
     let next_photo_btn: gtk4::Button = b.object("next_photo_btn").expect("next_photo_btn");
     let undo_btn: gtk4::Button = b.object("undo_btn").expect("undo_btn");
@@ -249,10 +249,10 @@ fn ensure_window(
                     }
                 }
             }),
-            on_open_loupe: Rc::new(move || {
+            on_open_detail: Rc::new(move || {
                 if let Some(cell) = weak_slot_cl.upgrade() {
                     if let Some(h) = cell.borrow().as_ref() {
-                        switch_view_mode(ViewMode::Loupe, h, &st_cl);
+                        switch_view_mode(ViewMode::Detail, h, &st_cl);
                     }
                 }
             }),
@@ -281,7 +281,7 @@ fn ensure_window(
             on_activate_photo: Rc::new(move |path| {
                 if let Some(cell) = weak_slot_act.upgrade() {
                     if let Some(h) = cell.borrow().as_ref() {
-                        open_photo_async(PathBuf::from(path), false, ViewMode::Loupe, h, &st_act);
+                        open_photo_async(PathBuf::from(path), false, ViewMode::Detail, h, &st_act);
                     }
                 }
             }),
@@ -443,13 +443,13 @@ fn ensure_window(
         next_photo_btn,
         view_mode_sep,
         view_mode_box,
-        loupe_nav_box,
-        loupe_tools_box,
+        detail_nav_box,
+        detail_tools_box,
         photo_io_box,
         export_btn,
         print_btn,
         view_grid_btn,
-        view_loupe_btn,
+        view_detail_btn,
         library_toggle,
         original_toggle,
         crop_toggle,
@@ -544,10 +544,10 @@ fn wire_header_and_shortcuts(
 
     let hw_vl = Rc::downgrade(handles);
     let st_vl = Rc::clone(state);
-    handles.view_loupe_btn.connect_toggled(move |btn| {
+    handles.view_detail_btn.connect_toggled(move |btn| {
         if let Some(h) = hw_vl.upgrade() {
             if !h.syncing_toggles.get() && btn.is_active() {
-                switch_view_mode(ViewMode::Loupe, &h, &st_vl);
+                switch_view_mode(ViewMode::Detail, &h, &st_vl);
             }
         }
     });
@@ -581,12 +581,12 @@ fn wire_header_and_shortcuts(
         if let Some(h) = hw_orig.upgrade() {
             if !h.syncing_toggles.get() {
                 let active = btn.is_active();
-                let is_loupe = {
+                let is_detail = {
                     let mut st = st_orig.borrow_mut();
                     st.session.set_showing_original(active);
-                    st.view_mode == ViewMode::Loupe
+                    st.view_mode == ViewMode::Detail
                 };
-                h.original_banner.set_visible(is_loupe && active);
+                h.original_banner.set_visible(is_detail && active);
                 h.viewport.queue_redraw();
                 h.inspector.refresh_histogram();
             }

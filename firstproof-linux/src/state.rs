@@ -27,7 +27,7 @@ use firstproof_app_core::PlatformHost;
 pub enum ViewMode {
     Empty,
     Grid,
-    Loupe,
+    Detail,
 }
 
 /// Shared mutable darkroom + library state owned on the main GTK thread.

@@ -321,7 +321,7 @@ impl CropHudWidget {
     pub fn sync_from_state(&self) {
         let (visible, preset, angle_norm, angle_readout, constrain) = {
             let st = self.state.borrow();
-            let visible = st.view_mode == ViewMode::Loupe
+            let visible = st.view_mode == ViewMode::Detail
                 && st.viewport.tool == ViewportTool::Crop
                 && st.active_photo.is_some();
             (

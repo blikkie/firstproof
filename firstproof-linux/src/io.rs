@@ -260,7 +260,7 @@ pub fn scan_supported_photos_in_dir(dir: &Path, recursive: bool) -> Result<Vec<P
 }
 
 /// Stage 2B RAW refinement: full-resolution Linear Rec.2020 demosaic, box-downsampled to at most
-/// `max_edge` pixels on the longest side so Loupe zoom stays sharp without bloating GPU RAM.
+/// `max_edge` pixels on the longest side so Detail zoom stays sharp without bloating GPU RAM.
 pub fn decode_raw_stage2b_f16(path: &Path, max_edge: u32) -> Result<(u32, u32, PhotoPixels), String> {
     let frame = RawlerDecoder.decode(path)?;
     let (full, fw, fh) = frame.to_full_demosaiced_linear_f16();

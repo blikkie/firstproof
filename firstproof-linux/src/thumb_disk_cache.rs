@@ -180,7 +180,7 @@ pub fn prune_disk_cache_if_needed(cache_dir: &Path, max_bytes: u64) -> usize {
 
 /// Fast Stage 1 Contact Sheet preview decoder (2–5ms via embedded camera JPEG for RAWs
 /// or fast downscale for rasters), respecting EXIF / XMP orientation & flip.
-/// Strictly for Grid/Filmstrip tiles (Loupe viewport always decodes linear Bayer RAW).
+/// Strictly for Grid/Filmstrip tiles (Detail viewport always decodes linear Bayer RAW).
 pub fn decode_fast_preview_rgba8(path: &Path, max_dim: u32) -> Option<ThumbnailRgba> {
     let target = max_dim.max(32);
     let path_str = path.to_string_lossy();

@@ -53,7 +53,7 @@ pub(crate) fn attach_window_key_controller(
         if is_text_input_focused(&h_rel.window) {
             return;
         }
-        if st_rel.borrow().view_mode == ViewMode::Loupe && h_rel.original_toggle.is_active() {
+        if st_rel.borrow().view_mode == ViewMode::Detail && h_rel.original_toggle.is_active() {
             h_rel.original_toggle.set_active(false);
         }
     });
@@ -97,62 +97,62 @@ pub(crate) fn handle_shortcut(
     handles: &Rc<UiHandles>,
     state: &Rc<RefCell<DarkroomAppState>>,
 ) {
-    let is_loupe = state.borrow().view_mode == ViewMode::Loupe;
+    let is_detail = state.borrow().view_mode == ViewMode::Detail;
     match action {
         ShortcutAction::SetRating(r) => apply_batch_rating(r, handles, state),
-        ShortcutAction::SetStatus("Reject") if is_loupe && handles.crop_toggle.is_active() => {
+        ShortcutAction::SetStatus("Reject") if is_detail && handles.crop_toggle.is_active() => {
             handles.crop_hud.flip_orientation();
         }
         ShortcutAction::SetStatus(s) => apply_batch_status(s, handles, state),
-        ShortcutAction::ToggleCrop if is_loupe => {
+        ShortcutAction::ToggleCrop if is_detail => {
             handles.crop_toggle.set_active(!handles.crop_toggle.is_active());
         }
-        ShortcutAction::ToggleZoom100 if is_loupe => {
+        ShortcutAction::ToggleZoom100 if is_detail => {
             handles.zoom_toggle.set_active(!handles.zoom_toggle.is_active());
         }
-        ShortcutAction::ZoomFit if is_loupe => {
+        ShortcutAction::ZoomFit if is_detail => {
             state.borrow_mut().viewport.zoom_to_fit();
             handles.viewport.queue_redraw();
             refresh_chrome(handles, state);
         }
-        ShortcutAction::ZoomIn if is_loupe => {
+        ShortcutAction::ZoomIn if is_detail => {
             let cw = handles.gl_area.width().max(1) as f64;
             let ch = handles.gl_area.height().max(1) as f64;
             state.borrow_mut().viewport.zoom_step(1.3, cw, ch);
             handles.viewport.queue_redraw();
             refresh_chrome(handles, state);
         }
-        ShortcutAction::ZoomOut if is_loupe => {
+        ShortcutAction::ZoomOut if is_detail => {
             let cw = handles.gl_area.width().max(1) as f64;
             let ch = handles.gl_area.height().max(1) as f64;
             state.borrow_mut().viewport.zoom_step(1.0 / 1.3, cw, ch);
             handles.viewport.queue_redraw();
             refresh_chrome(handles, state);
         }
-        ShortcutAction::RotateCcw if is_loupe => rotate_active(-90, handles, state),
-        ShortcutAction::RotateCw if is_loupe => rotate_active(90, handles, state),
-        ShortcutAction::ToggleOriginal if is_loupe => {
+        ShortcutAction::RotateCcw if is_detail => rotate_active(-90, handles, state),
+        ShortcutAction::RotateCw if is_detail => rotate_active(90, handles, state),
+        ShortcutAction::ToggleOriginal if is_detail => {
             if !handles.original_toggle.is_active() {
                 handles.original_toggle.set_active(true);
             }
         }
-        ShortcutAction::Undo if is_loupe => apply_undo(handles, state),
-        ShortcutAction::Redo if is_loupe => apply_redo(handles, state),
-        ShortcutAction::ResetAllEdits if is_loupe => reset_all_active_edits(handles, state),
-        ShortcutAction::AutoTone if is_loupe => handles.inspector.apply_auto_tone(),
-        ShortcutAction::ToggleHistogram if is_loupe => handles.inspector.toggle_histogram(),
-        ShortcutAction::ToggleClippingOverlay if is_loupe => {
+        ShortcutAction::Undo if is_detail => apply_undo(handles, state),
+        ShortcutAction::Redo if is_detail => apply_redo(handles, state),
+        ShortcutAction::ResetAllEdits if is_detail => reset_all_active_edits(handles, state),
+        ShortcutAction::AutoTone if is_detail => handles.inspector.apply_auto_tone(),
+        ShortcutAction::ToggleHistogram if is_detail => handles.inspector.toggle_histogram(),
+        ShortcutAction::ToggleClippingOverlay if is_detail => {
             let mut st = state.borrow_mut();
             st.clipping_overlay_active = !st.clipping_overlay_active;
             drop(st);
             handles.viewport.queue_redraw();
             handles.inspector.refresh_histogram();
         }
-        ShortcutAction::ToggleSoftProof if is_loupe => {
+        ShortcutAction::ToggleSoftProof if is_detail => {
             let next = !state.borrow().soft_proof_enabled;
             handles.inspector.set_soft_proof_enabled(next);
         }
-        ShortcutAction::ToggleGamutWarning if is_loupe => {
+        ShortcutAction::ToggleGamutWarning if is_detail => {
             let next = !state.borrow().gamut_warning_enabled;
             handles.inspector.set_gamut_warning_enabled(next);
         }
@@ -194,12 +194,12 @@ pub(crate) fn handle_shortcut(
         ShortcutAction::OpenPhoto => prompt_open_photo(handles, state),
         ShortcutAction::OpenFolder => prompt_open_folder(handles, state),
         ShortcutAction::ViewGrid => switch_view_mode(ViewMode::Grid, handles, state),
-        ShortcutAction::ViewLoupe => switch_view_mode(ViewMode::Loupe, handles, state),
+        ShortcutAction::ViewDetail => switch_view_mode(ViewMode::Detail, handles, state),
         ShortcutAction::ConfirmEnter => {
             let mode = state.borrow().view_mode;
             if mode == ViewMode::Grid {
-                switch_view_mode(ViewMode::Loupe, handles, state);
-            } else if mode == ViewMode::Loupe && handles.crop_toggle.is_active() {
+                switch_view_mode(ViewMode::Detail, handles, state);
+            } else if mode == ViewMode::Detail && handles.crop_toggle.is_active() {
                 handles.crop_hud.commit_and_exit();
             }
         }
@@ -226,7 +226,7 @@ pub(crate) fn handle_shortcut(
                 handles.viewport.queue_redraw();
             } else if handles.crop_toggle.is_active() {
                 handles.crop_hud.cancel_and_exit();
-            } else if state.borrow().view_mode == ViewMode::Loupe {
+            } else if state.borrow().view_mode == ViewMode::Detail {
                 switch_view_mode(ViewMode::Grid, handles, state);
             }
         }

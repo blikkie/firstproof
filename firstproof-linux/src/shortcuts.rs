@@ -23,7 +23,7 @@ pub enum ShortcutAction {
     OpenPhoto,
     OpenFolder,
     ViewGrid,
-    ViewLoupe,
+    ViewDetail,
     ConfirmEnter,
     ToggleLibrarySidebar,
     ToggleHistogram,
@@ -165,7 +165,7 @@ pub fn classify_shortcut_with_focus(
         gdk::Key::c | gdk::Key::C => Some(ShortcutAction::ToggleCrop),
         gdk::Key::z | gdk::Key::Z => Some(ShortcutAction::ToggleZoom100),
         gdk::Key::g | gdk::Key::G => Some(ShortcutAction::ViewGrid),
-        gdk::Key::e | gdk::Key::E | gdk::Key::d | gdk::Key::D => Some(ShortcutAction::ViewLoupe),
+        gdk::Key::e | gdk::Key::E | gdk::Key::d | gdk::Key::D => Some(ShortcutAction::ViewDetail),
         gdk::Key::Return | gdk::Key::KP_Enter if !focus.interactive_control => {
             Some(ShortcutAction::ConfirmEnter)
         }
@@ -249,11 +249,11 @@ mod tests {
         );
         assert_eq!(
             classify_shortcut(gdk::Key::e, none, false),
-            Some(ShortcutAction::ViewLoupe)
+            Some(ShortcutAction::ViewDetail)
         );
         assert_eq!(
             classify_shortcut(gdk::Key::d, none, false),
-            Some(ShortcutAction::ViewLoupe)
+            Some(ShortcutAction::ViewDetail)
         );
         assert_eq!(
             classify_shortcut(gdk::Key::d, gdk::ModifierType::CONTROL_MASK, false),

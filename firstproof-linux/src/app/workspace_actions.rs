@@ -407,7 +407,7 @@ fn apply_indexed_catalog(
     refresh_chrome(handles, state);
 }
 
-/// Opens the off-thread Archival Export modal for the active selection (or active Loupe frame).
+/// Opens the off-thread Archival Export modal for the active selection (or active Detail frame).
 pub(crate) fn prompt_export_selected(
     handles: &Rc<UiHandles>,
     state: &Rc<RefCell<DarkroomAppState>>,
@@ -480,7 +480,7 @@ fn prompt_print_or_pdf(
             )
         });
 
-        let mut selected: Vec<PathBuf> = if st.view_mode == ViewMode::Loupe {
+        let mut selected: Vec<PathBuf> = if st.view_mode == ViewMode::Detail {
             st.active_photo
                 .as_ref()
                 .map(|p| vec![p.path.clone()])
