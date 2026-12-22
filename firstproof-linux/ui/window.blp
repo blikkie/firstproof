@@ -177,19 +177,44 @@ Adw.ApplicationWindow main_window {
       show-sidebar: true;
       pin-sidebar: true;
 
-      sidebar: Gtk.ScrolledWindow library_scroll {
-        hscrollbar-policy: never;
-        vscrollbar-policy: automatic;
-        css-classes: ["darkroom-library-sidebar"];
+      sidebar: Gtk.Stack left_sidebar_stack {
+        transition-type: crossfade;
 
-        child: Gtk.Box library_sidebar_box {
-          orientation: vertical;
-          spacing: 8;
-          margin-start: 10;
-          margin-end: 10;
-          margin-top: 10;
-          margin-bottom: 16;
-        };
+        Gtk.StackPage {
+          name: "library";
+          child: Gtk.ScrolledWindow library_scroll {
+            hscrollbar-policy: never;
+            vscrollbar-policy: automatic;
+            css-classes: ["darkroom-library-sidebar"];
+
+            child: Gtk.Box library_sidebar_box {
+              orientation: vertical;
+              spacing: 8;
+              margin-start: 10;
+              margin-end: 10;
+              margin-top: 10;
+              margin-bottom: 16;
+            };
+          };
+        }
+
+        Gtk.StackPage {
+          name: "metadata";
+          child: Gtk.ScrolledWindow metadata_scroll {
+            hscrollbar-policy: never;
+            vscrollbar-policy: automatic;
+            css-classes: ["darkroom-library-sidebar"];
+
+            child: Gtk.Box metadata_sidebar_box {
+              orientation: vertical;
+              spacing: 8;
+              margin-start: 10;
+              margin-end: 10;
+              margin-top: 10;
+              margin-bottom: 16;
+            };
+          };
+        }
       };
 
       content: Adw.OverlaySplitView split_view {

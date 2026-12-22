@@ -35,6 +35,7 @@ use crate::widgets::culling_inspector::{CullingInspectorCallbacks, CullingInspec
 use crate::widgets::grid::GridAndFilmstripWidget;
 use crate::widgets::inspector::{InspectorCallbacks, InspectorPanel};
 use crate::widgets::library_sidebar::{LibrarySidebarWidget, SidebarCallbacks};
+use crate::widgets::metadata_sidebar::MetadataSidebarPanel;
 use crate::widgets::viewport::ViewportWidget;
 
 const APP_ID: &str = "photo.firstproof.App";
@@ -110,8 +111,10 @@ fn ensure_window(
     let empty_page: adw::StatusPage = b.object("empty_page").expect("empty_page");
     let stage_stack: gtk4::Stack = b.object("stage_stack").expect("stage_stack");
     let library_split_view: adw::OverlaySplitView = b.object("library_split_view").expect("library_split_view");
+    let left_sidebar_stack: gtk4::Stack = b.object("left_sidebar_stack").expect("left_sidebar_stack");
     let split_view: adw::OverlaySplitView = b.object("split_view").expect("split_view");
     let library_sidebar_box: gtk4::Box = b.object("library_sidebar_box").expect("library_sidebar_box");
+    let metadata_sidebar_box: gtk4::Box = b.object("metadata_sidebar_box").expect("metadata_sidebar_box");
     let contact_grid_view: gtk4::GridView = b.object("contact_grid_view").expect("contact_grid_view");
     let filmstrip_list_view: gtk4::ListView = b.object("filmstrip_list_view").expect("filmstrip_list_view");
     let grid_status_label: gtk4::Label = b.object("grid_status_label").expect("grid_status_label");
@@ -369,12 +372,27 @@ fn ensure_window(
         }
     });
 
+    let st_meta_save = Rc::clone(state);
+    let weak_slot_meta = Rc::downgrade(slot);
+    let metadata_sidebar = MetadataSidebarPanel::build(
+        &metadata_sidebar_box,
+        Rc::clone(state),
+        Rc::new(move |path, payload| {
+            if let Some(cell) = weak_slot_meta.upgrade() {
+                if let Some(h) = cell.borrow().as_ref() {
+                    save_iptc_metadata(path, payload, h, &st_meta_save);
+                }
+            }
+        }),
+    );
+
     let handles = Rc::new(UiHandles {
         window,
         window_title,
         empty_page,
         stage_stack,
         library_split_view,
+        left_sidebar_stack,
         split_view,
         inspector_stack,
         gl_area,
@@ -407,6 +425,7 @@ fn ensure_window(
         culling_inspector,
         grid,
         sidebar,
+        metadata_sidebar,
         _volume_monitor: monitor,
         syncing_toggles: Cell::new(false),
     });

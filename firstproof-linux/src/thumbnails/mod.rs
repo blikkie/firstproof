@@ -444,6 +444,7 @@ mod tests {
             exif: Default::default(),
             lens_coefficients: None,
             histogram_f16,
+            xmp_byte_size: None,
         };
 
         let thumb = render_thumbnail_from_loaded_photo(&photo, &photo.edits, 64);

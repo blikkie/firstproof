@@ -18,6 +18,8 @@ pub enum ShortcutAction {
     Redo,
     ResetAllEdits,
     AutoTone,
+    CopyEdits,
+    PasteEdits,
     SelectAll,
     DeselectAll,
     ToggleBulkSelect,
@@ -131,6 +133,8 @@ pub fn classify_shortcut_with_focus(
             gdk::Key::z | gdk::Key::Z if shift => Some(ShortcutAction::Redo),
             gdk::Key::z | gdk::Key::Z => Some(ShortcutAction::Undo),
             gdk::Key::r | gdk::Key::R if shift => Some(ShortcutAction::ResetAllEdits),
+            gdk::Key::c | gdk::Key::C if shift => Some(ShortcutAction::CopyEdits),
+            gdk::Key::v | gdk::Key::V if shift => Some(ShortcutAction::PasteEdits),
             gdk::Key::u | gdk::Key::U if !shift => Some(ShortcutAction::AutoTone),
             gdk::Key::y | gdk::Key::Y if shift => Some(ShortcutAction::ToggleGamutWarning),
             gdk::Key::y | gdk::Key::Y => Some(ShortcutAction::ToggleSoftProof),
@@ -359,6 +363,30 @@ mod tests {
         );
         assert_eq!(
             classify_shortcut(gdk::Key::u, gdk::ModifierType::CONTROL_MASK, true),
+            None
+        );
+        assert_eq!(
+            classify_shortcut(
+                gdk::Key::c,
+                gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK,
+                false
+            ),
+            Some(ShortcutAction::CopyEdits)
+        );
+        assert_eq!(
+            classify_shortcut(
+                gdk::Key::v,
+                gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK,
+                false
+            ),
+            Some(ShortcutAction::PasteEdits)
+        );
+        assert_eq!(
+            classify_shortcut(
+                gdk::Key::c,
+                gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK,
+                true
+            ),
             None
         );
         assert_eq!(

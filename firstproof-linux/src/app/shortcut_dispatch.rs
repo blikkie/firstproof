@@ -140,6 +140,24 @@ pub(crate) fn handle_shortcut(
         ShortcutAction::Redo if is_detail => apply_redo(handles, state),
         ShortcutAction::ResetAllEdits if is_detail => reset_all_active_edits(handles, state),
         ShortcutAction::AutoTone if is_detail => handles.inspector.apply_auto_tone(),
+        ShortcutAction::CopyEdits if is_detail => {
+            state.borrow_mut().session.copy_recipe();
+            super::actions::report_status(handles, state, "Copied develop edits.");
+        }
+        ShortcutAction::PasteEdits if is_detail => {
+            if let Some(eff) = state.borrow_mut().session.paste_recipe(false) {
+                if !eff.is_empty() {
+                    let thumb_path = process_effects(state, &eff);
+                    handles.inspector.sync_from_current();
+                    if let Some(p) = thumb_path {
+                        handles.grid.refresh_tile_for_path(&p);
+                    }
+                    handles.viewport.queue_redraw();
+                    refresh_chrome(handles, state);
+                    super::actions::report_status(handles, state, "Pasted develop edits.");
+                }
+            }
+        }
         ShortcutAction::ToggleHistogram if is_detail => handles.inspector.toggle_histogram(),
         ShortcutAction::ToggleClippingOverlay if is_detail => {
             let mut st = state.borrow_mut();
@@ -168,6 +186,8 @@ pub(crate) fn handle_shortcut(
         | ShortcutAction::Redo
         | ShortcutAction::ResetAllEdits
         | ShortcutAction::AutoTone
+        | ShortcutAction::CopyEdits
+        | ShortcutAction::PasteEdits
         | ShortcutAction::ToggleHistogram
         | ShortcutAction::ToggleClippingOverlay
         | ShortcutAction::ToggleSoftProof

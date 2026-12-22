@@ -45,6 +45,8 @@ pub struct LoadedPhoto {
     pub lens_coefficients: Option<LensCorrectionCoefficients>,
     /// Precomputed Linear Rec.2020 RGBA16F proxy (`<= 256px` longest edge) for <1ms live histogram updates.
     pub histogram_f16: (u32, u32, Vec<u8>),
+    /// Adjacent XMP sidecar byte size read off-thread to avoid main-thread `stat()`.
+    pub xmp_byte_size: Option<u64>,
 }
 
 fn lensfun_database() -> &'static LensfunDatabase {
@@ -389,6 +391,7 @@ pub fn decode_photo_from_path(path: &Path) -> Result<LoadedPhoto, String> {
 
     let lens_coefficients = resolve_lens_coefficients(&exif);
     let histogram_f16 = build_histogram_f16_proxy(width, height, &pixels);
+    let xmp_byte_size = read_xmp_byte_size(path);
     Ok(LoadedPhoto {
         path: path.to_path_buf(),
         file_name,
@@ -404,7 +407,16 @@ pub fn decode_photo_from_path(path: &Path) -> Result<LoadedPhoto, String> {
         exif,
         lens_coefficients,
         histogram_f16,
+        xmp_byte_size,
     })
+}
+
+fn read_xmp_byte_size(path: &Path) -> Option<u64> {
+    let appended = PathBuf::from(format!("{}.xmp", path.to_string_lossy()));
+    fs::metadata(&appended)
+        .or_else(|_| fs::metadata(path.with_extension("xmp")))
+        .ok()
+        .map(|m| m.len())
 }
 
 pub(crate) fn has_adjacent_xmp_sidecar(path: &Path) -> bool {

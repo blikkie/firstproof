@@ -320,6 +320,7 @@ pub(crate) fn open_folder_async(
     handles: &Rc<UiHandles>,
     state: &Rc<RefCell<DarkroomAppState>>,
 ) {
+    handles.metadata_sidebar.flush_pending_save();
     let req_id = {
         let mut st = state.borrow_mut();
         st.folder_request_id = st.folder_request_id.wrapping_add(1);

@@ -22,6 +22,7 @@ use crate::widgets::culling_inspector::CullingInspectorPanel;
 use crate::widgets::grid::GridAndFilmstripWidget;
 use crate::widgets::inspector::InspectorPanel;
 use crate::widgets::library_sidebar::LibrarySidebarWidget;
+use crate::widgets::metadata_sidebar::MetadataSidebarPanel;
 use crate::widgets::viewport::ViewportWidget;
 
 pub(crate) struct UiHandles {
@@ -30,6 +31,7 @@ pub(crate) struct UiHandles {
     pub empty_page: adw::StatusPage,
     pub stage_stack: gtk4::Stack,
     pub library_split_view: adw::OverlaySplitView,
+    pub left_sidebar_stack: gtk4::Stack,
     pub split_view: adw::OverlaySplitView,
     pub inspector_stack: gtk4::Stack,
     pub gl_area: gtk4::GLArea,
@@ -62,6 +64,7 @@ pub(crate) struct UiHandles {
     pub culling_inspector: Rc<CullingInspectorPanel>,
     pub grid: Rc<GridAndFilmstripWidget>,
     pub sidebar: Rc<LibrarySidebarWidget>,
+    pub metadata_sidebar: Rc<MetadataSidebarPanel>,
     pub _volume_monitor: gio::VolumeMonitor,
     pub syncing_toggles: Cell<bool>,
 }
@@ -71,6 +74,9 @@ pub(crate) fn switch_view_mode(
     handles: &Rc<UiHandles>,
     state: &Rc<RefCell<DarkroomAppState>>,
 ) {
+    if target != ViewMode::Detail {
+        handles.metadata_sidebar.flush_pending_save();
+    }
     let (load_path, subtitle_update): (Option<PathBuf>, Option<String>) = {
         let mut st = state.borrow_mut();
         if st.library.visible_paths().is_empty() && st.active_photo.is_none() {
@@ -437,6 +443,7 @@ pub(crate) fn open_photo_async(
         }
     }
 
+    handles.metadata_sidebar.flush_pending_save();
     let path_str = path.to_string_lossy().to_string();
     let (req_id, cached_hit) = {
         let mut st = state.borrow_mut();
@@ -550,6 +557,8 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
     let (
         can_undo,
         can_redo,
+        undo_tip,
+        redo_tip,
         visible_count,
         bulk_mode,
         selected_count,
@@ -585,6 +594,8 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
         (
             st.session.can_undo(),
             st.session.can_redo(),
+            st.session.undo_title(),
+            st.session.redo_title(),
             st.library.visible_paths().len(),
             st.library.is_bulk_selection_mode(),
             st.library.selected_paths().len(),
@@ -605,7 +616,13 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
     };
 
     handles.undo_btn.set_sensitive(can_undo);
+    handles.undo_btn.set_tooltip_text(Some(
+        undo_tip.as_deref().unwrap_or("Undo (Ctrl+Z)"),
+    ));
     handles.redo_btn.set_sensitive(can_redo);
+    handles.redo_btn.set_tooltip_text(Some(
+        redo_tip.as_deref().unwrap_or("Redo (Ctrl+Shift+Z)"),
+    ));
 
     let has_multi = visible_count > 1;
     handles.prev_photo_btn.set_sensitive(has_multi);
@@ -643,7 +660,12 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
     handles
         .inspector_stack
         .set_visible_child_name(inspector_page);
-    if !is_detail {
+    handles
+        .left_sidebar_stack
+        .set_visible_child_name(if is_detail { "metadata" } else { "library" });
+    if is_detail {
+        handles.metadata_sidebar.refresh();
+    } else {
         handles.culling_inspector.refresh();
     }
 

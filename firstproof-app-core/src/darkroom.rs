@@ -4,6 +4,7 @@ use firstproof_engine::{
     ShaderUniformsRaw, UniformPackContext,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -35,6 +36,7 @@ pub struct DarkroomSession {
     pub thumbnail_dirty: bool,
     undo_stack: Vec<UndoEntry>,
     redo_stack: Vec<UndoEntry>,
+    per_photo_history: HashMap<String, (Vec<UndoEntry>, Vec<UndoEntry>)>,
     active_scrub: Option<(AdjustmentId, EditSettings)>,
     clipboard_recipe: Option<EditSettings>,
     max_history: usize,
@@ -58,9 +60,10 @@ impl DarkroomSession {
             thumbnail_dirty: false,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            per_photo_history: HashMap::new(),
             active_scrub: None,
             clipboard_recipe: None,
-            max_history: 100,
+            max_history: 50,
         }
     }
 
@@ -71,6 +74,22 @@ impl DarkroomSession {
         as_shot_temperature: f32,
         as_shot_tint: f32,
     ) {
+        if self.active_photo_id.as_deref() != Some(photo_id.as_str()) {
+            if let Some(prev) = self.active_photo_id.take() {
+                let u = std::mem::take(&mut self.undo_stack);
+                let r = std::mem::take(&mut self.redo_stack);
+                if !u.is_empty() || !r.is_empty() {
+                    self.per_photo_history.insert(prev, (u, r));
+                }
+            }
+            if let Some((u, r)) = self.per_photo_history.remove(&photo_id) {
+                self.undo_stack = u;
+                self.redo_stack = r;
+            } else {
+                self.undo_stack.clear();
+                self.redo_stack.clear();
+            }
+        }
         self.active_photo_id = Some(photo_id);
         self.edits = edits;
         self.as_shot_temperature = as_shot_temperature;
@@ -78,8 +97,6 @@ impl DarkroomSession {
         self.is_showing_original = false;
         self.xmp_dirty = false;
         self.thumbnail_dirty = false;
-        self.undo_stack.clear();
-        self.redo_stack.clear();
         self.active_scrub = None;
     }
 
@@ -132,7 +149,9 @@ impl DarkroomSession {
         if self.edits == before {
             return Vec::new();
         }
-        self.record_history(format!("Adjust {}", slider_spec(id).name), before, self.edits.clone())
+        let spec = slider_spec(id);
+        let label = format!("{} {}", spec.name, spec.format_value(self.edits.get_scalar(id)));
+        self.record_history(label, before, self.edits.clone())
     }
 
     pub fn cancel_scrub(&mut self) {
@@ -151,7 +170,9 @@ impl DarkroomSession {
         if self.edits == before {
             return Vec::new();
         }
-        self.record_history(format!("Set {}", slider_spec(id).name), before, self.edits.clone())
+        let spec = slider_spec(id);
+        let label = format!("{} {}", spec.name, spec.format_value(self.edits.get_scalar(id)));
+        self.record_history(label, before, self.edits.clone())
     }
 
     pub fn reset_slider(&mut self, id: AdjustmentId) -> Vec<AppEffect> {
@@ -194,6 +215,14 @@ impl DarkroomSession {
 
     pub fn can_redo(&self) -> bool {
         !self.redo_stack.is_empty()
+    }
+
+    pub fn undo_title(&self) -> Option<String> {
+        self.undo_stack.last().map(|e| format!("Undo {}", e.label))
+    }
+
+    pub fn redo_title(&self) -> Option<String> {
+        self.redo_stack.last().map(|e| format!("Redo {}", e.label))
     }
 
     /// Returns applied history labels ordered oldest -> newest.
@@ -356,5 +385,112 @@ impl DarkroomSession {
             ],
             None => Vec::new(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn single_edit_registration_and_titles() {
+        let mut s = DarkroomSession::new();
+        s.load_photo("/tmp/p1.dng".into(), EditSettings::default(), 5500.0, 0.0);
+        let effects = s.set_scalar_clamped(AdjustmentId::Exposure, 1.0);
+        assert!(!effects.is_empty());
+        assert!(s.can_undo());
+        assert!(!s.can_redo());
+        assert_eq!(s.undo_title().as_deref(), Some("Undo Exposure +1.00 EV"));
+        assert_eq!(s.undo_labels().len(), 1);
+    }
+
+    #[test]
+    fn slider_scrub_coalescing_and_cancellation() {
+        let mut s = DarkroomSession::new();
+        s.load_photo("/tmp/p1.dng".into(), EditSettings::default(), 5500.0, 0.0);
+        s.begin_scrub(AdjustmentId::Exposure);
+        for i in 1..=50 {
+            s.update_scrub_norm(AdjustmentId::Exposure, 0.5 + (i as f64) * 0.004);
+        }
+        let committed = s.commit_scrub();
+        assert!(!committed.is_empty());
+        assert_eq!(s.undo_labels().len(), 1);
+        assert!(s.undo_labels()[0].starts_with("Exposure "));
+
+        let after_commit = s.edits.clone();
+        s.begin_scrub(AdjustmentId::Contrast);
+        s.update_scrub_norm(AdjustmentId::Contrast, 0.9);
+        s.cancel_scrub();
+        assert!(!s.is_scrubbing());
+        assert_eq!(s.edits, after_commit);
+        assert_eq!(s.undo_labels().len(), 1);
+    }
+
+    #[test]
+    fn undo_redo_lifecycle_and_fifty_step_cap() {
+        let mut s = DarkroomSession::new();
+        s.load_photo("/tmp/p1.dng".into(), EditSettings::default(), 5500.0, 0.0);
+        s.set_scalar_clamped(AdjustmentId::Contrast, 20.0);
+        assert!(s.undo().is_some());
+        assert!(!s.can_undo());
+        assert!(s.can_redo());
+        assert!(s.redo_title().unwrap().starts_with("Redo Contrast "));
+        assert!(s.redo().is_some());
+        assert!(s.can_undo());
+        assert!(!s.can_redo());
+
+        // Push 60 distinct edits -> FIFO cap at 50 entries.
+        let mut s2 = DarkroomSession::new();
+        s2.load_photo("/tmp/cap.dng".into(), EditSettings::default(), 5500.0, 0.0);
+        for i in 1..=60 {
+            let mut next = s2.edits.clone();
+            next.exposure = i as f32 * 0.05;
+            s2.commit_edits(format!("Step {i}"), next);
+        }
+        let labels = s2.undo_labels();
+        assert_eq!(labels.len(), 50);
+        assert_eq!(labels.first().map(String::as_str), Some("Step 11"));
+        assert_eq!(labels.last().map(String::as_str), Some("Step 60"));
+    }
+
+    #[test]
+    fn per_photo_history_persists_and_stays_isolated() {
+        let mut s = DarkroomSession::new();
+        s.load_photo("/tmp/a.dng".into(), EditSettings::default(), 5500.0, 0.0);
+        s.set_scalar_clamped(AdjustmentId::Exposure, 0.5);
+        let edits_a = s.edits.clone();
+
+        s.load_photo("/tmp/b.dng".into(), EditSettings::default(), 5500.0, 0.0);
+        assert!(!s.can_undo());
+        s.set_scalar_clamped(AdjustmentId::Contrast, 15.0);
+        assert_eq!(s.undo_labels().len(), 1);
+        assert!(s.undo_labels()[0].starts_with("Contrast "));
+
+        s.load_photo("/tmp/a.dng".into(), edits_a.clone(), 5500.0, 0.0);
+        assert_eq!(s.undo_labels().len(), 1);
+        assert!(s.undo_labels()[0].starts_with("Exposure "));
+
+        // Reloading the same active photo preserves its Undo/Redo stack.
+        s.load_photo("/tmp/a.dng".into(), edits_a, 5500.0, 0.0);
+        assert_eq!(s.undo_labels().len(), 1);
+        assert!(s.undo_labels()[0].starts_with("Exposure "));
+    }
+
+    #[test]
+    fn copy_paste_recipe_preserves_target_geometry() {
+        let mut s = DarkroomSession::new();
+        let mut src = EditSettings::default();
+        src.exposure = 1.25;
+        src.crop_left = 0.2;
+        s.load_photo("/tmp/src.dng".into(), src, 5500.0, 0.0);
+        s.copy_recipe();
+        assert!(s.has_copied_recipe());
+
+        let mut dst = EditSettings::default();
+        dst.crop_left = 0.05;
+        s.load_photo("/tmp/dst.dng".into(), dst, 5500.0, 0.0);
+        assert!(s.paste_recipe(false).is_some());
+        assert!((s.edits.exposure - 1.25).abs() < 1e-4);
+        assert!((s.edits.crop_left - 0.05).abs() < 1e-4);
     }
 }

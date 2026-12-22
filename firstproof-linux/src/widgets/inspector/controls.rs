@@ -601,6 +601,7 @@ mod tests {
             exif: Default::default(),
             lens_coefficients: None,
             histogram_f16,
+            xmp_byte_size: None,
         }
     }
 
