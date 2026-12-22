@@ -3,6 +3,7 @@ mod smart_album_autocomplete;
 mod smart_album_dialog;
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -17,7 +18,7 @@ use dialogs::{
     attach_smart_album_menu, clear_box, clear_status_filter, make_sidebar_btn, prompt_new_album,
 };
 use smart_album_dialog::prompt_smart_album_editor;
-use crate::catalog::{builtin_smart_albums, delete_manual_album, delete_smart_album_rule};
+use crate::catalog::builtin_smart_albums;
 use crate::state::DarkroomAppState;
 
 /// Callbacks emitted when library filters, workspace sessions, scopes, albums, or devices change.
@@ -38,6 +39,7 @@ pub struct SidebarCallbacks {
 pub struct LibrarySidebarWidget {
     parent_window: adw::ApplicationWindow,
     raw_only_toggle: gtk4::ToggleButton,
+    originals_only_toggle: gtk4::ToggleButton,
     min_rating_dropdown: gtk4::DropDown,
     sort_dropdown: gtk4::DropDown,
     main_library_box: gtk4::Box,
@@ -49,6 +51,8 @@ pub struct LibrarySidebarWidget {
     devices_box: gtk4::Box,
     syncing: Rc<Cell<bool>>,
     cameras_expanded: Rc<Cell<bool>>,
+    disconnected_sessions: Rc<RefCell<HashSet<String>>>,
+    last_checked_sessions: RefCell<Vec<String>>,
     state: Rc<RefCell<DarkroomAppState>>,
     callbacks: SidebarCallbacks,
 }
@@ -69,6 +73,10 @@ impl LibrarySidebarWidget {
         let filter_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
         let raw_only_toggle = gtk4::ToggleButton::with_label("RAW");
         raw_only_toggle.set_tooltip_text(Some("Show RAW Negatives Only"));
+        let originals_only_toggle = gtk4::ToggleButton::with_label("Originals");
+        originals_only_toggle.set_tooltip_text(Some(
+            "Originals Only / All Copies — hide derivative JPEGs when RAW exists",
+        ));
         let min_rating_dropdown =
             gtk4::DropDown::from_strings(&["All ★", "1★+", "2★+", "3★+", "4★+", "5★"]);
         let sort_dropdown = gtk4::DropDown::from_strings(&[
@@ -76,6 +84,7 @@ impl LibrarySidebarWidget {
         ]);
         sort_dropdown.set_hexpand(true);
         filter_row.append(&raw_only_toggle);
+        filter_row.append(&originals_only_toggle);
         filter_row.append(&min_rating_dropdown);
         filter_row.append(&sort_dropdown);
         container.append(&filter_row);
@@ -111,6 +120,7 @@ impl LibrarySidebarWidget {
         let widget = Rc::new(Self {
             parent_window: parent_window.clone(),
             raw_only_toggle: raw_only_toggle.clone(),
+            originals_only_toggle: originals_only_toggle.clone(),
             min_rating_dropdown: min_rating_dropdown.clone(),
             sort_dropdown: sort_dropdown.clone(),
             main_library_box,
@@ -122,6 +132,8 @@ impl LibrarySidebarWidget {
             devices_box,
             syncing: Rc::clone(&syncing),
             cameras_expanded: Rc::new(Cell::new(false)),
+            disconnected_sessions: Rc::new(RefCell::new(HashSet::new())),
+            last_checked_sessions: RefCell::new(Vec::new()),
             state: Rc::clone(&state),
             callbacks,
         });
@@ -169,6 +181,24 @@ impl LibrarySidebarWidget {
                 st.library.set_filter(filter);
             }
             (w.callbacks.on_filter_prefs_changed)(active);
+            (w.callbacks.on_library_changed)();
+        });
+
+        let w_orig = Rc::downgrade(&widget);
+        originals_only_toggle.connect_toggled(move |btn| {
+            let Some(w) = w_orig.upgrade() else { return };
+            if w.syncing.get() {
+                return;
+            }
+            let raw_only = {
+                let mut st = w.state.borrow_mut();
+                let mut filter = st.library.filter().clone();
+                filter.hide_derivatives = btn.is_active();
+                let raw = filter.raw_only;
+                st.library.set_filter(filter);
+                raw
+            };
+            (w.callbacks.on_filter_prefs_changed)(raw_only);
             (w.callbacks.on_library_changed)();
         });
 
@@ -272,6 +302,7 @@ impl LibrarySidebarWidget {
             )
         };
         self.raw_only_toggle.set_active(filter.raw_only);
+        self.originals_only_toggle.set_active(filter.hide_derivatives);
         self.min_rating_dropdown
             .set_selected(filter.min_rating.clamp(0, 5) as u32);
         self.sort_dropdown.set_selected(match sort_order {
@@ -297,11 +328,23 @@ impl LibrarySidebarWidget {
         });
         self.main_library_box.append(&main_btn);
 
-        // 0b. PROJECT SESSIONS
+        // 0b. PROJECT SESSIONS (check mount availability off-thread)
+        let w_chk = Rc::downgrade(self);
+        dialogs::refresh_disconnected_sessions(
+            &opened_sessions,
+            &self.last_checked_sessions,
+            &self.disconnected_sessions,
+            move || {
+                if let Some(w) = w_chk.upgrade() {
+                    w.refresh();
+                }
+            },
+        );
         clear_box(&self.sessions_box);
         if opened_sessions.is_empty() {
             append_muted_note(&self.sessions_box, "No open sessions");
         } else {
+            let disconnected_set = self.disconnected_sessions.borrow().clone();
             for folder in &opened_sessions {
                 let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 2);
                 let folder_name = Path::new(folder)
@@ -310,9 +353,20 @@ impl LibrarySidebarWidget {
                     .filter(|s| !s.is_empty())
                     .unwrap_or(folder.as_str());
                 let active = matches!(&ws_scope, WorkspaceScope::Session { folder_path } if folder_path == folder);
-                let btn = make_sidebar_btn(folder_name, active.then_some(counts.total), active);
+                let disconnected = disconnected_set.contains(folder);
+                let label = if disconnected {
+                    format!("{folder_name} (Disconnected)")
+                } else {
+                    folder_name.to_string()
+                };
+                let btn = make_sidebar_btn(&label, active.then_some(counts.total), active);
+                if disconnected {
+                    btn.add_css_class("slider-readout");
+                    btn.set_tooltip_text(Some(&format!("Drive Disconnected: {folder}")));
+                } else {
+                    btn.set_tooltip_text(Some(folder));
+                }
                 btn.set_hexpand(true);
-                btn.set_tooltip_text(Some(folder));
                 let w_sel = Rc::downgrade(self);
                 let f_sel = folder.clone();
                 btn.connect_clicked(move |_| {
@@ -372,12 +426,14 @@ impl LibrarySidebarWidget {
             &self.library_box,
             "Picks",
             counts.picks,
-            matches!(scope, LibraryScope::AllPhotos)
-                && filter.status_filter.as_deref() == Some("Pick"),
+            filter.status_filter.as_deref() == Some("Pick"),
             Box::new(|st| {
-                st.library.set_scope(LibraryScope::AllPhotos);
                 let mut f = st.library.filter().clone();
-                f.status_filter = Some("Pick".to_string());
+                f.status_filter = if f.status_filter.as_deref() == Some("Pick") {
+                    None
+                } else {
+                    Some("Pick".to_string())
+                };
                 st.library.set_filter(f);
             }),
         );
@@ -385,12 +441,14 @@ impl LibrarySidebarWidget {
             &self.library_box,
             "Rejects",
             counts.rejects,
-            matches!(scope, LibraryScope::AllPhotos)
-                && filter.status_filter.as_deref() == Some("Reject"),
+            filter.status_filter.as_deref() == Some("Reject"),
             Box::new(|st| {
-                st.library.set_scope(LibraryScope::AllPhotos);
                 let mut f = st.library.filter().clone();
-                f.status_filter = Some("Reject".to_string());
+                f.status_filter = if f.status_filter.as_deref() == Some("Reject") {
+                    None
+                } else {
+                    Some("Reject".to_string())
+                };
                 st.library.set_filter(f);
             }),
         );
@@ -426,7 +484,6 @@ impl LibrarySidebarWidget {
                     cam.count,
                     active,
                     Box::new(move |st| {
-                        clear_status_filter(st);
                         st.library.set_scope(LibraryScope::Camera {
                             camera_name: cam_name.clone(),
                         });
@@ -498,14 +555,11 @@ impl LibrarySidebarWidget {
                 let del_id = album.id;
                 del_btn.connect_clicked(move |_| {
                     if let Some(w) = w_del.upgrade() {
-                        {
-                            let mut st = w.state.borrow_mut();
-                            if delete_manual_album(st.db.as_ref(), del_id).is_ok() {
-                                st.albums.retain(|a| a.id != del_id);
-                                st.library.set_scope(LibraryScope::AllPhotos);
-                            }
-                        }
-                        (w.callbacks.on_library_changed)();
+                        dialogs::delete_manual_album_row(
+                            &w.state,
+                            del_id,
+                            &w.callbacks.on_library_changed,
+                        );
                     }
                 });
                 row.append(&del_btn);
@@ -522,6 +576,7 @@ impl LibrarySidebarWidget {
                     &self.state,
                     album.id,
                     &album.name,
+                    album.description.as_deref(),
                     &self.callbacks.on_add_selected_to_album,
                     &self.callbacks.on_library_changed,
                 );
@@ -562,14 +617,11 @@ impl LibrarySidebarWidget {
                 let sid = rec.id;
                 del_btn.connect_clicked(move |_| {
                     if let Some(w) = w_del.upgrade() {
-                        {
-                            let mut st = w.state.borrow_mut();
-                            if delete_smart_album_rule(st.db.as_ref(), sid).is_ok() {
-                                st.smart_albums.retain(|s| s.id != sid);
-                                st.library.set_scope(LibraryScope::AllPhotos);
-                            }
-                        }
-                        (w.callbacks.on_library_changed)();
+                        dialogs::delete_smart_album_row(
+                            &w.state,
+                            sid,
+                            &w.callbacks.on_library_changed,
+                        );
                     }
                 });
                 row.append(&del_btn);

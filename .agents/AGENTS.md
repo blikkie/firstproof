@@ -52,6 +52,7 @@
   - Rust Core / WASM: `firstproof-core`, `firstproof-engine`, `firstproof-wasm`
 - **Shared Rust Primitives**: Common RAW decoding, Bayer binning, tone curve evaluation, and color math must live in `firstproof-engine` rather than being reimplemented in Swift, Kotlin, or TypeScript.
 - **Thin-Shell `firstproof-app-core` Boundary**: OS-agnostic darkroom/grid/library state transitions, selection/filter/shortcut intent, viewport/crop geometry, and cache/prefetch policy live in `firstproof-app-core` with pure unit tests; `firstproof-linux` stays strictly GTK widget binding, GDK texture upload, portals, and GL calls. Never hardcode develop slider ranges or curves outside `firstproof-engine/src/schema.rs`.
+- **Cross-Platform Test Parity Invariant**: Whenever a feature, state machine, or subsystem is ported from macOS (`FirstProofApp`) to Linux, Web, Android, or `firstproof-app-core`, inspect the corresponding `FirstProofApp/Tests/FirstProofAppTests/` suite and add equivalent automated unit/integration tests in the target crate so behavioral parity is mechanically verified.
 - **Canonical WGSL Shaders**: Viewport shaders are authored once in WGSL (`firstproof-engine/shaders/`) and transpiled to MSL, GLSL, and WebGPU via Naga (`cargo run -p firstproof-core --bin firstproof-cli -- shaders`).
 - **Post-Public Enum Immutability**: Never renumber or delete existing serialized enum discriminants or ID slots in domain models. Retired entries must be marked `Reserved` or alias to neutral defaults.
 - **Native Platform Citizen**: Respect host OS idioms:

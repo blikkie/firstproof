@@ -250,15 +250,10 @@ Adw.ApplicationWindow main_window {
                   css-classes: ["slider-readout"];
                 }
 
-                Gtk.Button add_to_album_btn {
-                  label: "Add to Album";
-                  sensitive: false;
-                  tooltip-text: "Add selected photos to a Manual Album";
-                }
-
                 Gtk.Scale tile_size_scale {
                   width-request: 120;
                   draw-value: false;
+                  focus-on-click: false;
                   tooltip-text: "Contact Sheet Thumbnail Size";
                 }
               }
@@ -270,11 +265,13 @@ Adw.ApplicationWindow main_window {
               Gtk.ScrolledWindow grid_scroll {
                 hexpand: true;
                 vexpand: true;
+                focusable: true;
                 hscrollbar-policy: never;
 
                 child: Gtk.GridView contact_grid_view {
                   min-columns: 2;
                   max-columns: 12;
+                  focusable: true;
                   css-classes: ["darkroom-grid"];
                 };
               }

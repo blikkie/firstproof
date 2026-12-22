@@ -24,7 +24,9 @@ pub(crate) fn select_workspace_scope(
         let mut st = state.borrow_mut();
         st.workspace_scope = scope.clone();
         st.workspace_prefs.set_active_scope(&scope);
-        let _ = save_workspace_preferences(&st.host, &st.workspace_prefs);
+        if let Err(err) = save_workspace_preferences(&st.host, &st.workspace_prefs) {
+        eprintln!("firstproof-linux: failed to save workspace preferences: {err}");
+    }
         match &scope {
             WorkspaceScope::MainLibrary => {
                 let dir = st.main_library_path.clone();
@@ -51,7 +53,9 @@ pub(crate) fn open_session_folder(
         let next = st
             .workspace_prefs
             .add_session(dir.to_string_lossy().to_string());
-        let _ = save_workspace_preferences(&st.host, &st.workspace_prefs);
+        if let Err(err) = save_workspace_preferences(&st.host, &st.workspace_prefs) {
+        eprintln!("firstproof-linux: failed to save workspace preferences: {err}");
+    }
         next
     };
     select_workspace_scope(scope, handles, state);
@@ -66,7 +70,9 @@ pub(crate) fn remove_session_folder(
         let mut st = state.borrow_mut();
         let prev = st.workspace_scope.clone();
         let next = st.workspace_prefs.remove_session(folder_path, &prev);
-        let _ = save_workspace_preferences(&st.host, &st.workspace_prefs);
+        if let Err(err) = save_workspace_preferences(&st.host, &st.workspace_prefs) {
+        eprintln!("firstproof-linux: failed to save workspace preferences: {err}");
+    }
         (next != prev, next)
     };
     if changed_active {
@@ -116,7 +122,9 @@ pub(crate) fn prompt_choose_main_library(
                     st.workspace_prefs
                         .set_main_library_path(Some(dir.to_string_lossy().to_string()));
                     st.main_library_path = resolve_main_library_dir(&st.workspace_prefs);
-                    let _ = save_workspace_preferences(&st.host, &st.workspace_prefs);
+                    if let Err(err) = save_workspace_preferences(&st.host, &st.workspace_prefs) {
+        eprintln!("firstproof-linux: failed to save workspace preferences: {err}");
+    }
                 }
                 select_workspace_scope(WorkspaceScope::MainLibrary, &h, &st_ok);
             }
@@ -136,7 +144,9 @@ pub(crate) fn persist_filter_prefs(
     let mut st = state.borrow_mut();
     st.workspace_prefs.raw_only = raw_only;
     st.workspace_prefs.hide_derivatives = st.library.filter().hide_derivatives;
-    let _ = save_workspace_preferences(&st.host, &st.workspace_prefs);
+    if let Err(err) = save_workspace_preferences(&st.host, &st.workspace_prefs) {
+        eprintln!("firstproof-linux: failed to save workspace preferences: {err}");
+    }
 }
 
 /// Restores the last active session or existing Main Library on initial window launch.
@@ -161,7 +171,9 @@ pub(crate) fn restore_startup_workspace(
                     st.workspace_scope = WorkspaceScope::MainLibrary;
                     st.workspace_prefs
                         .set_active_scope(&WorkspaceScope::MainLibrary);
-                    let _ = save_workspace_preferences(&st.host, &st.workspace_prefs);
+                    if let Err(err) = save_workspace_preferences(&st.host, &st.workspace_prefs) {
+        eprintln!("firstproof-linux: failed to save workspace preferences: {err}");
+    }
                 }
                 handles.sidebar.refresh();
                 report_status(
@@ -405,6 +417,12 @@ fn apply_indexed_catalog(
     handles.grid.sync_from_library();
     handles.sidebar.refresh();
     refresh_chrome(handles, state);
+    if !is_empty
+        && reset_view_and_thumbs
+        && !crate::shortcuts::is_text_input_focused(&handles.window)
+    {
+        handles.grid.focus_grid();
+    }
 }
 
 /// Opens the off-thread Archival Export modal for the active selection (or active Detail frame).

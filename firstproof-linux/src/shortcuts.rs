@@ -20,6 +20,7 @@ pub enum ShortcutAction {
     AutoTone,
     SelectAll,
     DeselectAll,
+    ToggleBulkSelect,
     OpenPhoto,
     OpenFolder,
     ViewGrid,
@@ -169,6 +170,7 @@ pub fn classify_shortcut_with_focus(
         gdk::Key::Return | gdk::Key::KP_Enter if !focus.interactive_control => {
             Some(ShortcutAction::ConfirmEnter)
         }
+        gdk::Key::space if !focus.interactive_control => Some(ShortcutAction::ToggleBulkSelect),
         gdk::Key::l | gdk::Key::L => Some(ShortcutAction::ToggleLibrarySidebar),
         gdk::Key::h | gdk::Key::H => Some(ShortcutAction::ToggleHistogram),
         gdk::Key::j | gdk::Key::J => Some(ShortcutAction::ToggleClippingOverlay),
@@ -328,6 +330,14 @@ mod tests {
             Some(ShortcutAction::ConfirmEnter)
         );
         assert_eq!(
+            classify_shortcut(gdk::Key::space, none, false),
+            Some(ShortcutAction::ToggleBulkSelect)
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::space, none, true),
+            None
+        );
+        assert_eq!(
             classify_shortcut(gdk::Key::Escape, none, false),
             Some(ShortcutAction::CancelEscape)
         );
@@ -372,6 +382,10 @@ mod tests {
             classify_shortcut_with_focus(gdk::Key::Return, none, button_focus),
             None
         );
+        assert_eq!(
+            classify_shortcut_with_focus(gdk::Key::space, none, button_focus),
+            None
+        );
         let popover_focus = FocusContext {
             popover_open: true,
             ..Default::default()
@@ -382,6 +396,10 @@ mod tests {
         );
         assert_eq!(
             classify_shortcut_with_focus(gdk::Key::Return, none, popover_focus),
+            None
+        );
+        assert_eq!(
+            classify_shortcut_with_focus(gdk::Key::space, none, popover_focus),
             None
         );
     }

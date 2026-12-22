@@ -1,4 +1,5 @@
 pub mod query;
+mod selection;
 
 use crate::platform::{AlbumPositionEntry, AppEffect};
 use firstproof_engine::catalog::{
@@ -25,6 +26,7 @@ pub struct LibrarySession {
     active_path: Option<String>,
     anchor_path: Option<String>,
     selected_paths: HashSet<String>,
+    is_bulk_selection_mode: bool,
     sidebar_counts: SidebarCounts,
 }
 
@@ -46,6 +48,7 @@ impl LibrarySession {
             active_path: None,
             anchor_path: None,
             selected_paths: HashSet::new(),
+            is_bulk_selection_mode: false,
             sidebar_counts: SidebarCounts::default(),
         }
     }
@@ -201,6 +204,7 @@ impl LibrarySession {
         self.selected_paths.clear();
         self.active_path = None;
         self.anchor_path = None;
+        self.is_bulk_selection_mode = false;
     }
 
     /// Moves selection in a virtualized contact sheet grid with column awareness.
@@ -233,6 +237,9 @@ impl LibrarySession {
         let target = self.visible_paths[next_idx].clone();
         if extend {
             self.select_range_to(&target);
+        } else if self.is_bulk_selection_mode {
+            self.active_path = Some(target.clone());
+            self.anchor_path = Some(target.clone());
         } else {
             self.select_single(&target);
         }
@@ -395,6 +402,55 @@ impl LibrarySession {
                         position: next_pos,
                     });
                     next_pos += 1000;
+                }
+            }
+        }
+        if matches!(&self.scope, LibraryScope::ManualAlbum { name } if name == album_name) {
+            self.rebuild_visible_paths(false);
+        }
+    }
+
+    /// Removes `album_name` membership in-memory from each item in `paths`.
+    pub fn remove_album_membership(&mut self, paths: &[String], album_name: &str) {
+        for path in paths {
+            if let Some(&idx) = self.path_to_index.get(path) {
+                self.all_items[idx]
+                    .album_memberships
+                    .retain(|m| m.album_name != album_name);
+            }
+        }
+        if matches!(&self.scope, LibraryScope::ManualAlbum { name } if name == album_name) {
+            self.rebuild_visible_paths(true);
+        }
+    }
+
+    /// Renames `old_name` album membership in-memory to `new_name` across all items.
+    pub fn rename_album_membership(&mut self, old_name: &str, new_name: &str) {
+        for item in &mut self.all_items {
+            for m in &mut item.album_memberships {
+                if m.album_name == old_name {
+                    m.album_name = new_name.to_string();
+                }
+            }
+        }
+        if matches!(&self.scope, LibraryScope::ManualAlbum { name } if name == old_name) {
+            self.scope = LibraryScope::ManualAlbum {
+                name: new_name.to_string(),
+            };
+            self.rebuild_visible_paths(false);
+        }
+    }
+
+    /// Updates custom sequence positions for `album_name` from an ordered path slice.
+    pub fn apply_album_sequence_order(&mut self, album_name: &str, ordered_paths: &[String]) {
+        for (pos_idx, path) in ordered_paths.iter().enumerate() {
+            if let Some(&idx) = self.path_to_index.get(path) {
+                if let Some(m) = self.all_items[idx]
+                    .album_memberships
+                    .iter_mut()
+                    .find(|m| m.album_name == album_name)
+                {
+                    m.position = ((pos_idx + 1) * 1000) as u32;
                 }
             }
         }

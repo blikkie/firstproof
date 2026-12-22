@@ -1,5 +1,6 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -10,9 +11,9 @@ use gtk4::glib;
 use gtk4::prelude::*;
 
 use super::grid_viewport::{
-    apply_tile_state, attach_tile_context_menu, center_horizontal_list_on_index,
-    radiating_paths_around_active, rank_viewport_tiles, wire_scroll_dirty, TileBoundsSample,
-    TileKind, TileRefs,
+    apply_tile_state, attach_external_file_drop, attach_tile_context_menu,
+    center_horizontal_list_on_index, measure_grid_columns, radiating_paths_around_active,
+    rank_viewport_tiles, wire_scroll_dirty, TileBoundsSample, TileKind, TileRefs,
 };
 use crate::state::{DarkroomAppState, ViewMode};
 
@@ -24,6 +25,8 @@ pub struct GridCallbacks {
     pub on_selection_changed: Rc<dyn Fn()>,
     pub on_album_reordered: Rc<dyn Fn(String, Vec<AlbumPositionEntry>)>,
     pub on_set_status: Rc<dyn Fn(String, &'static str)>,
+    pub on_remove_from_album: Rc<dyn Fn(String)>,
+    pub on_drop_external: Rc<dyn Fn(PathBuf)>,
 }
 
 /// Virtualized Contact Sheet `GtkGridView` and bottom `GtkListView` Filmstrip backed by `LibrarySession`.
@@ -78,6 +81,7 @@ impl GridAndFilmstripWidget {
 
         wire_scroll_dirty(&contact_grid_view, false, &viewport_dirty);
         wire_scroll_dirty(&filmstrip_list_view, true, &viewport_dirty);
+        attach_external_file_drop(&contact_grid_view, Rc::clone(&callbacks.on_drop_external));
 
         let adj = gtk4::Adjustment::new(176.0, 120.0, 260.0, 8.0, 24.0, 0.0);
         tile_size_scale.set_adjustment(&adj);
@@ -113,11 +117,17 @@ impl GridAndFilmstripWidget {
         self.tile_size.get().max(120)
     }
 
-    /// Estimates visible column count in `contact_grid_view` for column-aware `Up`/`Down` navigation.
+    pub fn focus_grid(&self) {
+        if let Some(p) = self.contact_grid_view.parent() { p.grab_focus(); }
+        else { self.contact_grid_view.grab_focus(); }
+    }
+
+    /// Measures actual rendered column count in `contact_grid_view` for exact `Up`/`Down` navigation.
     pub fn estimated_columns(&self) -> usize {
+        let coords: Vec<(f32, f32)> = self.bound_tiles.borrow().values().filter(|t| matches!(t.kind, TileKind::Grid) && !t.path.is_empty()).filter_map(|t| t.root.compute_bounds(&self.contact_grid_view).filter(|r| r.width() > 10.0 && r.height() > 10.0).map(|r| (r.x(), r.y()))).collect();
+        if let Some(cols) = measure_grid_columns(&coords) { return cols; }
         let width = self.contact_grid_view.width().max(1);
-        let step = (self.tile_size.get() + 14).max(120);
-        (width / step).clamp(1, 12) as usize
+        (width / (self.tile_size.get() + 18).max(120)).clamp(1, 12) as usize
     }
 
     /// Rebuilds the virtualized `gio::ListStore` from `LibrarySession::visible_paths()`
@@ -359,6 +369,7 @@ impl GridAndFilmstripWidget {
         let cb_sel = Rc::clone(&callbacks.on_selection_changed);
         let cb_reorder = Rc::clone(&callbacks.on_album_reordered);
         let cb_status = Rc::clone(&callbacks.on_set_status);
+        let cb_remove = Rc::clone(&callbacks.on_remove_from_album);
 
         factory.connect_setup(move |_f, obj| {
             let Some(item) = obj.downcast_ref::<gtk4::ListItem>() else {
@@ -456,23 +467,26 @@ impl GridAndFilmstripWidget {
                 let shift = mods.contains(gdk::ModifierType::SHIFT_MASK);
                 {
                     let mut st = st_click.borrow_mut();
-                    match kind {
-                        TileKind::Grid if n_press < 2 && shift => {
-                            st.library.select_range_to(&path);
-                        }
-                        TileKind::Grid if n_press < 2 && ctrl => {
-                            st.library.toggle_select(&path);
-                        }
-                        _ => {
-                            st.library.select_single(&path);
-                        }
+                    if n_press < 2 && shift {
+                        st.library.select_range_to(&path);
+                    } else if n_press < 2 && ctrl {
+                        st.library.toggle_select(&path);
+                    } else if n_press < 2
+                        && matches!(kind, TileKind::Grid)
+                        && st.library.is_bulk_selection_mode()
+                    {
+                        st.library.toggle_bulk_selection_for(&path);
+                    } else {
+                        st.library.select_single(&path);
                     }
                 }
-                if let Some(root_win) = g.widget().and_then(|w| w.root()).and_downcast::<gtk4::Window>() {
-                    gtk4::prelude::GtkWindowExt::set_focus(&root_win, None::<&gtk4::Widget>);
+                if let Some(sw) = g.widget().and_then(|w| w.ancestor(gtk4::ScrolledWindow::static_type())) {
+                    sw.grab_focus();
+                } else if let Some(win) = g.widget().and_then(|w| w.root()).and_downcast::<gtk4::Window>() {
+                    gtk4::prelude::GtkWindowExt::set_focus(&win, None::<&gtk4::Widget>);
                 }
                 cb_sel_c();
-                if matches!(kind, TileKind::Filmstrip) || n_press >= 2 {
+                if (matches!(kind, TileKind::Filmstrip) && !ctrl && !shift) || n_press >= 2 {
                     cb_act(path);
                 }
             });
@@ -487,7 +501,15 @@ impl GridAndFilmstripWidget {
                     &cb_reorder,
                 );
             }
-            attach_tile_context_menu(&root, &tile_id, &bt_setup, &cb_activate, &cb_status);
+            attach_tile_context_menu(
+                &root,
+                &tile_id,
+                &bt_setup,
+                &st_setup,
+                &cb_activate,
+                &cb_status,
+                &cb_remove,
+            );
 
             let tile_refs = TileRefs {
                 kind,

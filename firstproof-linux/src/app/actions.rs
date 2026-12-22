@@ -34,7 +34,6 @@ pub(crate) struct UiHandles {
     pub inspector_stack: gtk4::Stack,
     pub gl_area: gtk4::GLArea,
     pub grid_status_label: gtk4::Label,
-    pub add_to_album_btn: gtk4::Button,
     pub undo_btn: gtk4::Button,
     pub redo_btn: gtk4::Button,
     pub prev_photo_btn: gtk4::Button,
@@ -78,6 +77,9 @@ pub(crate) fn switch_view_mode(
             return;
         }
         st.view_mode = target;
+        if target != ViewMode::Grid && st.library.is_bulk_selection_mode() {
+            st.library.exit_bulk_selection_mode();
+        }
         if target != ViewMode::Detail && st.viewport.tool == ViewportTool::Crop {
             let _ = st.viewport.commit_crop_mode();
         }
@@ -126,7 +128,12 @@ pub(crate) fn switch_view_mode(
         }
         refresh_chrome(handles, state);
         match target {
-            ViewMode::Grid => handles.grid.scroll_grid_to_active_deferred(),
+            ViewMode::Grid => {
+                handles.grid.scroll_grid_to_active_deferred();
+                if !crate::shortcuts::is_text_input_focused(&handles.window) {
+                    handles.grid.focus_grid();
+                }
+            }
             ViewMode::Detail => handles.grid.scroll_filmstrip_to_active_deferred(),
             ViewMode::Empty => {}
         }
@@ -544,7 +551,8 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
         can_undo,
         can_redo,
         visible_count,
-        can_add_album,
+        bulk_mode,
+        selected_count,
         has_export_target,
         has_print_target,
         view_mode,
@@ -578,8 +586,8 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
             st.session.can_undo(),
             st.session.can_redo(),
             st.library.visible_paths().len(),
-            !st.albums.is_empty()
-                && (st.library.has_selection() || st.library.active_path().is_some()),
+            st.library.is_bulk_selection_mode(),
+            st.library.selected_paths().len(),
             !st.library.selected_paths().is_empty()
                 || st.library.active_path().is_some()
                 || st.active_photo.is_some(),
@@ -602,10 +610,12 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
     let has_multi = visible_count > 1;
     handles.prev_photo_btn.set_sensitive(has_multi);
     handles.next_photo_btn.set_sensitive(has_multi);
-    handles
-        .grid_status_label
-        .set_text(&format!("{visible_count} photos"));
-    handles.add_to_album_btn.set_sensitive(can_add_album);
+    let grid_status = if view_mode == ViewMode::Grid && bulk_mode {
+        format!("Bulk Select \u{00B7} {selected_count} selected (Esc to exit)")
+    } else {
+        format!("{visible_count} photos")
+    };
+    handles.grid_status_label.set_text(&grid_status);
 
     let is_detail = view_mode == ViewMode::Detail;
     let has_photos = view_mode != ViewMode::Empty;

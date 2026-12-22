@@ -304,8 +304,10 @@ pub(super) fn attach_tile_context_menu(
     root: &gtk4::Box,
     tile_id: &str,
     bound_tiles: &Rc<RefCell<std::collections::HashMap<String, TileRefs>>>,
+    state: &Rc<RefCell<DarkroomAppState>>,
     on_open: &Rc<dyn Fn(String)>,
     on_set_status: &Rc<dyn Fn(String, &'static str)>,
+    on_remove_from_album: &Rc<dyn Fn(String)>,
 ) {
     let pop = gtk4::Popover::new();
     pop.set_has_arrow(false);
@@ -316,7 +318,7 @@ pub(super) fn attach_tile_context_menu(
     menu.set_margin_start(4);
     menu.set_margin_end(4);
 
-    let add_item = |label: &str, handler: Box<dyn Fn(String)>| {
+    let add_item = |label: &str, handler: Box<dyn Fn(String)>| -> gtk4::Button {
         let btn = gtk4::Button::with_label(label);
         btn.add_css_class("flat");
         if let Some(lbl) = btn.child().and_downcast::<gtk4::Label>() {
@@ -338,6 +340,7 @@ pub(super) fn attach_tile_context_menu(
             }
         });
         menu.append(&btn);
+        btn
     };
 
     let open_cb = Rc::clone(on_open);
@@ -348,6 +351,9 @@ pub(super) fn attach_tile_context_menu(
     add_item("Reject (X)", Box::new(move |p| rej_cb(p, "Reject")));
     let clr_cb = Rc::clone(on_set_status);
     add_item("Clear Flag (U)", Box::new(move |p| clr_cb(p, "None")));
+    let rm_cb = Rc::clone(on_remove_from_album);
+    let rm_btn = add_item("Remove from Album", Box::new(move |p| rm_cb(p)));
+    rm_btn.set_visible(false);
     add_item(
         "Reveal in File Manager",
         Box::new(|p| {
@@ -369,7 +375,16 @@ pub(super) fn attach_tile_context_menu(
     let rclick = gtk4::GestureClick::new();
     rclick.set_button(3);
     let pop_c = pop.downgrade();
+    let st_c = Rc::clone(state);
+    let rm_w = rm_btn.downgrade();
     rclick.connect_pressed(move |_g, _n, x, y| {
+        let in_manual = matches!(
+            st_c.borrow().library.scope(),
+            firstproof_app_core::LibraryScope::ManualAlbum { .. }
+        );
+        if let Some(btn) = rm_w.upgrade() {
+            btn.set_visible(in_manual);
+        }
         if let Some(p) = pop_c.upgrade() {
             let rect = gtk4::gdk::Rectangle::new(x as i32, y as i32, 1, 1);
             p.set_pointing_to(Some(&rect));
@@ -385,9 +400,68 @@ pub(super) fn attach_tile_context_menu(
     });
 }
 
+/// Accepts external files or folders dropped onto the Contact Sheet Grid from a file manager.
+pub(super) fn attach_external_file_drop(
+    widget: &impl IsA<gtk4::Widget>,
+    on_drop_external: Rc<dyn Fn(std::path::PathBuf)>,
+) {
+    let drop = gtk4::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY);
+    drop.connect_drop(move |_t, val, _x, _y| {
+        let Ok(list) = val.get::<gdk::FileList>() else {
+            return false;
+        };
+        for file in list.files() {
+            if let Some(path) = file.path() {
+                if path.is_dir() || crate::io::is_supported_photo_path(&path) {
+                    on_drop_external(path);
+                    return true;
+                }
+            }
+        }
+        false
+    });
+    widget.add_controller(drop);
+}
+
+/// Measures the actual column count rendered inside `GtkGridView` by grouping allocated tile
+/// `(x, y)` origins into rows (within `6.0px` `y` tolerance) and counting distinct `x` columns
+/// (within `10.0px` tolerance) so pooled/overlapping tiles at `(0, 0)` never inflate the count.
+pub fn measure_grid_columns(coords: &[(f32, f32)]) -> Option<usize> {
+    if coords.len() < 2 {
+        return None;
+    }
+    let mut rows: Vec<(f32, Vec<f32>)> = Vec::new();
+    for &(x, y) in coords {
+        if let Some((_, xs)) = rows.iter_mut().find(|(ry, _)| (*ry - y).abs() <= 6.0) {
+            if !xs.iter().any(|rx| (*rx - x).abs() <= 10.0) {
+                xs.push(x);
+            }
+        } else {
+            rows.push((y, vec![x]));
+        }
+    }
+    rows.into_iter()
+        .map(|(_, xs)| xs.len())
+        .max()
+        .map(|c| c.clamp(1, 12))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn measure_grid_columns_counts_tiles_in_full_row() {
+        let mut coords: Vec<(f32, f32)> = std::iter::repeat_n((0.0, 0.0), 10).collect();
+        for col in 0..5 {
+            coords.push((col as f32 * 180.0, 10.0));
+            coords.push((col as f32 * 180.0, 180.0));
+        }
+        coords.push((0.0, 350.0));
+        coords.push((180.0, 350.0));
+        assert_eq!(measure_grid_columns(&coords), Some(5));
+        assert_eq!(measure_grid_columns(&[(0.0, 10.0)]), None);
+    }
 
     #[test]
     fn rank_viewport_tiles_puts_center_grid_first_and_excludes_far_tiles() {

@@ -319,13 +319,43 @@ pub fn delete_manual_album(db: Option<&Database>, album_id: i64) -> Result<(), S
     database.delete_album(album_id)
 }
 
-pub fn rename_manual_album(
-    db: Option<&Database>,
+pub fn update_manual_album_on_disk(
+    folder_root: &Path,
+    portable: bool,
     album_id: i64,
     new_name: &str,
-) -> Result<AlbumRecord, String> {
-    let database = db.ok_or_else(|| "Catalog database unavailable".to_string())?;
-    database.update_album(album_id, new_name, None)
+    description: Option<&str>,
+) -> Result<(AlbumRecord, Vec<SmartAlbumRecord>), String> {
+    let db_path = Database::resolve_catalog_path(folder_root, portable);
+    let database = Database::open(&db_path).map_err(|e| format!("Failed opening catalog: {e}"))?;
+    let updated = database.update_album(album_id, new_name, description)?;
+    let smart_albums = database.list_smart_albums().unwrap_or_default();
+    Ok((updated, smart_albums))
+}
+
+pub fn remove_paths_from_album_on_disk(
+    folder_root: &Path,
+    portable: bool,
+    album_id: i64,
+    paths: &[String],
+) -> Result<(u32, Vec<AlbumRecord>), String> {
+    let db_path = Database::resolve_catalog_path(folder_root, portable);
+    let database = Database::open(&db_path).map_err(|e| format!("Failed opening catalog: {e}"))?;
+    let removed = database.remove_photos_from_album(album_id, paths)?;
+    let albums = database.list_albums().unwrap_or_default();
+    Ok((removed, albums))
+}
+
+pub fn reset_manual_album_sequence_on_disk(
+    folder_root: &Path,
+    portable: bool,
+    album_id: i64,
+    sort_order: firstproof_engine::catalog::CatalogSortOrder,
+) -> Result<Vec<String>, String> {
+    let db_path = Database::resolve_catalog_path(folder_root, portable);
+    let database = Database::open(&db_path).map_err(|e| format!("Failed opening catalog: {e}"))?;
+    let photos = database.reset_album_sequence(album_id, sort_order)?;
+    Ok(photos.into_iter().map(|p| p.file_path).collect())
 }
 
 pub fn add_paths_to_album(

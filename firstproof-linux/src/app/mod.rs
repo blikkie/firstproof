@@ -1,13 +1,13 @@
 mod actions;
+mod grid_callbacks;
 mod shortcut_dispatch;
 mod stage2b;
 mod workspace_actions;
 
 use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
 use std::rc::Rc;
 
-use firstproof_app_core::{AppEffect, GridDirection, WorkspaceScope};
+use firstproof_app_core::{AppEffect, GridDirection};
 use gtk4::gdk;
 use gtk4::gio;
 use gtk4::glib;
@@ -28,12 +28,11 @@ use workspace_actions::{
     prompt_print_pdf_active, remove_session_folder, restore_startup_workspace, save_iptc_metadata,
     select_workspace_scope,
 };
-use crate::catalog::spawn_persist_album_sequence;
 use crate::devices::watch_removable_devices;
 use crate::state::{DarkroomAppState, ViewMode};
 use crate::widgets::crop_hud::{CropHudCallbacks, CropHudWidget};
 use crate::widgets::culling_inspector::{CullingInspectorCallbacks, CullingInspectorPanel};
-use crate::widgets::grid::{GridAndFilmstripWidget, GridCallbacks};
+use crate::widgets::grid::GridAndFilmstripWidget;
 use crate::widgets::inspector::{InspectorCallbacks, InspectorPanel};
 use crate::widgets::library_sidebar::{LibrarySidebarWidget, SidebarCallbacks};
 use crate::widgets::viewport::ViewportWidget;
@@ -117,7 +116,6 @@ fn ensure_window(
     let filmstrip_list_view: gtk4::ListView = b.object("filmstrip_list_view").expect("filmstrip_list_view");
     let grid_status_label: gtk4::Label = b.object("grid_status_label").expect("grid_status_label");
     let tile_size_scale: gtk4::Scale = b.object("tile_size_scale").expect("tile_size_scale");
-    let add_to_album_btn: gtk4::Button = b.object("add_to_album_btn").expect("add_to_album_btn");
     let gl_area: gtk4::GLArea = b.object("gl_area").expect("gl_area");
     let crop_overlay: gtk4::DrawingArea = b.object("crop_overlay").expect("crop_overlay");
     let crop_hud_box: gtk4::Box = b.object("crop_hud_box").expect("crop_hud_box");
@@ -266,67 +264,12 @@ fn ensure_window(
         },
     );
 
-    let weak_slot_act = Rc::downgrade(slot);
-    let st_act = Rc::clone(state);
-    let weak_slot_sel = Rc::downgrade(slot);
-    let st_sel = Rc::clone(state);
-    let st_reord = Rc::clone(state);
-    let weak_slot_reord = Rc::downgrade(slot);
     let grid = GridAndFilmstripWidget::connect(
         contact_grid_view,
         filmstrip_list_view,
         tile_size_scale,
         Rc::clone(state),
-        GridCallbacks {
-            on_activate_photo: Rc::new(move |path| {
-                if let Some(cell) = weak_slot_act.upgrade() {
-                    if let Some(h) = cell.borrow().as_ref() {
-                        open_photo_async(PathBuf::from(path), false, ViewMode::Detail, h, &st_act);
-                    }
-                }
-            }),
-            on_selection_changed: Rc::new(move || {
-                if let Some(cell) = weak_slot_sel.upgrade() {
-                    if let Some(h) = cell.borrow().as_ref() {
-                        h.grid.refresh_all_bound();
-                        refresh_chrome(h, &st_sel);
-                    }
-                }
-            }),
-            on_album_reordered: Rc::new(move |album_name, entries| {
-                {
-                    let st = st_reord.borrow();
-                    if let Some(root) = st.folder_root.clone() {
-                        let portable = !matches!(st.workspace_scope, WorkspaceScope::MainLibrary);
-                        spawn_persist_album_sequence(
-                            root,
-                            portable,
-                            st.albums.clone(),
-                            album_name,
-                            entries,
-                        );
-                    }
-                }
-                if let Some(cell) = weak_slot_reord.upgrade() {
-                    if let Some(h) = cell.borrow().as_ref() {
-                        h.grid.sync_from_library();
-                        h.sidebar.refresh();
-                    }
-                }
-            }),
-            on_set_status: {
-                let st_st = Rc::clone(state);
-                let weak_st = Rc::downgrade(slot);
-                Rc::new(move |path, status| {
-                    st_st.borrow_mut().library.select_single(&path);
-                    if let Some(cell) = weak_st.upgrade() {
-                        if let Some(h) = cell.borrow().as_ref() {
-                            actions::apply_batch_status(status, h, &st_st);
-                        }
-                    }
-                })
-            },
-        },
+        grid_callbacks::build_grid_callbacks(slot, state),
     );
 
     let weak_slot_lib = Rc::downgrade(slot);
@@ -436,7 +379,6 @@ fn ensure_window(
         inspector_stack,
         gl_area,
         grid_status_label,
-        add_to_album_btn,
         undo_btn,
         redo_btn,
         prev_photo_btn,
@@ -678,17 +620,6 @@ fn wire_header_and_shortcuts(
         }
         h.viewport.queue_redraw();
         refresh_chrome(&h, &st_zoom);
-    });
-
-    let hw_alb = Rc::downgrade(handles);
-    let st_alb = Rc::clone(state);
-    handles.add_to_album_btn.connect_clicked(move |_| {
-        let Some(h) = hw_alb.upgrade() else {
-            return;
-        };
-        if let Some(first_album) = st_alb.borrow().albums.first().cloned() {
-            add_selected_to_album(first_album.id, &first_album.name, &h, &st_alb);
-        }
     });
 
     let split = handles.split_view.clone();

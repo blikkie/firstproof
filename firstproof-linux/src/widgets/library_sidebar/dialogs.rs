@@ -5,7 +5,9 @@ use gtk4::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use crate::catalog::{create_manual_album, rename_manual_album};
+use crate::catalog::{
+    create_manual_album, reset_manual_album_sequence_on_disk, update_manual_album_on_disk,
+};
 use crate::state::DarkroomAppState;
 
 pub(super) fn prompt_new_album(
@@ -58,32 +60,55 @@ pub(super) fn prompt_new_album(
     dialog.present(Some(parent_window));
 }
 
-pub(super) fn prompt_rename_album(
+pub(super) fn prompt_edit_album(
     parent_window: &adw::ApplicationWindow,
     state: &Rc<RefCell<DarkroomAppState>>,
     album_id: i64,
     current_name: &str,
+    current_desc: Option<&str>,
     on_changed: &Rc<dyn Fn()>,
 ) {
+    let box_ui = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     let entry = gtk4::Entry::new();
+    entry.set_placeholder_text(Some("Album name"));
     entry.set_text(current_name);
+    let desc_entry = gtk4::Entry::new();
+    desc_entry.set_placeholder_text(Some("Description (optional)"));
+    desc_entry.set_text(current_desc.unwrap_or(""));
+    box_ui.append(&entry);
+    box_ui.append(&desc_entry);
+
     let dialog = adw::AlertDialog::builder()
-        .heading("Rename Album")
-        .body("Smart albums referencing this album will update automatically.")
+        .heading("Edit Album")
+        .body("Smart albums referencing this album update automatically when renamed.")
         .build();
-    dialog.set_extra_child(Some(&entry));
-    dialog.add_responses(&[("cancel", "Cancel"), ("save", "Rename")]);
+    dialog.set_extra_child(Some(&box_ui));
+    dialog.add_responses(&[("cancel", "Cancel"), ("save", "Save")]);
     dialog.set_default_response(Some("save"));
     dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
     dialog.set_response_enabled("save", false);
-    let dlg_ren = dialog.downgrade();
-    let old_chk = current_name.to_string();
-    entry.connect_changed(move |e| {
-        if let Some(d) = dlg_ren.upgrade() {
-            let t = e.text().trim().to_string();
-            d.set_response_enabled("save", !t.is_empty() && t != old_chk);
-        }
-    });
+
+    let old_name_chk = current_name.to_string();
+    let old_desc_chk = current_desc.unwrap_or("").trim().to_string();
+    let update_enabled = {
+        let dlg_w = dialog.downgrade();
+        let e_w = entry.downgrade();
+        let d_w = desc_entry.downgrade();
+        Rc::new(move || {
+            if let (Some(dlg), Some(e), Some(d)) = (dlg_w.upgrade(), e_w.upgrade(), d_w.upgrade()) {
+                let n = e.text().trim().to_string();
+                let desc = d.text().trim().to_string();
+                dlg.set_response_enabled(
+                    "save",
+                    !n.is_empty() && (n != old_name_chk || desc != old_desc_chk),
+                );
+            }
+        })
+    };
+    let ue1 = Rc::clone(&update_enabled);
+    entry.connect_changed(move |_| ue1());
+    let ue2 = Rc::clone(&update_enabled);
+    desc_entry.connect_changed(move |_| ue2());
 
     let st_ref = Rc::clone(state);
     let cb = Rc::clone(on_changed);
@@ -93,33 +118,51 @@ pub(super) fn prompt_rename_album(
             return;
         }
         let next_name = entry.text().trim().to_string();
-        if next_name.is_empty() || next_name == old_name {
+        if next_name.is_empty() {
             return;
         }
-        let ok = {
-            let mut st = st_ref.borrow_mut();
-            match rename_manual_album(st.db.as_ref(), album_id, &next_name) {
-                Ok(updated) => {
-                    if let Some(slot) = st.albums.iter_mut().find(|a| a.id == album_id) {
-                        *slot = updated;
-                    }
-                    if matches!(st.library.scope(), firstproof_app_core::LibraryScope::ManualAlbum { name } if name == &old_name)
+        let desc_owned = desc_entry.text().trim().to_string();
+        let (root, portable, req_id) = {
+            let st = st_ref.borrow();
+            let Some(root) = st.folder_root.clone() else {
+                return;
+            };
+            (
+                root,
+                !matches!(st.workspace_scope, firstproof_app_core::WorkspaceScope::MainLibrary),
+                st.folder_request_id,
+            )
+        };
+        let st_chk = Rc::clone(&st_ref);
+        let st_done = Rc::clone(&st_ref);
+        let cb_done = Rc::clone(&cb);
+        let old_bg = old_name.clone();
+        let next_bg = next_name.clone();
+        crate::dialogs::spawn_cancellable_worker(
+            move || st_chk.borrow().folder_request_id == req_id,
+            move || {
+                let desc_opt = (!desc_owned.is_empty()).then_some(desc_owned.as_str());
+                update_manual_album_on_disk(&root, portable, album_id, &next_bg, desc_opt)
+            },
+            move |res| match res {
+                Ok((updated, smart_albums)) => {
                     {
-                        st.library.set_scope(firstproof_app_core::LibraryScope::ManualAlbum {
-                            name: next_name.clone(),
-                        });
+                        let mut st = st_done.borrow_mut();
+                        if let Some(slot) = st.albums.iter_mut().find(|a| a.id == album_id) {
+                            *slot = updated;
+                        }
+                        st.smart_albums = smart_albums;
+                        if next_name != old_bg {
+                            st.library.rename_album_membership(&old_bg, &next_name);
+                        }
                     }
-                    true
+                    cb_done();
                 }
                 Err(err) => {
-                    eprintln!("firstproof-linux: album rename failed: {err}");
-                    false
+                    eprintln!("firstproof-linux: album update failed: {err}");
                 }
-            }
-        };
-        if ok {
-            cb();
-        }
+            },
+        );
     });
     dialog.present(Some(parent_window));
 }
@@ -210,6 +253,7 @@ pub(super) fn attach_manual_album_menu(
     state: &Rc<RefCell<DarkroomAppState>>,
     album_id: i64,
     album_name: &str,
+    album_desc: Option<&str>,
     on_add: &Rc<dyn Fn(i64, String)>,
     on_changed: &Rc<dyn Fn()>,
 ) {
@@ -217,20 +261,63 @@ pub(super) fn attach_manual_album_menu(
     let st_r = Rc::clone(state);
     let cb_r = Rc::clone(on_changed);
     let name_r = album_name.to_string();
+    let desc_r = album_desc.map(str::to_string);
     let cb_a = Rc::clone(on_add);
     let name_a = album_name.to_string();
+    let st_seq = Rc::clone(state);
+    let cb_seq = Rc::clone(on_changed);
+    let name_seq = album_name.to_string();
     let st_d = Rc::clone(state);
     let cb_d = Rc::clone(on_changed);
     attach_context_popover(
         row,
         vec![
             (
-                "Rename\u{2026}",
-                Box::new(move || prompt_rename_album(&pw, &st_r, album_id, &name_r, &cb_r)),
+                "Edit Name & Description\u{2026}",
+                Box::new(move || {
+                    prompt_edit_album(&pw, &st_r, album_id, &name_r, desc_r.as_deref(), &cb_r)
+                }),
             ),
             (
                 "Add Selected Photos",
                 Box::new(move || cb_a(album_id, name_a.clone())),
+            ),
+            (
+                "Reset Sequence",
+                Box::new(move || {
+                    let (root, portable, req_id) = {
+                        let st = st_seq.borrow();
+                        let Some(root) = st.folder_root.clone() else {
+                            return;
+                        };
+                        (
+                            root,
+                            !matches!(st.workspace_scope, firstproof_app_core::WorkspaceScope::MainLibrary),
+                            st.folder_request_id,
+                        )
+                    };
+                    let st_chk = Rc::clone(&st_seq);
+                    let st_done = Rc::clone(&st_seq);
+                    let cb_done = Rc::clone(&cb_seq);
+                    let name_done = name_seq.clone();
+                    let sort = firstproof_engine::catalog::CatalogSortOrder::DateNewest;
+                    crate::dialogs::spawn_cancellable_worker(
+                        move || st_chk.borrow().folder_request_id == req_id,
+                        move || reset_manual_album_sequence_on_disk(&root, portable, album_id, sort),
+                        move |res| match res {
+                            Ok(ordered) => {
+                                st_done
+                                    .borrow_mut()
+                                    .library
+                                    .apply_album_sequence_order(&name_done, &ordered);
+                                cb_done();
+                            }
+                            Err(err) => {
+                                eprintln!("firstproof-linux: reset album sequence failed: {err}");
+                            }
+                        },
+                    );
+                }),
             ),
             (
                 "Delete Album",
@@ -368,11 +455,15 @@ pub(super) fn append_section_box(
 ) -> gtk4::Box {
     parent.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
     let hdr = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
-    let title = gtk4::Label::new(Some(heading));
-    title.set_xalign(0.0);
-    title.set_hexpand(true);
-    title.add_css_class("inspector-section-title");
-    hdr.append(&title);
+    let toggle_lbl = gtk4::Label::new(Some(&format!("\u{25BE} {heading}")));
+    toggle_lbl.set_xalign(0.0);
+    toggle_lbl.set_hexpand(true);
+    toggle_lbl.add_css_class("inspector-section-title");
+    let toggle_btn = gtk4::Button::new();
+    toggle_btn.add_css_class("flat");
+    toggle_btn.set_hexpand(true);
+    toggle_btn.set_child(Some(&toggle_lbl));
+    hdr.append(&toggle_btn);
     if let Some(btn) = trailing_btn {
         hdr.append(btn);
     }
@@ -380,6 +471,22 @@ pub(super) fn append_section_box(
 
     let section = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
     parent.append(&section);
+
+    let expanded = std::rc::Rc::new(std::cell::Cell::new(true));
+    let sec_w = section.downgrade();
+    let lbl_w = toggle_lbl.downgrade();
+    let heading_owned = heading.to_string();
+    toggle_btn.connect_clicked(move |_| {
+        let next = !expanded.get();
+        expanded.set(next);
+        if let Some(s) = sec_w.upgrade() {
+            s.set_visible(next);
+        }
+        if let Some(l) = lbl_w.upgrade() {
+            let arrow = if next { "\u{25BE}" } else { "\u{25B8}" };
+            l.set_text(&format!("{arrow} {heading_owned}"));
+        }
+    });
     section
 }
 
@@ -387,6 +494,7 @@ pub(super) fn make_sidebar_btn(label: &str, count: Option<u32>, active: bool) ->
     let btn = gtk4::Button::new();
     btn.add_css_class("flat");
     btn.add_css_class("sidebar-nav-btn");
+    btn.set_focus_on_click(false);
     if active {
         btn.add_css_class("sidebar-nav-btn-active");
     }
@@ -425,4 +533,99 @@ pub(super) fn clear_status_filter(st: &mut DarkroomAppState) {
         f.status_filter = None;
         st.library.set_filter(f);
     }
+}
+
+pub(super) fn delete_manual_album_row(
+    state: &Rc<RefCell<DarkroomAppState>>,
+    album_id: i64,
+    on_changed: &Rc<dyn Fn()>,
+) {
+    let deleted = {
+        let mut st = state.borrow_mut();
+        match crate::catalog::delete_manual_album(st.db.as_ref(), album_id) {
+            Ok(()) => {
+                let removed_name = st.albums.iter().find(|a| a.id == album_id).map(|a| a.name.clone());
+                st.albums.retain(|a| a.id != album_id);
+                if let Some(ref rname) = removed_name {
+                    if matches!(st.library.scope(), firstproof_app_core::LibraryScope::ManualAlbum { name } if name == rname) {
+                        st.library.set_scope(firstproof_app_core::LibraryScope::AllPhotos);
+                    }
+                }
+                true
+            }
+            Err(err) => {
+                eprintln!("firstproof-linux: album delete failed: {err}");
+                false
+            }
+        }
+    };
+    if deleted {
+        on_changed();
+    }
+}
+
+pub(super) fn delete_smart_album_row(
+    state: &Rc<RefCell<DarkroomAppState>>,
+    smart_album_id: i64,
+    on_changed: &Rc<dyn Fn()>,
+) {
+    let deleted = {
+        let mut st = state.borrow_mut();
+        match crate::catalog::delete_smart_album_rule(st.db.as_ref(), smart_album_id) {
+            Ok(()) => {
+                st.smart_albums.retain(|s| s.id != smart_album_id);
+                if matches!(st.library.scope(), firstproof_app_core::LibraryScope::SmartAlbum { id, .. } if *id == smart_album_id) {
+                    st.library.set_scope(firstproof_app_core::LibraryScope::AllPhotos);
+                }
+                true
+            }
+            Err(err) => {
+                eprintln!("firstproof-linux: smart album delete failed: {err}");
+                false
+            }
+        }
+    };
+    if deleted {
+        on_changed();
+    }
+}
+
+pub(super) fn refresh_disconnected_sessions(
+    opened_sessions: &[String],
+    last_checked: &RefCell<Vec<String>>,
+    disconnected: &Rc<RefCell<std::collections::HashSet<String>>>,
+    on_changed: impl Fn() + 'static,
+) {
+    if *last_checked.borrow() == opened_sessions {
+        return;
+    }
+    *last_checked.borrow_mut() = opened_sessions.to_vec();
+    let to_check = opened_sessions.to_vec();
+    let disc_ref = Rc::clone(disconnected);
+    crate::dialogs::spawn_cancellable_worker(
+        || true,
+        move || {
+            Ok(to_check
+                .into_iter()
+                .filter(|p| !std::path::Path::new(p).exists())
+                .collect::<std::collections::HashSet<String>>())
+        },
+        move |res| {
+            let Ok(missing) = res else {
+                return;
+            };
+            let changed = {
+                let mut cache = disc_ref.borrow_mut();
+                if *cache != missing {
+                    *cache = missing;
+                    true
+                } else {
+                    false
+                }
+            };
+            if changed {
+                on_changed();
+            }
+        },
+    );
 }

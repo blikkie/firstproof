@@ -191,6 +191,16 @@ pub(crate) fn handle_shortcut(
             handles.grid.refresh_all_bound();
             refresh_chrome(handles, state);
         }
+        ShortcutAction::ToggleBulkSelect => {
+            let changed = {
+                let mut st = state.borrow_mut();
+                st.view_mode == ViewMode::Grid && st.library.handle_spacebar_in_grid()
+            };
+            if changed {
+                handles.grid.refresh_all_bound();
+                refresh_chrome(handles, state);
+            }
+        }
         ShortcutAction::OpenPhoto => prompt_open_photo(handles, state),
         ShortcutAction::OpenFolder => prompt_open_folder(handles, state),
         ShortcutAction::ViewGrid => switch_view_mode(ViewMode::Grid, handles, state),
@@ -226,6 +236,12 @@ pub(crate) fn handle_shortcut(
                 handles.viewport.queue_redraw();
             } else if handles.crop_toggle.is_active() {
                 handles.crop_hud.cancel_and_exit();
+            } else if state.borrow().view_mode == ViewMode::Grid
+                && state.borrow().library.is_bulk_selection_mode()
+            {
+                state.borrow_mut().library.exit_bulk_selection_mode();
+                handles.grid.refresh_all_bound();
+                refresh_chrome(handles, state);
             } else if state.borrow().view_mode == ViewMode::Detail {
                 switch_view_mode(ViewMode::Grid, handles, state);
             }
