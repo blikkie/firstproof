@@ -238,7 +238,7 @@ impl CullingInspectorPanel {
     }
 
     fn append_develop_button(&self) {
-        let btn = gtk4::Button::with_label("Develop in Loupe View (Return / E)");
+        let btn = gtk4::Button::with_label("Open in Detail View (Return / D)");
         btn.add_css_class("suggested-action");
         let cb = Rc::clone(&self.callbacks.on_open_loupe);
         btn.connect_clicked(move |_| cb());

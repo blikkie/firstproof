@@ -1,4 +1,6 @@
 mod dialogs;
+mod smart_album_autocomplete;
+mod smart_album_dialog;
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -11,9 +13,10 @@ use gtk4::prelude::*;
 use libadwaita as adw;
 
 use dialogs::{
-    append_muted_note, append_section_box, clear_box, clear_status_filter, make_sidebar_btn,
-    prompt_new_album, prompt_new_smart_album,
+    append_muted_note, append_section_box, attach_album_drop_target, attach_manual_album_menu,
+    attach_smart_album_menu, clear_box, clear_status_filter, make_sidebar_btn, prompt_new_album,
 };
+use smart_album_dialog::prompt_smart_album_editor;
 use crate::catalog::{builtin_smart_albums, delete_manual_album, delete_smart_album_rule};
 use crate::state::DarkroomAppState;
 
@@ -45,6 +48,7 @@ pub struct LibrarySidebarWidget {
     smart_albums_box: gtk4::Box,
     devices_box: gtk4::Box,
     syncing: Rc<Cell<bool>>,
+    cameras_expanded: Rc<Cell<bool>>,
     state: Rc<RefCell<DarkroomAppState>>,
     callbacks: SidebarCallbacks,
 }
@@ -117,6 +121,7 @@ impl LibrarySidebarWidget {
             smart_albums_box,
             devices_box,
             syncing: Rc::clone(&syncing),
+            cameras_expanded: Rc::new(Cell::new(false)),
             state: Rc::clone(&state),
             callbacks,
         });
@@ -224,7 +229,12 @@ impl LibrarySidebarWidget {
         let w_ns = Rc::downgrade(&widget);
         new_smart_btn.connect_clicked(move |_| {
             if let Some(w) = w_ns.upgrade() {
-                prompt_new_smart_album(&w.parent_window, &w.state, &w.callbacks.on_library_changed);
+                prompt_smart_album_editor(
+                    &w.parent_window,
+                    &w.state,
+                    None,
+                    &w.callbacks.on_library_changed,
+                );
             }
         });
 
@@ -400,12 +410,14 @@ impl LibrarySidebarWidget {
             }),
         );
 
-        // 2. CAMERAS (top 5)
+        // 2. CAMERAS (top 5, expandable to all)
         clear_box(&self.cameras_box);
         if counts.cameras.is_empty() {
             append_muted_note(&self.cameras_box, "No camera EXIF yet");
         } else {
-            for cam in counts.cameras.iter().take(5) {
+            let expanded = self.cameras_expanded.get();
+            let limit = if expanded { counts.cameras.len() } else { 5 };
+            for cam in counts.cameras.iter().take(limit) {
                 let cam_name = cam.camera_name.clone();
                 let active = matches!(&scope, LibraryScope::Camera { camera_name } if camera_name == &cam_name);
                 self.add_scope_button(
@@ -420,6 +432,22 @@ impl LibrarySidebarWidget {
                         });
                     }),
                 );
+            }
+            if counts.cameras.len() > 5 {
+                let label = if expanded {
+                    "Show fewer cameras".to_string()
+                } else {
+                    format!("Show all {} cameras\u{2026}", counts.cameras.len())
+                };
+                let more_btn = make_sidebar_btn(&label, None, false);
+                let w_more = Rc::downgrade(self);
+                more_btn.connect_clicked(move |_| {
+                    if let Some(w) = w_more.upgrade() {
+                        w.cameras_expanded.set(!w.cameras_expanded.get());
+                        w.refresh();
+                    }
+                });
+                self.cameras_box.append(&more_btn);
             }
         }
 
@@ -481,6 +509,22 @@ impl LibrarySidebarWidget {
                     }
                 });
                 row.append(&del_btn);
+                attach_album_drop_target(
+                    &row,
+                    &self.state,
+                    album.id,
+                    album.name.clone(),
+                    &self.callbacks.on_add_selected_to_album,
+                );
+                attach_manual_album_menu(
+                    &row,
+                    &self.parent_window,
+                    &self.state,
+                    album.id,
+                    &album.name,
+                    &self.callbacks.on_add_selected_to_album,
+                    &self.callbacks.on_library_changed,
+                );
                 self.albums_box.append(&row);
             }
         }
@@ -529,6 +573,13 @@ impl LibrarySidebarWidget {
                     }
                 });
                 row.append(&del_btn);
+                attach_smart_album_menu(
+                    &row,
+                    &self.parent_window,
+                    &self.state,
+                    &rec,
+                    &self.callbacks.on_library_changed,
+                );
             }
             self.smart_albums_box.append(&row);
         }

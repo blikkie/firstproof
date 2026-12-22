@@ -57,6 +57,18 @@ headerbar {
   background-color: #2a2a2a;
 }
 
+.grid-tile:drop(active) {
+  outline: none;
+}
+
+.grid-tile.drop-insert-before {
+  box-shadow: -3px 0 0 0 #e8e8e8;
+}
+
+.grid-tile.drop-insert-after {
+  box-shadow: 3px 0 0 0 #e8e8e8;
+}
+
 .filmstrip-tile {
   background-color: #202020;
   border: 2px solid #2c2c2c;

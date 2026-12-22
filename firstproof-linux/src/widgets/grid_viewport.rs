@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
 use std::rc::Rc;
 
@@ -296,6 +296,93 @@ pub fn center_horizontal_list_on_index(
         }
     }
     list_view.scroll_to(idx, gtk4::ListScrollFlags::NONE, None);
+}
+
+/// Attaches a right-click context popover to a Grid or Filmstrip tile with Open, Culling flags,
+/// and native `FileLauncher::open_containing_folder` Reveal in File Manager.
+pub(super) fn attach_tile_context_menu(
+    root: &gtk4::Box,
+    tile_id: &str,
+    bound_tiles: &Rc<RefCell<std::collections::HashMap<String, TileRefs>>>,
+    on_open: &Rc<dyn Fn(String)>,
+    on_set_status: &Rc<dyn Fn(String, &'static str)>,
+) {
+    let pop = gtk4::Popover::new();
+    pop.set_has_arrow(false);
+    pop.set_parent(root);
+    let menu = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+    menu.set_margin_top(4);
+    menu.set_margin_bottom(4);
+    menu.set_margin_start(4);
+    menu.set_margin_end(4);
+
+    let add_item = |label: &str, handler: Box<dyn Fn(String)>| {
+        let btn = gtk4::Button::with_label(label);
+        btn.add_css_class("flat");
+        if let Some(lbl) = btn.child().and_downcast::<gtk4::Label>() {
+            lbl.set_xalign(0.0);
+        }
+        let bt = Rc::downgrade(bound_tiles);
+        let id = tile_id.to_string();
+        let pop_w = pop.downgrade();
+        btn.connect_clicked(move |_| {
+            if let Some(p) = pop_w.upgrade() {
+                p.popdown();
+            }
+            let Some(bt_rc) = bt.upgrade() else { return };
+            let Some(path) = bt_rc.borrow().get(&id).map(|t| t.path.clone()) else {
+                return;
+            };
+            if !path.is_empty() {
+                handler(path);
+            }
+        });
+        menu.append(&btn);
+    };
+
+    let open_cb = Rc::clone(on_open);
+    add_item("Open in Detail View", Box::new(move |p| open_cb(p)));
+    let pick_cb = Rc::clone(on_set_status);
+    add_item("Pick (P)", Box::new(move |p| pick_cb(p, "Pick")));
+    let rej_cb = Rc::clone(on_set_status);
+    add_item("Reject (X)", Box::new(move |p| rej_cb(p, "Reject")));
+    let clr_cb = Rc::clone(on_set_status);
+    add_item("Clear Flag (U)", Box::new(move |p| clr_cb(p, "None")));
+    add_item(
+        "Reveal in File Manager",
+        Box::new(|p| {
+            let file = gtk4::gio::File::for_path(&p);
+            let launcher = gtk4::FileLauncher::new(Some(&file));
+            launcher.open_containing_folder(
+                None::<&gtk4::Window>,
+                None::<&gtk4::gio::Cancellable>,
+                |res| {
+                    if let Err(err) = res {
+                        eprintln!("firstproof-linux: reveal in file manager failed: {err}");
+                    }
+                },
+            );
+        }),
+    );
+
+    pop.set_child(Some(&menu));
+    let rclick = gtk4::GestureClick::new();
+    rclick.set_button(3);
+    let pop_c = pop.downgrade();
+    rclick.connect_pressed(move |_g, _n, x, y| {
+        if let Some(p) = pop_c.upgrade() {
+            let rect = gtk4::gdk::Rectangle::new(x as i32, y as i32, 1, 1);
+            p.set_pointing_to(Some(&rect));
+            p.popup();
+        }
+    });
+    root.add_controller(rclick);
+    let pop_d = pop.downgrade();
+    root.connect_destroy(move |_| {
+        if let Some(p) = pop_d.upgrade() {
+            p.unparent();
+        }
+    });
 }
 
 #[cfg(test)]

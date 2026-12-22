@@ -10,8 +10,9 @@ use gtk4::glib;
 use gtk4::prelude::*;
 
 use super::grid_viewport::{
-    apply_tile_state, center_horizontal_list_on_index, radiating_paths_around_active,
-    rank_viewport_tiles, wire_scroll_dirty, TileBoundsSample, TileKind, TileRefs,
+    apply_tile_state, attach_tile_context_menu, center_horizontal_list_on_index,
+    radiating_paths_around_active, rank_viewport_tiles, wire_scroll_dirty, TileBoundsSample,
+    TileKind, TileRefs,
 };
 use crate::state::{DarkroomAppState, ViewMode};
 
@@ -22,6 +23,7 @@ pub struct GridCallbacks {
     pub on_activate_photo: Rc<dyn Fn(String)>,
     pub on_selection_changed: Rc<dyn Fn()>,
     pub on_album_reordered: Rc<dyn Fn(String, Vec<AlbumPositionEntry>)>,
+    pub on_set_status: Rc<dyn Fn(String, &'static str)>,
 }
 
 /// Virtualized Contact Sheet `GtkGridView` and bottom `GtkListView` Filmstrip backed by `LibrarySession`.
@@ -356,6 +358,7 @@ impl GridAndFilmstripWidget {
         let cb_activate = Rc::clone(&callbacks.on_activate_photo);
         let cb_sel = Rc::clone(&callbacks.on_selection_changed);
         let cb_reorder = Rc::clone(&callbacks.on_album_reordered);
+        let cb_status = Rc::clone(&callbacks.on_set_status);
 
         factory.connect_setup(move |_f, obj| {
             let Some(item) = obj.downcast_ref::<gtk4::ListItem>() else {
@@ -484,6 +487,7 @@ impl GridAndFilmstripWidget {
                     &cb_reorder,
                 );
             }
+            attach_tile_context_menu(&root, &tile_id, &bt_setup, &cb_activate, &cb_status);
 
             let tile_refs = TileRefs {
                 kind,
@@ -564,16 +568,10 @@ impl GridAndFilmstripWidget {
         on_reorder: &Rc<dyn Fn(String, Vec<AlbumPositionEntry>)>,
     ) {
         let drag = gtk4::DragSource::new();
-        drag.set_actions(gdk::DragAction::MOVE);
+        drag.set_actions(gdk::DragAction::COPY | gdk::DragAction::MOVE);
         let bt_src = Rc::downgrade(bound_tiles);
-        let st_src = Rc::clone(state);
         let id_src = tile_id.to_string();
         drag.connect_prepare(move |_d, _x, _y| {
-            let st = st_src.borrow();
-            let in_album = matches!(st.library.scope(), LibraryScope::ManualAlbum { .. });
-            if !in_album {
-                return None;
-            }
             let bt_cell = bt_src.upgrade()?;
             let path = bt_cell.borrow().get(&id_src)?.path.clone();
             if path.is_empty() {
@@ -584,11 +582,47 @@ impl GridAndFilmstripWidget {
         root.add_controller(drag);
 
         let drop = gtk4::DropTarget::new(String::static_type(), gdk::DragAction::MOVE);
+        let root_m = root.downgrade();
+        let st_m = Rc::clone(state);
+        drop.connect_motion(move |_t, x, _y| {
+            let Some(w) = root_m.upgrade() else {
+                return gdk::DragAction::empty();
+            };
+            let in_album = matches!(st_m.borrow().library.scope(), LibraryScope::ManualAlbum { .. });
+            if !in_album {
+                w.remove_css_class("drop-insert-before");
+                w.remove_css_class("drop-insert-after");
+                return gdk::DragAction::empty();
+            }
+            if x < w.width().max(1) as f64 * 0.5 {
+                w.add_css_class("drop-insert-before");
+                w.remove_css_class("drop-insert-after");
+            } else {
+                w.add_css_class("drop-insert-after");
+                w.remove_css_class("drop-insert-before");
+            }
+            gdk::DragAction::MOVE
+        });
+        let root_l = root.downgrade();
+        drop.connect_leave(move |_t| {
+            if let Some(w) = root_l.upgrade() {
+                w.remove_css_class("drop-insert-before");
+                w.remove_css_class("drop-insert-after");
+            }
+        });
         let bt_dst = Rc::downgrade(bound_tiles);
         let st_dst = Rc::clone(state);
         let id_dst = tile_id.to_string();
         let cb_re = Rc::clone(on_reorder);
-        drop.connect_drop(move |_t, val, _x, _y| {
+        let root_d = root.downgrade();
+        drop.connect_drop(move |_t, val, x, _y| {
+            let insert_after = if let Some(w) = root_d.upgrade() {
+                w.remove_css_class("drop-insert-before");
+                w.remove_css_class("drop-insert-after");
+                x >= w.width().max(1) as f64 * 0.5
+            } else {
+                false
+            };
             let Ok(src_path) = val.get::<String>() else {
                 return false;
             };
@@ -616,13 +650,18 @@ impl GridAndFilmstripWidget {
                 else {
                     return false;
                 };
+                let insertion_idx = if insert_after {
+                    target_idx + 1
+                } else {
+                    target_idx
+                };
                 let mut moving = st.library.selected_paths();
                 if !moving.contains(&src_path) {
                     moving = vec![src_path];
                 }
                 let (entries, _) =
                     st.library
-                        .reorder_manual_album_selection(&album_name, &moving, target_idx);
+                        .reorder_manual_album_selection(&album_name, &moving, insertion_idx);
                 Some((album_name, entries))
             };
             if let Some((album_name, entries)) = reordered {

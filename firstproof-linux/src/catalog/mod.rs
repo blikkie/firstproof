@@ -319,6 +319,15 @@ pub fn delete_manual_album(db: Option<&Database>, album_id: i64) -> Result<(), S
     database.delete_album(album_id)
 }
 
+pub fn rename_manual_album(
+    db: Option<&Database>,
+    album_id: i64,
+    new_name: &str,
+) -> Result<AlbumRecord, String> {
+    let database = db.ok_or_else(|| "Catalog database unavailable".to_string())?;
+    database.update_album(album_id, new_name, None)
+}
+
 pub fn add_paths_to_album(
     db: Option<&Database>,
     album_id: i64,

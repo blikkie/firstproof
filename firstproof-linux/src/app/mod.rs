@@ -314,6 +314,18 @@ fn ensure_window(
                     }
                 }
             }),
+            on_set_status: {
+                let st_st = Rc::clone(state);
+                let weak_st = Rc::downgrade(slot);
+                Rc::new(move |path, status| {
+                    st_st.borrow_mut().library.select_single(&path);
+                    if let Some(cell) = weak_st.upgrade() {
+                        if let Some(h) = cell.borrow().as_ref() {
+                            actions::apply_batch_status(status, h, &st_st);
+                        }
+                    }
+                })
+            },
         },
     );
 
