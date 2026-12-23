@@ -25,6 +25,9 @@ pub enum ShortcutAction {
     ToggleBulkSelect,
     OpenPhoto,
     OpenFolder,
+    ImportFolder,
+    OpenPreferences,
+    ToggleFullscreen,
     ViewGrid,
     ViewDetail,
     ConfirmEnter,
@@ -34,6 +37,7 @@ pub enum ShortcutAction {
     ToggleSoftProof,
     ToggleGamutWarning,
     Export,
+    ExportPortable,
     Print,
     PrintPdf,
     CancelEscape,
@@ -120,11 +124,22 @@ pub fn classify_shortcut_with_focus(
     let alt = mods.contains(gdk::ModifierType::ALT_MASK);
     let super_mod = mods.contains(gdk::ModifierType::SUPER_MASK);
 
-    if ctrl && !alt {
+    if ctrl && !alt && !super_mod {
         return match key {
+            gdk::Key::comma if !shift && !focus.popover_open => {
+                Some(ShortcutAction::OpenPreferences)
+            }
             gdk::Key::o | gdk::Key::O if shift => Some(ShortcutAction::OpenFolder),
             gdk::Key::o | gdk::Key::O => Some(ShortcutAction::OpenPhoto),
-            gdk::Key::e | gdk::Key::E if !focus.text_input => Some(ShortcutAction::Export),
+            gdk::Key::i | gdk::Key::I if shift && !focus.text_input && !focus.popover_open => {
+                Some(ShortcutAction::ImportFolder)
+            }
+            gdk::Key::e | gdk::Key::E if shift && !focus.text_input && !focus.popover_open => {
+                Some(ShortcutAction::ExportPortable)
+            }
+            gdk::Key::e | gdk::Key::E if !focus.text_input && !focus.popover_open => {
+                Some(ShortcutAction::Export)
+            }
             gdk::Key::p | gdk::Key::P if shift && !focus.text_input => {
                 Some(ShortcutAction::PrintPdf)
             }
@@ -147,6 +162,10 @@ pub fn classify_shortcut_with_focus(
             gdk::Key::bracketright => Some(ShortcutAction::RotateCw),
             _ => None,
         };
+    }
+
+    if !ctrl && !alt && !super_mod && !focus.popover_open && key == gdk::Key::F11 {
+        return Some(ShortcutAction::ToggleFullscreen);
     }
 
     if !alt && !super_mod && key == gdk::Key::Escape {
@@ -430,5 +449,59 @@ mod tests {
             classify_shortcut_with_focus(gdk::Key::space, none, popover_focus),
             None
         );
+
+        let ctrl = gdk::ModifierType::CONTROL_MASK;
+        let ctrl_shift = ctrl | gdk::ModifierType::SHIFT_MASK;
+        assert_eq!(
+            classify_shortcut(gdk::Key::comma, ctrl, false),
+            Some(ShortcutAction::OpenPreferences)
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::comma, ctrl, true),
+            Some(ShortcutAction::OpenPreferences)
+        );
+        assert_eq!(
+            classify_shortcut_with_focus(gdk::Key::comma, ctrl, popover_focus),
+            None
+        );
+        assert_eq!(classify_shortcut(gdk::Key::comma, ctrl_shift, false), None);
+        assert_eq!(
+            classify_shortcut(gdk::Key::F11, none, false),
+            Some(ShortcutAction::ToggleFullscreen)
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::F11, none, true),
+            Some(ShortcutAction::ToggleFullscreen)
+        );
+        assert_eq!(
+            classify_shortcut_with_focus(gdk::Key::F11, none, popover_focus),
+            None
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::e, ctrl_shift, false),
+            Some(ShortcutAction::ExportPortable)
+        );
+        assert_eq!(
+            classify_shortcut(gdk::Key::e, ctrl, false),
+            Some(ShortcutAction::Export)
+        );
+        assert_eq!(
+            classify_shortcut_with_focus(gdk::Key::e, ctrl, popover_focus),
+            None
+        );
+        assert_eq!(
+            classify_shortcut_with_focus(gdk::Key::e, ctrl_shift, popover_focus),
+            None
+        );
+        assert_eq!(classify_shortcut(gdk::Key::e, ctrl_shift, true), None);
+        assert_eq!(
+            classify_shortcut(gdk::Key::i, ctrl_shift, false),
+            Some(ShortcutAction::ImportFolder)
+        );
+        assert_eq!(
+            classify_shortcut_with_focus(gdk::Key::i, ctrl_shift, popover_focus),
+            None
+        );
+        assert_eq!(classify_shortcut(gdk::Key::i, ctrl_shift, true), None);
     }
 }

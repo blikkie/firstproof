@@ -1,5 +1,6 @@
 mod actions;
 mod grid_callbacks;
+mod lifecycle;
 mod shortcut_dispatch;
 mod stage2b;
 mod workspace_actions;
@@ -106,6 +107,7 @@ fn ensure_window(
     let b = gtk4::Builder::from_string(WINDOW_UI);
     let window: adw::ApplicationWindow = b.object("main_window").expect("main_window");
     window.set_application(Some(app));
+    lifecycle::restore_window_geometry(&window, state);
 
     let window_title: adw::WindowTitle = b.object("window_title").expect("window_title");
     let empty_page: adw::StatusPage = b.object("empty_page").expect("empty_page");
@@ -442,6 +444,7 @@ fn ensure_window(
         &print_dialog_menu_btn,
         &print_pdf_menu_btn,
     );
+    lifecycle::wire_window_lifecycle(&handles, state);
     start_background_pump(slot, state);
     refresh_chrome(&handles, state);
     handles

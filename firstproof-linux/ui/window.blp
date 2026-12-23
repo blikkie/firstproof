@@ -166,6 +166,12 @@ Adw.ApplicationWindow main_window {
           active: true;
           tooltip-text: "Toggle Culling & Metadata Inspector";
         }
+
+        Gtk.MenuButton primary_menu_btn {
+          icon-name: "open-menu-symbolic";
+          tooltip-text: "Main Menu";
+          menu-model: primary_menu;
+        }
       }
     }
 
@@ -432,4 +438,37 @@ Adw.ApplicationWindow main_window {
       };
     };
   };
+}
+
+menu primary_menu {
+  section {
+    item {
+      label: "Import Folder…";
+      action: "win.import-folder";
+    }
+
+    item {
+      label: "Export Portable Package…";
+      action: "win.export-portable";
+    }
+  }
+
+  section {
+    item {
+      label: "Fullscreen";
+      action: "win.toggle-fullscreen";
+    }
+
+    item {
+      label: "Preferences";
+      action: "win.preferences";
+    }
+  }
+
+  section {
+    item {
+      label: "About First Proof";
+      action: "win.about";
+    }
+  }
 }

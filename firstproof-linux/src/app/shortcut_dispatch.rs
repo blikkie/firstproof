@@ -195,6 +195,18 @@ pub(crate) fn handle_shortcut(
         ShortcutAction::Export => {
             super::workspace_actions::prompt_export_selected(handles, state);
         }
+        ShortcutAction::ExportPortable => {
+            super::lifecycle::prompt_export_portable_package(handles, state);
+        }
+        ShortcutAction::ImportFolder => {
+            super::lifecycle::prompt_import_folder(handles, state);
+        }
+        ShortcutAction::OpenPreferences => {
+            super::lifecycle::open_preferences(handles, state);
+        }
+        ShortcutAction::ToggleFullscreen => {
+            super::lifecycle::toggle_fullscreen(&handles.window);
+        }
         ShortcutAction::Print => {
             super::workspace_actions::prompt_print_active(handles, state);
         }

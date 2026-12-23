@@ -144,6 +144,10 @@ impl ThumbnailManager {
         guard.refine_active.clear();
     }
 
+    pub fn cache_dir(&self) -> Option<&Path> {
+        self.cache_dir.as_deref()
+    }
+
     pub fn cached_count(&self) -> usize {
         self.textures.len()
     }

@@ -11,6 +11,7 @@ pub mod library_sidebar;
 pub mod lut_picker;
 pub mod metadata_sidebar;
 pub mod photo_header_card;
+pub mod preferences_dialog;
 pub mod soft_proof_panel;
 pub mod tone_curve;
 pub mod viewport;
@@ -27,6 +28,9 @@ pub use library_sidebar::LibrarySidebarWidget;
 pub use lut_picker::LutPickerWidget;
 pub use metadata_sidebar::MetadataSidebarPanel;
 pub use photo_header_card::{PhotoHeaderCard, PhotoHeaderData};
+pub use preferences_dialog::{
+    present_about_dialog, present_preferences_dialog, CacheClearSummary, PreferencesCallbacks,
+};
 pub use soft_proof_panel::SoftProofPanel;
 pub use tone_curve::ToneCurveWidget;
 pub use viewport::ViewportWidget;

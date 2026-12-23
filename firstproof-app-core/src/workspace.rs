@@ -27,6 +27,12 @@ pub struct WorkspacePreferences {
     pub raw_only: bool,
     #[serde(default = "default_true")]
     pub hide_derivatives: bool,
+    #[serde(default)]
+    pub window_width: Option<i32>,
+    #[serde(default)]
+    pub window_height: Option<i32>,
+    #[serde(default)]
+    pub window_maximized: bool,
 }
 
 impl Default for WorkspacePreferences {
@@ -37,11 +43,31 @@ impl Default for WorkspacePreferences {
             last_selected_scope: None,
             raw_only: false,
             hide_derivatives: true,
+            window_width: None,
+            window_height: None,
+            window_maximized: false,
         }
     }
 }
 
 impl WorkspacePreferences {
+    /// Updates persisted window geometry. Maximizing preserves the last non-maximized size.
+    pub fn set_window_geometry(&mut self, width: i32, height: i32, maximized: bool) {
+        self.window_maximized = maximized;
+        if !maximized && width >= 640 && height >= 480 {
+            self.window_width = Some(width);
+            self.window_height = Some(height);
+        }
+    }
+
+    /// Returns clamped persisted window dimensions if both are valid positive values.
+    pub fn restored_window_size(&self) -> Option<(i32, i32)> {
+        match (self.window_width, self.window_height) {
+            (Some(w), Some(h)) if w > 0 && h > 0 => Some((w.clamp(640, 7680), h.clamp(480, 4320))),
+            _ => None,
+        }
+    }
+
     /// Resolves the Main (Home) Library root from either user override or `<pictures>/First Proof Library`.
     pub fn resolve_main_library_path(&self, default_pictures_dir: &str) -> String {
         if let Some(ref custom) = self.custom_main_library_path {
@@ -166,5 +192,41 @@ mod tests {
         let fallback_home = prefs.remove_session("/media/sd1/shoot", &s1);
         assert_eq!(fallback_home, WorkspaceScope::MainLibrary);
         assert_eq!(prefs.startup_scope(), WorkspaceScope::MainLibrary);
+    }
+
+    #[test]
+    fn test_window_geometry_persistence_and_clamping() {
+        // Legacy JSON without geometry fields deserializes cleanly with defaults.
+        let legacy = r#"{"raw_only":true,"opened_sessions":[]}"#;
+        let parsed = WorkspacePreferences::from_json(legacy).expect("legacy json parses");
+        assert_eq!(parsed.window_width, None);
+        assert_eq!(parsed.window_height, None);
+        assert!(!parsed.window_maximized);
+        assert_eq!(parsed.restored_window_size(), None);
+
+        let mut prefs = WorkspacePreferences::default();
+        prefs.set_window_geometry(1440, 900, false);
+        assert_eq!(prefs.restored_window_size(), Some((1440, 900)));
+        assert!(!prefs.window_maximized);
+
+        // Maximizing preserves the prior non-maximized dimensions.
+        prefs.set_window_geometry(1920, 1080, true);
+        assert!(prefs.window_maximized);
+        assert_eq!(prefs.restored_window_size(), Some((1440, 900)));
+
+        // Undersized/non-positive dimensions are ignored when not maximized.
+        prefs.set_window_geometry(320, 200, false);
+        assert!(!prefs.window_maximized);
+        assert_eq!(prefs.restored_window_size(), Some((1440, 900)));
+
+        // JSON roundtrip retains geometry fields.
+        let json = prefs.to_json_pretty().expect("serialize");
+        let roundtrip = WorkspacePreferences::from_json(&json).expect("deserialize");
+        assert_eq!(roundtrip, prefs);
+
+        // Extreme dimensions are clamped safely.
+        prefs.window_width = Some(200);
+        prefs.window_height = Some(9999);
+        assert_eq!(prefs.restored_window_size(), Some((640, 4320)));
     }
 }
