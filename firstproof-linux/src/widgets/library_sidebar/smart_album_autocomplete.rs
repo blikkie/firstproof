@@ -59,14 +59,19 @@ impl AutocompletePool {
         if q.is_empty() {
             return Vec::new();
         }
-        pool.iter()
-            .filter(|s| {
+        let mut matches: Vec<(bool, String)> = pool
+            .iter()
+            .filter_map(|s| {
                 let low = s.to_lowercase();
-                low.contains(&q) && low != q
+                if low.contains(&q) && low != q {
+                    Some((!low.starts_with(&q), s.clone()))
+                } else {
+                    None
+                }
             })
-            .take(6)
-            .cloned()
-            .collect()
+            .collect();
+        matches.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase())));
+        matches.into_iter().take(6).map(|(_, s)| s).collect()
     }
 }
 
@@ -175,6 +180,16 @@ mod tests {
 
         assert_eq!(pool.suggestions(5, "28MM"), vec!["EF 28mm f/2.8 IS USM"]);
         assert_eq!(pool.suggestions(8, "street"), vec!["night-street"]);
+        // Prefix matches rank ahead of substring matches.
+        let prefix_pool = AutocompletePool {
+            cameras: vec!["Apple Leica".into(), "Leica M11".into(), "Old Leica Q".into()],
+            lenses: Vec::new(),
+            keywords: Vec::new(),
+        };
+        assert_eq!(
+            prefix_pool.suggestions(4, "leica"),
+            vec!["Leica M11", "Apple Leica", "Old Leica Q"]
+        );
         assert!(pool.suggestions(4, "   ").is_empty());
         assert!(pool.suggestions(0, "leica").is_empty());
     }

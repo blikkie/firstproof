@@ -406,6 +406,87 @@ fn reserve_unique_export_paths(dest_dir: &Path, srcs: &[PathBuf], ext: &str) -> 
     pairs
 }
 
+/// Summary returned after executing a bounded parallel Rayon export batch.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExportBatchOutcome {
+    pub succeeded: usize,
+    pub failed: Vec<String>,
+    pub cancelled: bool,
+}
+
+/// Executes a bounded parallel Rayon export batch over pre-reserved unique output paths.
+pub fn execute_export_batch(
+    req: &ExportRequest,
+    cancel_flag: &AtomicBool,
+    on_progress: impl Fn(usize, usize, String) + Sync,
+) -> ExportBatchOutcome {
+    let total = req.paths.len();
+    let ext = req.format.ext();
+    let jobs = reserve_unique_export_paths(&req.dest_dir, &req.paths, ext);
+
+    let completed = AtomicUsize::new(0);
+    let succeeded = AtomicUsize::new(0);
+    let failed: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+    let threads = std::thread::available_parallelism()
+        .map(|n| (n.get() / 2).clamp(1, 4))
+        .unwrap_or(2);
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build();
+
+    let run_jobs = || {
+        jobs.par_iter().for_each(|(src, out_path)| {
+            if cancel_flag.load(Ordering::Relaxed) {
+                return;
+            }
+            let fname = src
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("photo")
+                .to_string();
+            let edits = resolve_edits_for_io(src, req.active_override.as_ref());
+            let lens_coeffs = crate::io::resolve_lens_coefficients_for_export(src, &edits);
+            match export_photo_file_advanced(
+                src,
+                out_path,
+                &edits,
+                lens_coeffs.as_ref(),
+                req.jpeg_quality,
+                req.max_dimension,
+                req.color_space,
+                req.rendering_intent,
+                req.ultra_hdr,
+                req.demosaic_quality,
+                RenderTier::ArchivalExport,
+            ) {
+                Ok(()) => {
+                    succeeded.fetch_add(1, Ordering::Relaxed);
+                }
+                Err(err) => {
+                    if let Ok(mut list) = failed.lock() {
+                        list.push(format!("{fname}: {err}"));
+                    }
+                }
+            }
+            let done = completed.fetch_add(1, Ordering::Relaxed) + 1;
+            on_progress(done, total, fname);
+        });
+    };
+    match pool {
+        Ok(p) => p.install(run_jobs),
+        Err(err) => {
+            eprintln!("firstproof-linux: Rayon pool init failed ({err}); using global pool.");
+            run_jobs();
+        }
+    }
+
+    let cancelled = cancel_flag.load(Ordering::Relaxed) && completed.load(Ordering::Relaxed) < total;
+    ExportBatchOutcome {
+        succeeded: succeeded.load(Ordering::Relaxed),
+        failed: failed.into_inner().unwrap_or_default(),
+        cancelled,
+    }
+}
+
 fn run_export_worker(
     req: ExportRequest,
     cancel_flag: Arc<AtomicBool>,
@@ -420,78 +501,17 @@ fn run_export_worker(
     crate::dialogs::spawn_cancellable_stream(
         || true,
         move |tx| {
-            let total = req.paths.len();
-            let ext = req.format.ext();
-            let jobs = reserve_unique_export_paths(&req.dest_dir, &req.paths, ext);
-
-            let completed = AtomicUsize::new(0);
-            let succeeded = AtomicUsize::new(0);
-            let failed: Mutex<Vec<String>> = Mutex::new(Vec::new());
-
-            let threads = std::thread::available_parallelism()
-                .map(|n| (n.get() / 2).clamp(1, 4))
-                .unwrap_or(2);
-            let pool = rayon::ThreadPoolBuilder::new()
-                .num_threads(threads)
-                .build();
-
-            let run_jobs = || {
-                jobs.par_iter().for_each(|(src, out_path)| {
-                    if flag_bg.load(Ordering::Relaxed) {
-                        return;
-                    }
-                    let fname = src
-                        .file_name()
-                        .and_then(|s| s.to_str())
-                        .unwrap_or("photo")
-                        .to_string();
-                    let edits = resolve_edits_for_io(src, req.active_override.as_ref());
-                    let lens_coeffs = crate::io::resolve_lens_coefficients_for_export(src, &edits);
-                    match export_photo_file_advanced(
-                        src,
-                        out_path,
-                        &edits,
-                        lens_coeffs.as_ref(),
-                        req.jpeg_quality,
-                        req.max_dimension,
-                        req.color_space,
-                        req.rendering_intent,
-                        req.ultra_hdr,
-                        req.demosaic_quality,
-                        RenderTier::ArchivalExport,
-                    ) {
-                        Ok(()) => {
-                            succeeded.fetch_add(1, Ordering::Relaxed);
-                        }
-                        Err(err) => {
-                            if let Ok(mut list) = failed.lock() {
-                                list.push(format!("{fname}: {err}"));
-                            }
-                        }
-                    }
-                    let done = completed.fetch_add(1, Ordering::Relaxed) + 1;
-                    let _ = tx.send(ExportEvent::Progress {
-                        completed: done,
-                        total,
-                        file_name: fname,
-                    });
+            let outcome = execute_export_batch(&req, &flag_bg, |completed, total, file_name| {
+                let _ = tx.send(ExportEvent::Progress {
+                    completed,
+                    total,
+                    file_name,
                 });
-            };
-            match pool {
-                Ok(p) => p.install(run_jobs),
-                Err(err) => {
-                    eprintln!("firstproof-linux: Rayon pool init failed ({err}); using global pool.");
-                    run_jobs();
-                }
-            }
-
-            let cancelled =
-                flag_bg.load(Ordering::Relaxed) && completed.load(Ordering::Relaxed) < total;
-            let failed_list = failed.into_inner().unwrap_or_default();
+            });
             let _ = tx.send(ExportEvent::Finished {
-                succeeded: succeeded.load(Ordering::Relaxed),
-                failed: failed_list,
-                cancelled,
+                succeeded: outcome.succeeded,
+                failed: outcome.failed,
+                cancelled: outcome.cancelled,
                 dest_dir: req.dest_dir,
             });
         },

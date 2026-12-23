@@ -330,6 +330,74 @@ pub fn present_cull_duplicates_dialog(
     );
 }
 
+/// Summary returned after trashing duplicate captures and updating SQLite.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CullDuplicatesOutcome {
+    pub trashed: usize,
+    pub failed: usize,
+    pub first_error: Option<String>,
+}
+
+/// Moves duplicate captures (and lower/uppercase adjacent XMP sidecars) via `trash_fn`
+/// and deletes their corresponding rows from the SQLite catalog.
+pub fn execute_cull_duplicates<F>(
+    catalog_path: &Path,
+    duplicate_paths: &[String],
+    trash_fn: F,
+) -> Result<CullDuplicatesOutcome, String>
+where
+    F: Fn(&Path) -> Result<(), String>,
+{
+    let db = Database::open(catalog_path).map_err(|e| format!("Failed opening catalog: {e}"))?;
+    let mut trashed = 0usize;
+    let mut failed = 0usize;
+    let mut first_error: Option<String> = None;
+    for path_str in duplicate_paths {
+        let file_path = Path::new(path_str);
+        match trash_fn(file_path) {
+            Ok(()) => {
+                // Move adjacent XMP sidecars (lower and uppercase) if present.
+                for sidecar in [
+                    file_path.with_extension("xmp"),
+                    file_path.with_extension("XMP"),
+                    PathBuf::from(format!("{path_str}.xmp")),
+                    PathBuf::from(format!("{path_str}.XMP")),
+                ] {
+                    if sidecar.is_file() {
+                        if let Err(err) = trash_fn(&sidecar) {
+                            eprintln!(
+                                "firstproof-linux: failed trashing sidecar '{}': {err}",
+                                sidecar.display()
+                            );
+                        }
+                    }
+                }
+                if let Err(err) = db.delete_photo(path_str) {
+                    failed += 1;
+                    let msg = format!("Trashed file but failed removing catalog row: {err}");
+                    eprintln!("firstproof-linux: {msg} ({path_str})");
+                    if first_error.is_none() {
+                        first_error = Some(msg);
+                    }
+                }
+                trashed += 1;
+            }
+            Err(err) => {
+                failed += 1;
+                eprintln!("firstproof-linux: failed trashing '{path_str}': {err}");
+                if first_error.is_none() {
+                    first_error = Some(err);
+                }
+            }
+        }
+    }
+    Ok(CullDuplicatesOutcome {
+        trashed,
+        failed,
+        first_error,
+    })
+}
+
 fn show_duplicate_clusters_modal(
     window: &adw::ApplicationWindow,
     catalog_path: PathBuf,
@@ -434,71 +502,26 @@ fn show_duplicate_clusters_modal(
             crate::dialogs::spawn_cancellable_worker(
                 || true,
                 move || {
-                    let db = Database::open(&cat_path)
-                        .map_err(|e| format!("Failed opening catalog: {e}"))?;
-                    let mut trashed = 0usize;
-                    let mut failed = 0usize;
-                    let mut first_error: Option<String> = None;
-                    for path_str in &paths {
-                        let file_path = Path::new(path_str);
-                        match gio::File::for_path(file_path).trash(gio::Cancellable::NONE) {
-                            Ok(()) => {
-                                // Move adjacent XMP sidecars (lower and uppercase) to Trash if present.
-                                for sidecar in [
-                                    file_path.with_extension("xmp"),
-                                    file_path.with_extension("XMP"),
-                                    PathBuf::from(format!("{path_str}.xmp")),
-                                    PathBuf::from(format!("{path_str}.XMP")),
-                                ] {
-                                    if sidecar.is_file() {
-                                        if let Err(err) = gio::File::for_path(&sidecar)
-                                            .trash(gio::Cancellable::NONE)
-                                        {
-                                            eprintln!(
-                                                "firstproof-linux: failed trashing sidecar '{}': {err}",
-                                                sidecar.display()
-                                            );
-                                        }
-                                    }
-                                }
-                                if let Err(err) = db.delete_photo(path_str) {
-                                    failed += 1;
-                                    let msg = format!(
-                                        "Trashed file but failed removing catalog row: {err}"
-                                    );
-                                    eprintln!("firstproof-linux: {msg} ({path_str})");
-                                    if first_error.is_none() {
-                                        first_error = Some(msg);
-                                    }
-                                }
-                                trashed += 1;
-                            }
-                            Err(err) => {
-                                failed += 1;
-                                eprintln!(
-                                    "firstproof-linux: failed trashing '{path_str}': {err}"
-                                );
-                                if first_error.is_none() {
-                                    first_error = Some(err.to_string());
-                                }
-                            }
-                        }
-                    }
-                    Ok((trashed, failed, first_error))
+                    execute_cull_duplicates(&cat_path, &paths, |p| {
+                        gio::File::for_path(p)
+                            .trash(gio::Cancellable::NONE)
+                            .map_err(|e| e.to_string())
+                    })
                 },
                 move |res| {
                     if let Some(d) = dlg_done.upgrade() {
                         d.close();
                     }
                     match res {
-                        Ok((trashed, 0, _)) => {
-                            status_done(format!("Moved {trashed} duplicate file(s) to Trash."));
+                        Ok(out) if out.failed == 0 => {
+                            status_done(format!("Moved {} duplicate file(s) to Trash.", out.trashed));
                             done_done();
                         }
-                        Ok((trashed, failed, first_err)) => {
-                            let detail = first_err.as_deref().unwrap_or("unknown error");
+                        Ok(out) => {
+                            let detail = out.first_error.as_deref().unwrap_or("unknown error");
                             status_done(format!(
-                                "Moved {trashed} duplicate(s) to Trash ({failed} failed: {detail})."
+                                "Moved {} duplicate(s) to Trash ({} failed: {detail}).",
+                                out.trashed, out.failed
                             ));
                             done_done();
                         }

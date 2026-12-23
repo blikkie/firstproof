@@ -16,6 +16,21 @@ const PROOF_INTENTS: [(ProofIntent, &str); 3] = [
     (ProofIntent::AbsoluteColorimetric, "Absolute Colorimetric"),
 ];
 
+/// Cascading toggle state rule matching macOS `SoftProofTests.swift`:
+/// disabling soft proof clears gamut warning; enabling gamut warning enables soft proof.
+pub fn resolve_soft_proof_toggles(
+    current_proof: bool,
+    current_gamut: bool,
+    next_value: bool,
+    is_gamut_toggle: bool,
+) -> (bool, bool) {
+    if is_gamut_toggle {
+        (if next_value { true } else { current_proof }, next_value)
+    } else {
+        (next_value, if next_value { current_gamut } else { false })
+    }
+}
+
 /// Compact LittleCMS2 Soft Proofing & Gamut Warning controls under the Emulsion workspace tab.
 pub struct SoftProofPanel {
     proof_switch: gtk4::Switch,
@@ -159,10 +174,10 @@ impl SoftProofPanel {
     pub fn set_soft_proof_enabled(self: &Rc<Self>, enabled: bool) {
         {
             let mut st = self.state.borrow_mut();
-            st.soft_proof_enabled = enabled;
-            if !enabled {
-                st.gamut_warning_enabled = false;
-            }
+            let (proof, gamut) =
+                resolve_soft_proof_toggles(st.soft_proof_enabled, st.gamut_warning_enabled, enabled, false);
+            st.soft_proof_enabled = proof;
+            st.gamut_warning_enabled = gamut;
         }
         self.sync_from_state();
         if enabled {
@@ -175,10 +190,10 @@ impl SoftProofPanel {
     pub fn set_gamut_warning_enabled(self: &Rc<Self>, enabled: bool) {
         {
             let mut st = self.state.borrow_mut();
-            st.gamut_warning_enabled = enabled;
-            if enabled {
-                st.soft_proof_enabled = true;
-            }
+            let (proof, gamut) =
+                resolve_soft_proof_toggles(st.soft_proof_enabled, st.gamut_warning_enabled, enabled, true);
+            st.soft_proof_enabled = proof;
+            st.gamut_warning_enabled = gamut;
         }
         self.sync_from_state();
         if enabled {
@@ -293,5 +308,34 @@ impl SoftProofPanel {
             self.intent_dd.set_selected(idx as u32);
         }
         self.is_syncing.set(false);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn discovers_builtin_icc_profiles() {
+        let profiles = discover_icc_profiles();
+        assert!(!profiles.is_empty(), "expected at least one built-in ICC profile");
+    }
+
+    #[test]
+    fn soft_proof_and_gamut_warning_cascade_predictably() {
+        assert_eq!(resolve_soft_proof_toggles(false, false, true, false), (true, false));
+        assert_eq!(resolve_soft_proof_toggles(true, true, false, false), (false, false));
+        assert_eq!(resolve_soft_proof_toggles(false, false, true, true), (true, true));
+        assert_eq!(resolve_soft_proof_toggles(true, true, false, true), (true, false));
+    }
+
+    #[test]
+    fn generates_33_cubed_soft_proof_lut_bytes() {
+        let profiles = discover_icc_profiles();
+        let first = profiles.first().expect("built-in profile present");
+        let lut = generate_soft_proof_lut(&first.id, ProofIntent::RelativeColorimetric, false, false, 33)
+            .expect("33^3 proof LUT compiles");
+        assert_eq!(lut.size, 33);
+        assert_eq!(lut.data_rgba32f.len(), 33 * 33 * 33 * 4 * std::mem::size_of::<f32>());
     }
 }

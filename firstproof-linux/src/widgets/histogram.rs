@@ -440,4 +440,146 @@ mod tests {
         assert_eq!(z_hi, "Zone IX+");
         assert_eq!(ev_hi, "+4.0 EV");
     }
+
+    /// Shared half-float encoder from `firstproof-engine` for synthetic linear Rec.2020 buffers.
+    fn make_f16_buf(width: u32, height: u32, mut pixel_rgb: impl FnMut(u32, u32) -> [f32; 3]) -> Vec<u8> {
+        let mut bytes = Vec::with_capacity((width * height * 8) as usize);
+        for y in 0..height {
+            for x in 0..width {
+                let [r, g, b] = pixel_rgb(x, y);
+                for c in [r, g, b, 1.0] {
+                    bytes.extend_from_slice(&firstproof_engine::f32_to_f16(c).to_le_bytes());
+                }
+            }
+        }
+        bytes
+    }
+
+    fn peak_bin(bins: &[f32]) -> usize {
+        bins.iter()
+            .enumerate()
+            .max_by(|a, b| a.1.partial_cmp(b.1).unwrap())
+            .map(|(i, _)| i)
+            .unwrap_or(0)
+    }
+
+    #[test]
+    fn middle_grey_centers_in_zone_v() {
+        let buf = make_f16_buf(16, 16, |_, _| [0.18, 0.18, 0.18]);
+        let hist = compute_ev_histogram_from_f16_buffer(
+            16, 16, &buf, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, false, false, false,
+            0.0, 0.0, 0.0,
+        )
+        .expect("histogram computed");
+        let peak = peak_bin(&hist.bins_luminance);
+        // 0.0 EV sits at bin 80 out of 120 (-8.0 .. +4.0 EV, 10 bins/EV).
+        assert!((peak as i32 - 80).abs() <= 1, "expected peak near bin 80, got {peak}");
+        assert!(hist.shadow_clip_percent < 0.01);
+        assert!(hist.sensor_clip_percent < 0.01);
+    }
+
+    #[test]
+    fn exposure_compensation_shifts_ev_peak_by_integer_stops() {
+        let buf = make_f16_buf(16, 16, |_, _| [0.18, 0.18, 0.18]);
+        let base = compute_ev_histogram_from_f16_buffer(
+            16, 16, &buf, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, false, false, false,
+            0.0, 0.0, 0.0,
+        )
+        .unwrap();
+        let plus1 = compute_ev_histogram_from_f16_buffer(
+            16, 16, &buf, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, false, false, false,
+            0.0, 0.0, 0.0,
+        )
+        .unwrap();
+        let minus1 = compute_ev_histogram_from_f16_buffer(
+            16, 16, &buf, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, false, false, false,
+            0.0, 0.0, 0.0,
+        )
+        .unwrap();
+        let b0 = peak_bin(&base.bins_luminance) as i32;
+        assert!((peak_bin(&plus1.bins_luminance) as i32 - (b0 + 10)).abs() <= 1);
+        assert!((peak_bin(&minus1.bins_luminance) as i32 - (b0 - 10)).abs() <= 1);
+    }
+
+    #[test]
+    fn tone_recovery_contrast_alters_histogram_distribution() {
+        let buf = make_f16_buf(16, 16, |x, _| {
+            let v = if x < 8 { 0.06 } else { 0.45 };
+            [v, v, v]
+        });
+        let neutral = compute_ev_histogram_from_f16_buffer(
+            16, 16, &buf, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, false, false, false,
+            0.0, 0.0, 0.0,
+        )
+        .unwrap();
+        let contrasted = compute_ev_histogram_from_f16_buffer(
+            16, 16, &buf, 0.0, 60.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, false, false, false,
+            0.0, 0.0, 0.0,
+        )
+        .unwrap();
+        assert_ne!(neutral.bins_luminance, contrasted.bins_luminance);
+    }
+
+    #[test]
+    fn crop_window_isolates_histogram_sampling() {
+        // Left half crushed black, right half saturated white.
+        let buf = make_f16_buf(16, 16, |x, _| {
+            if x < 8 { [0.0, 0.0, 0.0] } else { [1.5, 1.5, 1.5] }
+        });
+        let left_only = compute_ev_histogram_from_f16_buffer(
+            16, 16, &buf, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.45, 1.0, false, false, false,
+            0.0, 0.0, 0.0,
+        )
+        .unwrap();
+        assert!(left_only.shadow_clip_percent > 99.0);
+        assert!(left_only.sensor_clip_percent < 0.01);
+
+        let right_only = compute_ev_histogram_from_f16_buffer(
+            16, 16, &buf, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.55, 0.0, 1.0, 1.0, false, false, false,
+            0.0, 0.0, 0.0,
+        )
+        .unwrap();
+        assert!(right_only.sensor_clip_percent > 99.0);
+        assert!(right_only.shadow_clip_percent < 0.01);
+    }
+
+    #[test]
+    fn shadow_and_highlight_clipping_telemetry_disentanglement() {
+        // 25% shadow clip, 25% middle grey, 25% display roll-off (0.85, unclipped), 25% sensor clip.
+        let buf = make_f16_buf(16, 16, |x, _| {
+            if x < 4 {
+                [0.0, 0.0, 0.0]
+            } else if x < 8 {
+                [0.18, 0.18, 0.18]
+            } else if x < 12 {
+                [0.85, 0.85, 0.85]
+            } else {
+                [1.2, 1.2, 1.2]
+            }
+        });
+        let hist = compute_ev_histogram_from_f16_buffer(
+            16, 16, &buf, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, false, false, false,
+            0.0, 0.0, 0.0,
+        )
+        .unwrap();
+        assert!((hist.shadow_clip_percent - 25.0).abs() < 1.0);
+        assert!((hist.display_rolloff_percent - 50.0).abs() < 1.0);
+        assert!((hist.sensor_clip_percent - 25.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn vignetting_correction_lifts_peripheral_shadow_floor() {
+        let buf = make_f16_buf(32, 32, |_, _| [0.10, 0.10, 0.10]);
+        let off = compute_ev_histogram_from_f16_buffer(
+            32, 32, &buf, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, false, false, false,
+            -0.5, 0.0, 0.0,
+        )
+        .unwrap();
+        let on = compute_ev_histogram_from_f16_buffer(
+            32, 32, &buf, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, false, false, true,
+            -0.5, 0.0, 0.0,
+        )
+        .unwrap();
+        assert_ne!(off.bins_luminance, on.bins_luminance);
+    }
 }
