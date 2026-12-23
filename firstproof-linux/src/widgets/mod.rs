@@ -6,6 +6,7 @@ pub mod grid;
 pub mod grid_viewport;
 pub mod histogram;
 pub mod history_panel;
+pub mod import_sheet;
 pub mod inspector;
 pub mod library_sidebar;
 pub mod lut_picker;
@@ -15,6 +16,7 @@ pub mod preferences_dialog;
 pub mod soft_proof_panel;
 pub mod tone_curve;
 pub mod viewport;
+pub mod workflow_dialogs;
 
 pub use color_wheels::SplitToningWidget;
 pub use crop_hud::{CropHudCallbacks, CropHudWidget};
@@ -23,6 +25,7 @@ pub use emulsion_panel::EmulsionPanel;
 pub use grid::GridAndFilmstripWidget;
 pub use histogram::EvHistogramWidget;
 pub use history_panel::{HistoryPanel, HistoryPanelCallbacks};
+pub use import_sheet::present_import_sheet;
 pub use inspector::InspectorPanel;
 pub use library_sidebar::LibrarySidebarWidget;
 pub use lut_picker::LutPickerWidget;
@@ -34,3 +37,7 @@ pub use preferences_dialog::{
 pub use soft_proof_panel::SoftProofPanel;
 pub use tone_curve::ToneCurveWidget;
 pub use viewport::ViewportWidget;
+pub use workflow_dialogs::{
+    present_cull_duplicates_dialog, present_dng_convert_dialog, summarize_dng_batch,
+    DngTelemetrySummary,
+};

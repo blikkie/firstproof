@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use firstproof_app_core::{LibraryScope, WorkspaceScope};
-use firstproof_core::db::{Database, ImportOptions, ImportReport};
 
 use super::actions::{refresh_chrome, report_status, UiHandles};
 use crate::catalog::{
@@ -190,96 +189,6 @@ pub(crate) fn restore_startup_workspace(
     }
 }
 
-enum ImportEvent {
-    Progress { completed: u32, total: u32, msg: String },
-    Finished(Result<ImportReport, String>),
-}
-
-/// Non-destructively imports photos from `source_dir` into the Main Library off the UI thread.
-pub(crate) fn import_folder_to_main_library(
-    source_dir: PathBuf,
-    handles: &Rc<UiHandles>,
-    state: &Rc<RefCell<DarkroomAppState>>,
-) {
-    let main_dir = {
-        let mut st = state.borrow_mut();
-        if st.import_in_progress {
-            return;
-        }
-        st.import_in_progress = true;
-        st.main_library_path.clone()
-    };
-
-    report_status(
-        handles,
-        state,
-        &format!("Importing '{}' into Main Library...", source_dir.display()),
-    );
-    let hw = Rc::downgrade(handles);
-    let st_ev = Rc::clone(state);
-    crate::dialogs::spawn_cancellable_stream(
-        || true,
-        move |tx| {
-            let src_catalog_path = Database::resolve_catalog_path(&source_dir, true);
-            let src_db_res = if src_catalog_path.is_file() {
-                Database::open(&src_catalog_path)
-            } else {
-                Database::open_in_memory()
-            };
-            let res = src_db_res
-                .map_err(|e| format!("Failed opening source catalog: {e}"))
-                .and_then(|src_db| {
-                    let src = source_dir.to_string_lossy().to_string();
-                    let cb = |completed: u32, total: u32, msg: &str| {
-                        let _ = tx.send(ImportEvent::Progress {
-                            completed,
-                            total,
-                            msg: msg.to_string(),
-                        });
-                    };
-                    src_db.import_to_library(&[src], &main_dir, &ImportOptions::default(), Some(&cb))
-                });
-            let _ = tx.send(ImportEvent::Finished(res));
-        },
-        move |ev| {
-            let Some(h) = hw.upgrade() else {
-                return;
-            };
-            match ev {
-                ImportEvent::Progress {
-                    completed,
-                    total,
-                    msg,
-                } => {
-                    let label = if total > 0 {
-                        format!("Importing ({completed}/{total}) — {msg}")
-                    } else {
-                        msg
-                    };
-                    report_status(&h, &st_ev, &label);
-                }
-                ImportEvent::Finished(res) => {
-                    st_ev.borrow_mut().import_in_progress = false;
-                    match res {
-                        Ok(report) => {
-                            let msg = format!(
-                                "Imported {} photos ({} skipped)",
-                                report.imported_count, report.skipped_duplicates
-                            );
-                            report_status(&h, &st_ev, &msg);
-                            if matches!(st_ev.borrow().workspace_scope, WorkspaceScope::MainLibrary)
-                            {
-                                select_workspace_scope(WorkspaceScope::MainLibrary, &h, &st_ev);
-                            }
-                        }
-                        Err(err) => report_status(&h, &st_ev, &format!("Import failed: {err}")),
-                    }
-                }
-            }
-        },
-    );
-}
-
 /// Persists IPTC metadata edits to SQLite, in-memory `LibrarySession`, and FIFO XMP sidecar queue.
 pub(crate) fn save_iptc_metadata(
     path: String,
@@ -459,7 +368,13 @@ pub(crate) fn prompt_export_selected(
             report_status(&h, &st_cb, &msg);
         }
     });
-    crate::export_dialog::open_export_dialog(&handles.window, paths, active_override, on_status);
+    crate::export_dialog::open_export_dialog(
+        &handles.window,
+        paths,
+        active_override,
+        &handles.export_hud,
+        on_status,
+    );
 }
 
 /// Opens the native `GtkPrintOperation` dialog immediately and renders each archival page on draw.

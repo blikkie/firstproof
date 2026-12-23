@@ -28,6 +28,9 @@ use crate::widgets::viewport::ViewportWidget;
 pub(crate) struct UiHandles {
     pub window: adw::ApplicationWindow,
     pub window_title: adw::WindowTitle,
+    pub camera_card_banner: adw::Banner,
+    pub camera_card_target: RefCell<Option<PathBuf>>,
+    pub export_hud: crate::export_dialog::ExportHudHandles,
     pub empty_page: adw::StatusPage,
     pub stage_stack: gtk4::Stack,
     pub library_split_view: adw::OverlaySplitView,

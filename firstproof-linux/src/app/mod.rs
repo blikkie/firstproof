@@ -24,10 +24,9 @@ use shortcut_dispatch::{
     apply_redo, apply_undo, attach_window_key_controller, start_background_pump,
 };
 use workspace_actions::{
-    import_folder_to_main_library, open_session_folder, persist_filter_prefs,
-    prompt_add_session, prompt_choose_main_library, prompt_export_selected, prompt_print_active,
-    prompt_print_pdf_active, remove_session_folder, restore_startup_workspace, save_iptc_metadata,
-    select_workspace_scope,
+    open_session_folder, persist_filter_prefs, prompt_add_session, prompt_choose_main_library,
+    prompt_export_selected, prompt_print_active, prompt_print_pdf_active, remove_session_folder,
+    restore_startup_workspace, save_iptc_metadata, select_workspace_scope,
 };
 use crate::devices::watch_removable_devices;
 use crate::state::{DarkroomAppState, ViewMode};
@@ -110,6 +109,28 @@ fn ensure_window(
     lifecycle::restore_window_geometry(&window, state);
 
     let window_title: adw::WindowTitle = b.object("window_title").expect("window_title");
+    let camera_card_banner: adw::Banner = b.object("camera_card_banner").expect("camera_card_banner");
+    let export_hud_revealer: gtk4::Revealer = b.object("export_hud_revealer").expect("export_hud_revealer");
+    let export_hud_label: gtk4::Label = b.object("export_hud_label").expect("export_hud_label");
+    let export_hud_progress: gtk4::ProgressBar = b.object("export_hud_progress").expect("export_hud_progress");
+    let export_hud_cancel_btn: gtk4::Button = b.object("export_hud_cancel_btn").expect("export_hud_cancel_btn");
+    let export_hud_cancel_flag: Rc<RefCell<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>>> =
+        Rc::new(RefCell::new(None));
+    {
+        let slot_cancel = Rc::clone(&export_hud_cancel_flag);
+        export_hud_cancel_btn.connect_clicked(move |_| {
+            if let Some(ref flag) = *slot_cancel.borrow() {
+                flag.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+        });
+    }
+    let export_hud = crate::export_dialog::ExportHudHandles {
+        revealer: export_hud_revealer,
+        label: export_hud_label,
+        progress: export_hud_progress,
+        cancel_btn: export_hud_cancel_btn,
+        cancel_flag: export_hud_cancel_flag,
+    };
     let empty_page: adw::StatusPage = b.object("empty_page").expect("empty_page");
     let stage_stack: gtk4::Stack = b.object("stage_stack").expect("stage_stack");
     let library_split_view: adw::OverlaySplitView = b.object("library_split_view").expect("library_split_view");
@@ -339,7 +360,7 @@ fn ensure_window(
             on_import_folder: Rc::new(move |source_dir| {
                 if let Some(cell) = weak_slot_imp.upgrade() {
                     if let Some(h) = cell.borrow().as_ref() {
-                        import_folder_to_main_library(source_dir, h, &st_imp);
+                        lifecycle::open_import_sheet(Some(source_dir), h, &st_imp);
                     }
                 }
             }),
@@ -366,9 +387,10 @@ fn ensure_window(
     let weak_slot_mon = Rc::downgrade(slot);
     let st_mon = Rc::clone(state);
     let monitor = watch_removable_devices(move |devs| {
-        st_mon.borrow_mut().devices = devs;
+        st_mon.borrow_mut().devices = devs.clone();
         if let Some(cell) = weak_slot_mon.upgrade() {
             if let Some(h) = cell.borrow().as_ref() {
+                lifecycle::update_camera_card_banner(h, &devs);
                 h.sidebar.refresh();
             }
         }
@@ -391,6 +413,9 @@ fn ensure_window(
     let handles = Rc::new(UiHandles {
         window,
         window_title,
+        camera_card_banner,
+        camera_card_target: RefCell::new(None),
+        export_hud,
         empty_page,
         stage_stack,
         library_split_view,
@@ -432,6 +457,8 @@ fn ensure_window(
         syncing_toggles: Cell::new(false),
     });
     *slot.borrow_mut() = Some(Rc::clone(&handles));
+    let initial_devices = state.borrow().devices.clone();
+    lifecycle::update_camera_card_banner(&handles, &initial_devices);
 
     wire_header_and_shortcuts(
         &handles,

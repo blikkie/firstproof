@@ -646,6 +646,7 @@ dependencies = [
  "khronos-egl",
  "libadwaita",
  "libloading",
+ "rayon",
 ]
 
 [[package]]

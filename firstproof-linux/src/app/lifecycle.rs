@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use firstproof_app_core::WorkspaceScope;
@@ -9,9 +10,15 @@ use gtk4::prelude::*;
 use libadwaita as adw;
 
 use super::actions::{refresh_chrome, report_status, UiHandles};
-use super::workspace_actions::{import_folder_to_main_library, prompt_choose_main_library};
+use super::workspace_actions::{
+    prompt_choose_main_library, select_workspace_scope,
+};
+use crate::devices::DetectedDevice;
 use crate::state::DarkroomAppState;
-use crate::widgets::{present_about_dialog, present_preferences_dialog, PreferencesCallbacks};
+use crate::widgets::{
+    present_about_dialog, present_cull_duplicates_dialog, present_dng_convert_dialog,
+    present_import_sheet, present_preferences_dialog, PreferencesCallbacks,
+};
 use crate::workspace::save_workspace_preferences;
 
 /// Applies persisted window dimensions and maximized state before the window is presented.
@@ -68,6 +75,40 @@ pub(crate) fn wire_window_lifecycle(
                 }
             }),
         );
+    }
+    {
+        let hw = Rc::downgrade(handles);
+        let st = Rc::clone(state);
+        register(
+            "convert-dng",
+            Box::new(move || {
+                if let Some(h) = hw.upgrade() {
+                    prompt_convert_dng(&h, &st);
+                }
+            }),
+        );
+    }
+    {
+        let hw = Rc::downgrade(handles);
+        let st = Rc::clone(state);
+        register(
+            "cull-duplicates",
+            Box::new(move || {
+                if let Some(h) = hw.upgrade() {
+                    prompt_cull_duplicates(&h, &st);
+                }
+            }),
+        );
+    }
+    {
+        let hw = Rc::downgrade(handles);
+        let st = Rc::clone(state);
+        handles.camera_card_banner.connect_button_clicked(move |_| {
+            if let Some(h) = hw.upgrade() {
+                let target = h.camera_card_target.borrow().clone();
+                open_import_sheet(target, &h, &st);
+            }
+        });
     }
     {
         let win = handles.window.downgrade();
@@ -195,7 +236,7 @@ pub(crate) fn open_preferences(
                 }
             }),
             on_cache_cleared: Box::new(move |res| {
-                let should_clear_memory = matches!(res, Ok(_));
+                let should_clear_memory = res.is_ok();
                 if should_clear_memory {
                     let mode = {
                         let mut st = st_clr.borrow_mut();
@@ -250,27 +291,139 @@ pub(crate) fn open_preferences(
     );
 }
 
-/// Prompts for a folder to import non-destructively into the Main Library.
+/// Updates the top Camera Card Detected banner from live `udisks2` mount events.
+pub(crate) fn update_camera_card_banner(handles: &Rc<UiHandles>, devices: &[DetectedDevice]) {
+    if let Some(card) = devices.iter().find(|d| d.has_dcim) {
+        handles
+            .camera_card_banner
+            .set_title(&format!("Camera card detected: {}", card.name));
+        handles.camera_card_banner.set_revealed(true);
+        *handles.camera_card_target.borrow_mut() = Some(card.open_target.clone());
+    } else {
+        handles.camera_card_banner.set_revealed(false);
+        *handles.camera_card_target.borrow_mut() = None;
+    }
+}
+
+/// Opens the non-destructive Import Sheet (`Ctrl+Shift+I` or Camera Card banner).
 pub(crate) fn prompt_import_folder(
     handles: &Rc<UiHandles>,
     state: &Rc<RefCell<DarkroomAppState>>,
 ) {
-    let hw_ok = Rc::downgrade(handles);
-    let st_ok = Rc::clone(state);
-    let hw_err = Rc::downgrade(handles);
-    let st_err = Rc::clone(state);
-    crate::dialogs::open_folder_dialog(
+    open_import_sheet(None, handles, state);
+}
+
+pub(crate) fn open_import_sheet(
+    initial_source: Option<PathBuf>,
+    handles: &Rc<UiHandles>,
+    state: &Rc<RefCell<DarkroomAppState>>,
+) {
+    let main_lib = {
+        let mut st = state.borrow_mut();
+        if st.import_in_progress {
+            drop(st);
+            report_status(handles, state, "An import is already running.");
+            return;
+        }
+        st.import_in_progress = true;
+        st.main_library_path.clone()
+    };
+    let hw_s = Rc::downgrade(handles);
+    let st_s = Rc::clone(state);
+    let hw_d = Rc::downgrade(handles);
+    let st_d = Rc::clone(state);
+    let st_closed = Rc::clone(state);
+    present_import_sheet(
         &handles.window,
-        move |dir| {
-            if let Some(h) = hw_ok.upgrade() {
-                import_folder_to_main_library(dir, &h, &st_ok);
+        initial_source,
+        main_lib,
+        Rc::new(move |msg| {
+            if let Some(h) = hw_s.upgrade() {
+                report_status(&h, &st_s, &msg);
             }
-        },
-        move |err| {
-            if let Some(h) = hw_err.upgrade() {
-                report_status(&h, &st_err, &err);
+        }),
+        Rc::new(move |_report| {
+            if let Some(h) = hw_d.upgrade() {
+                if matches!(st_d.borrow().workspace_scope, WorkspaceScope::MainLibrary) {
+                    select_workspace_scope(WorkspaceScope::MainLibrary, &h, &st_d);
+                }
             }
-        },
+        }),
+        Rc::new(move || {
+            st_closed.borrow_mut().import_in_progress = false;
+        }),
+    );
+}
+
+fn prompt_convert_dng(handles: &Rc<UiHandles>, state: &Rc<RefCell<DarkroomAppState>>) {
+    let (catalog_folder, target_paths) = {
+        let st = state.borrow();
+        let Some(folder) = st.folder_root.clone() else {
+            drop(st);
+            report_status(handles, state, "Open a library or folder to convert RAW files.");
+            return;
+        };
+        let mut targets: Vec<String> = st.library.selected_paths();
+        if targets.is_empty() {
+            if let Some(active) = st.library.active_path() {
+                targets.push(active.to_string());
+            } else if let Some(ref photo) = st.active_photo {
+                targets.push(photo.path.to_string_lossy().to_string());
+            }
+        }
+        (folder, targets)
+    };
+    let hw_s = Rc::downgrade(handles);
+    let st_s = Rc::clone(state);
+    let hw_d = Rc::downgrade(handles);
+    let st_d = Rc::clone(state);
+    present_dng_convert_dialog(
+        &handles.window,
+        catalog_folder,
+        target_paths,
+        Rc::new(move |msg| {
+            if let Some(h) = hw_s.upgrade() {
+                report_status(&h, &st_s, &msg);
+            }
+        }),
+        Rc::new(move || {
+            if let Some(h) = hw_d.upgrade() {
+                let scope = st_d.borrow().workspace_scope.clone();
+                select_workspace_scope(scope, &h, &st_d);
+            }
+        }),
+    );
+}
+
+fn prompt_cull_duplicates(handles: &Rc<UiHandles>, state: &Rc<RefCell<DarkroomAppState>>) {
+    let catalog_path = {
+        let st = state.borrow();
+        let Some(ref root) = st.folder_root else {
+            drop(st);
+            report_status(handles, state, "Open a library or folder to scan for duplicates.");
+            return;
+        };
+        let is_portable = matches!(st.workspace_scope, WorkspaceScope::Session { .. });
+        Database::resolve_catalog_path(root, is_portable)
+    };
+    let hw_s = Rc::downgrade(handles);
+    let st_s = Rc::clone(state);
+    let hw_d = Rc::downgrade(handles);
+    let st_d = Rc::clone(state);
+    present_cull_duplicates_dialog(
+        &handles.window,
+        catalog_path,
+        Rc::new(move |msg| {
+            if let Some(h) = hw_s.upgrade() {
+                report_status(&h, &st_s, &msg);
+            }
+        }),
+        Rc::new(move || {
+            if let Some(h) = hw_d.upgrade() {
+                let scope = st_d.borrow().workspace_scope.clone();
+                select_workspace_scope(scope, &h, &st_d);
+            }
+        }),
     );
 }
 

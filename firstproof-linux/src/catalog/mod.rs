@@ -562,4 +562,27 @@ mod tests {
             .any(|e| matches!(e, FolderLoadEvent::Error(msg) if msg.contains("Folder unavailable"))));
         assert!(!missing.join(".firstproof").exists());
     }
+
+    #[test]
+    fn corrupt_catalog_db_self_heals_and_reindexes_folder() {
+        let dir = std::env::temp_dir().join(format!(
+            "firstproof_linux_corrupt_db_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join(".firstproof")).unwrap();
+
+        let img = image::RgbImage::from_pixel(4, 4, image::Rgb([110, 110, 110]));
+        img.save(dir.join("sample.jpg")).unwrap();
+
+        let db_path = dir.join(".firstproof").join("catalog.db");
+        fs::write(&db_path, b"not a valid sqlite database header!").unwrap();
+
+        let indexed = open_and_index_folder(&dir).expect("corrupt catalog self-heals");
+        assert!(indexed.db.is_some());
+        assert_eq!(indexed.items.len(), 1);
+        assert!(dir.join(".firstproof").join("catalog.db.corrupt").is_file());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

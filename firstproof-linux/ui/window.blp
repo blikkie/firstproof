@@ -175,6 +175,13 @@ Adw.ApplicationWindow main_window {
       }
     }
 
+    [top]
+    Adw.Banner camera_card_banner {
+      revealed: false;
+      use-markup: false;
+      button-label: "Import…";
+    }
+
     content: Adw.OverlaySplitView library_split_view {
       sidebar-position: start;
       min-sidebar-width: 220;
@@ -437,6 +444,40 @@ Adw.ApplicationWindow main_window {
         };
       };
     };
+
+    [bottom]
+    Gtk.Revealer export_hud_revealer {
+      reveal-child: false;
+      transition-type: slide_up;
+
+      child: Gtk.Box {
+        orientation: horizontal;
+        spacing: 12;
+        margin-start: 12;
+        margin-end: 12;
+        margin-top: 6;
+        margin-bottom: 6;
+        css-classes: ["toolbar"];
+
+        Gtk.Label export_hud_label {
+          label: "Exporting…";
+          xalign: 0;
+          hexpand: true;
+          ellipsize: middle;
+        }
+
+        Gtk.ProgressBar export_hud_progress {
+          width-request: 220;
+          valign: center;
+          show-text: true;
+        }
+
+        Gtk.Button export_hud_cancel_btn {
+          label: "Cancel";
+          css-classes: ["flat"];
+        }
+      };
+    }
   };
 }
 
@@ -450,6 +491,16 @@ menu primary_menu {
     item {
       label: "Export Portable Package…";
       action: "win.export-portable";
+    }
+
+    item {
+      label: "Convert to Archival DNG…";
+      action: "win.convert-dng";
+    }
+
+    item {
+      label: "Cull Duplicates…";
+      action: "win.cull-duplicates";
     }
   }
 
