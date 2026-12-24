@@ -394,71 +394,9 @@ impl ToneCurveWidget {
     }
 }
 
-pub fn hit_test_curve_point(
-    pts: &[CurvePointRecord],
-    px: f64,
-    py: f64,
-    w: f64,
-    h: f64,
-    radius_px: f64,
-) -> Option<usize> {
-    let mut best: Option<(usize, f64)> = None;
-    let max_d2 = radius_px * radius_px;
-    for (idx, pt) in pts.iter().enumerate() {
-        let cx = pt.x as f64 * w;
-        let cy = (1.0 - pt.y as f64) * h;
-        let dx = px - cx;
-        let dy = py - cy;
-        let d2 = dx * dx + dy * dy;
-        if d2 <= max_d2 && best.is_none_or(|(_, bd2)| d2 < bd2) {
-            best = Some((idx, d2));
-        }
-    }
-    best.map(|(i, _)| i)
-}
-
-pub fn insert_curve_point(pts: &mut Vec<CurvePointRecord>, pt: CurvePointRecord) -> usize {
-    let clamped = CurvePointRecord {
-        x: pt.x.clamp(0.01, 0.99),
-        y: pt.y.clamp(0.0, 1.0),
-    };
-    let idx = pts.partition_point(|p| p.x < clamped.x);
-    let safe_idx = idx.clamp(1, pts.len().saturating_sub(1).max(1));
-    if safe_idx >= pts.len() {
-        pts.push(clamped);
-        pts.len() - 1
-    } else {
-        pts.insert(safe_idx, clamped);
-        safe_idx
-    }
-}
-
-pub fn move_curve_point(pts: &mut [CurvePointRecord], idx: usize, nx: f32, ny: f32) {
-    if idx >= pts.len() {
-        return;
-    }
-    let y = ny.clamp(0.0, 1.0);
-    if idx == 0 {
-        pts[0].x = 0.0;
-        pts[0].y = y;
-    } else if idx + 1 == pts.len() {
-        pts[idx].x = 1.0;
-        pts[idx].y = y;
-    } else {
-        let min_x = pts[idx - 1].x + 0.01;
-        let max_x = pts[idx + 1].x - 0.01;
-        pts[idx].x = nx.clamp(min_x, max_x.max(min_x));
-        pts[idx].y = y;
-    }
-}
-
-pub fn remove_curve_point(pts: &mut Vec<CurvePointRecord>, idx: usize) -> bool {
-    if idx == 0 || idx + 1 >= pts.len() {
-        return false;
-    }
-    pts.remove(idx);
-    true
-}
+pub use firstproof_app_core::{
+    hit_test_curve_point, insert_curve_point, move_curve_point, remove_curve_point,
+};
 
 fn draw_tone_curve(
     cr: &gtk4::cairo::Context,
@@ -543,38 +481,4 @@ fn draw_spline_path(
     cr.set_line_width(line_width);
     cr.set_source_rgba(rgba.0, rgba.1, rgba.2, rgba.3);
     let _ = cr.stroke();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn curve_point_insert_move_and_remove_invariants() {
-        let mut pts = vec![
-            CurvePointRecord { x: 0.0, y: 0.0 },
-            CurvePointRecord { x: 1.0, y: 1.0 },
-        ];
-        let idx = insert_curve_point(&mut pts, CurvePointRecord { x: 0.4, y: 0.3 });
-        assert_eq!(idx, 1);
-        assert_eq!(pts.len(), 3);
-
-        // Endpoint X stays pinned at 0.0 even when dragged rightward
-        move_curve_point(&mut pts, 0, 0.3, 0.12);
-        assert_eq!(pts[0].x, 0.0);
-        assert!((pts[0].y - 0.12).abs() < 1e-5);
-
-        // Interior point stays ordered between neighbors
-        move_curve_point(&mut pts, 1, 1.5, 0.8);
-        assert!(pts[1].x <= 0.99 + 1e-5);
-        assert!((pts[1].y - 0.8).abs() < 1e-5);
-
-        // Hit-testing finds closest point within radius
-        assert_eq!(hit_test_curve_point(&pts, 200.0, 0.0, 200.0, 200.0, 12.0), Some(2));
-        // Endpoints cannot be removed; interior point removes cleanly
-        assert!(!remove_curve_point(&mut pts, 0));
-        assert!(!remove_curve_point(&mut pts, 2));
-        assert!(remove_curve_point(&mut pts, 1));
-        assert_eq!(pts.len(), 2);
-    }
 }

@@ -8,8 +8,8 @@ use firstproof_app_core::LibraryPhotoItem;
 use firstproof_core::db::{Database, PhotoRecord};
 use firstproof_core::xmp::read_xmp_file;
 use firstproof_engine::catalog::{
-    is_raw_file_path, normalize_catalog_status, AlbumRecord, CollectionMembership, EqualityOp,
-    MatchMode, NumericOp, PredicateRule, SmartAlbumQuery, SmartAlbumRecord,
+    is_raw_file_path, normalize_catalog_status, AlbumRecord, CollectionMembership, SmartAlbumQuery,
+    SmartAlbumRecord,
 };
 use firstproof_core::edits_has_modifications;
 use firstproof_engine::XmpData;
@@ -42,53 +42,7 @@ pub enum FolderLoadEvent {
     Error(String),
 }
 
-/// Built-in dynamic Smart Albums surfaced before user-saved smart collections.
-pub fn builtin_smart_albums() -> Vec<SmartAlbumRecord> {
-    vec![
-        SmartAlbumRecord {
-            id: -1,
-            name: "5\u{2605} Selects".to_string(),
-            query: SmartAlbumQuery {
-                match_mode: MatchMode::All,
-                rules: vec![PredicateRule::Rating {
-                    op: NumericOp::Gte,
-                    value: 5,
-                }],
-            },
-            match_count: 0,
-            created_at: 0,
-            updated_at: 0,
-        },
-        SmartAlbumRecord {
-            id: -2,
-            name: "Picked RAWs".to_string(),
-            query: SmartAlbumQuery {
-                match_mode: MatchMode::All,
-                rules: vec![
-                    PredicateRule::Status {
-                        op: EqualityOp::Is,
-                        value: "Pick".to_string(),
-                    },
-                    PredicateRule::RawOnly { value: true },
-                ],
-            },
-            match_count: 0,
-            created_at: 0,
-            updated_at: 0,
-        },
-        SmartAlbumRecord {
-            id: -3,
-            name: "Edited Photos".to_string(),
-            query: SmartAlbumQuery {
-                match_mode: MatchMode::All,
-                rules: vec![PredicateRule::HasEdits { value: true }],
-            },
-            match_count: 0,
-            created_at: 0,
-            updated_at: 0,
-        },
-    ]
-}
+pub use firstproof_engine::catalog::builtin_smart_albums;
 
 /// Checks whether an `XmpData` sidecar contains non-default develop adjustments
 /// (ignoring rating/status/collections/as-shot white balance metadata).
@@ -402,7 +356,7 @@ pub fn delete_smart_album_rule(db: Option<&Database>, smart_album_id: i64) -> Re
 mod tests {
     use super::*;
     use firstproof_app_core::{LibraryScope, LibrarySession};
-    use firstproof_engine::catalog::CatalogSortOrder;
+    use firstproof_engine::catalog::{CatalogSortOrder, MatchMode, NumericOp, PredicateRule};
     use std::fs;
 
     #[test]

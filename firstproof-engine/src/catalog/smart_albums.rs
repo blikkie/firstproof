@@ -244,10 +244,67 @@ pub fn evaluate_smart_album_query(query: &SmartAlbumQuery, photo: &SmartAlbumPho
     }
 }
 
+/// Built-in dynamic Smart Albums surfaced before user-saved smart collections.
+pub fn builtin_smart_albums() -> Vec<SmartAlbumRecord> {
+    vec![
+        SmartAlbumRecord {
+            id: -1,
+            name: "5\u{2605} Selects".to_string(),
+            query: SmartAlbumQuery {
+                match_mode: MatchMode::All,
+                rules: vec![PredicateRule::Rating {
+                    op: NumericOp::Gte,
+                    value: 5,
+                }],
+            },
+            match_count: 0,
+            created_at: 0,
+            updated_at: 0,
+        },
+        SmartAlbumRecord {
+            id: -2,
+            name: "Picked RAWs".to_string(),
+            query: SmartAlbumQuery {
+                match_mode: MatchMode::All,
+                rules: vec![
+                    PredicateRule::Status {
+                        op: EqualityOp::Is,
+                        value: "Pick".to_string(),
+                    },
+                    PredicateRule::RawOnly { value: true },
+                ],
+            },
+            match_count: 0,
+            created_at: 0,
+            updated_at: 0,
+        },
+        SmartAlbumRecord {
+            id: -3,
+            name: "Edited Photos".to_string(),
+            query: SmartAlbumQuery {
+                match_mode: MatchMode::All,
+                rules: vec![PredicateRule::HasEdits { value: true }],
+            },
+            match_count: 0,
+            created_at: 0,
+            updated_at: 0,
+        },
+    ]
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn builtin_smart_albums_have_negative_ids_and_valid_queries() {
+        let builtins = builtin_smart_albums();
+        assert_eq!(builtins.len(), 3);
+        assert!(builtins.iter().all(|a| a.id < 0 && !a.query.rules.is_empty()));
+        assert_eq!(builtins[0].name, "5\u{2605} Selects");
+        assert_eq!(builtins[1].name, "Picked RAWs");
+        assert_eq!(builtins[2].name, "Edited Photos");
+    }
 
     #[test]
     fn test_smart_album_query_json_roundtrip_and_evaluator() {

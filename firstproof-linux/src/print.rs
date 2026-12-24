@@ -1,6 +1,5 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -28,71 +27,10 @@ struct RenderedPrintImage {
     cairo_rgb24: Vec<u8>,
 }
 
-/// Computes centered aspect-preserving `(x, y, draw_w, draw_h)` inside `(page_w, page_h)`.
-pub fn compute_print_fit_rect(
-    page_w: f64,
-    page_h: f64,
-    img_w: u32,
-    img_h: u32,
-) -> (f64, f64, f64, f64) {
-    let pw = page_w.max(1.0);
-    let ph = page_h.max(1.0);
-    let iw = img_w.max(1) as f64;
-    let ih = img_h.max(1) as f64;
-    let scale = (pw / iw).min(ph / ih);
-    let draw_w = iw * scale;
-    let draw_h = ih * scale;
-    let x = (pw - draw_w) * 0.5;
-    let y = (ph - draw_h) * 0.5;
-    (x, y, draw_w, draw_h)
-}
-
-/// Determines effective print orientation after applying active crop fractions and 90°/270° rotation.
-pub fn is_landscape_after_edits(width: u32, height: u32, edits: &EditSettings) -> bool {
-    let cw = (edits.crop_right - edits.crop_left).clamp(0.01, 1.0) as f64;
-    let ch = (edits.crop_bottom - edits.crop_top).clamp(0.01, 1.0) as f64;
-    let mut eff_w = (width.max(1) as f64) * cw;
-    let mut eff_h = (height.max(1) as f64) * ch;
-    if edits.rotation.rem_euclid(180) == 90 {
-        std::mem::swap(&mut eff_w, &mut eff_h);
-    }
-    eff_w >= eff_h
-}
-
-/// Suggests a stem-based PDF output basename (without `.pdf` extension) for single or batch prints.
-pub fn suggest_print_pdf_basename(paths: &[PathBuf]) -> String {
-    let raw_stem = paths
-        .first()
-        .and_then(|p| p.file_stem())
-        .and_then(|s| s.to_str())
-        .map(|s| s.trim().replace(['/', '\\'], "_"))
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "firstproof_print".to_string());
-    if paths.len() <= 1 {
-        raw_stem
-    } else {
-        format!("{raw_stem}_{}_photos", paths.len())
-    }
-}
-
-/// Builds the full suggested `.pdf` output path inside `default_dir` for single or batch prints.
-pub fn suggest_print_pdf_path(default_dir: &Path, paths: &[PathBuf]) -> PathBuf {
-    default_dir.join(format!("{}.pdf", suggest_print_pdf_basename(paths)))
-}
-
-/// Ensures `path` ends with `.pdf` without clobbering dotted photo stems like `2026.05.shoot`.
-pub fn ensure_pdf_extension(path: PathBuf) -> PathBuf {
-    let has_pdf = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
-    if has_pdf {
-        return path;
-    }
-    let mut raw: OsString = path.into_os_string();
-    raw.push(".pdf");
-    PathBuf::from(raw)
-}
+pub use firstproof_app_core::{
+    compute_print_fit_rect, ensure_pdf_extension, is_landscape_after_edits,
+    suggest_print_pdf_basename, suggest_print_pdf_path,
+};
 
 fn default_print_output_dir() -> PathBuf {
     gtk4::glib::user_special_dir(gtk4::glib::UserDirectory::Documents)

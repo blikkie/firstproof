@@ -304,37 +304,7 @@ fn update_badge(lbl: &gtk4::Label, name: &str, pct: f32, warn_when_nonzero: bool
     }
 }
 
-/// Maps normalized horizontal fraction `[0.0, 1.0]` across `-8.0 EV`..`+4.0 EV` into an Ansel Adams Zone readout.
-pub fn ev_zone_readout(frac: f64) -> (&'static str, String, &'static str) {
-    let ev = -8.0 + frac.clamp(0.0, 1.0) * 12.0;
-    let ev_str = if ev >= 0.0 {
-        format!("+{ev:.1} EV")
-    } else {
-        format!("{ev:.1} EV")
-    };
-    let (zone, desc) = if ev < -4.5 {
-        ("Zone 0", "Shadow Floor")
-    } else if ev < -3.5 {
-        ("Zone I", "Near Black")
-    } else if ev < -2.5 {
-        ("Zone II", "Deep Shadow")
-    } else if ev < -1.5 {
-        ("Zone III", "Textured Shadow")
-    } else if ev < -0.5 {
-        ("Zone IV", "Open Shadow")
-    } else if ev < 0.5 {
-        ("Zone V", "18% Middle Grey")
-    } else if ev < 1.5 {
-        ("Zone VI", "Average Skin")
-    } else if ev < 2.5 {
-        ("Zone VII", "Textured Highlight")
-    } else if ev < 3.5 {
-        ("Zone VIII", "AgX Shoulder")
-    } else {
-        ("Zone IX+", "Specular Peak")
-    };
-    (zone, ev_str, desc)
-}
+pub use firstproof_app_core::ev_zone_readout;
 
 fn draw_histogram(
     cr: &gtk4::cairo::Context,
@@ -424,22 +394,6 @@ fn draw_channel_area(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn ev_zone_readout_maps_extremes_and_middle_grey() {
-        let (z_low, ev_low, _) = ev_zone_readout(0.0);
-        assert_eq!(z_low, "Zone 0");
-        assert_eq!(ev_low, "-8.0 EV");
-
-        let (z_mid, ev_mid, desc_mid) = ev_zone_readout(8.0 / 12.0);
-        assert_eq!(z_mid, "Zone V");
-        assert_eq!(ev_mid, "+0.0 EV");
-        assert_eq!(desc_mid, "18% Middle Grey");
-
-        let (z_hi, ev_hi, _) = ev_zone_readout(1.0);
-        assert_eq!(z_hi, "Zone IX+");
-        assert_eq!(ev_hi, "+4.0 EV");
-    }
 
     /// Shared half-float encoder from `firstproof-engine` for synthetic linear Rec.2020 buffers.
     fn make_f16_buf(width: u32, height: u32, mut pixel_rgb: impl FnMut(u32, u32) -> [f32; 3]) -> Vec<u8> {

@@ -1,72 +1,14 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+pub use firstproof_app_core::{hue_sat_to_wheel_xy, wheel_xy_to_hue_sat};
+use firstproof_app_core::SPLIT_TONING_PRESETS as CHEMICAL_PRESETS;
 use firstproof_engine::color::hsv_to_rgb;
 use firstproof_engine::{slider_spec, AdjustmentId, EditSettings};
 use gtk4::prelude::*;
 
 use super::inspector::InspectorCallbacks;
 use crate::state::DarkroomAppState;
-
-struct ChemicalPreset {
-    name: &'static str,
-    shadow_hue: f32,
-    shadow_sat: f32,
-    highlight_hue: f32,
-    highlight_sat: f32,
-    balance: f32,
-}
-
-const CHEMICAL_PRESETS: &[ChemicalPreset] = &[
-    ChemicalPreset {
-        name: "Off",
-        shadow_hue: 215.0,
-        shadow_sat: 0.0,
-        highlight_hue: 45.0,
-        highlight_sat: 0.0,
-        balance: 0.0,
-    },
-    ChemicalPreset {
-        name: "Selenium & Warm Silver",
-        shadow_hue: 235.0,
-        shadow_sat: 28.0,
-        highlight_hue: 45.0,
-        highlight_sat: 16.0,
-        balance: 10.0,
-    },
-    ChemicalPreset {
-        name: "Sulfide Sepia",
-        shadow_hue: 35.0,
-        shadow_sat: 32.0,
-        highlight_hue: 48.0,
-        highlight_sat: 18.0,
-        balance: -15.0,
-    },
-    ChemicalPreset {
-        name: "Cyanotype & Gold",
-        shadow_hue: 210.0,
-        shadow_sat: 36.0,
-        highlight_hue: 50.0,
-        highlight_sat: 14.0,
-        balance: 20.0,
-    },
-    ChemicalPreset {
-        name: "Platinum / Palladium",
-        shadow_hue: 220.0,
-        shadow_sat: 16.0,
-        highlight_hue: 40.0,
-        highlight_sat: 22.0,
-        balance: 5.0,
-    },
-    ChemicalPreset {
-        name: "Photographic Print Stock",
-        shadow_hue: 195.0,
-        shadow_sat: 22.0,
-        highlight_hue: 42.0,
-        highlight_sat: 16.0,
-        balance: 0.0,
-    },
-];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum WheelKind {
@@ -540,30 +482,6 @@ fn matching_preset_index(e: &EditSettings) -> u32 {
     CHEMICAL_PRESETS.len() as u32
 }
 
-pub fn wheel_xy_to_hue_sat(x: f64, y: f64, w: f64, h: f64) -> (f32, f32) {
-    let cx = w * 0.5;
-    let cy = h * 0.5;
-    let radius = (w.min(h) * 0.5 - 5.0).max(1.0);
-    let dx = x - cx;
-    let dy = cy - y;
-    let dist = (dx * dx + dy * dy).sqrt().min(radius);
-    let sat = ((dist / radius) * 100.0).clamp(0.0, 100.0) as f32;
-    let mut deg = dy.atan2(dx).to_degrees();
-    if deg < 0.0 {
-        deg += 360.0;
-    }
-    (deg as f32, sat)
-}
-
-pub fn hue_sat_to_wheel_xy(hue: f32, sat: f32, w: f64, h: f64) -> (f64, f64) {
-    let cx = w * 0.5;
-    let cy = h * 0.5;
-    let radius = (w.min(h) * 0.5 - 5.0).max(1.0);
-    let r = (sat.clamp(0.0, 100.0) as f64 / 100.0) * radius;
-    let rad = (hue as f64).to_radians();
-    (cx + r * rad.cos(), cy - r * rad.sin())
-}
-
 fn draw_color_wheel(
     cr: &gtk4::cairo::Context,
     w: f64,
@@ -632,20 +550,4 @@ fn draw_color_wheel(
     cr.set_line_width(1.8);
     cr.set_source_rgb(0.96, 0.96, 0.96);
     let _ = cr.stroke();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn wheel_xy_and_hue_sat_roundtrip() {
-        let (x, y) = hue_sat_to_wheel_xy(135.0, 60.0, 120.0, 120.0);
-        let (h, s) = wheel_xy_to_hue_sat(x, y, 120.0, 120.0);
-        assert!((h - 135.0).abs() < 0.25);
-        assert!((s - 60.0).abs() < 0.25);
-
-        let (_h_clamped, s_clamped) = wheel_xy_to_hue_sat(400.0, 400.0, 120.0, 120.0);
-        assert!((s_clamped - 100.0).abs() < 1e-4);
-    }
 }

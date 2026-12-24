@@ -629,21 +629,7 @@ impl ViewportWidget {
     }
 }
 
-/// Computes displayed image dimensions, cropping aspect ratio when Crop mode and Original toggle are inactive.
-pub fn effective_display_dimensions(
-    img_w: f64,
-    img_h: f64,
-    edits: &EditSettings,
-    is_crop_active: bool,
-    is_showing_original: bool,
-) -> (f64, f64) {
-    if is_crop_active || is_showing_original {
-        return (img_w.max(1.0), img_h.max(1.0));
-    }
-    let crop_w = (edits.crop_right - edits.crop_left).clamp(0.01, 1.0) as f64;
-    let crop_h = (edits.crop_bottom - edits.crop_top).clamp(0.01, 1.0) as f64;
-    ((img_w * crop_w).max(1.0), (img_h * crop_h).max(1.0))
-}
+pub use firstproof_app_core::effective_display_dimensions;
 
 fn cursor_name_for_hint(hint: ViewportCursorHint) -> &'static str {
     match hint {
@@ -656,27 +642,5 @@ fn cursor_name_for_hint(hint: ViewportCursorHint) -> &'static str {
         ViewportCursorHint::ResizeNs => "ns-resize",
         ViewportCursorHint::ResizeEw => "ew-resize",
         ViewportCursorHint::Rotate => "grab",
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn effective_display_dimensions_preserves_cropped_aspect_ratio() {
-        let mut edits = EditSettings::default();
-        edits.crop_left = 0.25;
-        edits.crop_right = 0.75; // 50% width
-        edits.crop_top = 0.0;
-        edits.crop_bottom = 1.0; // 100% height
-        let (w, h) = effective_display_dimensions(3000.0, 2000.0, &edits, false, false);
-        assert!((w - 1500.0).abs() < 1e-6);
-        assert!((h - 2000.0).abs() < 1e-6);
-
-        // Inside Crop mode or Original compare, show full uncropped canvas bounds
-        let (cw, ch) = effective_display_dimensions(3000.0, 2000.0, &edits, true, false);
-        assert!((cw - 3000.0).abs() < 1e-6);
-        assert!((ch - 2000.0).abs() < 1e-6);
     }
 }

@@ -2,6 +2,7 @@
 uniffi::setup_scaffolding!("firstproof_app_core");
 
 pub mod darkroom;
+pub mod darkroom_math;
 pub mod library;
 pub mod platform;
 pub mod storage;
@@ -12,6 +13,12 @@ pub mod workspace;
 mod tests;
 
 pub use darkroom::{DarkroomSession, SliderScrubResult, UndoEntry};
+pub use darkroom_math::{
+    compute_print_fit_rect, ensure_pdf_extension, ev_zone_readout, hit_test_curve_point,
+    hue_sat_to_wheel_xy, insert_curve_point, is_landscape_after_edits, move_curve_point,
+    remove_curve_point, suggest_print_pdf_basename, suggest_print_pdf_path, wheel_xy_to_hue_sat,
+    SplitToningPreset, SPLIT_TONING_PRESETS,
+};
 pub use library::{
     BatchCullOutcome, GridDirection, GridDiff, LibraryFilter, LibraryPhotoItem, LibraryScope,
     LibrarySession, SequenceBlock, SidebarCounts,
@@ -19,7 +26,7 @@ pub use library::{
 pub use platform::{AlbumPositionEntry, AppEffect, DisplayColorInfo, PlatformHost};
 pub use storage::{portable_catalog_path, resolve_storage_paths, StorageEnv, StoragePaths, TargetOs};
 pub use viewport::{
-    CanvasPoint, CanvasRect, CropHandle, OverlayPrimitives, ViewportCameraState,
-    ViewportController, ViewportCursorHint, ViewportTool,
+    effective_display_dimensions, CanvasPoint, CanvasRect, CropHandle, OverlayPrimitives,
+    ViewportCameraState, ViewportController, ViewportCursorHint, ViewportTool,
 };
 pub use workspace::{WorkspacePreferences, WorkspaceScope};
