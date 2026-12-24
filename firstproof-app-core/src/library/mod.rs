@@ -1,5 +1,6 @@
 pub mod query;
 mod selection;
+pub mod undo;
 
 use crate::platform::{AlbumPositionEntry, AppEffect};
 use firstproof_engine::catalog::{
@@ -12,6 +13,11 @@ use std::collections::{HashMap, HashSet};
 pub use query::{
     BatchCullOutcome, GridDiff, GridDirection, LibraryFilter, LibraryPhotoItem, LibraryScope,
     SequenceBlock, SidebarCounts,
+};
+pub use undo::{
+    format_rating_action_title, format_status_action_title, CatalogUndoEntry, CatalogUndoHistory,
+    CatalogUndoOutcome, CatalogUndoPayload, RatingTransition, StatusTransition,
+    MAX_CATALOG_HISTORY,
 };
 
 /// Platform-agnostic Library & Contact Sheet Grid controller shared by Linux, Web, macOS, and Android.
@@ -28,6 +34,7 @@ pub struct LibrarySession {
     selected_paths: HashSet<String>,
     is_bulk_selection_mode: bool,
     sidebar_counts: SidebarCounts,
+    catalog_undo: CatalogUndoHistory,
 }
 
 impl Default for LibrarySession {
@@ -50,6 +57,7 @@ impl LibrarySession {
             selected_paths: HashSet::new(),
             is_bulk_selection_mode: false,
             sidebar_counts: SidebarCounts::default(),
+            catalog_undo: CatalogUndoHistory::default(),
         }
     }
 
@@ -256,11 +264,17 @@ impl LibrarySession {
                 effects: Vec::new(),
             };
         }
+        let mut transitions = Vec::new();
         for path in &targets {
             if let Some(&idx) = self.path_to_index.get(path) {
+                let old = self.all_items[idx].rating;
+                if old != clamped {
+                    transitions.push(RatingTransition { path: path.clone(), old_rating: old, new_rating: clamped });
+                }
                 self.all_items[idx].rating = clamped;
             }
         }
+        self.record_rating_undo(&targets, clamped, transitions);
         self.recompute_sidebar_counts();
         let dirty_indices = self.indices_for_paths(&targets);
         let mut effects = vec![AppEffect::PersistBatchRating {
@@ -292,11 +306,17 @@ impl LibrarySession {
                 effects: Vec::new(),
             };
         }
+        let mut transitions = Vec::new();
         for path in &targets {
             if let Some(&idx) = self.path_to_index.get(path) {
+                let old = normalize_catalog_status(&self.all_items[idx].status).to_string();
+                if old != normalized {
+                    transitions.push(StatusTransition { path: path.clone(), old_status: old, new_status: normalized.clone() });
+                }
                 self.all_items[idx].status = normalized.clone();
             }
         }
+        self.record_status_undo(&targets, &normalized, transitions);
         self.recompute_sidebar_counts();
         let dirty_indices = self.indices_for_paths(&targets);
         let mut effects = vec![AppEffect::PersistBatchStatus {

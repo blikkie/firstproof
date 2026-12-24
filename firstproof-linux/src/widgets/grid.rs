@@ -276,7 +276,8 @@ impl GridAndFilmstripWidget {
             let Some(g) = weak.upgrade() else {
                 return;
             };
-            if let Some(idx) = g.state.borrow().library.active_visible_index() {
+            let active_idx = g.state.borrow().library.active_visible_index();
+            if let Some(idx) = active_idx {
                 g.filmstrip_list_view
                     .scroll_to(idx, gtk4::ListScrollFlags::NONE, None);
                 g.scroll_filmstrip_to_index(idx);
@@ -288,7 +289,8 @@ impl GridAndFilmstripWidget {
                 let Some(g2) = weak2.upgrade() else {
                     return;
                 };
-                if let Some(idx) = g2.state.borrow().library.active_visible_index() {
+                let active_idx = g2.state.borrow().library.active_visible_index();
+                if let Some(idx) = active_idx {
                     g2.scroll_filmstrip_to_index(idx);
                 }
                 g2.reconcile_viewport_thumbnails(ViewMode::Detail, true);

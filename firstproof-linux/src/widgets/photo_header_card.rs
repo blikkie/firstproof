@@ -148,6 +148,15 @@ pub fn format_shutter_speed(shutter: Option<&str>) -> String {
     format!("{s}s")
 }
 
+/// Extracts the trailing filename component from a path string for clipboard actions.
+pub fn extract_filename(file_path: &str) -> String {
+    Path::new(file_path)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or(file_path)
+        .to_string()
+}
+
 /// Persistent header card displaying filename, format/focal badges, camera, and exposure triangle.
 pub struct PhotoHeaderCard {
     root: gtk4::Box,
@@ -212,6 +221,8 @@ impl PhotoHeaderCard {
         triangle.append(&sh_box);
         root.append(&triangle);
 
+        attach_header_context_menu(&root, &active_path);
+
         parent.append(&root);
         Rc::new(Self {
             root,
@@ -274,6 +285,93 @@ fn build_exif_badge(title: &str, left_align: bool) -> (gtk4::Box, gtk4::Label) {
     (box_ui, val)
 }
 
+fn attach_header_context_menu(root: &gtk4::Box, active_path: &Rc<RefCell<String>>) {
+    let pop = gtk4::Popover::new();
+    pop.set_has_arrow(false);
+    pop.set_parent(root);
+    let menu = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+    menu.set_margin_top(4);
+    menu.set_margin_bottom(4);
+    menu.set_margin_start(4);
+    menu.set_margin_end(4);
+
+    let add_item = |label: &str, handler: Box<dyn Fn(String)>| {
+        let btn = gtk4::Button::with_label(label);
+        btn.add_css_class("flat");
+        if let Some(lbl) = btn.child().and_downcast::<gtk4::Label>() {
+            lbl.set_xalign(0.0);
+        }
+        let ap_ref = Rc::clone(active_path);
+        let pop_w = pop.downgrade();
+        btn.connect_clicked(move |_| {
+            if let Some(p) = pop_w.upgrade() {
+                p.popdown();
+            }
+            let path = ap_ref.borrow().clone();
+            if !path.is_empty() {
+                handler(path);
+            }
+        });
+        menu.append(&btn);
+    };
+
+    add_item(
+        "Copy Filename",
+        Box::new(|path| {
+            if let Some(display) = gdk::Display::default() {
+                display.clipboard().set_text(&extract_filename(&path));
+            }
+        }),
+    );
+    add_item(
+        "Copy Full Path",
+        Box::new(|path| {
+            if let Some(display) = gdk::Display::default() {
+                display.clipboard().set_text(&path);
+            }
+        }),
+    );
+    add_item(
+        "Reveal in File Manager",
+        Box::new(|path| {
+            let file = gtk4::gio::File::for_path(&path);
+            let launcher = gtk4::FileLauncher::new(Some(&file));
+            launcher.open_containing_folder(
+                None::<&gtk4::Window>,
+                None::<&gtk4::gio::Cancellable>,
+                |res| {
+                    if let Err(err) = res {
+                        eprintln!("firstproof-linux: reveal in file manager failed: {err}");
+                    }
+                },
+            );
+        }),
+    );
+
+    pop.set_child(Some(&menu));
+    let rclick = gtk4::GestureClick::new();
+    rclick.set_button(3);
+    let ap_rc = Rc::clone(active_path);
+    let pop_rc = pop.downgrade();
+    rclick.connect_pressed(move |_g, _n, x, y| {
+        if ap_rc.borrow().is_empty() {
+            return;
+        }
+        if let Some(p) = pop_rc.upgrade() {
+            p.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+            p.popup();
+        }
+    });
+    root.add_controller(rclick);
+
+    let pop_d = pop.downgrade();
+    root.connect_destroy(move |_| {
+        if let Some(p) = pop_d.upgrade() {
+            p.unparent();
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -299,5 +397,12 @@ mod tests {
         assert_eq!(format_shutter_speed(Some("0.004")), "1/250s");
         assert_eq!(format_shutter_speed(Some("1/125")), "1/125s");
         assert_eq!(format_shutter_speed(Some("2.0")), "2s");
+    }
+
+    #[test]
+    fn extracts_filename_for_header_context_menu() {
+        assert_eq!(extract_filename("/photos/2026/IMG_0042.DNG"), "IMG_0042.DNG");
+        assert_eq!(extract_filename("bare_frame.raf"), "bare_frame.raf");
+        assert_eq!(extract_filename(""), "");
     }
 }

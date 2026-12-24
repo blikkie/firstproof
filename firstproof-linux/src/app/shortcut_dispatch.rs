@@ -1,14 +1,19 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use firstproof_app_core::GridDirection;
+use firstproof_app_core::{CatalogUndoOutcome, GridDirection};
 use firstproof_engine::EditSettings;
 use gtk4::glib;
 use gtk4::prelude::*;
 
 use super::actions::{
     apply_batch_rating, apply_batch_status, process_effects, prompt_open_folder,
-    prompt_open_photo, refresh_chrome, step_library_selection, switch_view_mode, UiHandles,
+    prompt_open_photo, refresh_chrome, report_status, step_library_selection, switch_view_mode,
+    UiHandles,
+};
+use crate::catalog::{
+    persist_batch_rating_db, persist_batch_status_db, spawn_batch_rating_xmp_writes,
+    spawn_batch_status_xmp_writes,
 };
 use crate::shortcuts::{
     classify_shortcut_with_focus, inspect_focus_context, is_text_input_focused, ShortcutAction,
@@ -142,8 +147,8 @@ pub(crate) fn handle_shortcut(
                 handles.original_toggle.set_active(true);
             }
         }
-        ShortcutAction::Undo if is_detail => apply_undo(handles, state),
-        ShortcutAction::Redo if is_detail => apply_redo(handles, state),
+        ShortcutAction::Undo => apply_undo(handles, state),
+        ShortcutAction::Redo => apply_redo(handles, state),
         ShortcutAction::ResetAllEdits if is_detail => reset_all_active_edits(handles, state),
         ShortcutAction::AutoTone if is_detail => handles.inspector.apply_auto_tone(),
         ShortcutAction::CopyEdits if is_detail => {
@@ -151,7 +156,8 @@ pub(crate) fn handle_shortcut(
             super::actions::report_status(handles, state, "Copied develop edits.");
         }
         ShortcutAction::PasteEdits if is_detail => {
-            if let Some(eff) = state.borrow_mut().session.paste_recipe(false) {
+            let eff = state.borrow_mut().session.paste_recipe(false);
+            if let Some(eff) = eff {
                 if !eff.is_empty() {
                     let thumb_path = process_effects(state, &eff);
                     handles.inspector.sync_from_current();
@@ -188,8 +194,6 @@ pub(crate) fn handle_shortcut(
         | ShortcutAction::RotateCcw
         | ShortcutAction::RotateCw
         | ShortcutAction::ToggleOriginal
-        | ShortcutAction::Undo
-        | ShortcutAction::Redo
         | ShortcutAction::ResetAllEdits
         | ShortcutAction::AutoTone
         | ShortcutAction::CopyEdits
@@ -309,25 +313,103 @@ fn rotate_active(delta: i32, handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
 }
 
 pub(crate) fn apply_undo(handles: &Rc<UiHandles>, state: &Rc<RefCell<DarkroomAppState>>) {
-    let effects = state.borrow_mut().session.undo().unwrap_or_default();
-    let thumb_path = process_effects(state, &effects);
-    handles.inspector.sync_from_current();
-    if let Some(p) = thumb_path {
-        handles.grid.refresh_tile_for_path(&p);
+    let run_darkroom = {
+        let st = state.borrow();
+        st.view_mode == ViewMode::Detail && st.session.can_undo()
+    };
+    if run_darkroom {
+        let effects = state.borrow_mut().session.undo().unwrap_or_default();
+        let thumb_path = process_effects(state, &effects);
+        handles.inspector.sync_from_current();
+        if let Some(p) = thumb_path {
+            handles.grid.refresh_tile_for_path(&p);
+        }
+        handles.viewport.queue_redraw();
+        refresh_chrome(handles, state);
+    } else {
+        let outcome = state.borrow_mut().library.undo_catalog();
+        if let Some(outcome) = outcome {
+            apply_catalog_undo_outcome(outcome, true, handles, state);
+        }
     }
-    handles.viewport.queue_redraw();
-    refresh_chrome(handles, state);
 }
 
 pub(crate) fn apply_redo(handles: &Rc<UiHandles>, state: &Rc<RefCell<DarkroomAppState>>) {
-    let effects = state.borrow_mut().session.redo().unwrap_or_default();
-    let thumb_path = process_effects(state, &effects);
-    handles.inspector.sync_from_current();
-    if let Some(p) = thumb_path {
-        handles.grid.refresh_tile_for_path(&p);
+    let run_darkroom = {
+        let st = state.borrow();
+        st.view_mode == ViewMode::Detail && st.session.can_redo()
+    };
+    if run_darkroom {
+        let effects = state.borrow_mut().session.redo().unwrap_or_default();
+        let thumb_path = process_effects(state, &effects);
+        handles.inspector.sync_from_current();
+        if let Some(p) = thumb_path {
+            handles.grid.refresh_tile_for_path(&p);
+        }
+        handles.viewport.queue_redraw();
+        refresh_chrome(handles, state);
+    } else {
+        let outcome = state.borrow_mut().library.redo_catalog();
+        if let Some(outcome) = outcome {
+            apply_catalog_undo_outcome(outcome, false, handles, state);
+        }
     }
-    handles.viewport.queue_redraw();
+}
+
+fn apply_catalog_undo_outcome(
+    outcome: CatalogUndoOutcome,
+    is_undo: bool,
+    handles: &Rc<UiHandles>,
+    state: &Rc<RefCell<DarkroomAppState>>,
+) {
+    let mut xmp_ratings: Vec<(String, i32)> = Vec::new();
+    let mut xmp_statuses: Vec<(String, String)> = Vec::new();
+    {
+        let mut st = state.borrow_mut();
+        for (path, rating) in outcome.rating_updates {
+            persist_batch_rating_db(st.db.as_ref(), std::slice::from_ref(&path), rating);
+            st.photo_cache.update_cached_metadata(&path, Some(rating), None, None);
+            if let Some(ref mut photo) = st.active_photo {
+                if photo.path.to_string_lossy() == path.as_str() {
+                    photo.rating = rating;
+                }
+            }
+            xmp_ratings.push((path, rating));
+        }
+        for (path, status) in outcome.status_updates {
+            let canonical = match status.as_str() {
+                "pick" | "Pick" => "Pick",
+                "reject" | "Reject" => "Reject",
+                _ => "None",
+            };
+            persist_batch_status_db(st.db.as_ref(), std::slice::from_ref(&path), canonical);
+            st.photo_cache.update_cached_metadata(&path, None, Some(canonical), None);
+            if let Some(ref mut photo) = st.active_photo {
+                if photo.path.to_string_lossy() == path.as_str() {
+                    photo.status = canonical.to_string();
+                }
+            }
+            xmp_statuses.push((path, canonical.to_string()));
+        }
+        if st.view_mode == ViewMode::Grid
+            && st.library.active_path() != Some(outcome.primary_path.as_str())
+            && st.library.visible_paths().contains(&outcome.primary_path)
+        {
+            st.library.select_single(&outcome.primary_path);
+        }
+    }
+    for (path, rating) in xmp_ratings {
+        spawn_batch_rating_xmp_writes(vec![path], rating);
+    }
+    for (path, status) in xmp_statuses {
+        spawn_batch_status_xmp_writes(vec![path], status);
+    }
+    handles.grid.sync_from_library();
+    handles.sidebar.refresh();
+    handles.culling_inspector.refresh_forced();
     refresh_chrome(handles, state);
+    let verb = if is_undo { "Undid" } else { "Redid" };
+    report_status(handles, state, &format!("{verb} {}.", outcome.title));
 }
 
 fn reset_all_active_edits(handles: &Rc<UiHandles>, state: &Rc<RefCell<DarkroomAppState>>) {

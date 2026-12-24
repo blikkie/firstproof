@@ -595,10 +595,10 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
             String::new()
         };
         (
-            st.session.can_undo(),
-            st.session.can_redo(),
-            st.session.undo_title(),
-            st.session.redo_title(),
+            (st.view_mode == ViewMode::Detail && st.session.can_undo()) || st.library.can_undo_catalog(),
+            (st.view_mode == ViewMode::Detail && st.session.can_redo()) || st.library.can_redo_catalog(),
+            (st.view_mode == ViewMode::Detail).then(|| st.session.undo_title()).flatten().or_else(|| st.library.catalog_undo_title()),
+            (st.view_mode == ViewMode::Detail).then(|| st.session.redo_title()).flatten().or_else(|| st.library.catalog_redo_title()),
             st.library.visible_paths().len(),
             st.library.is_bulk_selection_mode(),
             st.library.selected_paths().len(),

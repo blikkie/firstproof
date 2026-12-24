@@ -311,6 +311,7 @@ fn apply_indexed_catalog(
             st.thumbnails.clear();
             st.photo_cache.clear();
             st.iptc_overrides.clear();
+            st.library.clear_catalog_undo();
             st.library.set_scope(LibraryScope::AllPhotos);
         }
         st.db = cat.db;
