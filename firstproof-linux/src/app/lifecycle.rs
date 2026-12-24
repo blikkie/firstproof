@@ -263,6 +263,9 @@ pub(crate) fn wire_window_lifecycle(
         if let Some(h) = hw_close.upgrade() {
             h.metadata_sidebar.flush_pending_save();
         }
+        if !firstproof_core::persist_queue::flush_persist_queue(std::time::Duration::from_secs(2)) {
+            eprintln!("firstproof-linux: background persistence queue did not flush before exit");
+        }
         let maximized = win.is_maximized();
         let fullscreen = win.is_fullscreen();
         let (w, h) = if !maximized && !fullscreen && win.width() >= 640 && win.height() >= 480 {

@@ -15,7 +15,10 @@ pub mod gainmap;
 pub mod synthetic;
 pub mod checksum;
 pub mod dng;
+pub mod persist_queue;
 pub mod proof;
+pub mod sidecar_io;
+pub mod thumbnail;
 
 pub use proof::{IccProfileRecord, ProofIntent};
 pub use lut::LutRecord;
