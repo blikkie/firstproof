@@ -627,10 +627,7 @@ impl LibrarySession {
                         return false;
                     }
                 }
-                if !search.is_empty() && !matches_search(item, &search) {
-                    return false;
-                }
-                true
+                search.is_empty() || matches_search(item, &search)
             })
             .collect();
 

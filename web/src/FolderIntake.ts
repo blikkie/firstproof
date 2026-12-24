@@ -2,18 +2,18 @@ interface FileSystemHandlePermissionDescriptor {
   mode?: 'read' | 'readwrite';
 }
 
-export interface FileSystemDirectoryHandleExtended
-  extends FileSystemDirectoryHandle {
+export type FileSystemDirectoryHandleExtended = Omit<
+  FileSystemDirectoryHandle,
+  'values'
+> & {
   queryPermission?(
     descriptor?: FileSystemHandlePermissionDescriptor,
   ): Promise<PermissionState>;
   requestPermission?(
     descriptor?: FileSystemHandlePermissionDescriptor,
   ): Promise<PermissionState>;
-  values(): AsyncIterableIterator<
-    FileSystemFileHandle | FileSystemDirectoryHandle
-  >;
-}
+  values(): AsyncIterable<FileSystemFileHandle | FileSystemDirectoryHandle>;
+};
 
 export interface PhotoFileEntry {
   name: string;

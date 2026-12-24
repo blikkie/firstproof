@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
 Atomic multi-ecosystem version bumper for First Proof.
-Synchronizes Rust (Cargo), Apple (Info.plist), Web (package.json, index.html),
-Makefile, and README.md.
+Synchronizes Rust (Cargo), Apple (Info.plist), Linux (photo.firstproof.App.metainfo.xml),
+Web (package.json, index.html), Makefile, and README.md.
 """
 
+from datetime import date
 import sys
 import re
 from pathlib import Path
@@ -45,6 +46,28 @@ def update_file(path: Path, transform_fn):
         print(f"  ✓ Updated {path.relative_to(ROOT_DIR)}")
     else:
         print(f"  - No changes in {path.relative_to(ROOT_DIR)}")
+
+def transform_web_index_html(txt: str, current: str, next_version: str) -> str:
+    res = txt.replace(f"v{current}", f"v{next_version}")
+    res = res.replace(f"Version {current}", f"Version {next_version}")
+    res = res.replace(f"/{current}/", f"/{next_version}/")
+    res = res.replace(f"-{current}-", f"-{next_version}-")
+    for expected in (
+        f"FirstProof-{next_version}-macos-arm64.dmg",
+        f"FirstProof-{next_version}-linux-x86_64.flatpak",
+    ):
+        if expected not in res:
+            raise ValueError(f"Expected release artifact '{expected}' not found in web/index.html after bump")
+    return res
+
+
+def transform_metainfo_xml(txt: str, current: str, next_version: str, release_date: str) -> str:
+    pattern = rf'(<release\s+version="){re.escape(current)}("\s+date=")[^"]+(")'
+    updated, count = re.subn(pattern, rf'\g<1>{next_version}\g<2>{release_date}\g<3>', txt, count=1)
+    if count == 0:
+        raise ValueError(f"Could not find <release version=\"{current}\" date=\"...\"> in metainfo.xml")
+    return updated
+
 
 def bump_all(next_version: str):
     current = get_current_version()
@@ -117,16 +140,14 @@ def bump_all(next_version: str):
 
     # 6. web/index.html
     web_html = ROOT_DIR / "web" / "index.html"
-    def web_html_fn(txt):
-        # Replace occurrences of current version in index.html
-        res = txt.replace(f"v{current}", f"v{next_version}")
-        res = res.replace(f"Version {current}", f"Version {next_version}")
-        res = res.replace(f"/{current}/", f"/{next_version}/")
-        res = res.replace(f"-{current}-", f"-{next_version}-")
-        return res
-    update_file(web_html, web_html_fn)
+    update_file(web_html, lambda txt: transform_web_index_html(txt, current, next_version))
 
-    # 7. README.md
+    # 7. Linux AppStream metainfo.xml
+    metainfo_path = ROOT_DIR / "firstproof-linux" / "data" / "photo.firstproof.App.metainfo.xml"
+    today = date.today().isoformat()
+    update_file(metainfo_path, lambda txt: transform_metainfo_xml(txt, current, next_version, today))
+
+    # 8. README.md
     readme_path = ROOT_DIR / "README.md"
     def readme_fn(txt):
         return txt.replace(f"-{current}-", f"-{next_version}-")

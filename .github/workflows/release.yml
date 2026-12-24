@@ -79,8 +79,48 @@ jobs:
             dist/firstproof-cli-linux-x86_64.tar.gz
             dist/SHA256SUMS_linux.txt
 
+  build-linux-flatpak:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Flatpak & Builder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y flathub \
+            org.gnome.Platform//48 \
+            org.gnome.Sdk//48 \
+            org.freedesktop.Sdk.Extension.rust-stable//24.08
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Vendor Cargo Dependencies for Offline Flatpak Build
+        run: |
+          printf '\n' >> .cargo/config.toml
+          cargo vendor --locked vendor >> .cargo/config.toml
+
+      - name: Build Linux Flatpak Bundle
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          flatpak-builder --user --force-clean --repo=flatpak-repo build-dir firstproof-linux/packaging/flatpak/photo.firstproof.App.json
+          mkdir -p dist
+          flatpak build-bundle flatpak-repo "dist/FirstProof-${VERSION}-linux-x86_64.flatpak" photo.firstproof.App --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
+          (cd dist && shasum -a 256 "FirstProof-${VERSION}-linux-x86_64.flatpak" > SHA256SUMS_linux_flatpak.txt)
+
+      - name: Upload Linux Flatpak Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-flatpak-release-artifacts
+          path: |
+            dist/FirstProof-*-linux-x86_64.flatpak
+            dist/SHA256SUMS_linux_flatpak.txt
+
   publish-release:
-    needs: [build-macos, build-linux]
+    needs: [build-macos, build-linux, build-linux-flatpak]
     runs-on: ubuntu-latest
     steps:
       - name: Download all release artifacts

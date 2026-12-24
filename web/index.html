@@ -4,14 +4,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>First Proof: RAW Darkroom for macOS, WebAssembly, and CLI</title>
+  <title>First Proof: RAW Darkroom for macOS, Linux, WebAssembly, and CLI</title>
   <meta name="description"
-    content="Local-first RAW darkroom grounded in optics and film chemistry, with natural highlight roll-off, 11 film emulsions, and bundled lens calibration on macOS, WebAssembly, and CLI." />
+    content="Local-first RAW darkroom grounded in optics and film chemistry, with natural highlight roll-off, 11 film emulsions, and bundled lens calibration on macOS, Linux, WebAssembly, and CLI." />
 
   <!-- Open Graph / Social Previews (Slack, Discord, iMessage, Twitter) -->
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://firstproof.photo/" />
-  <meta property="og:title" content="First Proof: RAW Darkroom for macOS, WebAssembly, and CLI" />
+  <meta property="og:title" content="First Proof: RAW Darkroom for macOS, Linux, WebAssembly, and CLI" />
   <meta property="og:description"
     content="RAW development grounded in optics and film chemistry. Natural color out of the box, full darkroom control when you want it, 100% local." />
   <meta property="og:image" content="https://firstproof.photo/assets/comparison_firstproof.jpg" />
@@ -19,7 +19,7 @@
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:url" content="https://firstproof.photo/" />
-  <meta name="twitter:title" content="First Proof: RAW Darkroom for macOS, WebAssembly, and CLI" />
+  <meta name="twitter:title" content="First Proof: RAW Darkroom for macOS, Linux, WebAssembly, and CLI" />
   <meta name="twitter:description"
     content="RAW development grounded in optics and film chemistry. Natural color out of the box, full darkroom control when you want it, 100% local." />
   <meta name="twitter:image" content="https://firstproof.photo/assets/comparison_firstproof.jpg" />
@@ -301,7 +301,7 @@
         <!-- Hero -->
         <section class="editorial-hero">
           <div class="hero-eyebrow">
-            Version 0.10.0 · macOS · WebAssembly · CLI
+            Version 0.10.0 · macOS · Linux · WebAssembly · CLI
           </div>
           <h2 class="hero-headline">RAW development grounded in optics and film chemistry.</h2>
           <p class="hero-lead">
@@ -335,7 +335,7 @@
                 <polyline points="7 10 12 15 17 10" />
                 <line x1="12" y1="15" x2="12" y2="3" />
               </svg>
-              Download for macOS
+              Download Desktop App
             </a>
           </div>
           <div class="hero-spec-strip" aria-label="Core specifications">
@@ -356,12 +356,12 @@
         <!-- Photographic Integrity Stance -->
         <aside class="editorial-stance" aria-label="Zero AI stance">
           <div class="editorial-stance-head">
-            <span class="editorial-stance-eyebrow">Our Stance</span>
+            <span class="editorial-stance-eyebrow">My Stance</span>
             <h3 class="editorial-stance-title">No AI in the darkroom.</h3>
           </div>
           <p class="editorial-stance-body">
             You will not find generative fill, sky replacements, neural denoise, or AI masking anywhere in First Proof.
-            We believe AI has no place in the creative process of photography. There is a place for retouching tools
+            I believe AI has no place in the creative process of photography. There is a place for retouching tools
             when you need to paint out a stray trashcan; this simply is not that tool. Every slider here maps directly
             to optics, sensor math, or chemical darkroom behavior, so every pixel you export came through your lens.
           </p>
@@ -465,7 +465,7 @@
               <div class="comparison-readout-item">
                 <h4 class="note-title">Filmic highlight roll-off</h4>
                 <p class="note-body">
-                  Instead of clipping bright colors into harsh neon, our opinionated AgX-based tone mapper gently
+                  Instead of clipping bright colors into harsh neon, First Proof's opinionated AgX-based tone mapper gently
                   desaturates highlights toward white like physical film, so the vermilion torii gate and blossoms keep
                   their form.
                 </p>
@@ -707,13 +707,13 @@
         <section id="downloads" class="editorial-section">
           <div class="editorial-section-header">
             <span class="editorial-section-eyebrow">Downloads</span>
-            <h3 class="editorial-section-title">macOS Native, Command Line, or In-Browser.</h3>
+            <h3 class="editorial-section-title">macOS, Linux, Command Line, or In-Browser.</h3>
             <p class="editorial-section-subtitle">
-              All three run offline, read the same <code>.xmp</code> sidecars, and execute the same color pipeline.
+              All four run offline, read the same <code>.xmp</code> sidecars, and execute the same color pipeline.
             </p>
           </div>
 
-          <div class="downloads-grid downloads-grid-3">
+          <div class="downloads-grid downloads-grid-4">
             <!-- macOS Desktop App -->
             <div class="download-card">
               <div class="download-card-header">
@@ -790,6 +790,83 @@
                     </p>
                     <div class="install-cli-snippet">
                       <code>xattr -cr /Applications/FirstProof.app</code>
+                    </div>
+                  </div>
+                </details>
+              </div>
+            </div>
+
+            <!-- Linux Desktop App -->
+            <div class="download-card">
+              <div class="download-card-header">
+                <div class="download-icon-group">
+                  <div class="download-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <rect width="18" height="14" x="3" y="3" rx="2" />
+                      <line x1="8" y1="21" x2="16" y2="21" />
+                      <line x1="12" y1="17" x2="12" y2="21" />
+                    </svg>
+                  </div>
+                  <div class="download-title-group">
+                    <h4 class="download-title">First Proof for Linux</h4>
+                    <span class="download-version">Version 0.10.0 · Flatpak Bundle</span>
+                  </div>
+                </div>
+                <span class="download-badge">x86_64 · GTK 4</span>
+              </div>
+              <p class="download-desc">
+                Native GTK 4 &amp; libadwaita darkroom with OpenGL/EGL shaders, portable SQLite catalogs, and direct PDF/CUPS printing.
+              </p>
+              <ul class="download-features">
+                <li>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  2×2 Bayer burst culling &amp; virtualized contact sheet grid
+                </li>
+                <li>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  16-bit RCD demosaicing &amp; LittleCMS ICC soft proofing
+                </li>
+                <li>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  Bundled Lensfun calibration &amp; <code>.xmp</code> sidecar sync
+                </li>
+              </ul>
+              <div class="download-card-footer">
+                <a href="https://github.com/blikkie/firstproof/releases/download/v0.10.0/FirstProof-0.10.0-linux-x86_64.flatpak"
+                  class="btn btn-primary full-width download-cta-link">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                  Download Linux Flatpak
+                </a>
+                <details class="download-install-note">
+                  <summary class="install-note-summary">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      aria-hidden="true">
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="12" y1="8" x2="12" y2="12" />
+                      <line x1="12" y1="16" x2="12.01" y2="16" />
+                    </svg>
+                    <span>Install instructions (Flatpak bundle)</span>
+                  </summary>
+                  <div class="install-note-body">
+                    <p>
+                      Install the downloaded bundle with Flatpak. Missing runtimes (<code>org.gnome.Platform 48</code>) are resolved automatically from Flathub:
+                    </p>
+                    <div class="install-cli-snippet">
+                      <code>flatpak install --user FirstProof-0.10.0-linux-x86_64.flatpak</code>
                     </div>
                   </div>
                 </details>
@@ -1319,7 +1396,7 @@ firstproof-cli inspect frame.cr2</code></pre>
                 </div>
                 <p class="hint-text">
                   Your current browser does not support direct folder write access. For automatic, non-destructive
-                  <strong>.xmp sidecar persistence</strong> directly into your shoot folder on disk, we recommend
+                  <strong>.xmp sidecar persistence</strong> directly into your shoot folder on disk, I recommend
                   opening First Proof in <strong>Google Chrome</strong>, <strong>Microsoft Edge</strong>, or another
                   Chromium-based browser.
                 </p>
