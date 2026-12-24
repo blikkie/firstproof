@@ -61,6 +61,18 @@ struct CanvasToolbarView: View {
                                 .fontWeight(.semibold)
                         }
                     }
+
+                    if viewModel.statusFilter == "pick" {
+                        Text("› Picks")
+                            .font(.caption)
+                            .fontWeight(.semibold)
+                            .foregroundColor(.green)
+                    } else if viewModel.statusFilter == "reject" {
+                        Text("› Rejects")
+                            .font(.caption)
+                            .fontWeight(.semibold)
+                            .foregroundColor(.red)
+                    }
                     
                     if viewModel.selectedPhotoPaths.count > 1 {
                         Text("(\(viewModel.filteredPhotos.count) • \(viewModel.selectedPhotoPaths.count) Selected)")
@@ -214,6 +226,36 @@ struct CanvasToolbarView: View {
                     .help(viewModel.hideDerivativeClones 
                         ? "Originals Only: Showing authentic original captures (excludes export copies like _edited.jpg, -1.dng). Click to show all files." 
                         : "Showing all files including export copies. Click to show Originals Only.")
+
+                    if viewModel.isInRejectsFilter {
+                        let rejectCount = viewModel.selectedRejectsForTrash.count
+                        Button {
+                            viewModel.promptTrashSelectedRejects()
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 11, weight: .semibold))
+                                Text(rejectCount > 0 ? "Move \(rejectCount) to Trash" : "Move to Trash")
+                                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(
+                                Capsule()
+                                    .fill(rejectCount > 0 ? Color.red.opacity(0.20) : Color.secondary.opacity(0.10))
+                            )
+                            .overlay(
+                                Capsule()
+                                    .stroke(rejectCount > 0 ? Color.red.opacity(0.45) : Color.clear, lineWidth: 1)
+                            )
+                            .foregroundColor(rejectCount > 0 ? .red : .secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(rejectCount == 0)
+                        .help(rejectCount > 0
+                            ? "Move \(rejectCount) selected rejected \(rejectCount == 1 ? "photo" : "photos") and companion .xmp sidecars to macOS Trash"
+                            : "Select rejected photos to move to Trash")
+                    }
                 }
                 
                 if viewModel.canvasMode == .detail {

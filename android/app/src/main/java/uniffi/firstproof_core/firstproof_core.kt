@@ -32,6 +32,7 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import uniffi.firstproof_engine.AdjustmentDescriptor
+import uniffi.firstproof_engine.AdjustmentId
 import uniffi.firstproof_engine.AlbumRecord
 import uniffi.firstproof_engine.AllCurvesLutRecord
 import uniffi.firstproof_engine.CameraCountRecord
@@ -47,6 +48,7 @@ import uniffi.firstproof_engine.ExifOrientationRecord
 import uniffi.firstproof_engine.ExportColorSpace
 import uniffi.firstproof_engine.ExportRenderingIntent
 import uniffi.firstproof_engine.FfiConverterTypeAdjustmentDescriptor
+import uniffi.firstproof_engine.FfiConverterTypeAdjustmentId
 import uniffi.firstproof_engine.FfiConverterTypeAlbumRecord
 import uniffi.firstproof_engine.FfiConverterTypeAllCurvesLutRecord
 import uniffi.firstproof_engine.FfiConverterTypeCameraCountRecord
@@ -61,23 +63,28 @@ import uniffi.firstproof_engine.FfiConverterTypeEvHistogramRecord
 import uniffi.firstproof_engine.FfiConverterTypeExifOrientationRecord
 import uniffi.firstproof_engine.FfiConverterTypeExportColorSpace
 import uniffi.firstproof_engine.FfiConverterTypeExportRenderingIntent
+import uniffi.firstproof_engine.FfiConverterTypeLensCorrectionCoefficients
 import uniffi.firstproof_engine.FfiConverterTypePrintMediaMode
 import uniffi.firstproof_engine.FfiConverterTypeRemjetBackingMode
 import uniffi.firstproof_engine.FfiConverterTypeRenderTier
+import uniffi.firstproof_engine.FfiConverterTypeSliderSpec
 import uniffi.firstproof_engine.FfiConverterTypeSmartAlbumQuery
 import uniffi.firstproof_engine.FfiConverterTypeSmartAlbumRecord
 import uniffi.firstproof_engine.FfiConverterTypeToneCurvesRecord
 import uniffi.firstproof_engine.FfiConverterTypeWhiteBalancePreset
 import uniffi.firstproof_engine.FfiConverterTypeWhiteBalanceResult
+import uniffi.firstproof_engine.LensCorrectionCoefficients
 import uniffi.firstproof_engine.PrintMediaMode
 import uniffi.firstproof_engine.RemjetBackingMode
 import uniffi.firstproof_engine.RenderTier
+import uniffi.firstproof_engine.SliderSpec
 import uniffi.firstproof_engine.SmartAlbumQuery
 import uniffi.firstproof_engine.SmartAlbumRecord
 import uniffi.firstproof_engine.ToneCurvesRecord
 import uniffi.firstproof_engine.WhiteBalancePreset
 import uniffi.firstproof_engine.WhiteBalanceResult
 import uniffi.firstproof_engine.RustBuffer as RustBufferAdjustmentDescriptor
+import uniffi.firstproof_engine.RustBuffer as RustBufferAdjustmentId
 import uniffi.firstproof_engine.RustBuffer as RustBufferAlbumRecord
 import uniffi.firstproof_engine.RustBuffer as RustBufferAllCurvesLutRecord
 import uniffi.firstproof_engine.RustBuffer as RustBufferCameraCountRecord
@@ -92,9 +99,11 @@ import uniffi.firstproof_engine.RustBuffer as RustBufferEvHistogramRecord
 import uniffi.firstproof_engine.RustBuffer as RustBufferExifOrientationRecord
 import uniffi.firstproof_engine.RustBuffer as RustBufferExportColorSpace
 import uniffi.firstproof_engine.RustBuffer as RustBufferExportRenderingIntent
+import uniffi.firstproof_engine.RustBuffer as RustBufferLensCorrectionCoefficients
 import uniffi.firstproof_engine.RustBuffer as RustBufferPrintMediaMode
 import uniffi.firstproof_engine.RustBuffer as RustBufferRemjetBackingMode
 import uniffi.firstproof_engine.RustBuffer as RustBufferRenderTier
+import uniffi.firstproof_engine.RustBuffer as RustBufferSliderSpec
 import uniffi.firstproof_engine.RustBuffer as RustBufferSmartAlbumQuery
 import uniffi.firstproof_engine.RustBuffer as RustBufferSmartAlbumRecord
 import uniffi.firstproof_engine.RustBuffer as RustBufferToneCurvesRecord
@@ -876,6 +885,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_func_get_all_adjustments(
     ): Int
+    external fun uniffi_firstproof_core_checksum_func_get_all_slider_specs(
+    ): Int
     external fun uniffi_firstproof_core_checksum_func_get_as_shot_white_balance(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_get_emulsion_display_name(
@@ -884,9 +895,19 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_func_get_print_media_display_name(
     ): Int
+    external fun uniffi_firstproof_core_checksum_func_get_slider_spec(
+    ): Int
     external fun uniffi_firstproof_core_checksum_func_get_white_balance_preset_values(
     ): Int
+    external fun uniffi_firstproof_core_checksum_func_pack_edit_uniforms_bytes(
+    ): Int
     external fun uniffi_firstproof_core_checksum_func_set_active_histogram_raw_buffer(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_slider_format_value(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_slider_norm_to_value(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_slider_value_to_norm(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_extract_metadata(
     ): Int
@@ -943,6 +964,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_firstproof_core_checksum_func_export_portable_package(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_import_to_library(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_prune_catalog_paths(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_resolve_catalog_path(
     ): Int
@@ -1204,6 +1227,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_get_all_adjustments(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_get_all_slider_specs(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_get_as_shot_white_balance(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_get_emulsion_display_name(`stock`: RustBufferEmulsionArchetype.ByValue,`remjet`: RustBufferRemjetBackingMode.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1212,10 +1237,20 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_get_print_media_display_name(`media`: RustBufferPrintMediaMode.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_get_slider_spec(`id`: RustBufferAdjustmentId.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferSliderSpec.ByValue
     external fun uniffi_firstproof_core_fn_func_get_white_balance_preset_values(`preset`: RustBufferWhiteBalancePreset.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_pack_edit_uniforms_bytes(`edits`: RustBufferEditSettings.ByValue,`params`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_set_active_histogram_raw_buffer(`width`: Int,`height`: Int,`data`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_firstproof_core_fn_func_slider_format_value(`id`: RustBufferAdjustmentId.ByValue,`value`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_slider_norm_to_value(`id`: RustBufferAdjustmentId.ByValue,`norm`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    ): Double
+    external fun uniffi_firstproof_core_fn_func_slider_value_to_norm(`id`: RustBufferAdjustmentId.ByValue,`value`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    ): Double
     external fun uniffi_firstproof_core_fn_func_extract_metadata(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_extract_preview(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1272,6 +1307,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_import_to_library(`sourcePathsOrFolders`: RustBuffer.ByValue,`destinationFolder`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,`progress`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_prune_catalog_paths(`folderPath`: RustBuffer.ByValue,`filePaths`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
     external fun uniffi_firstproof_core_fn_func_resolve_catalog_path(`folderPath`: RustBuffer.ByValue,`portable`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_firstproof_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1492,6 +1529,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_firstproof_core_checksum_func_get_all_adjustments() and 0xFFFF) != 4646) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_firstproof_core_checksum_func_get_all_slider_specs() and 0xFFFF) != 49262) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_firstproof_core_checksum_func_get_as_shot_white_balance() and 0xFFFF) != 44318) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1504,10 +1544,25 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_firstproof_core_checksum_func_get_print_media_display_name() and 0xFFFF) != 6266) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_firstproof_core_checksum_func_get_slider_spec() and 0xFFFF) != 27387) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_firstproof_core_checksum_func_get_white_balance_preset_values() and 0xFFFF) != 30894) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_firstproof_core_checksum_func_pack_edit_uniforms_bytes() and 0xFFFF) != 22220) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_firstproof_core_checksum_func_set_active_histogram_raw_buffer() and 0xFFFF) != 28798) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_slider_format_value() and 0xFFFF) != 42868) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_slider_norm_to_value() and 0xFFFF) != 6401) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_slider_value_to_norm() and 0xFFFF) != 44621) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_extract_metadata() and 0xFFFF) != 2717) {
@@ -1592,6 +1647,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_import_to_library() and 0xFFFF) != 44505) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_prune_catalog_paths() and 0xFFFF) != 12544) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_resolve_catalog_path() and 0xFFFF) != 40786) {
@@ -3698,6 +3756,8 @@ data class ExportPackageReport (
     var `destinationCatalogPath`: kotlin.String
     , 
     var `errorMessages`: List<kotlin.String>
+    , 
+    var `transferredPhotos`: List<TransferredPhotoRecord>
     
 ){
     
@@ -3719,6 +3779,7 @@ public object FfiConverterTypeExportPackageReport: FfiConverterRustBuffer<Export
             FfiConverterUInt.read(buf),
             FfiConverterString.read(buf),
             FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceTypeTransferredPhotoRecord.read(buf),
         )
     }
 
@@ -3727,7 +3788,8 @@ public object FfiConverterTypeExportPackageReport: FfiConverterRustBuffer<Export
             FfiConverterUInt.allocationSize(value.`exportedCount`) +
             FfiConverterUInt.allocationSize(value.`errorCount`) +
             FfiConverterString.allocationSize(value.`destinationCatalogPath`) +
-            FfiConverterSequenceString.allocationSize(value.`errorMessages`)
+            FfiConverterSequenceString.allocationSize(value.`errorMessages`) +
+            FfiConverterSequenceTypeTransferredPhotoRecord.allocationSize(value.`transferredPhotos`)
     )
 
     override fun write(value: ExportPackageReport, buf: ByteBuffer) {
@@ -3736,6 +3798,7 @@ public object FfiConverterTypeExportPackageReport: FfiConverterRustBuffer<Export
             FfiConverterUInt.write(value.`errorCount`, buf)
             FfiConverterString.write(value.`destinationCatalogPath`, buf)
             FfiConverterSequenceString.write(value.`errorMessages`, buf)
+            FfiConverterSequenceTypeTransferredPhotoRecord.write(value.`transferredPhotos`, buf)
     }
 }
 
@@ -4037,6 +4100,8 @@ data class ImportOptionsRecord (
     var `subfolderName`: kotlin.String?
     , 
     var `convertToDng`: kotlin.Boolean
+    , 
+    var `consolidateDuplicates`: kotlin.Boolean
     
 ){
     
@@ -4060,6 +4125,7 @@ public object FfiConverterTypeImportOptionsRecord: FfiConverterRustBuffer<Import
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -4070,7 +4136,8 @@ public object FfiConverterTypeImportOptionsRecord: FfiConverterRustBuffer<Import
             FfiConverterBoolean.allocationSize(value.`skipDuplicates`) +
             FfiConverterBoolean.allocationSize(value.`verifyChecksum`) +
             FfiConverterOptionalString.allocationSize(value.`subfolderName`) +
-            FfiConverterBoolean.allocationSize(value.`convertToDng`)
+            FfiConverterBoolean.allocationSize(value.`convertToDng`) +
+            FfiConverterBoolean.allocationSize(value.`consolidateDuplicates`)
     )
 
     override fun write(value: ImportOptionsRecord, buf: ByteBuffer) {
@@ -4081,6 +4148,7 @@ public object FfiConverterTypeImportOptionsRecord: FfiConverterRustBuffer<Import
             FfiConverterBoolean.write(value.`verifyChecksum`, buf)
             FfiConverterOptionalString.write(value.`subfolderName`, buf)
             FfiConverterBoolean.write(value.`convertToDng`, buf)
+            FfiConverterBoolean.write(value.`consolidateDuplicates`, buf)
     }
 }
 
@@ -4106,6 +4174,14 @@ data class ImportReportRecord (
     var `errorMessages`: List<kotlin.String>
     , 
     var `dngConvertedCount`: kotlin.UInt
+    , 
+    var `reclaimedDuplicateCount`: kotlin.UInt
+    , 
+    var `reclaimedDuplicateBytes`: kotlin.ULong
+    , 
+    var `verifiedDuplicateTargets`: List<VerifiedDuplicateTarget>
+    , 
+    var `transferredPhotos`: List<TransferredPhotoRecord>
     
 ){
     
@@ -4132,6 +4208,10 @@ public object FfiConverterTypeImportReportRecord: FfiConverterRustBuffer<ImportR
             FfiConverterString.read(buf),
             FfiConverterSequenceString.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterSequenceTypeVerifiedDuplicateTarget.read(buf),
+            FfiConverterSequenceTypeTransferredPhotoRecord.read(buf),
         )
     }
 
@@ -4145,7 +4225,11 @@ public object FfiConverterTypeImportReportRecord: FfiConverterRustBuffer<ImportR
             FfiConverterUInt.allocationSize(value.`errorCount`) +
             FfiConverterString.allocationSize(value.`destinationCatalogPath`) +
             FfiConverterSequenceString.allocationSize(value.`errorMessages`) +
-            FfiConverterUInt.allocationSize(value.`dngConvertedCount`)
+            FfiConverterUInt.allocationSize(value.`dngConvertedCount`) +
+            FfiConverterUInt.allocationSize(value.`reclaimedDuplicateCount`) +
+            FfiConverterULong.allocationSize(value.`reclaimedDuplicateBytes`) +
+            FfiConverterSequenceTypeVerifiedDuplicateTarget.allocationSize(value.`verifiedDuplicateTargets`) +
+            FfiConverterSequenceTypeTransferredPhotoRecord.allocationSize(value.`transferredPhotos`)
     )
 
     override fun write(value: ImportReportRecord, buf: ByteBuffer) {
@@ -4159,6 +4243,10 @@ public object FfiConverterTypeImportReportRecord: FfiConverterRustBuffer<ImportR
             FfiConverterString.write(value.`destinationCatalogPath`, buf)
             FfiConverterSequenceString.write(value.`errorMessages`, buf)
             FfiConverterUInt.write(value.`dngConvertedCount`, buf)
+            FfiConverterUInt.write(value.`reclaimedDuplicateCount`, buf)
+            FfiConverterULong.write(value.`reclaimedDuplicateBytes`, buf)
+            FfiConverterSequenceTypeVerifiedDuplicateTarget.write(value.`verifiedDuplicateTargets`, buf)
+            FfiConverterSequenceTypeTransferredPhotoRecord.write(value.`transferredPhotos`, buf)
     }
 }
 
@@ -4597,6 +4685,215 @@ public object FfiConverterTypeTakeoutMetadataRecord: FfiConverterRustBuffer<Take
             FfiConverterOptionalDouble.write(value.`longitude`, buf)
             FfiConverterOptionalDouble.write(value.`altitude`, buf)
             FfiConverterOptionalLong.write(value.`takenTime`, buf)
+    }
+}
+
+
+
+data class TransferredPhotoRecord (
+    var `sourcePath`: kotlin.String
+    , 
+    var `destPath`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTransferredPhotoRecord: FfiConverterRustBuffer<TransferredPhotoRecord> {
+    override fun read(buf: ByteBuffer): TransferredPhotoRecord {
+        return TransferredPhotoRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TransferredPhotoRecord) = (
+            FfiConverterString.allocationSize(value.`sourcePath`) +
+            FfiConverterString.allocationSize(value.`destPath`)
+    )
+
+    override fun write(value: TransferredPhotoRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`sourcePath`, buf)
+            FfiConverterString.write(value.`destPath`, buf)
+    }
+}
+
+
+
+data class UniformPackParamsRecord (
+    var `imageAspect`: kotlin.Float
+    , 
+    var `isLinearRaw`: kotlin.Boolean
+    , 
+    var `isOriginal`: kotlin.Boolean
+    , 
+    var `isCropToolActive`: kotlin.Boolean
+    , 
+    var `isIntermediate`: kotlin.Boolean
+    , 
+    var `lensCoefficients`: LensCorrectionCoefficients?
+    , 
+    var `lutSize`: kotlin.Float
+    , 
+    var `baselineSharpness`: kotlin.Float
+    , 
+    var `edrHeadroom`: kotlin.Float
+    , 
+    var `edrEnabled`: kotlin.Boolean
+    , 
+    var `hasGainMap`: kotlin.Boolean
+    , 
+    var `gainMapMin`: kotlin.Float
+    , 
+    var `gainMapMax`: kotlin.Float
+    , 
+    var `gainMapGamma`: kotlin.Float
+    , 
+    var `gainMapCapacityMax`: kotlin.Float
+    , 
+    var `asShotTemperature`: kotlin.Float
+    , 
+    var `asShotTint`: kotlin.Float
+    , 
+    var `clippingOverlayActive`: kotlin.Boolean
+    , 
+    var `softProofEnabled`: kotlin.Boolean
+    , 
+    var `gamutWarningEnabled`: kotlin.Boolean
+    , 
+    var `proofIntent`: ProofIntent
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeUniformPackParamsRecord: FfiConverterRustBuffer<UniformPackParamsRecord> {
+    override fun read(buf: ByteBuffer): UniformPackParamsRecord {
+        return UniformPackParamsRecord(
+            FfiConverterFloat.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalTypeLensCorrectionCoefficients.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterTypeProofIntent.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: UniformPackParamsRecord) = (
+            FfiConverterFloat.allocationSize(value.`imageAspect`) +
+            FfiConverterBoolean.allocationSize(value.`isLinearRaw`) +
+            FfiConverterBoolean.allocationSize(value.`isOriginal`) +
+            FfiConverterBoolean.allocationSize(value.`isCropToolActive`) +
+            FfiConverterBoolean.allocationSize(value.`isIntermediate`) +
+            FfiConverterOptionalTypeLensCorrectionCoefficients.allocationSize(value.`lensCoefficients`) +
+            FfiConverterFloat.allocationSize(value.`lutSize`) +
+            FfiConverterFloat.allocationSize(value.`baselineSharpness`) +
+            FfiConverterFloat.allocationSize(value.`edrHeadroom`) +
+            FfiConverterBoolean.allocationSize(value.`edrEnabled`) +
+            FfiConverterBoolean.allocationSize(value.`hasGainMap`) +
+            FfiConverterFloat.allocationSize(value.`gainMapMin`) +
+            FfiConverterFloat.allocationSize(value.`gainMapMax`) +
+            FfiConverterFloat.allocationSize(value.`gainMapGamma`) +
+            FfiConverterFloat.allocationSize(value.`gainMapCapacityMax`) +
+            FfiConverterFloat.allocationSize(value.`asShotTemperature`) +
+            FfiConverterFloat.allocationSize(value.`asShotTint`) +
+            FfiConverterBoolean.allocationSize(value.`clippingOverlayActive`) +
+            FfiConverterBoolean.allocationSize(value.`softProofEnabled`) +
+            FfiConverterBoolean.allocationSize(value.`gamutWarningEnabled`) +
+            FfiConverterTypeProofIntent.allocationSize(value.`proofIntent`)
+    )
+
+    override fun write(value: UniformPackParamsRecord, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`imageAspect`, buf)
+            FfiConverterBoolean.write(value.`isLinearRaw`, buf)
+            FfiConverterBoolean.write(value.`isOriginal`, buf)
+            FfiConverterBoolean.write(value.`isCropToolActive`, buf)
+            FfiConverterBoolean.write(value.`isIntermediate`, buf)
+            FfiConverterOptionalTypeLensCorrectionCoefficients.write(value.`lensCoefficients`, buf)
+            FfiConverterFloat.write(value.`lutSize`, buf)
+            FfiConverterFloat.write(value.`baselineSharpness`, buf)
+            FfiConverterFloat.write(value.`edrHeadroom`, buf)
+            FfiConverterBoolean.write(value.`edrEnabled`, buf)
+            FfiConverterBoolean.write(value.`hasGainMap`, buf)
+            FfiConverterFloat.write(value.`gainMapMin`, buf)
+            FfiConverterFloat.write(value.`gainMapMax`, buf)
+            FfiConverterFloat.write(value.`gainMapGamma`, buf)
+            FfiConverterFloat.write(value.`gainMapCapacityMax`, buf)
+            FfiConverterFloat.write(value.`asShotTemperature`, buf)
+            FfiConverterFloat.write(value.`asShotTint`, buf)
+            FfiConverterBoolean.write(value.`clippingOverlayActive`, buf)
+            FfiConverterBoolean.write(value.`softProofEnabled`, buf)
+            FfiConverterBoolean.write(value.`gamutWarningEnabled`, buf)
+            FfiConverterTypeProofIntent.write(value.`proofIntent`, buf)
+    }
+}
+
+
+
+data class VerifiedDuplicateTarget (
+    var `masterPath`: kotlin.String
+    , 
+    var `extraSidecarPaths`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVerifiedDuplicateTarget: FfiConverterRustBuffer<VerifiedDuplicateTarget> {
+    override fun read(buf: ByteBuffer): VerifiedDuplicateTarget {
+        return VerifiedDuplicateTarget(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: VerifiedDuplicateTarget) = (
+            FfiConverterString.allocationSize(value.`masterPath`) +
+            FfiConverterSequenceString.allocationSize(value.`extraSidecarPaths`)
+    )
+
+    override fun write(value: VerifiedDuplicateTarget, buf: ByteBuffer) {
+            FfiConverterString.write(value.`masterPath`, buf)
+            FfiConverterSequenceString.write(value.`extraSidecarPaths`, buf)
     }
 }
 
@@ -5723,6 +6020,38 @@ public object FfiConverterOptionalTypeEvHistogramRecord: FfiConverterRustBuffer<
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeLensCorrectionCoefficients: FfiConverterRustBuffer<LensCorrectionCoefficients?> {
+    override fun read(buf: ByteBuffer): LensCorrectionCoefficients? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeLensCorrectionCoefficients.read(buf)
+    }
+
+    override fun allocationSize(value: LensCorrectionCoefficients?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeLensCorrectionCoefficients.allocationSize(value)
+        }
+    }
+
+    override fun write(value: LensCorrectionCoefficients?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeLensCorrectionCoefficients.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeWhiteBalanceResult: FfiConverterRustBuffer<WhiteBalanceResult?> {
     override fun read(buf: ByteBuffer): WhiteBalanceResult? {
         if (buf.get().toInt() == 0) {
@@ -6259,6 +6588,62 @@ public object FfiConverterSequenceTypeTakeoutMatchRecord: FfiConverterRustBuffer
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeTransferredPhotoRecord: FfiConverterRustBuffer<List<TransferredPhotoRecord>> {
+    override fun read(buf: ByteBuffer): List<TransferredPhotoRecord> {
+        val len = buf.getInt()
+        return List<TransferredPhotoRecord>(len) {
+            FfiConverterTypeTransferredPhotoRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<TransferredPhotoRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeTransferredPhotoRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<TransferredPhotoRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeTransferredPhotoRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeVerifiedDuplicateTarget: FfiConverterRustBuffer<List<VerifiedDuplicateTarget>> {
+    override fun read(buf: ByteBuffer): List<VerifiedDuplicateTarget> {
+        val len = buf.getInt()
+        return List<VerifiedDuplicateTarget>(len) {
+            FfiConverterTypeVerifiedDuplicateTarget.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<VerifiedDuplicateTarget>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeVerifiedDuplicateTarget.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<VerifiedDuplicateTarget>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeVerifiedDuplicateTarget.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeAdjustmentDescriptor: FfiConverterRustBuffer<List<AdjustmentDescriptor>> {
     override fun read(buf: ByteBuffer): List<AdjustmentDescriptor> {
         val len = buf.getInt()
@@ -6399,6 +6784,34 @@ public object FfiConverterSequenceTypeCurvePointRecord: FfiConverterRustBuffer<L
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeSliderSpec: FfiConverterRustBuffer<List<SliderSpec>> {
+    override fun read(buf: ByteBuffer): List<SliderSpec> {
+        val len = buf.getInt()
+        return List<SliderSpec>(len) {
+            FfiConverterTypeSliderSpec.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SliderSpec>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSliderSpec.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SliderSpec>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSliderSpec.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<List<SmartAlbumRecord>> {
     override fun read(buf: ByteBuffer): List<SmartAlbumRecord> {
         val len = buf.getInt()
@@ -6420,6 +6833,12 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
         }
     }
 }
+
+
+
+
+
+
 
 
 
@@ -6920,6 +7339,16 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
     )
     }
     
+ fun `getAllSliderSpecs`(): List<SliderSpec> {
+            return FfiConverterSequenceTypeSliderSpec.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_get_all_slider_specs(
+    
+        _status)
+}
+    )
+    }
+    
  fun `getAsShotWhiteBalance`(`path`: kotlin.String): WhiteBalanceResult? {
             return FfiConverterOptionalTypeWhiteBalanceResult.lift(
     uniffiRustCall() { _status ->
@@ -6975,6 +7404,17 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
     )
     }
     
+ fun `getSliderSpec`(`id`: AdjustmentId): SliderSpec {
+            return FfiConverterTypeSliderSpec.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_get_slider_spec(
+    
+        
+        FfiConverterTypeAdjustmentId.lower(`id`),_status)
+}
+    )
+    }
+    
  fun `getWhiteBalancePresetValues`(`preset`: WhiteBalancePreset): WhiteBalancePresetValuesRecord? {
             return FfiConverterOptionalTypeWhiteBalancePresetValuesRecord.lift(
     uniffiRustCall() { _status ->
@@ -6982,6 +7422,18 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
     
         
         FfiConverterTypeWhiteBalancePreset.lower(`preset`),_status)
+}
+    )
+    }
+    
+ fun `packEditUniformsBytes`(`edits`: EditSettings, `params`: UniformPackParamsRecord): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_pack_edit_uniforms_bytes(
+    
+        
+        FfiConverterTypeEditSettings.lower(`edits`),
+        FfiConverterTypeUniformPackParamsRecord.lower(`params`),_status)
 }
     )
     }
@@ -6997,6 +7449,42 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
         FfiConverterByteArray.lower(`data`),_status)
 }
     
+    
+ fun `sliderFormatValue`(`id`: AdjustmentId, `value`: kotlin.Double): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_slider_format_value(
+    
+        
+        FfiConverterTypeAdjustmentId.lower(`id`),
+        FfiConverterDouble.lower(`value`),_status)
+}
+    )
+    }
+    
+ fun `sliderNormToValue`(`id`: AdjustmentId, `norm`: kotlin.Double): kotlin.Double {
+            return FfiConverterDouble.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_slider_norm_to_value(
+    
+        
+        FfiConverterTypeAdjustmentId.lower(`id`),
+        FfiConverterDouble.lower(`norm`),_status)
+}
+    )
+    }
+    
+ fun `sliderValueToNorm`(`id`: AdjustmentId, `value`: kotlin.Double): kotlin.Double {
+            return FfiConverterDouble.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_slider_value_to_norm(
+    
+        
+        FfiConverterTypeAdjustmentId.lower(`id`),
+        FfiConverterDouble.lower(`value`),_status)
+}
+    )
+    }
     
  fun `extractMetadata`(`path`: kotlin.String): ImageMetadata? {
             return FfiConverterOptionalTypeImageMetadata.lift(
@@ -7332,6 +7820,19 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
         FfiConverterString.lower(`destinationFolder`),
         FfiConverterTypeImportOptionsRecord.lower(`options`),
         FfiConverterOptionalTypeImportProgressCallback.lower(`progress`),_status)
+}
+    )
+    }
+    
+
+    @Throws(FirstProofException::class) fun `pruneCatalogPaths`(`folderPath`: kotlin.String, `filePaths`: List<kotlin.String>): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    uniffiRustCallWithError(FirstProofException) { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_prune_catalog_paths(
+    
+        
+        FfiConverterString.lower(`folderPath`),
+        FfiConverterSequenceString.lower(`filePaths`),_status)
 }
     )
     }

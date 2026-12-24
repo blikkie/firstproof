@@ -70,6 +70,37 @@ public final class MediaDetectionService: @unchecked Sendable {
         }
     }
     
+    public static func isCameraCardPath(_ path: String, fileManager: FileManager = .default) -> Bool {
+        guard !path.isEmpty else { return false }
+        let url = URL(fileURLWithPath: path).standardizedFileURL
+        let components = url.pathComponents
+        guard components.count >= 3,
+              components[0] == "/",
+              components[1] == "Volumes",
+              components[2] != "Macintosh HD" else {
+            return false
+        }
+
+        var isDir: ObjCBool = false
+        let localDcim = url.appendingPathComponent("DCIM").path
+        if fileManager.fileExists(atPath: localDcim, isDirectory: &isDir), isDir.boolValue {
+            return true
+        }
+
+        let volumeRootURL = URL(fileURLWithPath: "/Volumes/\(components[2])", isDirectory: true)
+        var isVolDcimDir: ObjCBool = false
+        let volumeDcim = volumeRootURL.appendingPathComponent("DCIM").path
+        if fileManager.fileExists(atPath: volumeDcim, isDirectory: &isVolDcimDir), isVolDcimDir.boolValue {
+            return true
+        }
+
+        if let values = try? volumeRootURL.resourceValues(forKeys: [.volumeIsRemovableKey]),
+           values.volumeIsRemovable == true {
+            return true
+        }
+        return false
+    }
+
     private func inspectVolume(url: URL) {
         let path = url.path
         // Skip root Mac volume

@@ -263,6 +263,7 @@ pub fn present_import_sheet(
                 verify_checksum: checksum_row.is_active(),
                 subfolder_name,
                 convert_to_dng: dng_row.is_active(),
+                consolidate_duplicates: false,
             };
 
             imp_flag.set(true);

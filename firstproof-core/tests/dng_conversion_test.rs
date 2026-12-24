@@ -289,6 +289,7 @@ fn test_dng_convert_on_library_ingest() {
         verify_checksum: true,
         subfolder_name: Some("Archival Roll".to_string()),
         convert_to_dng: true,
+        consolidate_duplicates: false,
     };
 
     let report = src_db

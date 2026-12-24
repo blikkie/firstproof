@@ -680,6 +680,12 @@ RustBuffer uniffi_firstproof_core_fn_func_get_all_adjustments(RustCallStatus *_N
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_ALL_SLIDER_SPECS
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_ALL_SLIDER_SPECS
+RustBuffer uniffi_firstproof_core_fn_func_get_all_slider_specs(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_AS_SHOT_WHITE_BALANCE
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_AS_SHOT_WHITE_BALANCE
 RustBuffer uniffi_firstproof_core_fn_func_get_as_shot_white_balance(RustBuffer path, RustCallStatus *_Nonnull out_status
@@ -700,14 +706,39 @@ RustBuffer uniffi_firstproof_core_fn_func_get_emulsion_short_display_name(RustBu
 RustBuffer uniffi_firstproof_core_fn_func_get_print_media_display_name(RustBuffer media, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_SLIDER_SPEC
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_SLIDER_SPEC
+RustBuffer uniffi_firstproof_core_fn_func_get_slider_spec(RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_WHITE_BALANCE_PRESET_VALUES
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_WHITE_BALANCE_PRESET_VALUES
 RustBuffer uniffi_firstproof_core_fn_func_get_white_balance_preset_values(RustBuffer preset, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_PACK_EDIT_UNIFORMS_BYTES
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_PACK_EDIT_UNIFORMS_BYTES
+RustBuffer uniffi_firstproof_core_fn_func_pack_edit_uniforms_bytes(RustBuffer edits, RustBuffer params, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_SET_ACTIVE_HISTOGRAM_RAW_BUFFER
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_SET_ACTIVE_HISTOGRAM_RAW_BUFFER
 void uniffi_firstproof_core_fn_func_set_active_histogram_raw_buffer(uint32_t width, uint32_t height, RustBuffer data, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_SLIDER_FORMAT_VALUE
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_SLIDER_FORMAT_VALUE
+RustBuffer uniffi_firstproof_core_fn_func_slider_format_value(RustBuffer id, double value, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_SLIDER_NORM_TO_VALUE
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_SLIDER_NORM_TO_VALUE
+double uniffi_firstproof_core_fn_func_slider_norm_to_value(RustBuffer id, double norm, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_SLIDER_VALUE_TO_NORM
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_SLIDER_VALUE_TO_NORM
+double uniffi_firstproof_core_fn_func_slider_value_to_norm(RustBuffer id, double value, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_EXTRACT_METADATA
@@ -853,6 +884,11 @@ RustBuffer uniffi_firstproof_core_fn_func_export_portable_package(RustBuffer sou
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_IMPORT_TO_LIBRARY
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_IMPORT_TO_LIBRARY
 RustBuffer uniffi_firstproof_core_fn_func_import_to_library(RustBuffer source_paths_or_folders, RustBuffer destination_folder, RustBuffer options, RustBuffer progress, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_PRUNE_CATALOG_PATHS
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_PRUNE_CATALOG_PATHS
+uint32_t uniffi_firstproof_core_fn_func_prune_catalog_paths(RustBuffer folder_path, RustBuffer file_paths, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_RESOLVE_CATALOG_PATH
@@ -1318,6 +1354,12 @@ uint16_t uniffi_firstproof_core_checksum_func_get_all_adjustments(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_ALL_SLIDER_SPECS
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_ALL_SLIDER_SPECS
+uint16_t uniffi_firstproof_core_checksum_func_get_all_slider_specs(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_AS_SHOT_WHITE_BALANCE
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_AS_SHOT_WHITE_BALANCE
 uint16_t uniffi_firstproof_core_checksum_func_get_as_shot_white_balance(void
@@ -1342,15 +1384,45 @@ uint16_t uniffi_firstproof_core_checksum_func_get_print_media_display_name(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_SLIDER_SPEC
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_SLIDER_SPEC
+uint16_t uniffi_firstproof_core_checksum_func_get_slider_spec(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_WHITE_BALANCE_PRESET_VALUES
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_WHITE_BALANCE_PRESET_VALUES
 uint16_t uniffi_firstproof_core_checksum_func_get_white_balance_preset_values(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_PACK_EDIT_UNIFORMS_BYTES
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_PACK_EDIT_UNIFORMS_BYTES
+uint16_t uniffi_firstproof_core_checksum_func_pack_edit_uniforms_bytes(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_SET_ACTIVE_HISTOGRAM_RAW_BUFFER
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_SET_ACTIVE_HISTOGRAM_RAW_BUFFER
 uint16_t uniffi_firstproof_core_checksum_func_set_active_histogram_raw_buffer(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_SLIDER_FORMAT_VALUE
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_SLIDER_FORMAT_VALUE
+uint16_t uniffi_firstproof_core_checksum_func_slider_format_value(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_SLIDER_NORM_TO_VALUE
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_SLIDER_NORM_TO_VALUE
+uint16_t uniffi_firstproof_core_checksum_func_slider_norm_to_value(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_SLIDER_VALUE_TO_NORM
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_SLIDER_VALUE_TO_NORM
+uint16_t uniffi_firstproof_core_checksum_func_slider_value_to_norm(void
     
 );
 #endif
@@ -1519,6 +1591,12 @@ uint16_t uniffi_firstproof_core_checksum_func_export_portable_package(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_IMPORT_TO_LIBRARY
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_IMPORT_TO_LIBRARY
 uint16_t uniffi_firstproof_core_checksum_func_import_to_library(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_PRUNE_CATALOG_PATHS
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_PRUNE_CATALOG_PATHS
+uint16_t uniffi_firstproof_core_checksum_func_prune_catalog_paths(void
     
 );
 #endif

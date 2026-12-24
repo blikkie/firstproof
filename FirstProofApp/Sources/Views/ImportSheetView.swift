@@ -14,9 +14,12 @@ public struct ImportSheetView: View {
     @AppStorage("defaultSkipDuplicates") private var skipDuplicates: Bool = true
     @AppStorage("defaultConvertToDng") private var convertToDng: Bool = false
     @State private var deleteFromCard: Bool = false
+    @State private var consolidateSession: Bool = false
     
     @State private var isImporting: Bool = false
     @State private var report: ImportReportRecord? = nil
+    @State private var duplicateTrashResult: TrashBatchResult? = nil
+    @State private var folderOutcome: ConsolidationFolderOutcome? = nil
     @State private var errorMessage: String? = nil
     
     public init() {}
@@ -30,7 +33,16 @@ public struct ImportSheetView: View {
     }
     
     private var isSourceCard: Bool {
-        sourcePath.hasPrefix("/Volumes/") && !sourcePath.hasPrefix("/Volumes/Macintosh HD")
+        MediaDetectionService.isCameraCardPath(sourcePath)
+    }
+
+    private var isSourceInsideMainLibrary: Bool {
+        guard !sourcePath.isEmpty else { return false }
+        let canonSource = URL(fileURLWithPath: sourcePath).standardizedFileURL.resolvingSymlinksInPath().path
+        let canonDest = URL(fileURLWithPath: viewModel.mainLibraryPath).standardizedFileURL.resolvingSymlinksInPath().path
+        let destPrefix = canonDest.hasSuffix("/") ? canonDest : canonDest + "/"
+        let sourcePrefix = canonSource.hasSuffix("/") ? canonSource : canonSource + "/"
+        return canonSource == canonDest || canonSource.hasPrefix(destPrefix) || canonDest.hasPrefix(sourcePrefix)
     }
     
     private var isCurrentFolderActive: Bool {
@@ -76,7 +88,16 @@ public struct ImportSheetView: View {
             Divider()
             
             if let report = report {
-                reportView(report)
+                ImportReportSummaryView(
+                    report: report,
+                    sourceName: sourceName,
+                    isSourceCard: isSourceCard,
+                    deletedFromCard: deleteFromCard,
+                    wasConsolidated: !isSourceCard && consolidateSession,
+                    duplicateTrashResult: duplicateTrashResult,
+                    folderOutcome: folderOutcome,
+                    onDismiss: { dismiss() }
+                )
             } else if isImporting {
                 importingProgressView
             } else {
@@ -156,6 +177,7 @@ public struct ImportSheetView: View {
                 
                 Toggle("Skip duplicates already present in library", isOn: $skipDuplicates)
                     .font(.subheadline)
+                    .disabled(!isSourceCard && consolidateSession)
                 
                 Toggle("Convert to Archival DNG on Ingest", isOn: $convertToDng)
                     .font(.subheadline)
@@ -206,17 +228,54 @@ public struct ImportSheetView: View {
                     .background(Color.secondary.opacity(0.06))
                     .cornerRadius(6)
                 } else {
-                    HStack(spacing: 8) {
-                        Image(systemName: "checkmark.shield.fill")
-                            .foregroundColor(.green)
-                            .font(.title3)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Safe Non-Destructive Copy")
-                                .font(.subheadline)
-                                .fontWeight(.medium)
-                            Text("Source negatives in \"\(sourceName)\" remain completely untouched as an intact archive.")
-                                .font(.caption2)
-                                .foregroundColor(.secondary)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Toggle("Consolidate Session into Main Library", isOn: $consolidateSession)
+                            .font(.subheadline)
+                            .fontWeight(.medium)
+                            .disabled(sourcePath.isEmpty || isSourceInsideMainLibrary)
+                            .onChange(of: consolidateSession) { _, enabled in
+                                if enabled {
+                                    skipDuplicates = true
+                                }
+                            }
+
+                        if consolidateSession {
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: "arrow.triangle.merge")
+                                    .foregroundColor(.orange)
+                                    .font(.title3)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Move Unique Originals & Trash Verified Duplicates")
+                                        .font(.subheadline)
+                                        .fontWeight(.medium)
+                                    Text("Moves new originals into Main Library after SHA-256 verification, moves verified duplicates and companion sidecars to the macOS Trash, and trashes \"\(sourceName)\" once empty.")
+                                        .font(.caption2)
+                                        .foregroundColor(.orange)
+                                }
+                            }
+                        } else if isSourceInsideMainLibrary {
+                            HStack(spacing: 8) {
+                                Image(systemName: "info.circle.fill")
+                                    .foregroundColor(.secondary)
+                                    .font(.title3)
+                                Text("Consolidation is unavailable because this folder is already inside your Main Library.")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                            }
+                        } else {
+                            HStack(spacing: 8) {
+                                Image(systemName: "checkmark.shield.fill")
+                                    .foregroundColor(.green)
+                                    .font(.title3)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Safe Non-Destructive Copy")
+                                        .font(.subheadline)
+                                        .fontWeight(.medium)
+                                    Text("Source negatives in \"\(sourceName)\" remain completely untouched as an intact archive.")
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                }
+                            }
                         }
                     }
                     .padding(10)
@@ -312,106 +371,22 @@ public struct ImportSheetView: View {
         .frame(maxWidth: .infinity, minHeight: 180)
     }
     
-    // MARK: - Report View
-    private func reportView(_ report: ImportReportRecord) -> some View {
-        VStack(spacing: 16) {
-            Image(systemName: report.errorCount == 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .foregroundColor(report.errorCount == 0 ? .green : .orange)
-                .font(.system(size: 44))
-            
-            Text(report.errorCount == 0 ? "Import Completed Successfully!" : "Import Finished with Warnings")
-                .font(.headline)
-            
-            // Stats Grid
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                statTile(title: "Imported Originals", value: "\(report.importedCount)", icon: "photo.fill", color: .green)
-                statTile(title: "Consolidated Sidecars", value: "\(report.consolidatedSidecars)", icon: "doc.text.fill", color: .blue)
-                if report.duplicateClonesSuppressed > 0 {
-                    statTile(title: "Duplicated Originals Skipped", value: "\(report.duplicateClonesSuppressed)", icon: "doc.on.doc.fill", color: .orange)
-                }
-                if report.rawOverJpegSuppressed > 0 {
-                    statTile(title: "Suppressed JPEGs", value: "\(report.rawOverJpegSuppressed)", icon: "sparkles", color: .purple)
-                }
-                if report.dngConvertedCount > 0 {
-                    statTile(title: "Converted to Archival DNG", value: "\(report.dngConvertedCount)", icon: "archivebox.fill", color: .indigo)
-                }
-                statTile(title: "Already in Library", value: "\(report.skippedDuplicates)", icon: "arrow.triangle.merge", color: .secondary)
-            }
-            .padding(.horizontal, 12)
-            
-            if !report.errorMessages.isEmpty {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(report.errorMessages, id: \.self) { msg in
-                            Text("• \(msg)")
-                                .font(.caption2)
-                                .foregroundColor(.red)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(maxHeight: 70)
-                .padding(6)
-                .background(Color.red.opacity(0.08))
-                .cornerRadius(6)
-            }
-            
-            Text(isSourceCard && deleteFromCard
-                 ? "Import finished. Source card negatives removed after SHA-256 verification."
-                 : "Source negatives in \"\(sourceName)\" remain intact in their original folder.")
-                .font(.caption)
-                .foregroundColor(.secondary)
-
-            Divider()
-            
-            HStack {
-                Button("Stay in \"\(sourceName)\"") {
-                    dismiss()
-                }
-                
-                Spacer()
-                
-                Button("Show in Main Library") {
-                    let firstImportedName = viewModel.importWorkflow.selectedPaths.first.map { URL(fileURLWithPath: $0).lastPathComponent }
-                    dismiss()
-                    viewModel.ratingFilter = nil
-                    viewModel.statusFilter = nil
-                    viewModel.enterGridMode()
-                    viewModel.selectScope(.mainLibrary, preferredPhotoPath: firstImportedName)
-                }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-            }
-        }
-    }
-    
-    private func statTile(title: String, value: String, icon: String, color: Color) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: icon)
-                .foregroundColor(color)
-                .font(.title3)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(value)
-                    .font(.headline)
-                Text(title)
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-            }
-            Spacer()
-        }
-        .padding(8)
-        .background(Color.secondary.opacity(0.06))
-        .cornerRadius(6)
-    }
-    
     private func startImport() {
         self.isImporting = true
         self.viewModel.importWorkflow.isImporting = true
         self.errorMessage = nil
-        
+        self.duplicateTrashResult = nil
+        self.folderOutcome = nil
+
+        let wasWholeFolder = viewModel.importWorkflow.selectedPaths.isEmpty
+        let effectiveConsolidate = !isSourceCard && consolidateSession && !isSourceInsideMainLibrary
+
         let sources: [String]
-        if !viewModel.importWorkflow.selectedPaths.isEmpty {
+        if !wasWholeFolder {
             sources = viewModel.importWorkflow.selectedPaths
+        } else if effectiveConsolidate && !sourcePath.isEmpty {
+            // Consolidating a whole folder must evaluate every file on disk regardless of active view filters.
+            sources = [sourcePath]
         } else if isCurrentFolderActive && !sourcePath.isEmpty {
             sources = deduplicateRawOverJpeg
                 ? viewModel.filteredPhotos.map(\.filePath)
@@ -424,24 +399,29 @@ public struct ImportSheetView: View {
             self.viewModel.importWorkflow.isImporting = false
             return
         }
-        
-        let effectiveMove = isSourceCard ? (deleteFromCard && moveFiles) : false
+
+        let effectiveMove = isSourceCard ? (deleteFromCard && moveFiles) : effectiveConsolidate
         let options = ImportOptionsRecord(
             moveFiles: effectiveMove,
             consolidateSidecars: consolidateSidecars,
             deduplicateRawOverJpeg: deduplicateRawOverJpeg,
-            skipDuplicates: skipDuplicates,
+            skipDuplicates: effectiveConsolidate ? true : skipDuplicates,
             verifyChecksum: true,
             subfolderName: subfolderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : subfolderName.trimmingCharacters(in: .whitespacesAndNewlines),
-            convertToDng: convertToDng
+            convertToDng: convertToDng,
+            consolidateDuplicates: effectiveConsolidate
         )
-        
+
         let dest = viewModel.mainLibraryPath
-        
+        let capturedSourceFolder = sourcePath
+        let snapshotCandidates: [String] = !wasWholeFolder
+            ? sources
+            : (isCurrentFolderActive ? viewModel.photos.map(\.filePath) : [])
+
         viewModel.importWorkflow.progressCurrent = 0
         viewModel.importWorkflow.progressTotal = 0
         viewModel.importWorkflow.currentFileName = ""
-        
+
         let tracker = ImportProgressTracker { [weak viewModel] curr, tot, file in
             DispatchQueue.main.async {
                 viewModel?.importWorkflow.progressCurrent = curr
@@ -449,19 +429,45 @@ public struct ImportSheetView: View {
                 viewModel?.importWorkflow.currentFileName = file
             }
         }
-        
+
         DispatchQueue.global(qos: .userInitiated).async {
             do {
+                let thumbSnapshots = ThumbnailCache.shared.snapshotRefinedThumbnails(for: snapshotCandidates)
                 let rep = try importToLibrary(
                     sourcePathsOrFolders: sources,
                     destinationFolder: dest,
                     options: options,
                     progress: tracker
                 )
+                ThumbnailCache.shared.migrateRenderedThumbnails(
+                    pairs: rep.transferredPhotos,
+                    preCaptured: thumbSnapshots
+                )
+                let trashTargets = rep.verifiedDuplicateTargets.map {
+                    TrashTargetInput(
+                        masterPath: $0.masterPath,
+                        extraSidecarPaths: $0.extraSidecarPaths
+                    )
+                }
+                let trashRes: TrashBatchResult? = effectiveConsolidate
+                    ? FileTrashService.trashMastersAndSidecars(targets: trashTargets)
+                    : nil
+
                 DispatchQueue.main.async {
-                    self.report = rep
-                    self.isImporting = false
-                    self.viewModel.importWorkflow.isImporting = false
+                    Task { @MainActor in
+                        if effectiveConsolidate, let trashRes, !capturedSourceFolder.isEmpty {
+                            self.folderOutcome = await self.viewModel.finalizeConsolidatedSourceFolder(
+                                sourceFolder: capturedSourceFolder,
+                                wasWholeFolder: wasWholeFolder,
+                                report: rep,
+                                duplicateTrashResult: trashRes
+                            )
+                        }
+                        self.duplicateTrashResult = trashRes
+                        self.report = rep
+                        self.isImporting = false
+                        self.viewModel.importWorkflow.isImporting = false
+                    }
                 }
             } catch {
                 DispatchQueue.main.async {

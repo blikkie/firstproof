@@ -4,7 +4,7 @@ import ImageIO
 import CryptoKit
 import FirstProofBridge
 
-public final class ThumbnailCache {
+public final class ThumbnailCache: @unchecked Sendable {
     public static let shared = ThumbnailCache()
     private let cache = NSCache<NSString, NSImage>()
     public let fastQueue: OperationQueue
@@ -14,6 +14,7 @@ public final class ThumbnailCache {
     private let maxDiskCacheBytes: Int64 = 500 * 1024 * 1024 // 500 MB capacity limit
     private let refinedLock = NSLock()
     private var refinedPaths = Set<String>()
+    private var inFlightRefinements = Set<String>()
     
     public func isRefinedThumbnail(for filePath: String) -> Bool {
         refinedLock.lock()
@@ -94,9 +95,8 @@ public final class ThumbnailCache {
             cache.setObject(diskImg, forKey: key as NSString)
             cache.setObject(diskImg, forKey: filePath as NSString)
             cache.setObject(diskImg, forKey: "fast_\(filePath)" as NSString)
-            if edits != nil {
-                markRefinedThumbnail(for: filePath)
-            }
+            // Only rendered/edited AgX thumbnails are written to diskCacheURL.
+            markRefinedThumbnail(for: filePath)
             
             // Touch modification date asynchronously for LRU tracking
             queue.addOperation {
@@ -235,6 +235,106 @@ public final class ThumbnailCache {
         try? FileManager.default.removeItem(at: fileURL)
         try? FileManager.default.removeItem(at: interURL)
     }
+
+    // MARK: - Background AgX Refinement & Cross-Path Migration
+    public func enqueueRefinementIfNeeded(for filePath: String, edits: EditSettings) {
+        let shouldEnqueue: Bool = {
+            refinedLock.lock()
+            defer { refinedLock.unlock() }
+            if refinedPaths.contains(filePath) || inFlightRefinements.contains(filePath) {
+                return false
+            }
+            inFlightRefinements.insert(filePath)
+            return true
+        }()
+        guard shouldEnqueue else { return }
+
+        let op = BlockOperation()
+        op.queuePriority = .normal
+        op.addExecutionBlock { [weak self] in
+            guard let self = self else { return }
+            defer {
+                self.refinedLock.lock()
+                self.inFlightRefinements.remove(filePath)
+                self.refinedLock.unlock()
+            }
+
+            if let cached = self.image(for: filePath, edits: edits) {
+                self.markRefinedThumbnail(for: filePath)
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(name: .thumbnailDidChange, object: filePath)
+                }
+                _ = cached
+                return
+            }
+
+            let key = ThumbnailCache.cacheKey(filePath: filePath, edits: edits)
+            let tempThumbPath = self.diskCacheURL.appendingPathComponent("\(key).jpg").path
+
+            let success = exportPhoto(
+                inputPath: filePath,
+                outputPath: tempThumbPath,
+                edits: edits,
+                lensCoeffs: nil,
+                quality: 80,
+                maxDimension: 320,
+                colorSpace: nil,
+                renderingIntent: nil,
+                ultraHdr: false,
+                demosaicQuality: .standard,
+                renderTier: .viewport
+            )
+
+            if success, let thumbImg = NSImage(contentsOfFile: tempThumbPath) {
+                self.saveEditedThumbnail(thumbImg, for: filePath, edits: edits, broadcast: true)
+            }
+        }
+        renderQueue.addOperation(op)
+    }
+
+    /// Captures already-rendered AgX thumbnails (RAM or disk) before files are moved or deleted.
+    public func snapshotRefinedThumbnails(for paths: [String]) -> [String: NSImage] {
+        var result: [String: NSImage] = [:]
+        for path in paths {
+            if isRefinedThumbnail(for: path), let cached = fastCachedImage(for: path) {
+                result[path] = cached
+            } else if let diskImg = image(for: path, edits: nil) {
+                result[path] = diskImg
+            } else if let xmp = readXmp(path: path), let editsImg = image(for: path, edits: xmp.edits) {
+                result[path] = editsImg
+            }
+        }
+        return result
+    }
+
+    /// Re-keys rendered AgX thumbnails to transferred destination paths so imported or exported
+    /// photos retain their developed appearance without falling back to the camera JPEG preview.
+    public func migrateRenderedThumbnails(
+        pairs: [TransferredPhotoRecord],
+        preCaptured: [String: NSImage] = [:]
+    ) {
+        for pair in pairs {
+            let sourceImage: NSImage? = {
+                if let snap = preCaptured[pair.sourcePath] {
+                    return snap
+                }
+                if isRefinedThumbnail(for: pair.sourcePath), let fast = fastCachedImage(for: pair.sourcePath) {
+                    return fast
+                }
+                if let diskImg = image(for: pair.sourcePath, edits: nil) {
+                    return diskImg
+                }
+                if let xmp = readXmp(path: pair.sourcePath),
+                   let editsImg = image(for: pair.sourcePath, edits: xmp.edits) {
+                    return editsImg
+                }
+                return nil
+            }()
+            guard let thumb = sourceImage else { continue }
+            let destEdits = readXmp(path: pair.destPath)?.edits ?? defaultEditSettings()
+            saveEditedThumbnail(thumb, for: pair.destPath, edits: destEdits, broadcast: true)
+        }
+    }
     
     // MARK: - Fast Embedded Preview Extraction (2-5 ms)
     public static func extractFastPreview(
@@ -357,207 +457,6 @@ public final class ThumbnailCache {
                 currentBytes -= f.size
             }
         }
-    }
-}
-
-public struct AsyncThumbnailView: View {
-    let filePath: String
-    @State private var image: NSImage?
-    @State private var fastOperation: Operation? = nil
-    @State private var renderOperation: Operation? = nil
-    
-    public init(filePath: String) {
-        self.filePath = filePath
-        self._image = State(initialValue: ThumbnailCache.shared.fastCachedImage(for: filePath))
-    }
-    
-    public var body: some View {
-        ZStack {
-            Color.black.opacity(0.2) // Neutral letterbox/pillarbox background
-            
-            if let image = image {
-                Image(nsImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-            } else {
-                ProgressView()
-                    .controlSize(.small)
-            }
-        }
-        .clipped()
-        .onAppear {
-            loadThumbnail()
-        }
-        .onDisappear {
-            // Cancel background decode if scrolled out of viewport
-            fastOperation?.cancel()
-            fastOperation = nil
-            renderOperation?.cancel()
-            renderOperation = nil
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .thumbnailDidChange)) { note in
-            if let targetPath = note.object as? String, targetPath == filePath {
-                if let updated = ThumbnailCache.shared.fastCachedImage(for: filePath) {
-                    self.image = updated
-                } else {
-                    loadThumbnail()
-                }
-            }
-        }
-        .onChange(of: filePath) { _, newPath in
-            fastOperation?.cancel()
-            fastOperation = nil
-            renderOperation?.cancel()
-            renderOperation = nil
-            self.image = ThumbnailCache.shared.fastCachedImage(for: newPath)
-            if self.image == nil {
-                loadThumbnail()
-            }
-        }
-    }
-    
-    private func loadThumbnail() {
-        // Fast-path 1: Instant RAM cache hit (0ms, 0 disk I/O, completely non-blocking)
-        if let fastCached = ThumbnailCache.shared.fastCachedImage(for: filePath) {
-            self.image = fastCached
-            if ThumbnailCache.shared.isRefinedThumbnail(for: filePath) {
-                return
-            }
-        }
-        
-        // Cancel any pending operations before scheduling new one
-        fastOperation?.cancel()
-        fastOperation = nil
-        renderOperation?.cancel()
-        renderOperation = nil
-        
-        // STAGE 1: Fully asynchronous background disk & preview extraction
-        let fastOp = BlockOperation()
-        fastOp.queuePriority = .veryHigh
-        fastOp.addExecutionBlock { [weak fastOp] in
-            guard let fastOp = fastOp, !fastOp.isCancelled else { return }
-            
-            // Check memory cache again in case another background operation just populated it
-            if let fastCached = ThumbnailCache.shared.fastCachedImage(for: filePath) {
-                DispatchQueue.main.async {
-                    guard !fastOp.isCancelled else { return }
-                    if self.image == nil {
-                        self.image = fastCached
-                    }
-                }
-                if ThumbnailCache.shared.isRefinedThumbnail(for: filePath) {
-                    return
-                }
-            }
-            
-            guard !fastOp.isCancelled else { return }
-            
-            // Background check: Is on-disk cached thumbnail available?
-            if let diskCached = ThumbnailCache.shared.image(for: filePath) {
-                guard !fastOp.isCancelled else { return }
-                DispatchQueue.main.async {
-                    guard !fastOp.isCancelled else { return }
-                    self.image = diskCached
-                }
-                return
-            }
-            
-            guard !fastOp.isCancelled else { return }
-            
-            // Background check: read XMP sidecar if present
-            let xmp = readXmp(path: filePath)
-            
-            guard !fastOp.isCancelled else { return }
-            
-            // Background extract: embedded camera JPEG preview (with cooperative cancellation)
-            if let fastImg = ThumbnailCache.extractFastPreview(
-                filePath: filePath,
-                xmp: xmp,
-                isCancelled: { fastOp.isCancelled }
-            ) {
-                guard !fastOp.isCancelled else { return }
-                ThumbnailCache.shared.setFastCachedImage(fastImg, for: filePath)
-                DispatchQueue.main.async {
-                    guard !fastOp.isCancelled else { return }
-                    self.image = fastImg
-                }
-            }
-            
-            guard !fastOp.isCancelled else { return }
-            
-            // STAGE 2: If photo has custom develop edits, enqueue refinement render
-            if let xmp = xmp {
-                let asShot = getAsShotWhiteBalance(path: filePath)
-                guard !fastOp.isCancelled else { return }
-                
-                let hasEdits = editsHasModifications(
-                    edits: xmp.edits,
-                    asShotTemp: asShot?.temperature ?? 5500.0,
-                    asShotTint: asShot?.tint ?? 0.0
-                )
-                
-                if hasEdits {
-                    DispatchQueue.main.async {
-                        guard !fastOp.isCancelled else { return }
-                        self.enqueueRefinementRender(edits: xmp.edits)
-                    }
-                }
-            }
-        }
-        
-        self.fastOperation = fastOp
-        ThumbnailCache.shared.fastQueue.addOperation(fastOp)
-    }
-    
-    private func enqueueRefinementRender(edits: EditSettings) {
-        dispatchPrecondition(condition: .onQueue(.main))
-        let renderOp = BlockOperation()
-        renderOp.queuePriority = .normal
-        renderOp.addExecutionBlock { [weak renderOp] in
-            guard let renderOp = renderOp, !renderOp.isCancelled else { return }
-            
-            // Check if already on disk
-            if let cached = ThumbnailCache.shared.image(for: filePath, edits: edits) {
-                DispatchQueue.main.async {
-                    guard !renderOp.isCancelled else { return }
-                    self.image = cached
-                }
-                return
-            }
-            
-            let key = ThumbnailCache.cacheKey(filePath: filePath, edits: edits)
-            let tempThumbPath = ThumbnailCache.shared.diskCacheURL.appendingPathComponent("\(key).jpg").path
-            
-            guard !renderOp.isCancelled else { return }
-            
-            let success = exportPhoto(
-                inputPath: filePath,
-                outputPath: tempThumbPath,
-                edits: edits,
-                lensCoeffs: nil,
-                quality: 80,
-                maxDimension: 320,
-                colorSpace: nil,
-                renderingIntent: nil,
-                ultraHdr: false,
-                demosaicQuality: nil,
-                renderTier: nil
-            )
-            
-            guard !renderOp.isCancelled else { return }
-            
-            if success, let thumbImg = NSImage(contentsOfFile: tempThumbPath) {
-                ThumbnailCache.shared.saveEditedThumbnail(thumbImg, for: filePath, edits: edits, broadcast: false)
-                DispatchQueue.main.async {
-                    guard !renderOp.isCancelled else { return }
-                    withAnimation(.easeInOut(duration: 0.15)) {
-                        self.image = thumbImg
-                    }
-                }
-            }
-        }
-        self.renderOperation = renderOp
-        ThumbnailCache.shared.renderQueue.addOperation(renderOp)
     }
 }
 

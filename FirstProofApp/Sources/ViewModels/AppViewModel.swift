@@ -541,7 +541,7 @@ public final class AppViewModel {
     public var statusFilter: String? = nil {
         didSet {
             guard !suppressFilterDidSet else { return }
-            applyDisplayFilters()
+            handleStatusFilterChanged(from: oldValue)
         }
     }
     public var cameraFilter: String? = nil {

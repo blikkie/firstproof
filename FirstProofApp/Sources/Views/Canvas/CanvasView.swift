@@ -7,6 +7,7 @@ struct CanvasView: View {
     @State private var isDropTargeted: Bool = false
 
     var body: some View {
+        @Bindable var cullWorkflow = viewModel.cullWorkflow
         VStack(spacing: 0) {
             CanvasToolbarView()
 
@@ -60,6 +61,7 @@ struct CanvasView: View {
                         albums: viewModel.albums,
                         activeAlbum: viewModel.activeAlbum,
                         isReorderEnabled: viewModel.canReorderActiveAlbum,
+                        isRejectsFilterActive: viewModel.isInRejectsFilter,
                         dragPathsProvider: { photo in
                             viewModel.targetPhotoPaths(for: photo)
                         },
@@ -102,6 +104,9 @@ struct CanvasView: View {
                             if let albumId = viewModel.activeAlbumId {
                                 viewModel.removePhotosFromAlbum(albumId: albumId, filePaths: viewModel.targetPhotoPaths(for: photo))
                             }
+                        },
+                        onTrashSelectedRejects: {
+                            viewModel.promptTrashSelectedRejects()
                         },
                         onReorderDropAtIndex: { movingPaths, insertionIndex in
                             viewModel.reorderActiveAlbum(movingPaths: movingPaths, toInsertionIndex: insertionIndex)
@@ -309,6 +314,33 @@ struct CanvasView: View {
                 .transition(.opacity.animation(.easeInOut(duration: 0.15)))
             }
         }
+        .alert(
+            rejectTrashAlertTitle,
+            isPresented: $cullWorkflow.isRejectTrashConfirmationPresented
+        ) {
+            Button("Cancel", role: .cancel) {}
+            Button("Move to Trash", role: .destructive) {
+                Task {
+                    await viewModel.trashSelectedRejects()
+                }
+            }
+        } message: {
+            Text(rejectTrashAlertMessage)
+        }
+    }
+
+    private var rejectTrashAlertTitle: String {
+        let count = viewModel.selectedRejectsForTrash.count
+        return "Move \(count) Rejected \(count == 1 ? "Photo" : "Photos") to Trash?"
+    }
+
+    private var rejectTrashAlertMessage: String {
+        let count = viewModel.selectedRejectsForTrash.count
+        let sizeText = ByteCountFormatter.string(
+            fromByteCount: Int64(viewModel.selectedRejectsTotalBytes),
+            countStyle: .file
+        )
+        return "Moves \(count) \(count == 1 ? "file" : "files") (\(sizeText)) and any companion .xmp sidecars to the macOS Trash and removes them from the catalog."
     }
 
     private func withExternalFileDrop<Content: View>(_ content: Content) -> some View {

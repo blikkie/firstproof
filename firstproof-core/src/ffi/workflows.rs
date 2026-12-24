@@ -83,6 +83,7 @@ pub struct ImportOptionsRecord {
     pub verify_checksum: bool,
     pub subfolder_name: Option<String>,
     pub convert_to_dng: bool,
+    pub consolidate_duplicates: bool,
 }
 
 impl From<ImportOptionsRecord> for db::ImportOptions {
@@ -95,6 +96,7 @@ impl From<ImportOptionsRecord> for db::ImportOptions {
             verify_checksum: r.verify_checksum,
             subfolder_name: r.subfolder_name,
             convert_to_dng: r.convert_to_dng,
+            consolidate_duplicates: r.consolidate_duplicates,
         }
     }
 }
@@ -111,6 +113,10 @@ pub struct ImportReportRecord {
     pub destination_catalog_path: String,
     pub error_messages: Vec<String>,
     pub dng_converted_count: u32,
+    pub reclaimed_duplicate_count: u32,
+    pub reclaimed_duplicate_bytes: u64,
+    pub verified_duplicate_targets: Vec<db::VerifiedDuplicateTarget>,
+    pub transferred_photos: Vec<db::TransferredPhotoRecord>,
 }
 
 impl From<db::ImportReport> for ImportReportRecord {
@@ -126,6 +132,10 @@ impl From<db::ImportReport> for ImportReportRecord {
             destination_catalog_path: r.destination_catalog_path,
             error_messages: r.error_messages,
             dng_converted_count: r.dng_converted_count,
+            reclaimed_duplicate_count: r.reclaimed_duplicate_count,
+            reclaimed_duplicate_bytes: r.reclaimed_duplicate_bytes,
+            verified_duplicate_targets: r.verified_duplicate_targets,
+            transferred_photos: r.transferred_photos,
         }
     }
 }
@@ -137,6 +147,7 @@ pub struct ExportPackageReport {
     pub error_count: u32,
     pub destination_catalog_path: String,
     pub error_messages: Vec<String>,
+    pub transferred_photos: Vec<db::TransferredPhotoRecord>,
 }
 
 impl From<db::ExportPackageStats> for ExportPackageReport {
@@ -147,6 +158,7 @@ impl From<db::ExportPackageStats> for ExportPackageReport {
             error_count: s.error_count,
             destination_catalog_path: s.destination_catalog_path,
             error_messages: s.error_messages,
+            transferred_photos: s.transferred_photos,
         }
     }
 }
@@ -340,5 +352,14 @@ pub fn resolve_catalog_path(folder_path: String, portable: bool) -> String {
     db::Database::resolve_catalog_path(folder_path, portable)
         .to_string_lossy()
         .into_owned()
+}
+
+#[uniffi::export]
+pub fn prune_catalog_paths(
+    folder_path: String,
+    file_paths: Vec<String>,
+) -> Result<u32, FirstProofError> {
+    db::Database::prune_catalog_paths(&folder_path, &file_paths)
+        .map_err(|reason| FirstProofError::DatabaseError { reason })
 }
 

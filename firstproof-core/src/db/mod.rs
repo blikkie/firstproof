@@ -20,6 +20,7 @@ use crate::takeout;
 use crate::xmp;
 
 mod albums;
+mod consolidate;
 mod duplicates;
 mod indexer;
 mod manifest;
@@ -30,10 +31,13 @@ mod workflows;
 #[cfg(test)]
 mod tests;
 
+pub use consolidate::TransferredPhotoRecord;
 pub use duplicates::DuplicateCluster;
 pub use firstproof_engine::normalize_stem;
 pub use indexer::{CURRENT_METADATA_VERSION, FULL_EXIF_RESCAN_VERSION};
-pub use workflows::{DngBatchReport, ExportPackageStats, ImportOptions, ImportReport};
+pub use workflows::{
+    DngBatchReport, ExportPackageStats, ImportOptions, ImportReport, VerifiedDuplicateTarget,
+};
 
 use duplicates::{are_same_capture, score_candidate};
 use indexer::{is_raw_format, is_supported_image, resolve_sidecar_xmp};

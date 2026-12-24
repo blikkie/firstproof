@@ -9,6 +9,7 @@ public final class DuplicateCullController {
     public var scopeFolderPath: String? = nil
     public var clusters: [DuplicateRowModel] = []
     public var isScanning: Bool = false
+    public var isRejectTrashConfirmationPresented: Bool = false
 
     public init() {}
 
@@ -51,28 +52,13 @@ public final class DuplicateCullController {
             return
         }
 
-        var trashedPaths: [String] = []
-        let fm = FileManager.default
-        for path in pathsToTrash {
-            let url = URL(fileURLWithPath: path)
-            let xmpUrl = url.appendingPathExtension("xmp")
-            let altSidecarUrl = URL(fileURLWithPath: (path as NSString).deletingPathExtension + ".xmp")
-
-            do {
-                try fm.trashItem(at: url, resultingItemURL: nil)
-                trashedPaths.append(path)
-                if fm.fileExists(atPath: xmpUrl.path) {
-                    try? fm.trashItem(at: xmpUrl, resultingItemURL: nil)
-                } else if fm.fileExists(atPath: altSidecarUrl.path) {
-                    try? fm.trashItem(at: altSidecarUrl, resultingItemURL: nil)
-                }
-            } catch {
-                print("Failed to trash file \(path): \(error)")
-            }
+        let result = FileTrashService.trashMastersAndSidecars(masterPaths: pathsToTrash)
+        for msg in result.errorMessages {
+            print("Failed to trash file: \(msg)")
         }
 
-        if !trashedPaths.isEmpty {
-            onTrashedPaths(trashedPaths)
+        if !result.trashedMasterPaths.isEmpty {
+            onTrashedPaths(result.trashedMasterPaths)
         }
         isSheetPresented = false
     }

@@ -13,6 +13,7 @@ struct PhotoGridCollectionView: NSViewRepresentable {
     let albums: [AlbumRecord]
     let activeAlbum: AlbumRecord?
     let isReorderEnabled: Bool
+    let isRejectsFilterActive: Bool
     let dragPathsProvider: (PhotoRecord) -> [String]
     
     let onCellClick: (PhotoRecord, NSEvent.ModifierFlags) -> Void
@@ -25,6 +26,7 @@ struct PhotoGridCollectionView: NSViewRepresentable {
     var onAddToAlbum: ((PhotoRecord, Int64) -> Void)? = nil
     var onNewAlbumFromSelection: ((PhotoRecord) -> Void)? = nil
     var onRemoveFromActiveAlbum: ((PhotoRecord) -> Void)? = nil
+    var onTrashSelectedRejects: (() -> Void)? = nil
     var onReorderDropAtIndex: (([String], Int) -> Void)? = nil
     var onColumnsChanged: ((Int) -> Void)? = nil
     var onExternalFileDropTargeted: ((Bool) -> Void)? = nil
@@ -468,6 +470,20 @@ struct PhotoGridCollectionView: NSViewRepresentable {
             menu.addItem(BlockMenuItem(title: "Reveal in Finder") {
                 NSWorkspace.shared.selectFile(photo.filePath, inFileViewerRootedAtPath: "")
             })
+
+            if parent.isRejectsFilterActive && parent.selectedPhotoPaths.contains(photo.filePath) {
+                let rejectCount = parent.photos.filter {
+                    parent.selectedPhotoPaths.contains($0.filePath) && $0.status.lowercased() == "reject"
+                }.count
+                if rejectCount > 0 {
+                    menu.addItem(.separator())
+                    menu.addItem(BlockMenuItem(
+                        title: "Move \(rejectCount) Selected \(rejectCount == 1 ? "Reject" : "Rejects") to Trash…"
+                    ) { [weak self] in
+                        self?.parent.onTrashSelectedRejects?()
+                    })
+                }
+            }
 
             return menu
         }

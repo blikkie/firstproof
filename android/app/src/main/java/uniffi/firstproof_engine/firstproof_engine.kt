@@ -2135,6 +2135,109 @@ public object FfiConverterTypeRawLinearResultRecord: FfiConverterRustBuffer<RawL
 
 
 
+data class SliderSpec (
+    var `id`: AdjustmentId
+    , 
+    var `key`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `category`: SliderCategory
+    , 
+    var `min`: kotlin.Double
+    , 
+    var `max`: kotlin.Double
+    , 
+    var `hardMin`: kotlin.Double
+    , 
+    var `hardMax`: kotlin.Double
+    , 
+    var `step`: kotlin.Double
+    , 
+    var `default`: kotlin.Double
+    , 
+    var `scale`: SliderScale
+    , 
+    var `unit`: kotlin.String
+    , 
+    var `precision`: kotlin.UInt
+    , 
+    var `displayScale`: kotlin.Double
+    , 
+    var `isBipolar`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSliderSpec: FfiConverterRustBuffer<SliderSpec> {
+    override fun read(buf: ByteBuffer): SliderSpec {
+        return SliderSpec(
+            FfiConverterTypeAdjustmentId.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeSliderCategory.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterTypeSliderScale.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SliderSpec) = (
+            FfiConverterTypeAdjustmentId.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`key`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterTypeSliderCategory.allocationSize(value.`category`) +
+            FfiConverterDouble.allocationSize(value.`min`) +
+            FfiConverterDouble.allocationSize(value.`max`) +
+            FfiConverterDouble.allocationSize(value.`hardMin`) +
+            FfiConverterDouble.allocationSize(value.`hardMax`) +
+            FfiConverterDouble.allocationSize(value.`step`) +
+            FfiConverterDouble.allocationSize(value.`default`) +
+            FfiConverterTypeSliderScale.allocationSize(value.`scale`) +
+            FfiConverterString.allocationSize(value.`unit`) +
+            FfiConverterUInt.allocationSize(value.`precision`) +
+            FfiConverterDouble.allocationSize(value.`displayScale`) +
+            FfiConverterBoolean.allocationSize(value.`isBipolar`)
+    )
+
+    override fun write(value: SliderSpec, buf: ByteBuffer) {
+            FfiConverterTypeAdjustmentId.write(value.`id`, buf)
+            FfiConverterString.write(value.`key`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterTypeSliderCategory.write(value.`category`, buf)
+            FfiConverterDouble.write(value.`min`, buf)
+            FfiConverterDouble.write(value.`max`, buf)
+            FfiConverterDouble.write(value.`hardMin`, buf)
+            FfiConverterDouble.write(value.`hardMax`, buf)
+            FfiConverterDouble.write(value.`step`, buf)
+            FfiConverterDouble.write(value.`default`, buf)
+            FfiConverterTypeSliderScale.write(value.`scale`, buf)
+            FfiConverterString.write(value.`unit`, buf)
+            FfiConverterUInt.write(value.`precision`, buf)
+            FfiConverterDouble.write(value.`displayScale`, buf)
+            FfiConverterBoolean.write(value.`isBipolar`, buf)
+    }
+}
+
+
+
 data class SmartAlbumQuery (
     var `matchMode`: MatchMode
     , 
@@ -2407,6 +2510,71 @@ public object FfiConverterTypeXmpData: FfiConverterRustBuffer<XmpData> {
             FfiConverterSequenceTypeCollectionMembership.write(value.`collections`, buf)
     }
 }
+
+
+
+
+enum class AdjustmentId {
+    
+    EXPOSURE,
+    CONTRAST,
+    HIGHLIGHTS,
+    SHADOWS,
+    WHITES,
+    BLACKS,
+    TEMPERATURE,
+    TINT,
+    VIBRANCE,
+    SATURATION,
+    DEEP_BLUE,
+    FOLIAGE,
+    CROP_ANGLE,
+    PERSPECTIVE_VERTICAL,
+    PERSPECTIVE_HORIZONTAL,
+    LUT_INTENSITY,
+    SHARPENING_AMOUNT,
+    SHARPENING_RADIUS,
+    SHARPENING_MASKING,
+    NOISE_REDUCTION,
+    GRAIN_SCALE,
+    GRAIN_SIZE,
+    GRAIN_AMOUNT,
+    EMULSION_EXPOSURE,
+    SPLIT_TONING_SHADOW_HUE,
+    SPLIT_TONING_SHADOW_SAT,
+    SPLIT_TONING_HIGHLIGHT_HUE,
+    SPLIT_TONING_HIGHLIGHT_SAT,
+    SPLIT_TONING_BALANCE,
+    PRINT_PAPER_GRADE,
+    PRINT_BASE_WARMTH,
+    PRINT_PROCESS_DEPTH,
+    DEFRINGE_AMOUNT;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAdjustmentId: FfiConverterRustBuffer<AdjustmentId> {
+    override fun read(buf: ByteBuffer) = try {
+        AdjustmentId.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: AdjustmentId) = 4UL
+
+    override fun write(value: AdjustmentId, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
 
 
 
@@ -3294,6 +3462,168 @@ public object FfiConverterTypeScaleMode: FfiConverterRustBuffer<ScaleMode> {
 
     override fun write(value: ScaleMode, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class SliderCategory {
+    
+    LIGHT,
+    COLOR,
+    DETAIL,
+    EMULSION,
+    OPTICS_GEOMETRY;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSliderCategory: FfiConverterRustBuffer<SliderCategory> {
+    override fun read(buf: ByteBuffer) = try {
+        SliderCategory.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: SliderCategory) = 4UL
+
+    override fun write(value: SliderCategory, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+sealed class SliderScale {
+    
+    object Linear : SliderScale()
+    
+    
+    object Mired : SliderScale()
+    
+    
+    object Logarithmic : SliderScale()
+    
+    
+    data class Power(
+        val `gamma`: kotlin.Double) : SliderScale()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class SymmetricPower(
+        val `gamma`: kotlin.Double) : SliderScale()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSliderScale : FfiConverterRustBuffer<SliderScale>{
+    override fun read(buf: ByteBuffer): SliderScale {
+        return when(buf.getInt()) {
+            1 -> SliderScale.Linear
+            2 -> SliderScale.Mired
+            3 -> SliderScale.Logarithmic
+            4 -> SliderScale.Power(
+                FfiConverterDouble.read(buf),
+                )
+            5 -> SliderScale.SymmetricPower(
+                FfiConverterDouble.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: SliderScale): ULong = when(value) {
+        is SliderScale.Linear -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is SliderScale.Mired -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is SliderScale.Logarithmic -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is SliderScale.Power -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterDouble.allocationSize(value.`gamma`)
+            )
+        }
+        is SliderScale.SymmetricPower -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterDouble.allocationSize(value.`gamma`)
+            )
+        }
+    }
+
+    override fun write(value: SliderScale, buf: ByteBuffer) {
+        when(value) {
+            is SliderScale.Linear -> {
+                buf.putInt(1)
+                Unit
+            }
+            is SliderScale.Mired -> {
+                buf.putInt(2)
+                Unit
+            }
+            is SliderScale.Logarithmic -> {
+                buf.putInt(3)
+                Unit
+            }
+            is SliderScale.Power -> {
+                buf.putInt(4)
+                FfiConverterDouble.write(value.`gamma`, buf)
+                Unit
+            }
+            is SliderScale.SymmetricPower -> {
+                buf.putInt(5)
+                FfiConverterDouble.write(value.`gamma`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 }
 

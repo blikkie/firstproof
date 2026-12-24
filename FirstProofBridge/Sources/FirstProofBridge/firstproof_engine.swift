@@ -1747,6 +1747,112 @@ public func FfiConverterTypeRawLinearResultRecord_lower(_ value: RawLinearResult
 }
 
 
+public struct SliderSpec: Equatable, Hashable {
+    public var id: AdjustmentId
+    public var key: String
+    public var name: String
+    public var category: SliderCategory
+    public var min: Double
+    public var max: Double
+    public var hardMin: Double
+    public var hardMax: Double
+    public var step: Double
+    public var `default`: Double
+    public var scale: SliderScale
+    public var unit: String
+    public var precision: UInt32
+    public var displayScale: Double
+    public var isBipolar: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: AdjustmentId, key: String, name: String, category: SliderCategory, min: Double, max: Double, hardMin: Double, hardMax: Double, step: Double, `default`: Double, scale: SliderScale, unit: String, precision: UInt32, displayScale: Double, isBipolar: Bool) {
+        self.id = id
+        self.key = key
+        self.name = name
+        self.category = category
+        self.min = min
+        self.max = max
+        self.hardMin = hardMin
+        self.hardMax = hardMax
+        self.step = step
+        self.`default` = `default`
+        self.scale = scale
+        self.unit = unit
+        self.precision = precision
+        self.displayScale = displayScale
+        self.isBipolar = isBipolar
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SliderSpec: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSliderSpec: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SliderSpec {
+        return
+            try SliderSpec(
+                id: FfiConverterTypeAdjustmentId.read(from: &buf), 
+                key: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                category: FfiConverterTypeSliderCategory.read(from: &buf), 
+                min: FfiConverterDouble.read(from: &buf), 
+                max: FfiConverterDouble.read(from: &buf), 
+                hardMin: FfiConverterDouble.read(from: &buf), 
+                hardMax: FfiConverterDouble.read(from: &buf), 
+                step: FfiConverterDouble.read(from: &buf), 
+                default: FfiConverterDouble.read(from: &buf), 
+                scale: FfiConverterTypeSliderScale.read(from: &buf), 
+                unit: FfiConverterString.read(from: &buf), 
+                precision: FfiConverterUInt32.read(from: &buf), 
+                displayScale: FfiConverterDouble.read(from: &buf), 
+                isBipolar: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SliderSpec, into buf: inout [UInt8]) {
+        FfiConverterTypeAdjustmentId.write(value.id, into: &buf)
+        FfiConverterString.write(value.key, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterTypeSliderCategory.write(value.category, into: &buf)
+        FfiConverterDouble.write(value.min, into: &buf)
+        FfiConverterDouble.write(value.max, into: &buf)
+        FfiConverterDouble.write(value.hardMin, into: &buf)
+        FfiConverterDouble.write(value.hardMax, into: &buf)
+        FfiConverterDouble.write(value.step, into: &buf)
+        FfiConverterDouble.write(value.`default`, into: &buf)
+        FfiConverterTypeSliderScale.write(value.scale, into: &buf)
+        FfiConverterString.write(value.unit, into: &buf)
+        FfiConverterUInt32.write(value.precision, into: &buf)
+        FfiConverterDouble.write(value.displayScale, into: &buf)
+        FfiConverterBool.write(value.isBipolar, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSliderSpec_lift(_ buf: RustBuffer) throws -> SliderSpec {
+    return try FfiConverterTypeSliderSpec.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSliderSpec_lower(_ value: SliderSpec) -> RustBuffer {
+    return FfiConverterTypeSliderSpec.lower(value)
+}
+
+
 public struct SmartAlbumQuery: Equatable, Hashable {
     public var matchMode: MatchMode
     public var rules: [PredicateRule]
@@ -2083,6 +2189,289 @@ public func FfiConverterTypeXmpData_lift(_ buf: RustBuffer) throws -> XmpData {
 public func FfiConverterTypeXmpData_lower(_ value: XmpData) -> RustBuffer {
     return FfiConverterTypeXmpData.lower(value)
 }
+
+
+
+public enum AdjustmentId: Equatable, Hashable {
+    
+    case exposure
+    case contrast
+    case highlights
+    case shadows
+    case whites
+    case blacks
+    case temperature
+    case tint
+    case vibrance
+    case saturation
+    case deepBlue
+    case foliage
+    case cropAngle
+    case perspectiveVertical
+    case perspectiveHorizontal
+    case lutIntensity
+    case sharpeningAmount
+    case sharpeningRadius
+    case sharpeningMasking
+    case noiseReduction
+    case grainScale
+    case grainSize
+    case grainAmount
+    case emulsionExposure
+    case splitToningShadowHue
+    case splitToningShadowSat
+    case splitToningHighlightHue
+    case splitToningHighlightSat
+    case splitToningBalance
+    case printPaperGrade
+    case printBaseWarmth
+    case printProcessDepth
+    case defringeAmount
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AdjustmentId: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAdjustmentId: FfiConverterRustBuffer {
+    typealias SwiftType = AdjustmentId
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AdjustmentId {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .exposure
+        
+        case 2: return .contrast
+        
+        case 3: return .highlights
+        
+        case 4: return .shadows
+        
+        case 5: return .whites
+        
+        case 6: return .blacks
+        
+        case 7: return .temperature
+        
+        case 8: return .tint
+        
+        case 9: return .vibrance
+        
+        case 10: return .saturation
+        
+        case 11: return .deepBlue
+        
+        case 12: return .foliage
+        
+        case 13: return .cropAngle
+        
+        case 14: return .perspectiveVertical
+        
+        case 15: return .perspectiveHorizontal
+        
+        case 16: return .lutIntensity
+        
+        case 17: return .sharpeningAmount
+        
+        case 18: return .sharpeningRadius
+        
+        case 19: return .sharpeningMasking
+        
+        case 20: return .noiseReduction
+        
+        case 21: return .grainScale
+        
+        case 22: return .grainSize
+        
+        case 23: return .grainAmount
+        
+        case 24: return .emulsionExposure
+        
+        case 25: return .splitToningShadowHue
+        
+        case 26: return .splitToningShadowSat
+        
+        case 27: return .splitToningHighlightHue
+        
+        case 28: return .splitToningHighlightSat
+        
+        case 29: return .splitToningBalance
+        
+        case 30: return .printPaperGrade
+        
+        case 31: return .printBaseWarmth
+        
+        case 32: return .printProcessDepth
+        
+        case 33: return .defringeAmount
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AdjustmentId, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .exposure:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .contrast:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .highlights:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .shadows:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .whites:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .blacks:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .temperature:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .tint:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .vibrance:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .saturation:
+            writeInt(&buf, Int32(10))
+        
+        
+        case .deepBlue:
+            writeInt(&buf, Int32(11))
+        
+        
+        case .foliage:
+            writeInt(&buf, Int32(12))
+        
+        
+        case .cropAngle:
+            writeInt(&buf, Int32(13))
+        
+        
+        case .perspectiveVertical:
+            writeInt(&buf, Int32(14))
+        
+        
+        case .perspectiveHorizontal:
+            writeInt(&buf, Int32(15))
+        
+        
+        case .lutIntensity:
+            writeInt(&buf, Int32(16))
+        
+        
+        case .sharpeningAmount:
+            writeInt(&buf, Int32(17))
+        
+        
+        case .sharpeningRadius:
+            writeInt(&buf, Int32(18))
+        
+        
+        case .sharpeningMasking:
+            writeInt(&buf, Int32(19))
+        
+        
+        case .noiseReduction:
+            writeInt(&buf, Int32(20))
+        
+        
+        case .grainScale:
+            writeInt(&buf, Int32(21))
+        
+        
+        case .grainSize:
+            writeInt(&buf, Int32(22))
+        
+        
+        case .grainAmount:
+            writeInt(&buf, Int32(23))
+        
+        
+        case .emulsionExposure:
+            writeInt(&buf, Int32(24))
+        
+        
+        case .splitToningShadowHue:
+            writeInt(&buf, Int32(25))
+        
+        
+        case .splitToningShadowSat:
+            writeInt(&buf, Int32(26))
+        
+        
+        case .splitToningHighlightHue:
+            writeInt(&buf, Int32(27))
+        
+        
+        case .splitToningHighlightSat:
+            writeInt(&buf, Int32(28))
+        
+        
+        case .splitToningBalance:
+            writeInt(&buf, Int32(29))
+        
+        
+        case .printPaperGrade:
+            writeInt(&buf, Int32(30))
+        
+        
+        case .printBaseWarmth:
+            writeInt(&buf, Int32(31))
+        
+        
+        case .printProcessDepth:
+            writeInt(&buf, Int32(32))
+        
+        
+        case .defringeAmount:
+            writeInt(&buf, Int32(33))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAdjustmentId_lift(_ buf: RustBuffer) throws -> AdjustmentId {
+    return try FfiConverterTypeAdjustmentId.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAdjustmentId_lower(_ value: AdjustmentId) -> RustBuffer {
+    return FfiConverterTypeAdjustmentId.lower(value)
+}
+
 
 
 
@@ -3535,6 +3924,186 @@ public func FfiConverterTypeScaleMode_lift(_ buf: RustBuffer) throws -> ScaleMod
 #endif
 public func FfiConverterTypeScaleMode_lower(_ value: ScaleMode) -> RustBuffer {
     return FfiConverterTypeScaleMode.lower(value)
+}
+
+
+
+
+public enum SliderCategory: Equatable, Hashable {
+    
+    case light
+    case color
+    case detail
+    case emulsion
+    case opticsGeometry
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SliderCategory: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSliderCategory: FfiConverterRustBuffer {
+    typealias SwiftType = SliderCategory
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SliderCategory {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .light
+        
+        case 2: return .color
+        
+        case 3: return .detail
+        
+        case 4: return .emulsion
+        
+        case 5: return .opticsGeometry
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SliderCategory, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .light:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .color:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .detail:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .emulsion:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .opticsGeometry:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSliderCategory_lift(_ buf: RustBuffer) throws -> SliderCategory {
+    return try FfiConverterTypeSliderCategory.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSliderCategory_lower(_ value: SliderCategory) -> RustBuffer {
+    return FfiConverterTypeSliderCategory.lower(value)
+}
+
+
+
+
+public enum SliderScale: Equatable, Hashable {
+    
+    case linear
+    case mired
+    case logarithmic
+    case power(gamma: Double
+    )
+    case symmetricPower(gamma: Double
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SliderScale: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSliderScale: FfiConverterRustBuffer {
+    typealias SwiftType = SliderScale
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SliderScale {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .linear
+        
+        case 2: return .mired
+        
+        case 3: return .logarithmic
+        
+        case 4: return .power(gamma: try FfiConverterDouble.read(from: &buf)
+        )
+        
+        case 5: return .symmetricPower(gamma: try FfiConverterDouble.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SliderScale, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .linear:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .mired:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .logarithmic:
+            writeInt(&buf, Int32(3))
+        
+        
+        case let .power(gamma):
+            writeInt(&buf, Int32(4))
+            FfiConverterDouble.write(gamma, into: &buf)
+            
+        
+        case let .symmetricPower(gamma):
+            writeInt(&buf, Int32(5))
+            FfiConverterDouble.write(gamma, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSliderScale_lift(_ buf: RustBuffer) throws -> SliderScale {
+    return try FfiConverterTypeSliderScale.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSliderScale_lower(_ value: SliderScale) -> RustBuffer {
+    return FfiConverterTypeSliderScale.lower(value)
 }
 
 

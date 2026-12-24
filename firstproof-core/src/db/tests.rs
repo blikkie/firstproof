@@ -245,6 +245,7 @@
             verify_checksum: true,
             subfolder_name: Some("2026-09-13".to_string()),
             convert_to_dng: false,
+            consolidate_duplicates: false,
         };
 
         let report = src_db.import_to_library(
@@ -314,6 +315,7 @@
             verify_checksum: true,
             subfolder_name: None,
             convert_to_dng: false,
+            consolidate_duplicates: false,
         };
 
         let report = src_db.import_to_library(
@@ -430,6 +432,7 @@
             verify_checksum: true,
             subfolder_name: None,
             convert_to_dng: false,
+            consolidate_duplicates: false,
         };
 
         let report = src_db.import_to_library(
@@ -537,6 +540,7 @@
             verify_checksum: true,
             subfolder_name: Some("2026-10-18 - Lightroom Export".to_string()),
             convert_to_dng: false,
+            consolidate_duplicates: false,
         };
 
         let report = src_db.import_to_library(
@@ -594,6 +598,7 @@
             verify_checksum: true,
             subfolder_name: Some("Masters Ingest".to_string()),
             convert_to_dng: false,
+            consolidate_duplicates: false,
         };
 
         let report = src_db.import_to_library(

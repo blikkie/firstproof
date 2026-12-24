@@ -1,3 +1,7 @@
+use super::consolidate::{
+    build_verified_duplicate_target, dedup_verified_targets, find_duplicate_match,
+    resolve_unique_destination_path, validate_no_self_overlap, verify_duplicate_for_reclamation,
+};
 use super::*;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -9,6 +13,7 @@ pub struct ImportOptions {
     pub verify_checksum: bool,
     pub subfolder_name: Option<String>,
     pub convert_to_dng: bool,
+    pub consolidate_duplicates: bool,
 }
 
 impl Default for ImportOptions {
@@ -21,8 +26,15 @@ impl Default for ImportOptions {
             verify_checksum: true,
             subfolder_name: None,
             convert_to_dng: false,
+            consolidate_duplicates: false,
         }
     }
+}
+
+#[derive(uniffi::Record, Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct VerifiedDuplicateTarget {
+    pub master_path: String,
+    pub extra_sidecar_paths: Vec<String>,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -37,6 +49,10 @@ pub struct ImportReport {
     pub destination_catalog_path: String,
     pub error_messages: Vec<String>,
     pub dng_converted_count: u32,
+    pub reclaimed_duplicate_count: u32,
+    pub reclaimed_duplicate_bytes: u64,
+    pub verified_duplicate_targets: Vec<VerifiedDuplicateTarget>,
+    pub transferred_photos: Vec<TransferredPhotoRecord>,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -60,8 +76,8 @@ pub struct ExportPackageStats {
     pub error_count: u32,
     pub destination_catalog_path: String,
     pub error_messages: Vec<String>,
+    pub transferred_photos: Vec<TransferredPhotoRecord>,
 }
-
 
 impl Database {
     /// Batch converts selected catalog photos into Archival DNG containers.
@@ -189,6 +205,7 @@ impl Database {
         let mut exported_count = 0u32;
         let mut error_count = 0u32;
         let mut error_messages = Vec::new();
+        let mut transferred_photos = Vec::new();
 
         for src_path_str in source_photo_paths {
             let src_path = Path::new(src_path_str);
@@ -255,6 +272,8 @@ impl Database {
             }
 
             exported_count += 1;
+            let dest_path = dest_file_path.to_string_lossy().to_string();
+            transferred_photos.push(TransferredPhotoRecord { source_path: src_path_str.clone(), dest_path });
         }
 
         Ok(ExportPackageStats {
@@ -263,6 +282,7 @@ impl Database {
             error_count,
             destination_catalog_path: dest_catalog_path.to_string_lossy().to_string(),
             error_messages,
+            transferred_photos,
         })
     }
 
@@ -287,7 +307,10 @@ impl Database {
         } else {
             base_dest.to_path_buf()
         };
-        fs::create_dir_all(&dest_folder).map_err(|e| e.to_string())?;
+        fs::create_dir_all(base_dest).map_err(|e| e.to_string())?;
+        if options.move_files || options.consolidate_duplicates {
+            validate_no_self_overlap(source_paths_or_folders, base_dest)?;
+        }
 
         let dest_catalog_path = Self::resolve_catalog_path(base_dest, false);
         let dest_db = Self::open(&dest_catalog_path).map_err(|e| e.to_string())?;
@@ -295,10 +318,13 @@ impl Database {
         // Preload destination library photos for library-wide duplicate detection
         let dest_existing_photos = dest_db.get_all_photos().unwrap_or_default();
         use std::collections::{HashMap, HashSet};
-        let mut dest_by_name_and_size: HashSet<(String, i64)> = HashSet::new();
+        let mut dest_by_name_and_size: HashMap<(String, i64), Vec<PathBuf>> = HashMap::new();
         let mut dest_by_stem: HashMap<String, Vec<PhotoRecord>> = HashMap::new();
         for r in dest_existing_photos {
-            dest_by_name_and_size.insert((r.file_name.to_lowercase(), r.file_size));
+            dest_by_name_and_size
+                .entry((r.file_name.to_lowercase(), r.file_size))
+                .or_default()
+                .push(PathBuf::from(&r.file_path));
             let stem = Path::new(&r.file_path).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
             let norm = normalize_stem(&stem);
             dest_by_stem.entry(norm).or_default().push(r);
@@ -330,6 +356,9 @@ impl Database {
         let mut duplicate_clones_suppressed = 0u32;
         let mut consolidated_sidecars = 0u32;
         let mut dng_converted_count = 0u32;
+        let mut reclaimed_duplicate_count = 0u32;
+        let mut reclaimed_duplicate_bytes = 0u64;
+        let mut verified_duplicate_targets: Vec<VerifiedDuplicateTarget> = Vec::new();
         let mut error_count = 0u32;
         let mut error_messages = Vec::new();
 
@@ -424,47 +453,44 @@ impl Database {
 
             // Check duplicate suppression across entire destination library
             if options.skip_duplicates {
-                let mut is_dup = false;
-                // 1. Direct match in destination folder
-                if dest_file_path.exists() {
-                    if let Ok(dst_meta) = fs::metadata(&dest_file_path) {
-                        let dst_size = dst_meta.len() as i64;
-                        if destination_outranks_source(&dest_file_path, dst_size, &src_path, src_size, &src_stem_norm) {
-                            is_dup = true;
+                let matched_dup = find_duplicate_match(
+                    self,
+                    &src_path,
+                    src_size,
+                    &src_stem_norm,
+                    &src_file_name_lower,
+                    &dest_file_path,
+                    &dest_by_name_and_size,
+                    &dest_by_stem,
+                );
+
+                if let Some(dup_match) = matched_dup {
+                    skipped_duplicates += 1;
+                    if options.move_files && options.consolidate_duplicates {
+                        match verify_duplicate_for_reclamation(&src_path, &dup_match, src_size, &src_stem_norm) {
+                            Ok(()) => {
+                                let mut reclaim_targets = vec![src_path.clone()];
+                                reclaim_targets.extend(siblings);
+                                for target in &reclaim_targets {
+                                    let bytes = fs::metadata(target).map(|m| m.len()).unwrap_or(0);
+                                    reclaimed_duplicate_bytes += bytes;
+                                    reclaimed_duplicate_count += 1;
+                                    verified_duplicate_targets.push(build_verified_duplicate_target(
+                                        target,
+                                        options.consolidate_sidecars,
+                                    ));
+                                }
+                            }
+                            Err(reason) => {
+                                error_count += 1;
+                                error_messages.push(format!(
+                                    "Duplicate verification failed for {}: {} (source preserved)",
+                                    src_path.display(),
+                                    reason
+                                ));
+                            }
                         }
                     }
-                }
-
-                // 2. Exact filename + size match anywhere in destination library
-                if !is_dup && dest_by_name_and_size.contains(&(src_file_name_lower.clone(), src_size)) && src_size > 0 {
-                    is_dup = true;
-                }
-
-                // 3. Capture match in destination library across all folders
-                if !is_dup {
-                    if let Some(existing_records) = dest_by_stem.get(&src_stem_norm) {
-                        let src_record = self.get_photo(&src_path_str).ok().flatten();
-                        is_dup = existing_records.iter().any(|dest_r| {
-                            let dest_p = Path::new(&dest_r.file_path);
-                            let is_same_capture = if dest_r.file_size == src_size && src_size > 0 {
-                                true
-                            } else if let (Some(t_dest), Some(t_src)) = (dest_r.taken_time, src_record.as_ref().and_then(|r| r.taken_time)) {
-                                (t_dest - t_src).abs() <= 5
-                            } else {
-                                are_same_capture(dest_p, &src_path)
-                            };
-
-                            if is_same_capture {
-                                destination_outranks_source(dest_p, dest_r.file_size, &src_path, src_size, &src_stem_norm)
-                            } else {
-                                false
-                            }
-                        });
-                    }
-                }
-
-                if is_dup {
-                    skipped_duplicates += 1;
                     continue;
                 }
             }
@@ -515,6 +541,10 @@ impl Database {
             });
         }
 
+        if !planned_items.is_empty() {
+            fs::create_dir_all(&dest_folder).map_err(|e| e.to_string())?;
+        }
+
         // 5. Execute I/O + DNG transcoding in parallel across workers
         use rayon::prelude::*;
         use std::sync::atomic::{AtomicU32, Ordering};
@@ -524,6 +554,8 @@ impl Database {
             record: Option<PhotoRecord>,
             dng_converted: bool,
             consolidated_sidecar: bool,
+            suppressed_sibling_targets: Vec<VerifiedDuplicateTarget>,
+            suppressed_sibling_bytes: u64,
             errors: Vec<String>,
             failed: bool,
         }
@@ -550,6 +582,8 @@ impl Database {
                 let mut worker_errors = Vec::new();
                 let mut consolidated_sidecar = false;
                 let mut dng_converted = false;
+                let mut suppressed_sibling_targets = Vec::new();
+                let mut suppressed_sibling_bytes = 0u64;
 
                 // Read source sidecars before transferring master negative (in case convert_to_dng removes src_path)
                 let pre_matched_takeout_json = takeout::match_takeout_json(&src_path);
@@ -607,6 +641,8 @@ impl Database {
                                 record: None,
                                 dng_converted: false,
                                 consolidated_sidecar: false,
+                                suppressed_sibling_targets,
+                                suppressed_sibling_bytes,
                                 errors: worker_errors,
                                 failed: true,
                             };
@@ -621,6 +657,8 @@ impl Database {
                                 record: None,
                                 dng_converted: false,
                                 consolidated_sidecar: false,
+                                suppressed_sibling_targets,
+                                suppressed_sibling_bytes,
                                 errors: worker_errors,
                                 failed: true,
                             };
@@ -640,6 +678,8 @@ impl Database {
                                     record: None,
                                     dng_converted: false,
                                     consolidated_sidecar: false,
+                                    suppressed_sibling_targets,
+                                    suppressed_sibling_bytes,
                                     errors: worker_errors,
                                     failed: true,
                                 };
@@ -651,6 +691,8 @@ impl Database {
                                     record: None,
                                     dng_converted: false,
                                     consolidated_sidecar: false,
+                                    suppressed_sibling_targets,
+                                    suppressed_sibling_bytes,
                                     errors: worker_errors,
                                     failed: true,
                                 };
@@ -663,6 +705,8 @@ impl Database {
                             record: None,
                             dng_converted: false,
                             consolidated_sidecar: false,
+                            suppressed_sibling_targets,
+                            suppressed_sibling_bytes,
                             errors: worker_errors,
                             failed: true,
                         };
@@ -682,7 +726,7 @@ impl Database {
                         }
                     }
 
-                    // If moving, clean up disparate source sidecars and suppressed siblings now that master transfer succeeded
+                    // Clean up disparate source sidecars after consolidated copy
                     if options.move_files {
                         let sidecars = [
                             src_path.with_extension("xmp"),
@@ -695,22 +739,6 @@ impl Database {
                         }
                         if let Some(ref json_path) = pre_matched_takeout_json {
                             let _ = fs::remove_file(json_path);
-                        }
-                        for sib in &siblings {
-                            let _ = fs::remove_file(sib);
-                            let sib_str = sib.to_string_lossy().to_string();
-                            let sib_sidecars = [
-                                sib.with_extension("xmp"),
-                                PathBuf::from(format!("{}.xmp", sib_str)),
-                            ];
-                            for s in &sib_sidecars {
-                                if s.exists() && s != sib {
-                                    let _ = fs::remove_file(s);
-                                }
-                            }
-                            if let Some(json_path) = takeout::match_takeout_json(sib) {
-                                let _ = fs::remove_file(json_path);
-                            }
                         }
                     }
                 } else {
@@ -734,6 +762,36 @@ impl Database {
                             let _ = fs::copy(&src_json, &dst_json);
                             if options.move_files {
                                 let _ = fs::remove_file(&src_json);
+                            }
+                        }
+                    }
+                }
+
+                // Queue/remove suppressed RAW+JPEG siblings AFTER master transfer succeeded regardless of consolidate_sidecars.
+                if options.move_files {
+                    if options.consolidate_duplicates {
+                        for sib in &siblings {
+                            suppressed_sibling_bytes += fs::metadata(sib).map(|m| m.len()).unwrap_or(0);
+                            suppressed_sibling_targets.push(build_verified_duplicate_target(
+                                sib,
+                                options.consolidate_sidecars,
+                            ));
+                        }
+                    } else {
+                        for sib in &siblings {
+                            let _ = fs::remove_file(sib);
+                            let sib_str = sib.to_string_lossy().to_string();
+                            let sib_sidecars = [
+                                sib.with_extension("xmp"),
+                                PathBuf::from(format!("{}.xmp", sib_str)),
+                            ];
+                            for s in &sib_sidecars {
+                                if s.exists() && s != sib {
+                                    let _ = fs::remove_file(s);
+                                }
+                            }
+                            if let Some(json_path) = takeout::match_takeout_json(sib) {
+                                let _ = fs::remove_file(json_path);
                             }
                         }
                     }
@@ -786,6 +844,8 @@ impl Database {
                     record: Some(record),
                     dng_converted,
                     consolidated_sidecar,
+                    suppressed_sibling_targets,
+                    suppressed_sibling_bytes,
                     errors: worker_errors,
                     failed: false,
                 }
@@ -793,6 +853,7 @@ impl Database {
             .collect();
 
         let mut records_to_insert: Vec<PhotoRecord> = Vec::with_capacity(outcomes.len());
+        let mut transferred_photos: Vec<TransferredPhotoRecord> = Vec::with_capacity(outcomes.len());
         for outcome in outcomes {
             error_messages.extend(outcome.errors);
             if outcome.failed {
@@ -806,15 +867,22 @@ impl Database {
                 consolidated_sidecars += 1;
             }
             if let Some(rec) = outcome.record {
+                transferred_photos.push(TransferredPhotoRecord { source_path: outcome.src_path_str.clone(), dest_path: rec.file_path.clone() });
                 records_to_insert.push(rec);
             }
             if options.move_files {
+                if !outcome.suppressed_sibling_targets.is_empty() {
+                    reclaimed_duplicate_count += outcome.suppressed_sibling_targets.len() as u32;
+                    reclaimed_duplicate_bytes += outcome.suppressed_sibling_bytes;
+                    verified_duplicate_targets.extend(outcome.suppressed_sibling_targets);
+                }
                 if let Ok(conn) = self.conn.lock() {
                     let _ = conn.execute("DELETE FROM photos WHERE file_path = ?1", [&outcome.src_path_str]);
                 }
             }
             imported_count += 1;
         }
+        let verified_duplicate_targets = dedup_verified_targets(verified_duplicate_targets);
 
         // Atomic SQL transaction insert into destination catalog database
         if !records_to_insert.is_empty() {
@@ -881,87 +949,13 @@ impl Database {
             destination_catalog_path: dest_catalog_path.to_string_lossy().to_string(),
             error_messages,
             dng_converted_count,
+            reclaimed_duplicate_count,
+            reclaimed_duplicate_bytes,
+            verified_duplicate_targets,
+            transferred_photos,
         })
     }
 }
-
-
-fn resolve_unique_destination_path(dest_folder: &Path, file_name: &std::ffi::OsStr) -> PathBuf {
-    let mut target = dest_folder.join(file_name);
-    if !target.exists() {
-        return target;
-    }
-    let p = Path::new(file_name);
-    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("photo");
-    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
-    let mut counter = 1;
-    loop {
-        let new_name = if ext.is_empty() {
-            format!("{}_{}", stem, counter)
-        } else {
-            format!("{}_{}.{}", stem, counter, ext)
-        };
-        target = dest_folder.join(new_name);
-        if !target.exists() {
-            return target;
-        }
-        counter += 1;
-    }
-}
-
-/// Returns true if the destination photo already in the library has equal or higher precedence than the source photo.
-/// If the library only has a derivative and the source photo is a true original negative, returns false (allowing original to be imported).
-fn destination_outranks_source(
-    dest_path: &Path,
-    _dest_size: i64,
-    src_path: &Path,
-    _src_size: i64,
-    normalized_stem: &str,
-) -> bool {
-    let dest_ext = dest_path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    let src_ext = src_path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-
-    let dest_is_raw = is_raw_format(dest_path);
-    let src_is_raw = is_raw_format(src_path);
-
-    // Format tiers: 0 = Camera RAW, 1 = Archival DNG, 2 = Raster/JPEG
-    let dest_format_tier = if dest_is_raw { if dest_ext == "dng" { 1 } else { 0 } } else { 2 };
-    let src_format_tier = if src_is_raw { if src_ext == "dng" { 1 } else { 0 } } else { 2 };
-
-    // 1. Format Tier Precedence:
-    // If Source is a higher format tier (e.g. Camera RAW vs JPEG derivative, or Camera RAW vs DNG),
-    // Destination NEVER outranks Source: the original RAW negative must be imported!
-    if src_format_tier < dest_format_tier {
-        return false;
-    }
-    // If Destination is already a higher format tier (e.g. RAW master in library, source is JPEG derivative),
-    // Destination outranks Source: skip the lower-tier derivative clone.
-    if dest_format_tier < src_format_tier {
-        return true;
-    }
-
-    // 2. Stem Cleanliness Precedence (within the same format tier):
-    // A clean un-suffixed stem (e.g. "IMG_1234") represents the original camera file,
-    // while suffixed stems (e.g. "IMG_1234_edited", "IMG_1234-1") represent derivative exports.
-    let dest_stem = dest_path.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
-    let src_stem = src_path.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
-    let dest_is_clean = dest_stem == normalized_stem;
-    let src_is_clean = src_stem == normalized_stem;
-
-    if !dest_is_clean && src_is_clean {
-        // Destination only has an edited/derivative clone, source is the clean original -> import it!
-        return false;
-    }
-    if dest_is_clean && !src_is_clean {
-        // Destination already has the clean original, source is an edited clone -> skip source!
-        return true;
-    }
-
-    // 3. Same format tier and same stem cleanliness:
-    // Destination already has an equivalent master/derivative. Destination outranks source.
-    true
-}
-
 
 fn transfer_file<P: AsRef<Path>, Q: AsRef<Path>>(src: P, dst: Q, move_file: bool) -> std::io::Result<()> {
     let src = src.as_ref();

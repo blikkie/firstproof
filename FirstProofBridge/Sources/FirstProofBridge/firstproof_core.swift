@@ -1880,15 +1880,17 @@ public struct ExportPackageReport: Equatable, Hashable {
     public var errorCount: UInt32
     public var destinationCatalogPath: String
     public var errorMessages: [String]
+    public var transferredPhotos: [TransferredPhotoRecord]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(totalRequested: UInt32, exportedCount: UInt32, errorCount: UInt32, destinationCatalogPath: String, errorMessages: [String]) {
+    public init(totalRequested: UInt32, exportedCount: UInt32, errorCount: UInt32, destinationCatalogPath: String, errorMessages: [String], transferredPhotos: [TransferredPhotoRecord]) {
         self.totalRequested = totalRequested
         self.exportedCount = exportedCount
         self.errorCount = errorCount
         self.destinationCatalogPath = destinationCatalogPath
         self.errorMessages = errorMessages
+        self.transferredPhotos = transferredPhotos
     }
 
     
@@ -1911,7 +1913,8 @@ public struct FfiConverterTypeExportPackageReport: FfiConverterRustBuffer {
                 exportedCount: FfiConverterUInt32.read(from: &buf), 
                 errorCount: FfiConverterUInt32.read(from: &buf), 
                 destinationCatalogPath: FfiConverterString.read(from: &buf), 
-                errorMessages: FfiConverterSequenceString.read(from: &buf)
+                errorMessages: FfiConverterSequenceString.read(from: &buf), 
+                transferredPhotos: FfiConverterSequenceTypeTransferredPhotoRecord.read(from: &buf)
         )
     }
 
@@ -1921,6 +1924,7 @@ public struct FfiConverterTypeExportPackageReport: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.errorCount, into: &buf)
         FfiConverterString.write(value.destinationCatalogPath, into: &buf)
         FfiConverterSequenceString.write(value.errorMessages, into: &buf)
+        FfiConverterSequenceTypeTransferredPhotoRecord.write(value.transferredPhotos, into: &buf)
     }
 }
 
@@ -2268,10 +2272,11 @@ public struct ImportOptionsRecord: Equatable, Hashable {
     public var verifyChecksum: Bool
     public var subfolderName: String?
     public var convertToDng: Bool
+    public var consolidateDuplicates: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(moveFiles: Bool, consolidateSidecars: Bool, deduplicateRawOverJpeg: Bool, skipDuplicates: Bool, verifyChecksum: Bool, subfolderName: String?, convertToDng: Bool) {
+    public init(moveFiles: Bool, consolidateSidecars: Bool, deduplicateRawOverJpeg: Bool, skipDuplicates: Bool, verifyChecksum: Bool, subfolderName: String?, convertToDng: Bool, consolidateDuplicates: Bool) {
         self.moveFiles = moveFiles
         self.consolidateSidecars = consolidateSidecars
         self.deduplicateRawOverJpeg = deduplicateRawOverJpeg
@@ -2279,6 +2284,7 @@ public struct ImportOptionsRecord: Equatable, Hashable {
         self.verifyChecksum = verifyChecksum
         self.subfolderName = subfolderName
         self.convertToDng = convertToDng
+        self.consolidateDuplicates = consolidateDuplicates
     }
 
     
@@ -2303,7 +2309,8 @@ public struct FfiConverterTypeImportOptionsRecord: FfiConverterRustBuffer {
                 skipDuplicates: FfiConverterBool.read(from: &buf), 
                 verifyChecksum: FfiConverterBool.read(from: &buf), 
                 subfolderName: FfiConverterOptionString.read(from: &buf), 
-                convertToDng: FfiConverterBool.read(from: &buf)
+                convertToDng: FfiConverterBool.read(from: &buf), 
+                consolidateDuplicates: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -2315,6 +2322,7 @@ public struct FfiConverterTypeImportOptionsRecord: FfiConverterRustBuffer {
         FfiConverterBool.write(value.verifyChecksum, into: &buf)
         FfiConverterOptionString.write(value.subfolderName, into: &buf)
         FfiConverterBool.write(value.convertToDng, into: &buf)
+        FfiConverterBool.write(value.consolidateDuplicates, into: &buf)
     }
 }
 
@@ -2345,10 +2353,14 @@ public struct ImportReportRecord: Equatable, Hashable {
     public var destinationCatalogPath: String
     public var errorMessages: [String]
     public var dngConvertedCount: UInt32
+    public var reclaimedDuplicateCount: UInt32
+    public var reclaimedDuplicateBytes: UInt64
+    public var verifiedDuplicateTargets: [VerifiedDuplicateTarget]
+    public var transferredPhotos: [TransferredPhotoRecord]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(totalFound: UInt32, importedCount: UInt32, skippedDuplicates: UInt32, rawOverJpegSuppressed: UInt32, duplicateClonesSuppressed: UInt32, consolidatedSidecars: UInt32, errorCount: UInt32, destinationCatalogPath: String, errorMessages: [String], dngConvertedCount: UInt32) {
+    public init(totalFound: UInt32, importedCount: UInt32, skippedDuplicates: UInt32, rawOverJpegSuppressed: UInt32, duplicateClonesSuppressed: UInt32, consolidatedSidecars: UInt32, errorCount: UInt32, destinationCatalogPath: String, errorMessages: [String], dngConvertedCount: UInt32, reclaimedDuplicateCount: UInt32, reclaimedDuplicateBytes: UInt64, verifiedDuplicateTargets: [VerifiedDuplicateTarget], transferredPhotos: [TransferredPhotoRecord]) {
         self.totalFound = totalFound
         self.importedCount = importedCount
         self.skippedDuplicates = skippedDuplicates
@@ -2359,6 +2371,10 @@ public struct ImportReportRecord: Equatable, Hashable {
         self.destinationCatalogPath = destinationCatalogPath
         self.errorMessages = errorMessages
         self.dngConvertedCount = dngConvertedCount
+        self.reclaimedDuplicateCount = reclaimedDuplicateCount
+        self.reclaimedDuplicateBytes = reclaimedDuplicateBytes
+        self.verifiedDuplicateTargets = verifiedDuplicateTargets
+        self.transferredPhotos = transferredPhotos
     }
 
     
@@ -2386,7 +2402,11 @@ public struct FfiConverterTypeImportReportRecord: FfiConverterRustBuffer {
                 errorCount: FfiConverterUInt32.read(from: &buf), 
                 destinationCatalogPath: FfiConverterString.read(from: &buf), 
                 errorMessages: FfiConverterSequenceString.read(from: &buf), 
-                dngConvertedCount: FfiConverterUInt32.read(from: &buf)
+                dngConvertedCount: FfiConverterUInt32.read(from: &buf), 
+                reclaimedDuplicateCount: FfiConverterUInt32.read(from: &buf), 
+                reclaimedDuplicateBytes: FfiConverterUInt64.read(from: &buf), 
+                verifiedDuplicateTargets: FfiConverterSequenceTypeVerifiedDuplicateTarget.read(from: &buf), 
+                transferredPhotos: FfiConverterSequenceTypeTransferredPhotoRecord.read(from: &buf)
         )
     }
 
@@ -2401,6 +2421,10 @@ public struct FfiConverterTypeImportReportRecord: FfiConverterRustBuffer {
         FfiConverterString.write(value.destinationCatalogPath, into: &buf)
         FfiConverterSequenceString.write(value.errorMessages, into: &buf)
         FfiConverterUInt32.write(value.dngConvertedCount, into: &buf)
+        FfiConverterUInt32.write(value.reclaimedDuplicateCount, into: &buf)
+        FfiConverterUInt64.write(value.reclaimedDuplicateBytes, into: &buf)
+        FfiConverterSequenceTypeVerifiedDuplicateTarget.write(value.verifiedDuplicateTargets, into: &buf)
+        FfiConverterSequenceTypeTransferredPhotoRecord.write(value.transferredPhotos, into: &buf)
     }
 }
 
@@ -2909,6 +2933,244 @@ public func FfiConverterTypeTakeoutMetadataRecord_lift(_ buf: RustBuffer) throws
 #endif
 public func FfiConverterTypeTakeoutMetadataRecord_lower(_ value: TakeoutMetadataRecord) -> RustBuffer {
     return FfiConverterTypeTakeoutMetadataRecord.lower(value)
+}
+
+
+public struct TransferredPhotoRecord: Equatable, Hashable {
+    public var sourcePath: String
+    public var destPath: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(sourcePath: String, destPath: String) {
+        self.sourcePath = sourcePath
+        self.destPath = destPath
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TransferredPhotoRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTransferredPhotoRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TransferredPhotoRecord {
+        return
+            try TransferredPhotoRecord(
+                sourcePath: FfiConverterString.read(from: &buf), 
+                destPath: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TransferredPhotoRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.sourcePath, into: &buf)
+        FfiConverterString.write(value.destPath, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTransferredPhotoRecord_lift(_ buf: RustBuffer) throws -> TransferredPhotoRecord {
+    return try FfiConverterTypeTransferredPhotoRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTransferredPhotoRecord_lower(_ value: TransferredPhotoRecord) -> RustBuffer {
+    return FfiConverterTypeTransferredPhotoRecord.lower(value)
+}
+
+
+public struct UniformPackParamsRecord: Equatable, Hashable {
+    public var imageAspect: Float
+    public var isLinearRaw: Bool
+    public var isOriginal: Bool
+    public var isCropToolActive: Bool
+    public var isIntermediate: Bool
+    public var lensCoefficients: LensCorrectionCoefficients?
+    public var lutSize: Float
+    public var baselineSharpness: Float
+    public var edrHeadroom: Float
+    public var edrEnabled: Bool
+    public var hasGainMap: Bool
+    public var gainMapMin: Float
+    public var gainMapMax: Float
+    public var gainMapGamma: Float
+    public var gainMapCapacityMax: Float
+    public var asShotTemperature: Float
+    public var asShotTint: Float
+    public var clippingOverlayActive: Bool
+    public var softProofEnabled: Bool
+    public var gamutWarningEnabled: Bool
+    public var proofIntent: ProofIntent
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(imageAspect: Float, isLinearRaw: Bool, isOriginal: Bool, isCropToolActive: Bool, isIntermediate: Bool, lensCoefficients: LensCorrectionCoefficients?, lutSize: Float, baselineSharpness: Float, edrHeadroom: Float, edrEnabled: Bool, hasGainMap: Bool, gainMapMin: Float, gainMapMax: Float, gainMapGamma: Float, gainMapCapacityMax: Float, asShotTemperature: Float, asShotTint: Float, clippingOverlayActive: Bool, softProofEnabled: Bool, gamutWarningEnabled: Bool, proofIntent: ProofIntent) {
+        self.imageAspect = imageAspect
+        self.isLinearRaw = isLinearRaw
+        self.isOriginal = isOriginal
+        self.isCropToolActive = isCropToolActive
+        self.isIntermediate = isIntermediate
+        self.lensCoefficients = lensCoefficients
+        self.lutSize = lutSize
+        self.baselineSharpness = baselineSharpness
+        self.edrHeadroom = edrHeadroom
+        self.edrEnabled = edrEnabled
+        self.hasGainMap = hasGainMap
+        self.gainMapMin = gainMapMin
+        self.gainMapMax = gainMapMax
+        self.gainMapGamma = gainMapGamma
+        self.gainMapCapacityMax = gainMapCapacityMax
+        self.asShotTemperature = asShotTemperature
+        self.asShotTint = asShotTint
+        self.clippingOverlayActive = clippingOverlayActive
+        self.softProofEnabled = softProofEnabled
+        self.gamutWarningEnabled = gamutWarningEnabled
+        self.proofIntent = proofIntent
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension UniformPackParamsRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUniformPackParamsRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UniformPackParamsRecord {
+        return
+            try UniformPackParamsRecord(
+                imageAspect: FfiConverterFloat.read(from: &buf), 
+                isLinearRaw: FfiConverterBool.read(from: &buf), 
+                isOriginal: FfiConverterBool.read(from: &buf), 
+                isCropToolActive: FfiConverterBool.read(from: &buf), 
+                isIntermediate: FfiConverterBool.read(from: &buf), 
+                lensCoefficients: FfiConverterOptionTypeLensCorrectionCoefficients.read(from: &buf), 
+                lutSize: FfiConverterFloat.read(from: &buf), 
+                baselineSharpness: FfiConverterFloat.read(from: &buf), 
+                edrHeadroom: FfiConverterFloat.read(from: &buf), 
+                edrEnabled: FfiConverterBool.read(from: &buf), 
+                hasGainMap: FfiConverterBool.read(from: &buf), 
+                gainMapMin: FfiConverterFloat.read(from: &buf), 
+                gainMapMax: FfiConverterFloat.read(from: &buf), 
+                gainMapGamma: FfiConverterFloat.read(from: &buf), 
+                gainMapCapacityMax: FfiConverterFloat.read(from: &buf), 
+                asShotTemperature: FfiConverterFloat.read(from: &buf), 
+                asShotTint: FfiConverterFloat.read(from: &buf), 
+                clippingOverlayActive: FfiConverterBool.read(from: &buf), 
+                softProofEnabled: FfiConverterBool.read(from: &buf), 
+                gamutWarningEnabled: FfiConverterBool.read(from: &buf), 
+                proofIntent: FfiConverterTypeProofIntent.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: UniformPackParamsRecord, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.imageAspect, into: &buf)
+        FfiConverterBool.write(value.isLinearRaw, into: &buf)
+        FfiConverterBool.write(value.isOriginal, into: &buf)
+        FfiConverterBool.write(value.isCropToolActive, into: &buf)
+        FfiConverterBool.write(value.isIntermediate, into: &buf)
+        FfiConverterOptionTypeLensCorrectionCoefficients.write(value.lensCoefficients, into: &buf)
+        FfiConverterFloat.write(value.lutSize, into: &buf)
+        FfiConverterFloat.write(value.baselineSharpness, into: &buf)
+        FfiConverterFloat.write(value.edrHeadroom, into: &buf)
+        FfiConverterBool.write(value.edrEnabled, into: &buf)
+        FfiConverterBool.write(value.hasGainMap, into: &buf)
+        FfiConverterFloat.write(value.gainMapMin, into: &buf)
+        FfiConverterFloat.write(value.gainMapMax, into: &buf)
+        FfiConverterFloat.write(value.gainMapGamma, into: &buf)
+        FfiConverterFloat.write(value.gainMapCapacityMax, into: &buf)
+        FfiConverterFloat.write(value.asShotTemperature, into: &buf)
+        FfiConverterFloat.write(value.asShotTint, into: &buf)
+        FfiConverterBool.write(value.clippingOverlayActive, into: &buf)
+        FfiConverterBool.write(value.softProofEnabled, into: &buf)
+        FfiConverterBool.write(value.gamutWarningEnabled, into: &buf)
+        FfiConverterTypeProofIntent.write(value.proofIntent, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUniformPackParamsRecord_lift(_ buf: RustBuffer) throws -> UniformPackParamsRecord {
+    return try FfiConverterTypeUniformPackParamsRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUniformPackParamsRecord_lower(_ value: UniformPackParamsRecord) -> RustBuffer {
+    return FfiConverterTypeUniformPackParamsRecord.lower(value)
+}
+
+
+public struct VerifiedDuplicateTarget: Equatable, Hashable {
+    public var masterPath: String
+    public var extraSidecarPaths: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(masterPath: String, extraSidecarPaths: [String]) {
+        self.masterPath = masterPath
+        self.extraSidecarPaths = extraSidecarPaths
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VerifiedDuplicateTarget: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVerifiedDuplicateTarget: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VerifiedDuplicateTarget {
+        return
+            try VerifiedDuplicateTarget(
+                masterPath: FfiConverterString.read(from: &buf), 
+                extraSidecarPaths: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VerifiedDuplicateTarget, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.masterPath, into: &buf)
+        FfiConverterSequenceString.write(value.extraSidecarPaths, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVerifiedDuplicateTarget_lift(_ buf: RustBuffer) throws -> VerifiedDuplicateTarget {
+    return try FfiConverterTypeVerifiedDuplicateTarget.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVerifiedDuplicateTarget_lower(_ value: VerifiedDuplicateTarget) -> RustBuffer {
+    return FfiConverterTypeVerifiedDuplicateTarget.lower(value)
 }
 
 
@@ -4141,6 +4403,30 @@ fileprivate struct FfiConverterOptionTypeEvHistogramRecord: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeLensCorrectionCoefficients: FfiConverterRustBuffer {
+    typealias SwiftType = LensCorrectionCoefficients?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeLensCorrectionCoefficients.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeLensCorrectionCoefficients.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeWhiteBalanceResult: FfiConverterRustBuffer {
     typealias SwiftType = WhiteBalanceResult?
 
@@ -4583,6 +4869,56 @@ fileprivate struct FfiConverterSequenceTypeTakeoutMatchRecord: FfiConverterRustB
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeTransferredPhotoRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [TransferredPhotoRecord]
+
+    public static func write(_ value: [TransferredPhotoRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTransferredPhotoRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [TransferredPhotoRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [TransferredPhotoRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTransferredPhotoRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeVerifiedDuplicateTarget: FfiConverterRustBuffer {
+    typealias SwiftType = [VerifiedDuplicateTarget]
+
+    public static func write(_ value: [VerifiedDuplicateTarget], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeVerifiedDuplicateTarget.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [VerifiedDuplicateTarget] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [VerifiedDuplicateTarget]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeVerifiedDuplicateTarget.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeAdjustmentDescriptor: FfiConverterRustBuffer {
     typealias SwiftType = [AdjustmentDescriptor]
 
@@ -4700,6 +5036,31 @@ fileprivate struct FfiConverterSequenceTypeCurvePointRecord: FfiConverterRustBuf
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCurvePointRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSliderSpec: FfiConverterRustBuffer {
+    typealias SwiftType = [SliderSpec]
+
+    public static func write(_ value: [SliderSpec], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSliderSpec.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SliderSpec] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SliderSpec]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSliderSpec.read(from: &buf))
         }
         return seq
     }
@@ -5085,6 +5446,13 @@ public func getAllAdjustments() -> [AdjustmentDescriptor]  {
     )
 })
 }
+public func getAllSliderSpecs() -> [SliderSpec]  {
+    return try!  FfiConverterSequenceTypeSliderSpec.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_get_all_slider_specs(uniffiCallStatus
+    )
+})
+}
 public func getAsShotWhiteBalance(path: String) -> WhiteBalanceResult?  {
     return try!  FfiConverterOptionTypeWhiteBalanceResult.lift(try! rustCall() {
         uniffiCallStatus in
@@ -5128,11 +5496,28 @@ public func getPrintMediaDisplayName(media: PrintMediaMode) -> String  {
     )
 })
 }
+public func getSliderSpec(id: AdjustmentId) -> SliderSpec  {
+    return try!  FfiConverterTypeSliderSpec_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_get_slider_spec(
+        FfiConverterTypeAdjustmentId_lower(id),uniffiCallStatus
+    )
+})
+}
 public func getWhiteBalancePresetValues(preset: WhiteBalancePreset) -> WhiteBalancePresetValuesRecord?  {
     return try!  FfiConverterOptionTypeWhiteBalancePresetValuesRecord.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_firstproof_core_fn_func_get_white_balance_preset_values(
         FfiConverterTypeWhiteBalancePreset_lower(preset),uniffiCallStatus
+    )
+})
+}
+public func packEditUniformsBytes(edits: EditSettings, params: UniformPackParamsRecord) -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_pack_edit_uniforms_bytes(
+        FfiConverterTypeEditSettings_lower(edits),
+        FfiConverterTypeUniformPackParamsRecord_lower(params),uniffiCallStatus
     )
 })
 }
@@ -5144,6 +5529,33 @@ public func setActiveHistogramRawBuffer(width: UInt32, height: UInt32, data: Dat
         FfiConverterData.lower(data),uniffiCallStatus
     )
 }
+}
+public func sliderFormatValue(id: AdjustmentId, value: Double) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_slider_format_value(
+        FfiConverterTypeAdjustmentId_lower(id),
+        FfiConverterDouble.lower(value),uniffiCallStatus
+    )
+})
+}
+public func sliderNormToValue(id: AdjustmentId, norm: Double) -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_slider_norm_to_value(
+        FfiConverterTypeAdjustmentId_lower(id),
+        FfiConverterDouble.lower(norm),uniffiCallStatus
+    )
+})
+}
+public func sliderValueToNorm(id: AdjustmentId, value: Double) -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_slider_value_to_norm(
+        FfiConverterTypeAdjustmentId_lower(id),
+        FfiConverterDouble.lower(value),uniffiCallStatus
+    )
+})
 }
 public func extractMetadata(path: String) -> ImageMetadata?  {
     return try!  FfiConverterOptionTypeImageMetadata.lift(try! rustCall() {
@@ -5390,6 +5802,15 @@ public func importToLibrary(sourcePathsOrFolders: [String], destinationFolder: S
     )
 })
 }
+public func pruneCatalogPaths(folderPath: String, filePaths: [String])throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_prune_catalog_paths(
+        FfiConverterString.lower(folderPath),
+        FfiConverterSequenceString.lower(filePaths),uniffiCallStatus
+    )
+})
+}
 public func resolveCatalogPath(folderPath: String, portable: Bool) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
@@ -5514,6 +5935,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_get_all_adjustments() != 4646) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_func_get_all_slider_specs() != 49262) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_func_get_as_shot_white_balance() != 44318) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5526,10 +5950,25 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_get_print_media_display_name() != 6266) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_func_get_slider_spec() != 27387) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_func_get_white_balance_preset_values() != 30894) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_func_pack_edit_uniforms_bytes() != 22220) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_func_set_active_histogram_raw_buffer() != 28798) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_slider_format_value() != 42868) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_slider_norm_to_value() != 6401) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_slider_value_to_norm() != 44621) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_extract_metadata() != 2717) {
@@ -5614,6 +6053,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_import_to_library() != 44505) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_prune_catalog_paths() != 12544) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_resolve_catalog_path() != 40786) {

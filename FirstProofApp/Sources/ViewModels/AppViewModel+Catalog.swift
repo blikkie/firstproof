@@ -392,13 +392,13 @@ extension AppViewModel {
             guard let self = self else { return }
             do {
                 let report = try await Task.detached(priority: .userInitiated) {
-                    try exportPortablePackage(
-                        sourcePhotoPaths: targets,
-                        destinationFolder: destinationFolder,
-                        moveFiles: moveFiles
+                    let thumbSnapshots = ThumbnailCache.shared.snapshotRefinedThumbnails(for: targets)
+                    let rep = try exportPortablePackage(
+                        sourcePhotoPaths: targets, destinationFolder: destinationFolder, moveFiles: moveFiles
                     )
+                    ThumbnailCache.shared.migrateRenderedThumbnails(pairs: rep.transferredPhotos, preCaptured: thumbSnapshots)
+                    return rep
                 }.value
-                
                 if moveFiles {
                     let movedSet = Set(targets)
                     self.photos.removeAll { movedSet.contains($0.filePath) }
@@ -412,11 +412,9 @@ extension AppViewModel {
                         }
                     }
                 }
-                
                 if openAfter {
                     self.addFolder(at: destinationFolder)
                 }
-                
                 completion(report)
             } catch {
                 print("Failed to export portable package: \(error)")
