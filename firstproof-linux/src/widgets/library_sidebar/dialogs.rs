@@ -629,3 +629,37 @@ pub(super) fn refresh_disconnected_sessions(
         },
     );
 }
+
+/// Shows the loaded photo count on a workspace sidebar row only when it matches the currently
+/// loaded folder root, avoiding a stale count flash while switching sessions asynchronously.
+pub(super) fn workspace_row_count(
+    is_active: bool,
+    loaded_root: Option<&std::path::Path>,
+    row_path: &std::path::Path,
+    total: u32,
+) -> Option<u32> {
+    (is_active && loaded_root == Some(row_path)).then_some(total)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn workspace_row_count_hides_stale_count_during_session_switch() {
+        let old_dir = Path::new("/photos/session_a");
+        let new_dir = Path::new("/photos/session_b");
+
+        // While session_a is still loaded, switching active scope to session_b hides count.
+        assert_eq!(workspace_row_count(true, Some(old_dir), new_dir, 420), None);
+        assert_eq!(workspace_row_count(false, Some(old_dir), old_dir, 420), None);
+        assert_eq!(workspace_row_count(true, None, new_dir, 420), None);
+
+        // Once session_b finishes loading, its count appears (trailing slashes normalize via Path).
+        assert_eq!(
+            workspace_row_count(true, Some(new_dir), Path::new("/photos/session_b/"), 18),
+            Some(18)
+        );
+    }
+}

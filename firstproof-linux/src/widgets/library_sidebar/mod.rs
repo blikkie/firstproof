@@ -285,7 +285,7 @@ impl LibrarySidebarWidget {
             devices,
             ws_scope,
             opened_sessions,
-            main_lib_path,
+            main_lib_path, loaded_root,
         ) = {
             let st = self.state.borrow();
             (
@@ -298,7 +298,7 @@ impl LibrarySidebarWidget {
                 st.devices.clone(),
                 st.workspace_scope.clone(),
                 st.workspace_prefs.opened_sessions.clone(),
-                st.main_library_path.clone(),
+                st.main_library_path.clone(), st.folder_root.clone(),
             )
         };
         self.raw_only_toggle.set_active(filter.raw_only);
@@ -317,7 +317,7 @@ impl LibrarySidebarWidget {
         // 0a. MAIN LIBRARY
         clear_box(&self.main_library_box);
         let is_main = matches!(ws_scope, WorkspaceScope::MainLibrary);
-        let main_count = is_main.then_some(counts.total);
+        let main_count = dialogs::workspace_row_count(is_main, loaded_root.as_deref(), &main_lib_path, counts.total);
         let main_btn = make_sidebar_btn("Main Library", main_count, is_main);
         main_btn.set_tooltip_text(Some(&main_lib_path.to_string_lossy()));
         let w_main = Rc::downgrade(self);
@@ -359,7 +359,8 @@ impl LibrarySidebarWidget {
                 } else {
                     folder_name.to_string()
                 };
-                let btn = make_sidebar_btn(&label, active.then_some(counts.total), active);
+                let row_count = dialogs::workspace_row_count(active, loaded_root.as_deref(), Path::new(folder), counts.total);
+                let btn = make_sidebar_btn(&label, row_count, active);
                 if disconnected {
                     btn.add_css_class("slider-readout");
                     btn.set_tooltip_text(Some(&format!("Drive Disconnected: {folder}")));
