@@ -41,7 +41,7 @@
   </recommends>
   <content_rating type="oars-1.1" />
   <releases>
-    <release version="0.10.0" date="2026-12-16">
+    <release version="0.11.0" date="2026-12-24">
       <description>
         <p>
           Initial native Linux GTK 4 and libadwaita darkroom release featuring contact sheet culling,
