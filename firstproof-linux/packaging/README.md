@@ -47,14 +47,14 @@ gio open /path/to/photo.dng
 
 If an external distribution requires testing an already-running single-instance redirect, invoke `gtk-launch photo.firstproof.App /path/to/photo.dng` while First Proof is open.
 
-## Flatpak Packaging (`org.gnome.Platform//48`)
+## Flatpak Packaging (`org.gnome.Platform//49`)
 
 Manifest: [`flatpak/photo.firstproof.App.json`](flatpak/photo.firstproof.App.json).
 
 ### Prerequisites
 
 ```bash
-flatpak install flathub org.gnome.Platform//48 org.gnome.Sdk//48 org.freedesktop.Sdk.Extension.rust-stable//24.08
+flatpak install flathub org.gnome.Platform//49 org.gnome.Sdk//49 org.freedesktop.Sdk.Extension.rust-stable//25.08
 ```
 
 ### Local Development Build
