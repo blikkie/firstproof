@@ -1,6 +1,6 @@
-# First Proof Completed Stories Archive
+# First Proof Completed Stories Archive (Frozen)
 
-This archive tracks completed stories and features moved from the active backlog.
+> **Frozen Historical Archive** (through commit `c14e192`). Active epics, sub-issues, and pending backlog work now live in [GitHub Issues (`blikkie/firstproof`)](https://github.com/blikkie/firstproof/issues). Technical specifications remain versioned in `docs/specs/`.
 
 ---
 

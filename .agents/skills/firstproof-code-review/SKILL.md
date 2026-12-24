@@ -151,16 +151,14 @@ Inspect any newly added or modified copy, UI labels, tooltips, onboarding, error
 
 ---
 
-### Pillar 7: Roadmap & Backlog Hygiene Audit
+### Pillar 7: Roadmap & Issue Hygiene Audit
 
-Inspect `docs/roadmap/backlog.md`, `docs/roadmap/completed.md`, and `docs/roadmap/execution_checklist.md`:
+Active epics and sub-issues live in GitHub Issues (`blikkie/firstproof`); `docs/roadmap/completed.md` is a frozen read-only historical archive (through commit `c14e192`):
 
-1. **Archive Completed Stories Prior to Commit**:
-   - Any feature, story, or milestone completed in the working tree / commit cycle **MUST be moved from `docs/roadmap/backlog.md` into `docs/roadmap/completed.md`**.
-   - Completed checklist items in `docs/roadmap/execution_checklist.md` must be checked off (`[x]`).
-2. **Backlog Purity**:
-   - `docs/roadmap/backlog.md` strictly tracks pending, uncompleted, and deferred items. It must never contain completed stories or milestones marked `[COMPLETED]` in-place.
-   - If a completed milestone or story is still present in `docs/roadmap/backlog.md`, the review verdict must return **`ACTION REQUIRED`** with instructions to archive it into `docs/roadmap/completed.md`.
+1. **Frozen Archive & No Checklist Drift**:
+   - Confirm `docs/roadmap/completed.md` was **not** modified by the diff and that `docs/roadmap/backlog.md` / `docs/roadmap/execution_checklist.md` were **not** recreated.
+2. **Issue References**:
+   - When the commit completes or advances a tracked GitHub Issue, note the appropriate `Closes #N` or `Part of #N` reference in the review report / commit tour so the primary agent can include it in the commit message.
 
 ---
 
@@ -182,7 +180,7 @@ The review subagent must end its report with a clear, structured summary:
 | **Anti-Slop Sensor** | `./scripts/anti_slop_sensor.py` | PASS / FAIL | X.Xs |
 | **Adversarial Diff Audit** | Concurrency, Memory, Logic, ADRs | PASS / FAIL | - |
 | **Cross-Platform Parity** | macOS / Web / Linux / Android / Engine Sync | PASS / FAIL | - |
-| **Roadmap & Backlog Hygiene** | `backlog.md` -> `completed.md` sync | PASS / FAIL | - |
+| **Roadmap & Issue Hygiene** | Frozen `completed.md`, no markdown checklists, `Closes #N` | PASS / FAIL | - |
 | **Feedback Loop Health** | Check suite duration (<45s) | PASS / REGRESSION | XX.Xs |
 | **Tone & Copy Restraint** | Factual, quiet, zero hype | PASS / FAIL | - |
 
@@ -215,7 +213,7 @@ The review subagent must end its report with a clear, structured summary:
 
 Whenever an agent finishes implementing or modifying code:
 
-1. **Roadmap & Backlog Archival**: Verify whether completed stories or milestones are still listed in `docs/roadmap/backlog.md`. Move them to `docs/roadmap/completed.md` and check off completed items in `docs/roadmap/execution_checklist.md`.
+1. **Issue Reference Check**: Verify whether the diff completes or advances a tracked GitHub Issue (`blikkie/firstproof`) and note `Closes #N` / `Part of #N` for the commit message. Do not modify the frozen `docs/roadmap/completed.md` archive.
 2. **Do NOT run a commit tour immediately.**
 3. Launch the `firstproof-code-review` subagent.
 4. If the subagent returns `ACTION REQUIRED`, fix all issues, re-run targeted inner-loop tests, and re-verify.
