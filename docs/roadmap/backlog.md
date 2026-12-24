@@ -104,9 +104,8 @@ This document strictly tracks pending and deferred features calibrated against o
 
 - **Wave 5E — Targeted Linux/macOS UX Alignment** *(Waves 5E-1–5E-4b archived in [completed.md](completed.md#13-epic-18-native-linux-darkroom-gtk-4--shared-cross-desktop-app-core-in-progress--waves-15f-3b-complete))*:
   - **Wave 5E-4c (Minor polish deferred from 5E-4b)**: Sidebar footer progress bars, Grid scroll anchoring on resize/filter, and Filmstrip scroll-pause thumbnail throttling.
-- **Wave 5F — Full macOS-to-Linux Parity Closure (Chunked from 6-Domain Audit)** *(Waves 5F-1–5F-5b & 5F-7 archived in [completed.md](completed.md#13-epic-18-native-linux-darkroom-gtk-4--shared-cross-desktop-app-core-in-progress--waves-15f-3b-complete))*:
+- **Wave 5F — Full macOS-to-Linux Parity Closure (Chunked from 6-Domain Audit)** *(Waves 5F-1–5F-7 archived in [completed.md](completed.md#13-epic-18-native-linux-darkroom-gtk-4--shared-cross-desktop-app-core-in-progress--waves-15f-3b-complete))*:
   - **Wave 5F-4b (Minor polish deferred from 5F-4)**: Catalog rating/flag Undo and HeaderCard context menu.
-  - **Wave 5F-6 (`26.5.6f` — Linux Debug IPC & MCP Support)**: Unix domain socket Debug IPC server (`--enable-debug-ipc` / `FIRSTPROOF_DEBUG_IPC`, honoring `FIRSTPROOF_SOCKET` / `/tmp/firstproof-debug.sock`) implementing the `DebugIPCService.swift` JSON contract so `tools/mcp/firstproof_mcp.py` and `firstproof-cli --socket` drive live Linux darkroom sessions.
 - **Next Release (`v0.11.0+`) — GitHub Releases `.flatpak` Bundle & Website Download Card**:
   - Add a `build-linux-flatpak` job in `.github/workflows/release.yml` building `firstproof-linux/packaging/flatpak/photo.firstproof.App.json` against `org.gnome.Platform//48` and publishing a single-file `FirstProof-<version>-linux-x86_64.flatpak` bundle (`flatpak build-bundle`) directly on GitHub Releases.
   - Add the **First Proof for Linux** download card and updated platform copy in `web/index.html`, and extend `scripts/bump_version.py` so the Linux `.flatpak` release URL bumps in lockstep with `.dmg`.

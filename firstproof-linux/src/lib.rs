@@ -1,6 +1,7 @@
 pub mod app;
 pub mod catalog;
 pub mod color_mgmt;
+pub mod debug_ipc;
 pub mod devices;
 pub mod dialogs;
 pub mod export_dialog;

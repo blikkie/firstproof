@@ -44,6 +44,8 @@ const APP_CSS: &str = include_str!("../../ui/style.css");
 
 /// Launches the single-instance GTK 4 / libadwaita native Linux darkroom application.
 pub fn run() -> glib::ExitCode {
+    let (filtered_args, enable_debug_ipc) = crate::debug_ipc::parse_cli_args();
+
     let app = adw::Application::builder()
         .application_id(APP_ID)
         .flags(gio::ApplicationFlags::HANDLES_OPEN)
@@ -65,12 +67,18 @@ pub fn run() -> glib::ExitCode {
 
     let active_handles: Rc<RefCell<Option<Rc<UiHandles>>>> = Rc::new(RefCell::new(None));
     let state = Rc::new(RefCell::new(DarkroomAppState::new()));
+    let ipc_server: Rc<RefCell<Option<crate::debug_ipc::DebugIpcServer>>> =
+        Rc::new(RefCell::new(None));
 
     let handles_activate = Rc::clone(&active_handles);
     let state_activate = Rc::clone(&state);
+    let ipc_activate = Rc::clone(&ipc_server);
     app.connect_activate(move |app| {
         let first_launch = handles_activate.borrow().is_none();
         let handles = ensure_window(app, &handles_activate, &state_activate);
+        if first_launch && enable_debug_ipc {
+            lifecycle::start_debug_ipc_pump(&handles_activate, &state_activate, &ipc_activate);
+        }
         handles.window.present();
         if first_launch {
             restore_startup_workspace(&handles, &state_activate);
@@ -79,8 +87,13 @@ pub fn run() -> glib::ExitCode {
 
     let handles_open = Rc::clone(&active_handles);
     let state_open = Rc::clone(&state);
+    let ipc_open = Rc::clone(&ipc_server);
     app.connect_open(move |app, files, _hint| {
+        let first_launch = handles_open.borrow().is_none();
         let handles = ensure_window(app, &handles_open, &state_open);
+        if first_launch && enable_debug_ipc {
+            lifecycle::start_debug_ipc_pump(&handles_open, &state_open, &ipc_open);
+        }
         handles.window.present();
         if let Some(first) = files.first().and_then(|f| f.path()) {
             if first.is_dir() {
@@ -91,7 +104,7 @@ pub fn run() -> glib::ExitCode {
         }
     });
 
-    app.run()
+    app.run_with_args(&filtered_args)
 }
 
 fn ensure_window(
