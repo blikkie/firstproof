@@ -1,6 +1,9 @@
 mod dialogs;
+mod footer;
 mod smart_album_autocomplete;
 mod smart_album_dialog;
+
+pub use footer::{ProgressTask, SidebarProgressFooter};
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
@@ -49,6 +52,7 @@ pub struct LibrarySidebarWidget {
     albums_box: gtk4::Box,
     smart_albums_box: gtk4::Box,
     devices_box: gtk4::Box,
+    footer: SidebarProgressFooter,
     syncing: Rc<Cell<bool>>,
     cameras_expanded: Rc<Cell<bool>>,
     disconnected_sessions: Rc<RefCell<HashSet<String>>>,
@@ -60,6 +64,7 @@ pub struct LibrarySidebarWidget {
 impl LibrarySidebarWidget {
     pub fn build(
         container: &gtk4::Box,
+        footer_box: &gtk4::Box,
         parent_window: &adw::ApplicationWindow,
         state: Rc<RefCell<DarkroomAppState>>,
         callbacks: SidebarCallbacks,
@@ -130,6 +135,7 @@ impl LibrarySidebarWidget {
             albums_box,
             smart_albums_box,
             devices_box,
+            footer: SidebarProgressFooter::build(footer_box),
             syncing: Rc::clone(&syncing),
             cameras_expanded: Rc::new(Cell::new(false)),
             disconnected_sessions: Rc::new(RefCell::new(HashSet::new())),
@@ -676,25 +682,11 @@ impl LibrarySidebarWidget {
         }
     }
 
-    fn add_scope_button(
-        self: &Rc<Self>,
-        container: &gtk4::Box,
-        label: &str,
-        count: u32,
-        active: bool,
-        mutate: Box<dyn Fn(&mut DarkroomAppState)>,
-    ) {
-        let btn = make_sidebar_btn(label, Some(count), active);
-        let w = Rc::downgrade(self);
-        btn.connect_clicked(move |_| {
-            if let Some(widget) = w.upgrade() {
-                {
-                    let mut st = widget.state.borrow_mut();
-                    mutate(&mut st);
-                }
-                (widget.callbacks.on_library_changed)();
-            }
-        });
-        container.append(&btn);
+    pub fn set_indexing_progress(&self, task: Option<ProgressTask>) { self.footer.set_indexing(task); }
+    pub fn set_import_progress(&self, task: Option<ProgressTask>) { self.footer.set_importing(task); }
+    pub fn tick_progress_pulse(&self) { self.footer.tick_pulse(); }
+
+    fn add_scope_button(self: &Rc<Self>, container: &gtk4::Box, label: &str, count: u32, active: bool, mutate: Box<dyn Fn(&mut DarkroomAppState)>) {
+        dialogs::add_scope_button(container, label, count, active, &self.state, &self.callbacks.on_library_changed, mutate);
     }
 }

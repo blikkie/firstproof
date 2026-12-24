@@ -446,6 +446,99 @@ pub fn measure_grid_columns(coords: &[(f32, f32)]) -> Option<usize> {
         .map(|c| c.clamp(1, 12))
 }
 
+/// Collects allocated widget rectangles for bound tiles matching `match_kind`.
+pub(super) fn collect_tile_samples(
+    bound_tiles: &RefCell<std::collections::HashMap<String, TileRefs>>,
+    match_kind: TileKind,
+    scroll: &gtk4::Widget,
+) -> Vec<TileBoundsSample> {
+    bound_tiles.borrow().values().filter(|t| matches!((t.kind, match_kind), (TileKind::Grid, TileKind::Grid) | (TileKind::Filmstrip, TileKind::Filmstrip)) && !t.path.is_empty()).filter_map(|t| {
+        t.root.compute_bounds(scroll).map(|r| TileBoundsSample {
+            path: t.path.clone(), x: r.x(), y: r.y(), w: r.width(), h: r.height(),
+        })
+    }).collect()
+}
+
+/// Returns the top-left visible tile path for scroll anchoring, or `None` when near the top.
+pub fn find_top_visible_path(samples: &[TileBoundsSample], vp_w: f32, vp_h: f32, scroll_y: f64) -> Option<String> {
+    if scroll_y <= 24.0 || vp_w <= 1.0 || vp_h <= 1.0 { return None; }
+    samples
+        .iter()
+        .filter(|s| !s.path.is_empty() && s.w > 0.0 && s.h > 0.0 && s.x + s.w > 0.0 && s.x < vp_w && s.y + s.h > 0.0 && s.y < vp_h)
+        .min_by(|a, b| a.y.max(0.0).total_cmp(&b.y.max(0.0)).then_with(|| a.x.max(0.0).total_cmp(&b.x.max(0.0))))
+        .map(|s| s.path.clone())
+}
+
+/// Resolves `anchor_path` in `new_paths`, or radiates outward in `old_paths` for the nearest survivor.
+pub fn resolve_anchor_index(anchor_path: &str, old_paths: &[String], new_paths: &[String]) -> Option<usize> {
+    if new_paths.is_empty() { return None; }
+    if let Some(i) = new_paths.iter().position(|p| p == anchor_path) { return Some(i); }
+    let old_idx = old_paths.iter().position(|p| p == anchor_path)?;
+    let index_map: std::collections::HashMap<&str, usize> = new_paths.iter().enumerate().map(|(i, p)| (p.as_str(), i)).collect();
+    let max_step = old_idx.max(old_paths.len().saturating_sub(1 + old_idx));
+    for step in 1..=max_step {
+        if let Some(&ni) = old_paths.get(old_idx + step).and_then(|p| index_map.get(p.as_str())) { return Some(ni); }
+        if step <= old_idx {
+            if let Some(&ni) = old_paths.get(old_idx - step).and_then(|p| index_map.get(p.as_str())) { return Some(ni); }
+        }
+    }
+    None
+}
+
+/// Coalesces thumbnail queue churn while the user actively flings the horizontal filmstrip.
+pub struct ScrollPauseThrottle {
+    pause_ms: u64,
+    last_scroll_ms: Option<u64>,
+    pending_after_pause: bool,
+}
+
+impl ScrollPauseThrottle {
+    pub fn new(pause_ms: u64) -> Self {
+        Self { pause_ms, last_scroll_ms: None, pending_after_pause: false }
+    }
+    pub fn record_scroll(&mut self, now_ms: u64) {
+        self.last_scroll_ms = Some(now_ms);
+        self.pending_after_pause = true;
+    }
+    pub fn is_actively_scrolling(&self, now_ms: u64) -> bool {
+        self.pending_after_pause && self.last_scroll_ms.is_some_and(|t| now_ms.saturating_sub(t) < self.pause_ms)
+    }
+    pub fn can_reconcile(&mut self, now_ms: u64, force: bool) -> bool {
+        if force {
+            self.pending_after_pause = false;
+            return true;
+        }
+        if !self.pending_after_pause { return true; }
+        if self.last_scroll_ms.is_some_and(|t| now_ms.saturating_sub(t) >= self.pause_ms) {
+            self.pending_after_pause = false;
+            return true;
+        }
+        false
+    }
+}
+
+/// Connects horizontal filmstrip scroll events to `ScrollPauseThrottle` and `viewport_dirty`.
+pub(super) fn wire_filmstrip_scroll_throttle(
+    scrollable: &impl ScrollableExt,
+    dirty: &Rc<Cell<bool>>,
+    throttle: &Rc<RefCell<ScrollPauseThrottle>>,
+    epoch: std::time::Instant,
+) {
+    let attach = move |adj: Option<gtk4::Adjustment>, d: &Rc<Cell<bool>>, th: &Rc<RefCell<ScrollPauseThrottle>>| {
+        let Some(adj) = adj else { return; };
+        let (d_v, th_v) = (Rc::clone(d), Rc::clone(th));
+        adj.connect_value_changed(move |_| {
+            th_v.borrow_mut().record_scroll(epoch.elapsed().as_millis() as u64);
+            d_v.set(true);
+        });
+        let d_c = Rc::clone(d);
+        adj.connect_changed(move |_| d_c.set(true));
+    };
+    attach(scrollable.hadjustment(), dirty, throttle);
+    let (d_n, th_n) = (Rc::clone(dirty), Rc::clone(throttle));
+    scrollable.connect_hadjustment_notify(move |s| attach(s.hadjustment(), &d_n, &th_n));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -569,9 +662,39 @@ mod tests {
     #[test]
     fn radiating_paths_starts_at_active_index() {
         let vis: Vec<String> = (0..10).map(|i| format!("{i}.dng")).collect();
-        assert_eq!(
-            radiating_paths_around_active(&vis, Some(5), 5),
-            vec!["5.dng", "6.dng", "4.dng", "7.dng", "3.dng"]
-        );
+        assert_eq!(radiating_paths_around_active(&vis, Some(5), 5), vec!["5.dng", "6.dng", "4.dng", "7.dng", "3.dng"]);
+    }
+
+    #[test]
+    fn find_top_visible_path_returns_top_left_tile_and_skips_near_top() {
+        let tile = |path: &str, x: f32, y: f32| TileBoundsSample { path: path.into(), x, y, w: 120.0, h: 100.0 };
+        let samples = vec![tile("off.dng", 0.0, -140.0), tile("top_right.dng", 200.0, 12.0), tile("top_left.dng", 20.0, 12.0), tile("row2.dng", 20.0, 140.0)];
+        assert_eq!(find_top_visible_path(&samples, 600.0, 400.0, 10.0), None);
+        assert_eq!(find_top_visible_path(&samples, 600.0, 400.0, 180.0), Some("top_left.dng".into()));
+    }
+
+    #[test]
+    fn resolve_anchor_index_matches_exact_or_nearest_surviving_neighbor() {
+        let old: Vec<String> = ["a", "b", "c", "d", "e"].iter().map(|s| s.to_string()).collect();
+        let kept: Vec<String> = ["a", "c", "e"].iter().map(|s| s.to_string()).collect();
+        let disjoint: Vec<String> = ["x", "y"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(resolve_anchor_index("c", &old, &kept), Some(1));
+        assert_eq!(resolve_anchor_index("b", &old, &kept), Some(1)); // +1 neighbor "c"
+        assert_eq!(resolve_anchor_index("d", &old, &kept), Some(2)); // +1 neighbor "e"
+        assert_eq!(resolve_anchor_index("c", &old, &disjoint), None);
+    }
+
+    #[test]
+    fn scroll_pause_throttle_defers_during_fling_and_fires_after_pause() {
+        let mut th = ScrollPauseThrottle::new(120);
+        assert!(th.can_reconcile(0, false));
+        th.record_scroll(100);
+        assert!(th.is_actively_scrolling(150));
+        assert!(!th.can_reconcile(219, false));
+        assert!(!th.is_actively_scrolling(220));
+        assert!(th.can_reconcile(220, false));
+        th.record_scroll(300);
+        assert!(th.can_reconcile(310, true));
+        assert!(!th.is_actively_scrolling(315));
     }
 }

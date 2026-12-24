@@ -150,6 +150,7 @@ fn ensure_window(
     let left_sidebar_stack: gtk4::Stack = b.object("left_sidebar_stack").expect("left_sidebar_stack");
     let split_view: adw::OverlaySplitView = b.object("split_view").expect("split_view");
     let library_sidebar_box: gtk4::Box = b.object("library_sidebar_box").expect("library_sidebar_box");
+    let library_sidebar_footer_box: gtk4::Box = b.object("library_sidebar_footer_box").expect("library_sidebar_footer_box");
     let metadata_sidebar_box: gtk4::Box = b.object("metadata_sidebar_box").expect("metadata_sidebar_box");
     let contact_grid_view: gtk4::GridView = b.object("contact_grid_view").expect("contact_grid_view");
     let filmstrip_list_view: gtk4::ListView = b.object("filmstrip_list_view").expect("filmstrip_list_view");
@@ -330,6 +331,7 @@ fn ensure_window(
     let st_prefs = Rc::clone(state);
     let sidebar = LibrarySidebarWidget::build(
         &library_sidebar_box,
+        &library_sidebar_footer_box,
         &window,
         Rc::clone(state),
         SidebarCallbacks {

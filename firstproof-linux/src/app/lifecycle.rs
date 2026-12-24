@@ -443,20 +443,14 @@ pub(crate) fn open_import_sheet(
         st.import_in_progress = true;
         st.main_library_path.clone()
     };
-    let hw_s = Rc::downgrade(handles);
-    let st_s = Rc::clone(state);
-    let hw_d = Rc::downgrade(handles);
-    let st_d = Rc::clone(state);
-    let st_closed = Rc::clone(state);
+    let (hw_s, st_s, hw_p) = (Rc::downgrade(handles), Rc::clone(state), Rc::downgrade(handles));
+    let (hw_d, st_d, hw_c, st_closed) = (Rc::downgrade(handles), Rc::clone(state), Rc::downgrade(handles), Rc::clone(state));
     present_import_sheet(
         &handles.window,
         initial_source,
         main_lib,
-        Rc::new(move |msg| {
-            if let Some(h) = hw_s.upgrade() {
-                report_status(&h, &st_s, &msg);
-            }
-        }),
+        Rc::new(move |msg| { if let Some(h) = hw_s.upgrade() { report_status(&h, &st_s, &msg); } }),
+        Rc::new(move |task| { if let Some(h) = hw_p.upgrade() { h.sidebar.set_import_progress(task); } }),
         Rc::new(move |_report| {
             if let Some(h) = hw_d.upgrade() {
                 if matches!(st_d.borrow().workspace_scope, WorkspaceScope::MainLibrary) {
@@ -466,6 +460,7 @@ pub(crate) fn open_import_sheet(
         }),
         Rc::new(move || {
             st_closed.borrow_mut().import_in_progress = false;
+            if let Some(h) = hw_c.upgrade() { h.sidebar.set_import_progress(None); }
         }),
     );
 }

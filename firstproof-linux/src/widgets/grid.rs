@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Instant;
 
 use firstproof_app_core::{AlbumPositionEntry, LibraryScope};
 use gtk4::gdk;
@@ -12,8 +13,10 @@ use gtk4::prelude::*;
 
 use super::grid_viewport::{
     apply_tile_state, attach_external_file_drop, attach_tile_context_menu,
-    center_horizontal_list_on_index, measure_grid_columns, radiating_paths_around_active,
-    rank_viewport_tiles, wire_scroll_dirty, TileBoundsSample, TileKind, TileRefs,
+    center_horizontal_list_on_index, collect_tile_samples, find_top_visible_path,
+    measure_grid_columns, radiating_paths_around_active, rank_viewport_tiles,
+    resolve_anchor_index, wire_filmstrip_scroll_throttle, wire_scroll_dirty, ScrollPauseThrottle,
+    TileKind, TileRefs,
 };
 use crate::state::{DarkroomAppState, ViewMode};
 
@@ -36,6 +39,9 @@ pub struct GridAndFilmstripWidget {
     filmstrip_list_view: gtk4::ListView,
     tile_size: Rc<Cell<i32>>,
     viewport_dirty: Rc<Cell<bool>>,
+    filter_scroll_gen: Rc<Cell<u64>>,
+    scroll_epoch: Instant,
+    filmstrip_throttle: Rc<RefCell<ScrollPauseThrottle>>,
     bound_tiles: Rc<RefCell<HashMap<String, TileRefs>>>,
     last_synced_paths: RefCell<Vec<String>>,
     state: Rc<RefCell<DarkroomAppState>>,
@@ -79,8 +85,10 @@ impl GridAndFilmstripWidget {
         filmstrip_list_view.set_model(Some(&film_sel));
         filmstrip_list_view.set_factory(Some(&film_factory));
 
+        let scroll_epoch = Instant::now();
+        let filmstrip_throttle = Rc::new(RefCell::new(ScrollPauseThrottle::new(120)));
         wire_scroll_dirty(&contact_grid_view, false, &viewport_dirty);
-        wire_scroll_dirty(&filmstrip_list_view, true, &viewport_dirty);
+        wire_filmstrip_scroll_throttle(&filmstrip_list_view, &viewport_dirty, &filmstrip_throttle, scroll_epoch);
         attach_external_file_drop(&contact_grid_view, Rc::clone(&callbacks.on_drop_external));
 
         let adj = gtk4::Adjustment::new(176.0, 120.0, 260.0, 8.0, 24.0, 0.0);
@@ -88,28 +96,54 @@ impl GridAndFilmstripWidget {
         let ts_cell = Rc::clone(&tile_size);
         let bt_resize = Rc::clone(&bound_tiles);
         let vd_resize = Rc::clone(&viewport_dirty);
+        let gv_resize = contact_grid_view.downgrade();
+        let model_resize = model.clone();
+        let resize_anchor: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
+        let resize_gen = Rc::new(Cell::new(0u64));
+        let resize_timer: Rc<RefCell<Option<glib::SourceId>>> = Rc::new(RefCell::new(None));
         tile_size_scale.connect_value_changed(move |sc| {
             let w = sc.value().round() as i32;
             ts_cell.set(w);
-            let h = (w * 3) / 4;
-            for tile in bt_resize.borrow().values() {
-                if matches!(tile.kind, TileKind::Grid) {
-                    tile.root.set_width_request(w);
-                    tile.picture.set_size_request(w - 12, h);
+            if resize_anchor.borrow().is_none() {
+                if let Some(gv) = gv_resize.upgrade() {
+                    if let (Some(scroll), Some(vadj)) = (gv.parent(), gv.vadjustment()) {
+                        let samples = collect_tile_samples(&bt_resize, TileKind::Grid, &scroll);
+                        *resize_anchor.borrow_mut() = find_top_visible_path(&samples, scroll.width() as f32, scroll.height() as f32, vadj.value());
+                    }
                 }
             }
+            let h = (w * 3) / 4;
+            let targets: Vec<(gtk4::Box, gtk4::Picture)> = bt_resize.borrow().values().filter(|t| matches!(t.kind, TileKind::Grid)).map(|t| (t.root.clone(), t.picture.clone())).collect();
+            for (root, pic) in targets {
+                root.set_width_request(w);
+                pic.set_size_request(w - 12, h);
+            }
             vd_resize.set(true);
+            let gen = resize_gen.get().wrapping_add(1);
+            resize_gen.set(gen);
+            if let Some(anchor) = resize_anchor.borrow().clone() {
+                let (gv_w, m_r, g_r, g_c) = (gv_resize.clone(), model_resize.clone(), Rc::clone(&resize_gen), Rc::clone(&vd_resize));
+                glib::idle_add_local_once(move || {
+                    if g_r.get() != gen { return; }
+                    let Some(gv) = gv_w.upgrade() else { return; };
+                    if let Some(idx) = (0..m_r.n_items()).find(|&i| m_r.item(i).and_downcast::<gtk4::StringObject>().is_some_and(|s| s.string() == anchor)) {
+                        gv.scroll_to(idx, gtk4::ListScrollFlags::NONE, None);
+                        g_c.set(true);
+                    }
+                });
+                if let Some(old) = resize_timer.borrow_mut().take() { old.remove(); }
+                let (ra_c, rg_c, rt_c) = (Rc::clone(&resize_anchor), Rc::clone(&resize_gen), Rc::clone(&resize_timer));
+                *resize_timer.borrow_mut() = Some(glib::timeout_add_local_once(std::time::Duration::from_millis(200), move || {
+                    rt_c.borrow_mut().take();
+                    if rg_c.get() == gen { *ra_c.borrow_mut() = None; }
+                }));
+            }
         });
 
         Rc::new(Self {
-            model,
-            contact_grid_view,
-            filmstrip_list_view,
-            tile_size,
-            viewport_dirty,
-            bound_tiles,
-            last_synced_paths: RefCell::new(Vec::new()),
-            state,
+            model, contact_grid_view, filmstrip_list_view, tile_size, viewport_dirty,
+            filter_scroll_gen: Rc::new(Cell::new(0)), scroll_epoch, filmstrip_throttle,
+            bound_tiles, last_synced_paths: RefCell::new(Vec::new()), state,
         })
     }
 
@@ -138,24 +172,34 @@ impl GridAndFilmstripWidget {
             (st.library.visible_paths().to_vec(), st.view_mode)
         };
 
-        let needs_splice = {
+        let (needs_splice, old_paths) = {
             let mut last = self.last_synced_paths.borrow_mut();
-            if *last == visible {
-                false
-            } else {
-                *last = visible.clone();
-                true
-            }
+            if *last == visible { (false, Vec::new()) } else { (true, std::mem::replace(&mut *last, visible.clone())) }
         };
+        let filter_anchor = (needs_splice && mode == ViewMode::Grid).then(|| {
+            let scroll = self.contact_grid_view.parent()?;
+            let vadj = self.contact_grid_view.vadjustment()?;
+            let samples = collect_tile_samples(&self.bound_tiles, TileKind::Grid, &scroll);
+            find_top_visible_path(&samples, scroll.width() as f32, scroll.height() as f32, vadj.value())
+        }).flatten();
         if needs_splice {
-            let objs: Vec<glib::Object> = visible
-                .iter()
-                .map(|p| gtk4::StringObject::new(p).upcast::<glib::Object>())
-                .collect();
+            let objs: Vec<glib::Object> = visible.iter().map(|p| gtk4::StringObject::new(p).upcast::<glib::Object>()).collect();
             self.model.splice(0, self.model.n_items(), &objs);
         }
         self.refresh_all_bound();
         self.viewport_dirty.set(true);
+        let fgen = self.filter_scroll_gen.get().wrapping_add(1);
+        self.filter_scroll_gen.set(fgen);
+        if let Some(target_idx) = filter_anchor.as_deref().and_then(|a| resolve_anchor_index(a, &old_paths, &visible)) {
+            let (gv_w, vd_w, m_w, fg_w) = (self.contact_grid_view.downgrade(), Rc::clone(&self.viewport_dirty), self.model.clone(), Rc::clone(&self.filter_scroll_gen));
+            glib::idle_add_local_once(move || {
+                if fg_w.get() != fgen || target_idx >= m_w.n_items() as usize { return; }
+                if let Some(gv) = gv_w.upgrade() {
+                    gv.scroll_to(target_idx as u32, gtk4::ListScrollFlags::NONE, None);
+                    vd_w.set(true);
+                }
+            });
+        }
         self.reconcile_viewport_thumbnails(mode, true);
     }
 
@@ -252,78 +296,41 @@ impl GridAndFilmstripWidget {
         });
     }
 
-    fn viewport_tile_samples(
-        &self,
-        match_kind: TileKind,
-        scroll: &gtk4::Widget,
-    ) -> Vec<TileBoundsSample> {
-        let mut samples = Vec::new();
-        for tile in self.bound_tiles.borrow().values() {
-            let matches = matches!(
-                (tile.kind, match_kind),
-                (TileKind::Grid, TileKind::Grid) | (TileKind::Filmstrip, TileKind::Filmstrip)
-            );
-            if !matches || tile.path.is_empty() {
-                continue;
-            }
-            if let Some(rect) = tile.root.compute_bounds(scroll) {
-                samples.push(TileBoundsSample {
-                    path: tile.path.clone(),
-                    x: rect.x(),
-                    y: rect.y(),
-                    w: rect.width(),
-                    h: rect.height(),
-                });
-            }
-        }
-        samples
+    pub fn is_filmstrip_scrolling(&self) -> bool {
+        self.filmstrip_throttle.borrow().is_actively_scrolling(self.scroll_epoch.elapsed().as_millis() as u64)
     }
 
     /// Measures bound tiles directly against the active `GtkScrolledWindow` viewport and replaces
     /// `ThumbnailManager`'s pending queue with visible on-screen tiles first, followed by near
     /// off-screen prefetch tiles within 1 viewport width/height.
     pub fn reconcile_viewport_thumbnails(&self, mode: ViewMode, force: bool) {
-        let (match_kind, horizontal, scroll_widget): (TileKind, bool, Option<gtk4::Widget>) =
-            match mode {
-                ViewMode::Grid => (TileKind::Grid, false, self.contact_grid_view.parent()),
-                ViewMode::Detail => (TileKind::Filmstrip, true, self.filmstrip_list_view.parent()),
-                ViewMode::Empty => return,
-            };
-        if !force && !self.viewport_dirty.get() {
-            return;
-        }
+        let (match_kind, horizontal, scroll_widget): (TileKind, bool, Option<gtk4::Widget>) = match mode {
+            ViewMode::Grid => (TileKind::Grid, false, self.contact_grid_view.parent()),
+            ViewMode::Detail => (TileKind::Filmstrip, true, self.filmstrip_list_view.parent()),
+            ViewMode::Empty => return,
+        };
+        if mode == ViewMode::Detail && !self.filmstrip_throttle.borrow_mut().can_reconcile(self.scroll_epoch.elapsed().as_millis() as u64, force) { return; }
+        if !force && !self.viewport_dirty.get() { return; }
         self.viewport_dirty.set(false);
-
         let mut on_screen = Vec::new();
         let mut prefetch = Vec::new();
         if let Some(scroll) = scroll_widget {
-            let vp_w = scroll.width() as f32;
-            let vp_h = scroll.height() as f32;
+            let (vp_w, vp_h) = (scroll.width() as f32, scroll.height() as f32);
             if vp_w > 1.0 && vp_h > 1.0 {
-                let samples = self.viewport_tile_samples(match_kind, &scroll);
-                (on_screen, prefetch) =
-                    rank_viewport_tiles(&samples, vp_w, vp_h, horizontal, 16);
+                let samples = collect_tile_samples(&self.bound_tiles, match_kind, &scroll);
+                (on_screen, prefetch) = rank_viewport_tiles(&samples, vp_w, vp_h, horizontal, 16);
             }
         }
-
         if on_screen.is_empty() {
             let st = self.state.borrow();
-            let fallback = radiating_paths_around_active(
-                st.library.visible_paths(),
-                st.library.active_visible_index().map(|i| i as usize),
-                16,
-            );
+            let fallback = radiating_paths_around_active(st.library.visible_paths(), st.library.active_visible_index().map(|i| i as usize), 16);
             drop(st);
             if !fallback.is_empty() {
                 self.viewport_dirty.set(true);
                 on_screen = fallback;
             }
         }
-
-        self.state
-            .borrow_mut()
-            .thumbnails
-            .set_viewport_queue(&on_screen, &prefetch);
+        self.state.borrow_mut().thumbnails.set_viewport_queue(&on_screen, &prefetch);
     }
 
     pub fn has_missing_visible_thumbnail(&self, mode: ViewMode) -> bool {
@@ -332,24 +339,12 @@ impl GridAndFilmstripWidget {
             ViewMode::Detail => (TileKind::Filmstrip, self.filmstrip_list_view.parent()),
             ViewMode::Empty => return false,
         };
-        let Some(scroll) = scroll_widget else {
-            return false;
-        };
-        let vp_w = scroll.width() as f32;
-        let vp_h = scroll.height() as f32;
-        if vp_w <= 1.0 || vp_h <= 1.0 {
-            return !self.state.borrow().library.visible_paths().is_empty();
-        }
-        let samples = self.viewport_tile_samples(match_kind, &scroll);
+        let Some(scroll) = scroll_widget else { return false; };
+        let (vp_w, vp_h) = (scroll.width() as f32, scroll.height() as f32);
+        if vp_w <= 1.0 || vp_h <= 1.0 { return !self.state.borrow().library.visible_paths().is_empty(); }
+        let samples = collect_tile_samples(&self.bound_tiles, match_kind, &scroll);
         let st = self.state.borrow();
-        samples.iter().any(|s| {
-            !st.thumbnails.has_texture(&s.path)
-                && !st.thumbnails.is_in_flight(&s.path)
-                && s.x + s.w > 0.0
-                && s.x < vp_w
-                && s.y + s.h > 0.0
-                && s.y < vp_h
-        })
+        samples.iter().any(|s| !st.thumbnails.has_texture(&s.path) && !st.thumbnails.is_in_flight(&s.path) && s.x + s.w > 0.0 && s.x < vp_w && s.y + s.h > 0.0 && s.y < vp_h)
     }
 
     fn build_factory(

@@ -27,7 +27,7 @@ pub use histogram::EvHistogramWidget;
 pub use history_panel::{HistoryPanel, HistoryPanelCallbacks};
 pub use import_sheet::present_import_sheet;
 pub use inspector::InspectorPanel;
-pub use library_sidebar::LibrarySidebarWidget;
+pub use library_sidebar::{LibrarySidebarWidget, ProgressTask};
 pub use lut_picker::LutPickerWidget;
 pub use metadata_sidebar::MetadataSidebarPanel;
 pub use photo_header_card::{PhotoHeaderCard, PhotoHeaderData};

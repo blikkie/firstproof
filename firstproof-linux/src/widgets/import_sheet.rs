@@ -40,6 +40,7 @@ pub fn present_import_sheet(
     initial_source: Option<PathBuf>,
     main_library_dir: PathBuf,
     on_status: Rc<dyn Fn(String)>,
+    on_progress: Rc<dyn Fn(Option<super::ProgressTask>)>,
     on_finished: Rc<dyn Fn(ImportReport)>,
     on_closed: Rc<dyn Fn()>,
 ) {
@@ -231,6 +232,7 @@ pub fn present_import_sheet(
         let entry_weak = subfolder_entry.downgrade();
         let opts_weak = options_group.downgrade();
         let status_cb = Rc::clone(&on_status);
+        let prog_cb = Rc::clone(&on_progress);
         let done_cb = Rc::clone(&on_finished);
         import_btn.connect_clicked(move |_| {
             if imp_flag.get() {
@@ -284,6 +286,12 @@ pub fn present_import_sheet(
                 pb.set_fraction(0.0);
                 pb.set_text(Some("Scanning source folder…"));
             }
+            prog_cb(Some(super::ProgressTask {
+                label: "Scanning".to_string(),
+                completed: 0,
+                total: 0,
+                detail: source_dir.file_name().map(|n| n.to_string_lossy().to_string()),
+            }));
 
             let dest_dir = main_library_dir.clone();
             let pb_ev = pb_weak.clone();
@@ -295,6 +303,7 @@ pub fn present_import_sheet(
             let entry_ev = entry_weak.clone();
             let opts_ev = opts_weak.clone();
             let status_ev = Rc::clone(&status_cb);
+            let prog_ev = Rc::clone(&prog_cb);
             let done_ev = Rc::clone(&done_cb);
 
             crate::dialogs::spawn_cancellable_stream(
@@ -337,6 +346,12 @@ pub fn present_import_sheet(
                             };
                             pb.set_text(Some(&label));
                         }
+                        prog_ev(Some(super::ProgressTask {
+                            label: "Importing".to_string(),
+                            completed: completed as usize,
+                            total: total as usize,
+                            detail: (!message.is_empty()).then_some(message),
+                        }));
                     }
                     ImportSheetEvent::Finished(res) => {
                         imp_ev.set(false);
@@ -393,6 +408,7 @@ pub fn present_import_sheet(
                                 if let Some(pb) = pb_ev.upgrade() {
                                     pb.set_text(Some("Import failed"));
                                 }
+                                prog_ev(None);
                                 status_ev(format!("Import failed: {err}"));
                             }
                         }

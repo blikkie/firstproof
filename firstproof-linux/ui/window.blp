@@ -195,19 +195,34 @@ Adw.ApplicationWindow main_window {
 
         Gtk.StackPage {
           name: "library";
-          child: Gtk.ScrolledWindow library_scroll {
-            hscrollbar-policy: never;
-            vscrollbar-policy: automatic;
+          child: Gtk.Box {
+            orientation: vertical;
             css-classes: ["darkroom-library-sidebar"];
 
-            child: Gtk.Box library_sidebar_box {
+            Gtk.ScrolledWindow library_scroll {
+              hscrollbar-policy: never;
+              vscrollbar-policy: automatic;
+              vexpand: true;
+
+              child: Gtk.Box library_sidebar_box {
+                orientation: vertical;
+                spacing: 8;
+                margin-start: 10;
+                margin-end: 10;
+                margin-top: 10;
+                margin-bottom: 16;
+              };
+            }
+
+            Gtk.Box library_sidebar_footer_box {
               orientation: vertical;
-              spacing: 8;
-              margin-start: 10;
-              margin-end: 10;
-              margin-top: 10;
-              margin-bottom: 16;
-            };
+              visible: false;
+              css-classes: ["sidebar-progress-footer"];
+              margin-start: 8;
+              margin-end: 8;
+              margin-top: 4;
+              margin-bottom: 8;
+            }
           };
         }
 

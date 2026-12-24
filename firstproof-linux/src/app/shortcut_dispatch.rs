@@ -82,7 +82,13 @@ pub(crate) fn start_background_pump(
             for path in &updated {
                 h.grid.refresh_tile_for_path(path);
             }
-            if tick.is_multiple_of(12) && h.grid.has_missing_visible_thumbnail(mode) {
+            if tick.is_multiple_of(4) {
+                h.sidebar.tick_progress_pulse();
+            }
+            if tick.is_multiple_of(12)
+                && h.grid.has_missing_visible_thumbnail(mode)
+                && !(mode == ViewMode::Detail && h.grid.is_filmstrip_scrolling())
+            {
                 h.grid.reconcile_viewport_thumbnails(mode, true);
             } else {
                 h.grid.reconcile_viewport_thumbnails(mode, false);

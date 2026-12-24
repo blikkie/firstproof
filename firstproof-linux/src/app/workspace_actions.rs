@@ -236,7 +236,14 @@ pub(crate) fn open_folder_async(
         st.folder_request_id
     };
 
+    let folder_detail = dir.file_name().map(|n| n.to_string_lossy().to_string());
     report_status(handles, state, &format!("Indexing '{}'...", dir.display()));
+    handles.sidebar.set_indexing_progress(Some(crate::widgets::ProgressTask {
+        label: "Indexing".to_string(),
+        completed: 0,
+        total: 0,
+        detail: folder_detail.clone(),
+    }));
     let hw_ev = Rc::downgrade(handles);
     let st_chk = Rc::clone(state);
     let st_ev = Rc::clone(state);
@@ -261,6 +268,12 @@ pub(crate) fn open_folder_async(
                     total,
                     phase,
                 } => {
+                    h.sidebar.set_indexing_progress(Some(crate::widgets::ProgressTask {
+                        label: phase.clone(),
+                        completed: completed as usize,
+                        total: total as usize,
+                        detail: folder_detail.clone(),
+                    }));
                     let msg = if total > 0 {
                         format!("{phase} ({completed}/{total})...")
                     } else {
@@ -269,10 +282,14 @@ pub(crate) fn open_folder_async(
                     report_status(&h, &st_ev, &msg);
                 }
                 FolderLoadEvent::Finished(cat) => {
+                    h.sidebar.set_indexing_progress(None);
                     let reset_view = !had_initial.get();
                     apply_indexed_catalog(cat, &dir_sub, reset_view, true, &h, &st_ev);
                 }
-                FolderLoadEvent::Error(err) => report_status(&h, &st_ev, &err),
+                FolderLoadEvent::Error(err) => {
+                    h.sidebar.set_indexing_progress(None);
+                    report_status(&h, &st_ev, &err);
+                }
             }
         },
     );

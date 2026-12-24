@@ -641,6 +641,25 @@ pub(super) fn workspace_row_count(
     (is_active && loaded_root == Some(row_path)).then_some(total)
 }
 
+pub(super) fn add_scope_button(
+    container: &gtk4::Box,
+    label: &str,
+    count: u32,
+    active: bool,
+    state: &Rc<RefCell<DarkroomAppState>>,
+    on_library_changed: &Rc<dyn Fn()>,
+    mutate: Box<dyn Fn(&mut DarkroomAppState)>,
+) {
+    let btn = make_sidebar_btn(label, Some(count), active);
+    let st_c = Rc::clone(state);
+    let cb = Rc::clone(on_library_changed);
+    btn.connect_clicked(move |_| {
+        mutate(&mut st_c.borrow_mut());
+        cb();
+    });
+    container.append(&btn);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
