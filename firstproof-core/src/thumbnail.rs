@@ -1,4 +1,8 @@
-use std::path::Path;
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::UNIX_EPOCH;
 
 use firstproof_engine::{
     decode_exif_orientation, develop_pixel_pipeline, evaluate_all_curves_lut, f16_to_f32,
@@ -285,6 +289,129 @@ pub fn apply_geometry_transform(
     }
 }
 
+static THUMB_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn file_stamp(path: &Path) -> (u64, u128) {
+    match fs::metadata(path) {
+        Ok(m) => {
+            let size = m.len();
+            let nanos = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            (size, nanos)
+        }
+        Err(_) => (0, 0),
+    }
+}
+
+fn fnv1a_128_mix(hash: &mut u128, bytes: &[u8]) {
+    const PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
+    for &b in bytes {
+        *hash ^= u128::from(b);
+        *hash = hash.wrapping_mul(PRIME);
+    }
+    *hash ^= 0xff;
+    *hash = hash.wrapping_mul(PRIME);
+}
+
+fn mix_existing_xmp_stamps(hash: &mut u128, photo_path: &Path) {
+    let ext_sidecar = PathBuf::from(format!("{}.xmp", photo_path.to_string_lossy()));
+    let (ext_size, ext_ns) = file_stamp(&ext_sidecar);
+    fnv1a_128_mix(hash, b"ext");
+    fnv1a_128_mix(hash, &ext_size.to_le_bytes());
+    fnv1a_128_mix(hash, &ext_ns.to_le_bytes());
+
+    let stem_sidecar = photo_path.with_extension("xmp");
+    if stem_sidecar != ext_sidecar {
+        let (stem_size, stem_ns) = file_stamp(&stem_sidecar);
+        fnv1a_128_mix(hash, b"stem");
+        fnv1a_128_mix(hash, &stem_size.to_le_bytes());
+        fnv1a_128_mix(hash, &stem_ns.to_le_bytes());
+    }
+}
+
+/// Computes a deterministic 128-bit cache key incorporating canonical path, source mtime/size,
+/// both possible XMP sidecar stamps (`<file>.<ext>.xmp` and `<stem>.xmp`), and `max_dim`.
+pub fn thumbnail_cache_key(photo_path: &Path, max_dim: u32) -> String {
+    let mut hash: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
+    fnv1a_128_mix(&mut hash, b"v2");
+    let canonical = fs::canonicalize(photo_path).unwrap_or_else(|_| photo_path.to_path_buf());
+    fnv1a_128_mix(&mut hash, canonical.to_string_lossy().as_bytes());
+    let (src_size, src_ns) = file_stamp(photo_path);
+    fnv1a_128_mix(&mut hash, &src_size.to_le_bytes());
+    fnv1a_128_mix(&mut hash, &src_ns.to_le_bytes());
+    mix_existing_xmp_stamps(&mut hash, photo_path);
+    fnv1a_128_mix(&mut hash, &max_dim.to_le_bytes());
+    format!("{hash:032x}")
+}
+
+/// Returns the on-disk `.jpg` path inside `cache_dir` for `photo_path` and `max_dim`.
+pub fn thumbnail_cache_file_path(cache_dir: &Path, photo_path: &Path, max_dim: u32) -> PathBuf {
+    cache_dir.join(format!("{}.jpg", thumbnail_cache_key(photo_path, max_dim)))
+}
+
+/// Reads existing encoded disk-cache thumbnails for `source_paths` before files move or vanish.
+pub fn snapshot_disk_cached_thumbnails(
+    cache_dir: &Path,
+    source_paths: &[String],
+    max_dim: u32,
+) -> HashMap<String, Vec<u8>> {
+    let mut snapshots = HashMap::new();
+    for source in source_paths {
+        let key_path = thumbnail_cache_file_path(cache_dir, Path::new(source), max_dim);
+        if let Ok(bytes) = fs::read(key_path) {
+            snapshots.insert(source.clone(), bytes);
+        }
+    }
+    snapshots
+}
+
+/// Atomically writes rendered disk-cache thumbnails under each transferred destination path's
+/// cache key so imported or exported photos retain their developed appearance without falling
+/// back to embedded camera JPEGs.
+pub fn migrate_disk_cached_thumbnails(
+    cache_dir: &Path,
+    pairs: &[crate::db::TransferredPhotoRecord],
+    pre_captured: &HashMap<String, Vec<u8>>,
+    max_dim: u32,
+) -> usize {
+    if pairs.is_empty() || fs::create_dir_all(cache_dir).is_err() {
+        return 0;
+    }
+
+    let mut migrated = 0usize;
+    for pair in pairs {
+        let dest = Path::new(&pair.dest_path);
+        if !dest.exists() {
+            continue;
+        }
+        let bytes = if let Some(buf) = pre_captured.get(&pair.source_path) {
+            buf.clone()
+        } else {
+            let src_cache = thumbnail_cache_file_path(cache_dir, Path::new(&pair.source_path), max_dim);
+            match fs::read(src_cache) {
+                Ok(buf) => buf,
+                Err(_) => continue,
+            }
+        };
+
+        let final_path = thumbnail_cache_file_path(cache_dir, dest, max_dim);
+        let seq = THUMB_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let tmp_path = cache_dir.join(format!(".migrate.{}.{}.jpg.tmp", std::process::id(), seq));
+        if fs::write(&tmp_path, &bytes).is_ok() {
+            if fs::rename(&tmp_path, &final_path).is_ok() {
+                migrated += 1;
+            } else {
+                let _ = fs::remove_file(&tmp_path);
+            }
+        }
+    }
+    migrated
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -343,5 +470,70 @@ mod tests {
         assert_eq!(thumb.rgba8[4], 0);
         assert!(thumb.rgba8[8] > 200);
         assert!(thumb.rgba8[12] > 200);
+    }
+
+    #[test]
+    fn disk_cache_key_invalidates_on_source_and_both_xmp_sidecars() {
+        let base = std::env::temp_dir().join(format!("fp_core_thumb_key_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        let photo = base.join("DSC0001.ARW");
+        fs::write(&photo, b"raw-bytes").unwrap();
+
+        let k0 = thumbnail_cache_key(&photo, 360);
+        fs::write(base.join("DSC0001.ARW.xmp"), b"<x:xmpmeta/>").unwrap();
+        let k1 = thumbnail_cache_key(&photo, 360);
+        assert_ne!(k0, k1);
+
+        fs::write(base.join("DSC0001.xmp"), b"<x:xmpmeta rating='5'/>").unwrap();
+        let k2 = thumbnail_cache_key(&photo, 360);
+        assert_ne!(k1, k2);
+
+        fs::write(&photo, b"raw-bytes-updated-longer").unwrap();
+        let k3 = thumbnail_cache_key(&photo, 360);
+        assert_ne!(k2, k3);
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn snapshot_and_migrate_disk_cached_thumbnails_across_move() {
+        let base = std::env::temp_dir().join(format!("fp_core_thumb_mig_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let cache_dir = base.join("cache");
+        let src_dir = base.join("src");
+        let dst_dir = base.join("dst");
+        fs::create_dir_all(&cache_dir).unwrap();
+        fs::create_dir_all(&src_dir).unwrap();
+        fs::create_dir_all(&dst_dir).unwrap();
+
+        let src_photo = src_dir.join("IMG_0100.CR2");
+        let dst_photo = dst_dir.join("IMG_0100.CR2");
+        fs::write(&src_photo, b"raw-payload").unwrap();
+
+        let sentinel = vec![0xFF, 0xD8, 0xFF, 0xE0, 0x42, 0x42];
+        let src_cache = thumbnail_cache_file_path(&cache_dir, &src_photo, 360);
+        fs::write(&src_cache, &sentinel).unwrap();
+
+        let src_str = src_photo.to_string_lossy().into_owned();
+        let dst_str = dst_photo.to_string_lossy().into_owned();
+        let snapshots = snapshot_disk_cached_thumbnails(&cache_dir, std::slice::from_ref(&src_str), 360);
+        assert_eq!(snapshots.get(&src_str), Some(&sentinel));
+
+        // Simulate move: source disappears, destination appears with same bytes.
+        fs::rename(&src_photo, &dst_photo).unwrap();
+        let migrated = migrate_disk_cached_thumbnails(
+            &cache_dir,
+            &[crate::db::TransferredPhotoRecord {
+                source_path: src_str,
+                dest_path: dst_str,
+            }],
+            &snapshots,
+            360,
+        );
+        assert_eq!(migrated, 1);
+
+        let dst_cache = thumbnail_cache_file_path(&cache_dir, &dst_photo, 360);
+        assert_eq!(fs::read(dst_cache).unwrap(), sentinel);
+        let _ = fs::remove_dir_all(&base);
     }
 }

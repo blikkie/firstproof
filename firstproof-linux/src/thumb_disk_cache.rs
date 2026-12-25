@@ -2,9 +2,12 @@ use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::UNIX_EPOCH;
 
 use firstproof_core::raw::{extract_metadata_fast, extract_preview_jpeg};
+pub use firstproof_core::thumbnail::{
+    migrate_disk_cached_thumbnails, snapshot_disk_cached_thumbnails, thumbnail_cache_file_path,
+    thumbnail_cache_key,
+};
 use firstproof_core::xmp::read_xmp_file;
 use firstproof_engine::{decode_exif_orientation, is_raw_file_path, EditSettings};
 use image::codecs::jpeg::JpegEncoder;
@@ -14,65 +17,8 @@ use crate::thumbnails::{apply_geometry_transform, ThumbnailRgba};
 
 static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
-fn file_stamp(path: &Path) -> (u64, u128) {
-    match fs::metadata(path) {
-        Ok(m) => {
-            let size = m.len();
-            let nanos = m
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_nanos())
-                .unwrap_or(0);
-            (size, nanos)
-        }
-        Err(_) => (0, 0),
-    }
-}
-
-fn mix_existing_xmp_stamps(hash: &mut u128, photo_path: &Path) {
-    let ext_sidecar = PathBuf::from(format!("{}.xmp", photo_path.to_string_lossy()));
-    let (ext_size, ext_ns) = file_stamp(&ext_sidecar);
-    fnv1a_128_mix(hash, b"ext");
-    fnv1a_128_mix(hash, &ext_size.to_le_bytes());
-    fnv1a_128_mix(hash, &ext_ns.to_le_bytes());
-
-    let stem_sidecar = photo_path.with_extension("xmp");
-    if stem_sidecar != ext_sidecar {
-        let (stem_size, stem_ns) = file_stamp(&stem_sidecar);
-        fnv1a_128_mix(hash, b"stem");
-        fnv1a_128_mix(hash, &stem_size.to_le_bytes());
-        fnv1a_128_mix(hash, &stem_ns.to_le_bytes());
-    }
-}
-
-fn fnv1a_128_mix(hash: &mut u128, bytes: &[u8]) {
-    const PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
-    for &b in bytes {
-        *hash ^= u128::from(b);
-        *hash = hash.wrapping_mul(PRIME);
-    }
-    *hash ^= 0xff;
-    *hash = hash.wrapping_mul(PRIME);
-}
-
-/// Computes a deterministic 128-bit cache key incorporating path, source mtime/size, both possible
-/// XMP sidecar stamps (`<file>.<ext>.xmp` and `<stem>.xmp`), and `max_dim`.
-pub fn thumbnail_cache_key(photo_path: &Path, max_dim: u32) -> String {
-    let mut hash: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
-    fnv1a_128_mix(&mut hash, b"v2");
-    let canonical = fs::canonicalize(photo_path).unwrap_or_else(|_| photo_path.to_path_buf());
-    fnv1a_128_mix(&mut hash, canonical.to_string_lossy().as_bytes());
-    let (src_size, src_ns) = file_stamp(photo_path);
-    fnv1a_128_mix(&mut hash, &src_size.to_le_bytes());
-    fnv1a_128_mix(&mut hash, &src_ns.to_le_bytes());
-    mix_existing_xmp_stamps(&mut hash, photo_path);
-    fnv1a_128_mix(&mut hash, &max_dim.to_le_bytes());
-    format!("{hash:032x}")
-}
-
 fn cache_file_path(cache_dir: &Path, photo_path: &Path, max_dim: u32) -> PathBuf {
-    cache_dir.join(format!("{}.jpg", thumbnail_cache_key(photo_path, max_dim)))
+    thumbnail_cache_file_path(cache_dir, photo_path, max_dim)
 }
 
 /// Loads a cached JPEG thumbnail if present and still matching source + XMP stamps.

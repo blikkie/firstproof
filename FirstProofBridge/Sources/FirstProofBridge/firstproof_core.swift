@@ -2738,6 +2738,67 @@ public func FfiConverterTypePhotoRecord_lower(_ value: PhotoRecord) -> RustBuffe
 }
 
 
+/**
+ * Resolved trash batch entry with master size and deduplicated companion sidecar paths.
+ */
+public struct PlannedTrashTarget: Equatable, Hashable {
+    public var masterPath: String
+    public var masterSizeBytes: UInt64
+    public var sidecarPaths: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(masterPath: String, masterSizeBytes: UInt64, sidecarPaths: [String]) {
+        self.masterPath = masterPath
+        self.masterSizeBytes = masterSizeBytes
+        self.sidecarPaths = sidecarPaths
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlannedTrashTarget: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlannedTrashTarget: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlannedTrashTarget {
+        return
+            try PlannedTrashTarget(
+                masterPath: FfiConverterString.read(from: &buf), 
+                masterSizeBytes: FfiConverterUInt64.read(from: &buf), 
+                sidecarPaths: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlannedTrashTarget, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.masterPath, into: &buf)
+        FfiConverterUInt64.write(value.masterSizeBytes, into: &buf)
+        FfiConverterSequenceString.write(value.sidecarPaths, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlannedTrashTarget_lift(_ buf: RustBuffer) throws -> PlannedTrashTarget {
+    return try FfiConverterTypePlannedTrashTarget.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlannedTrashTarget_lower(_ value: PlannedTrashTarget) -> RustBuffer {
+    return FfiConverterTypePlannedTrashTarget.lower(value)
+}
+
+
 public struct RawPreviewRecord: Equatable, Hashable {
     public var width: UInt32
     public var height: UInt32
@@ -2987,6 +3048,63 @@ public func FfiConverterTypeTransferredPhotoRecord_lift(_ buf: RustBuffer) throw
 #endif
 public func FfiConverterTypeTransferredPhotoRecord_lower(_ value: TransferredPhotoRecord) -> RustBuffer {
     return FfiConverterTypeTransferredPhotoRecord.lower(value)
+}
+
+
+/**
+ * Input specification describing a master file and any extra paired sidecars (e.g. Takeout JSON).
+ */
+public struct TrashTargetSpec: Equatable, Hashable {
+    public var masterPath: String
+    public var extraSidecarPaths: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(masterPath: String, extraSidecarPaths: [String]) {
+        self.masterPath = masterPath
+        self.extraSidecarPaths = extraSidecarPaths
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TrashTargetSpec: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTrashTargetSpec: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TrashTargetSpec {
+        return
+            try TrashTargetSpec(
+                masterPath: FfiConverterString.read(from: &buf), 
+                extraSidecarPaths: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TrashTargetSpec, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.masterPath, into: &buf)
+        FfiConverterSequenceString.write(value.extraSidecarPaths, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTrashTargetSpec_lift(_ buf: RustBuffer) throws -> TrashTargetSpec {
+    return try FfiConverterTypeTrashTargetSpec.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTrashTargetSpec_lower(_ value: TrashTargetSpec) -> RustBuffer {
+    return FfiConverterTypeTrashTargetSpec.lower(value)
 }
 
 
@@ -3324,6 +3442,89 @@ public func FfiConverterTypeXmpDataRecord_lift(_ buf: RustBuffer) throws -> XmpD
 public func FfiConverterTypeXmpDataRecord_lower(_ value: XmpDataRecord) -> RustBuffer {
     return FfiConverterTypeXmpDataRecord.lower(value)
 }
+
+
+/**
+ * Result of inspecting a consolidated source folder before moving it to OS Trash.
+ */
+
+public enum DrainedFolderEvaluation: Equatable, Hashable {
+    
+    case safeToTrash
+    case unsafeProtectedRoot(reason: String
+    )
+    case hasRemainingFiles(count: UInt32, sampleNames: [String]
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension DrainedFolderEvaluation: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDrainedFolderEvaluation: FfiConverterRustBuffer {
+    typealias SwiftType = DrainedFolderEvaluation
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DrainedFolderEvaluation {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .safeToTrash
+        
+        case 2: return .unsafeProtectedRoot(reason: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .hasRemainingFiles(count: try FfiConverterUInt32.read(from: &buf), sampleNames: try FfiConverterSequenceString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: DrainedFolderEvaluation, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .safeToTrash:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .unsafeProtectedRoot(reason):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(reason, into: &buf)
+            
+        
+        case let .hasRemainingFiles(count,sampleNames):
+            writeInt(&buf, Int32(3))
+            FfiConverterUInt32.write(count, into: &buf)
+            FfiConverterSequenceString.write(sampleNames, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDrainedFolderEvaluation_lift(_ buf: RustBuffer) throws -> DrainedFolderEvaluation {
+    return try FfiConverterTypeDrainedFolderEvaluation.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDrainedFolderEvaluation_lower(_ value: DrainedFolderEvaluation) -> RustBuffer {
+    return FfiConverterTypeDrainedFolderEvaluation.lower(value)
+}
+
 
 
 public 
@@ -4844,6 +5045,31 @@ fileprivate struct FfiConverterSequenceTypePhotoRecord: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypePlannedTrashTarget: FfiConverterRustBuffer {
+    typealias SwiftType = [PlannedTrashTarget]
+
+    public static func write(_ value: [PlannedTrashTarget], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePlannedTrashTarget.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PlannedTrashTarget] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PlannedTrashTarget]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePlannedTrashTarget.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeTakeoutMatchRecord: FfiConverterRustBuffer {
     typealias SwiftType = [TakeoutMatchRecord]
 
@@ -4886,6 +5112,31 @@ fileprivate struct FfiConverterSequenceTypeTransferredPhotoRecord: FfiConverterR
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeTransferredPhotoRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeTrashTargetSpec: FfiConverterRustBuffer {
+    typealias SwiftType = [TrashTargetSpec]
+
+    public static func write(_ value: [TrashTargetSpec], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTrashTargetSpec.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [TrashTargetSpec] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [TrashTargetSpec]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTrashTargetSpec.read(from: &buf))
         }
         return seq
     }
@@ -5746,12 +5997,29 @@ public func batchConvertCatalogToDng(catalogFolder: String, photoPaths: [String]
     )
 })
 }
+public func companionSidecarPaths(masterPath: String) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_companion_sidecar_paths(
+        FfiConverterString.lower(masterPath),uniffiCallStatus
+    )
+})
+}
 public func convertRawToDng(inputPath: String, options: DngConvertOptionsRecord)throws  -> DngConvertReportRecord  {
     return try  FfiConverterTypeDngConvertReportRecord_lift(try rustCallWithError(FfiConverterTypeFirstProofError_lift) {
         uniffiCallStatus in
     uniffi_firstproof_core_fn_func_convert_raw_to_dng(
         FfiConverterString.lower(inputPath),
         FfiConverterTypeDngConvertOptionsRecord_lower(options),uniffiCallStatus
+    )
+})
+}
+public func evaluateFolderForTrashAfterConsolidation(folderPath: String, destinationFolder: String) -> DrainedFolderEvaluation  {
+    return try!  FfiConverterTypeDrainedFolderEvaluation_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_evaluate_folder_for_trash_after_consolidation(
+        FfiConverterString.lower(folderPath),
+        FfiConverterString.lower(destinationFolder),uniffiCallStatus
     )
 })
 }
@@ -5799,6 +6067,14 @@ public func importToLibrary(sourcePathsOrFolders: [String], destinationFolder: S
         FfiConverterString.lower(destinationFolder),
         FfiConverterTypeImportOptionsRecord_lower(options),
         FfiConverterOptionCallbackInterfaceImportProgressCallback.lower(progress),uniffiCallStatus
+    )
+})
+}
+public func planTrashTargets(targets: [TrashTargetSpec]) -> [PlannedTrashTarget]  {
+    return try!  FfiConverterSequenceTypePlannedTrashTarget.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_plan_trash_targets(
+        FfiConverterSequenceTypeTrashTargetSpec.lower(targets),uniffiCallStatus
     )
 })
 }
@@ -6040,7 +6316,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_batch_convert_catalog_to_dng() != 30139) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_func_companion_sidecar_paths() != 7208) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_func_convert_raw_to_dng() != 8639) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_evaluate_folder_for_trash_after_consolidation() != 27820) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_export_batch_photos() != 11076) {
@@ -6053,6 +6335,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_import_to_library() != 44505) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_plan_trash_targets() != 17592) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_prune_catalog_paths() != 12544) {

@@ -77,7 +77,13 @@ impl LibrarySession {
     }
 
     pub fn set_filter(&mut self, filter: LibraryFilter) -> GridDiff {
+        let was_rejects = self.is_in_rejects_filter();
         self.filter = filter;
+        if !was_rejects && self.is_in_rejects_filter() {
+            // Entering Rejects requires fresh explicit selection before Trash is enabled.
+            self.selected_paths.clear();
+            self.is_bulk_selection_mode = false;
+        }
         self.rebuild_visible_paths(true)
     }
 

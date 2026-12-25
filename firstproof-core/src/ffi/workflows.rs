@@ -363,3 +363,29 @@ pub fn prune_catalog_paths(
         .map_err(|reason| FirstProofError::DatabaseError { reason })
 }
 
+pub use crate::trash::{DrainedFolderEvaluation, PlannedTrashTarget, TrashTargetSpec};
+
+#[uniffi::export]
+pub fn companion_sidecar_paths(master_path: String) -> Vec<String> {
+    crate::trash::companion_sidecar_paths(Path::new(&master_path))
+        .into_iter()
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect()
+}
+
+#[uniffi::export]
+pub fn plan_trash_targets(targets: Vec<TrashTargetSpec>) -> Vec<PlannedTrashTarget> {
+    crate::trash::plan_trash_targets(&targets)
+}
+
+#[uniffi::export]
+pub fn evaluate_folder_for_trash_after_consolidation(
+    folder_path: String,
+    destination_folder: String,
+) -> DrainedFolderEvaluation {
+    crate::trash::evaluate_folder_for_trash_after_consolidation(
+        Path::new(&folder_path),
+        Path::new(&destination_folder),
+    )
+}
+

@@ -955,7 +955,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_func_batch_convert_catalog_to_dng(
     ): Int
+    external fun uniffi_firstproof_core_checksum_func_companion_sidecar_paths(
+    ): Int
     external fun uniffi_firstproof_core_checksum_func_convert_raw_to_dng(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_evaluate_folder_for_trash_after_consolidation(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_export_batch_photos(
     ): Int
@@ -964,6 +968,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_firstproof_core_checksum_func_export_portable_package(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_import_to_library(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_plan_trash_targets(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_prune_catalog_paths(
     ): Int
@@ -1297,7 +1303,11 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_batch_convert_catalog_to_dng(`catalogFolder`: RustBuffer.ByValue,`photoPaths`: RustBuffer.ByValue,`deleteOriginal`: Byte,`progress`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_companion_sidecar_paths(`masterPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_convert_raw_to_dng(`inputPath`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_evaluate_folder_for_trash_after_consolidation(`folderPath`: RustBuffer.ByValue,`destinationFolder`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_export_batch_photos(`items`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1306,6 +1316,8 @@ internal object UniffiLib {
     external fun uniffi_firstproof_core_fn_func_export_portable_package(`sourcePhotoPaths`: RustBuffer.ByValue,`destinationFolder`: RustBuffer.ByValue,`moveFiles`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_import_to_library(`sourcePathsOrFolders`: RustBuffer.ByValue,`destinationFolder`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,`progress`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_plan_trash_targets(`targets`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_prune_catalog_paths(`folderPath`: RustBuffer.ByValue,`filePaths`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
@@ -1634,7 +1646,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_firstproof_core_checksum_func_batch_convert_catalog_to_dng() and 0xFFFF) != 30139) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_firstproof_core_checksum_func_companion_sidecar_paths() and 0xFFFF) != 7208) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_firstproof_core_checksum_func_convert_raw_to_dng() and 0xFFFF) != 8639) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_evaluate_folder_for_trash_after_consolidation() and 0xFFFF) != 27820) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_export_batch_photos() and 0xFFFF) != 11076) {
@@ -1647,6 +1665,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_import_to_library() and 0xFFFF) != 44505) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_plan_trash_targets() and 0xFFFF) != 17592) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_prune_catalog_paths() and 0xFFFF) != 12544) {
@@ -4531,6 +4552,52 @@ public object FfiConverterTypePhotoRecord: FfiConverterRustBuffer<PhotoRecord> {
 
 
 
+/**
+ * Resolved trash batch entry with master size and deduplicated companion sidecar paths.
+ */
+data class PlannedTrashTarget (
+    var `masterPath`: kotlin.String
+    , 
+    var `masterSizeBytes`: kotlin.ULong
+    , 
+    var `sidecarPaths`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlannedTrashTarget: FfiConverterRustBuffer<PlannedTrashTarget> {
+    override fun read(buf: ByteBuffer): PlannedTrashTarget {
+        return PlannedTrashTarget(
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PlannedTrashTarget) = (
+            FfiConverterString.allocationSize(value.`masterPath`) +
+            FfiConverterULong.allocationSize(value.`masterSizeBytes`) +
+            FfiConverterSequenceString.allocationSize(value.`sidecarPaths`)
+    )
+
+    override fun write(value: PlannedTrashTarget, buf: ByteBuffer) {
+            FfiConverterString.write(value.`masterPath`, buf)
+            FfiConverterULong.write(value.`masterSizeBytes`, buf)
+            FfiConverterSequenceString.write(value.`sidecarPaths`, buf)
+    }
+}
+
+
+
 data class RawPreviewRecord (
     var `width`: kotlin.UInt
     , 
@@ -4723,6 +4790,47 @@ public object FfiConverterTypeTransferredPhotoRecord: FfiConverterRustBuffer<Tra
     override fun write(value: TransferredPhotoRecord, buf: ByteBuffer) {
             FfiConverterString.write(value.`sourcePath`, buf)
             FfiConverterString.write(value.`destPath`, buf)
+    }
+}
+
+
+
+/**
+ * Input specification describing a master file and any extra paired sidecars (e.g. Takeout JSON).
+ */
+data class TrashTargetSpec (
+    var `masterPath`: kotlin.String
+    , 
+    var `extraSidecarPaths`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTrashTargetSpec: FfiConverterRustBuffer<TrashTargetSpec> {
+    override fun read(buf: ByteBuffer): TrashTargetSpec {
+        return TrashTargetSpec(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TrashTargetSpec) = (
+            FfiConverterString.allocationSize(value.`masterPath`) +
+            FfiConverterSequenceString.allocationSize(value.`extraSidecarPaths`)
+    )
+
+    override fun write(value: TrashTargetSpec, buf: ByteBuffer) {
+            FfiConverterString.write(value.`masterPath`, buf)
+            FfiConverterSequenceString.write(value.`extraSidecarPaths`, buf)
     }
 }
 
@@ -5027,6 +5135,110 @@ public object FfiConverterTypeXmpDataRecord: FfiConverterRustBuffer<XmpDataRecor
             FfiConverterSequenceTypeCollectionMembership.write(value.`collections`, buf)
     }
 }
+
+
+
+/**
+ * Result of inspecting a consolidated source folder before moving it to OS Trash.
+ */
+sealed class DrainedFolderEvaluation {
+    
+    object SafeToTrash : DrainedFolderEvaluation()
+    
+    
+    data class UnsafeProtectedRoot(
+        val `reason`: kotlin.String) : DrainedFolderEvaluation()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class HasRemainingFiles(
+        val `count`: kotlin.UInt, 
+        val `sampleNames`: List<kotlin.String>) : DrainedFolderEvaluation()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDrainedFolderEvaluation : FfiConverterRustBuffer<DrainedFolderEvaluation>{
+    override fun read(buf: ByteBuffer): DrainedFolderEvaluation {
+        return when(buf.getInt()) {
+            1 -> DrainedFolderEvaluation.SafeToTrash
+            2 -> DrainedFolderEvaluation.UnsafeProtectedRoot(
+                FfiConverterString.read(buf),
+                )
+            3 -> DrainedFolderEvaluation.HasRemainingFiles(
+                FfiConverterUInt.read(buf),
+                FfiConverterSequenceString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: DrainedFolderEvaluation): ULong = when(value) {
+        is DrainedFolderEvaluation.SafeToTrash -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is DrainedFolderEvaluation.UnsafeProtectedRoot -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+        }
+        is DrainedFolderEvaluation.HasRemainingFiles -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterUInt.allocationSize(value.`count`)
+                + FfiConverterSequenceString.allocationSize(value.`sampleNames`)
+            )
+        }
+    }
+
+    override fun write(value: DrainedFolderEvaluation, buf: ByteBuffer) {
+        when(value) {
+            is DrainedFolderEvaluation.SafeToTrash -> {
+                buf.putInt(1)
+                Unit
+            }
+            is DrainedFolderEvaluation.UnsafeProtectedRoot -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is DrainedFolderEvaluation.HasRemainingFiles -> {
+                buf.putInt(3)
+                FfiConverterUInt.write(value.`count`, buf)
+                FfiConverterSequenceString.write(value.`sampleNames`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
 
 
 
@@ -6560,6 +6772,34 @@ public object FfiConverterSequenceTypePhotoRecord: FfiConverterRustBuffer<List<P
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypePlannedTrashTarget: FfiConverterRustBuffer<List<PlannedTrashTarget>> {
+    override fun read(buf: ByteBuffer): List<PlannedTrashTarget> {
+        val len = buf.getInt()
+        return List<PlannedTrashTarget>(len) {
+            FfiConverterTypePlannedTrashTarget.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<PlannedTrashTarget>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypePlannedTrashTarget.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<PlannedTrashTarget>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypePlannedTrashTarget.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeTakeoutMatchRecord: FfiConverterRustBuffer<List<TakeoutMatchRecord>> {
     override fun read(buf: ByteBuffer): List<TakeoutMatchRecord> {
         val len = buf.getInt()
@@ -6606,6 +6846,34 @@ public object FfiConverterSequenceTypeTransferredPhotoRecord: FfiConverterRustBu
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeTransferredPhotoRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeTrashTargetSpec: FfiConverterRustBuffer<List<TrashTargetSpec>> {
+    override fun read(buf: ByteBuffer): List<TrashTargetSpec> {
+        val len = buf.getInt()
+        return List<TrashTargetSpec>(len) {
+            FfiConverterTypeTrashTargetSpec.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<TrashTargetSpec>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeTrashTargetSpec.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<TrashTargetSpec>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeTrashTargetSpec.write(it, buf)
         }
     }
 }
@@ -7750,6 +8018,17 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
     )
     }
     
+ fun `companionSidecarPaths`(`masterPath`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_companion_sidecar_paths(
+    
+        
+        FfiConverterString.lower(`masterPath`),_status)
+}
+    )
+    }
+    
 
     @Throws(FirstProofException::class) fun `convertRawToDng`(`inputPath`: kotlin.String, `options`: DngConvertOptionsRecord): DngConvertReportRecord {
             return FfiConverterTypeDngConvertReportRecord.lift(
@@ -7759,6 +8038,18 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
         
         FfiConverterString.lower(`inputPath`),
         FfiConverterTypeDngConvertOptionsRecord.lower(`options`),_status)
+}
+    )
+    }
+    
+ fun `evaluateFolderForTrashAfterConsolidation`(`folderPath`: kotlin.String, `destinationFolder`: kotlin.String): DrainedFolderEvaluation {
+            return FfiConverterTypeDrainedFolderEvaluation.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_evaluate_folder_for_trash_after_consolidation(
+    
+        
+        FfiConverterString.lower(`folderPath`),
+        FfiConverterString.lower(`destinationFolder`),_status)
 }
     )
     }
@@ -7820,6 +8111,17 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
         FfiConverterString.lower(`destinationFolder`),
         FfiConverterTypeImportOptionsRecord.lower(`options`),
         FfiConverterOptionalTypeImportProgressCallback.lower(`progress`),_status)
+}
+    )
+    }
+    
+ fun `planTrashTargets`(`targets`: List<TrashTargetSpec>): List<PlannedTrashTarget> {
+            return FfiConverterSequenceTypePlannedTrashTarget.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_plan_trash_targets(
+    
+        
+        FfiConverterSequenceTypeTrashTargetSpec.lower(`targets`),_status)
 }
     )
     }

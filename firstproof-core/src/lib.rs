@@ -19,6 +19,7 @@ pub mod persist_queue;
 pub mod proof;
 pub mod sidecar_io;
 pub mod thumbnail;
+pub mod trash;
 
 pub use proof::{IccProfileRecord, ProofIntent};
 pub use lut::LutRecord;

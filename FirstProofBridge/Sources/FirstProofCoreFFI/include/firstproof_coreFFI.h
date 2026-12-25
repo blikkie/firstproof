@@ -861,9 +861,19 @@ RustBuffer uniffi_firstproof_core_fn_func_resolve_cube_lut(RustBuffer name_or_pa
 RustBuffer uniffi_firstproof_core_fn_func_batch_convert_catalog_to_dng(RustBuffer catalog_folder, RustBuffer photo_paths, int8_t delete_original, RustBuffer progress, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_COMPANION_SIDECAR_PATHS
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_COMPANION_SIDECAR_PATHS
+RustBuffer uniffi_firstproof_core_fn_func_companion_sidecar_paths(RustBuffer master_path, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_CONVERT_RAW_TO_DNG
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_CONVERT_RAW_TO_DNG
 RustBuffer uniffi_firstproof_core_fn_func_convert_raw_to_dng(RustBuffer input_path, RustBuffer options, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_EVALUATE_FOLDER_FOR_TRASH_AFTER_CONSOLIDATION
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_EVALUATE_FOLDER_FOR_TRASH_AFTER_CONSOLIDATION
+RustBuffer uniffi_firstproof_core_fn_func_evaluate_folder_for_trash_after_consolidation(RustBuffer folder_path, RustBuffer destination_folder, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_EXPORT_BATCH_PHOTOS
@@ -884,6 +894,11 @@ RustBuffer uniffi_firstproof_core_fn_func_export_portable_package(RustBuffer sou
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_IMPORT_TO_LIBRARY
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_IMPORT_TO_LIBRARY
 RustBuffer uniffi_firstproof_core_fn_func_import_to_library(RustBuffer source_paths_or_folders, RustBuffer destination_folder, RustBuffer options, RustBuffer progress, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_PLAN_TRASH_TARGETS
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_PLAN_TRASH_TARGETS
+RustBuffer uniffi_firstproof_core_fn_func_plan_trash_targets(RustBuffer targets, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_PRUNE_CATALOG_PATHS
@@ -1564,9 +1579,21 @@ uint16_t uniffi_firstproof_core_checksum_func_batch_convert_catalog_to_dng(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_COMPANION_SIDECAR_PATHS
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_COMPANION_SIDECAR_PATHS
+uint16_t uniffi_firstproof_core_checksum_func_companion_sidecar_paths(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_CONVERT_RAW_TO_DNG
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_CONVERT_RAW_TO_DNG
 uint16_t uniffi_firstproof_core_checksum_func_convert_raw_to_dng(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_EVALUATE_FOLDER_FOR_TRASH_AFTER_CONSOLIDATION
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_EVALUATE_FOLDER_FOR_TRASH_AFTER_CONSOLIDATION
+uint16_t uniffi_firstproof_core_checksum_func_evaluate_folder_for_trash_after_consolidation(void
     
 );
 #endif
@@ -1591,6 +1618,12 @@ uint16_t uniffi_firstproof_core_checksum_func_export_portable_package(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_IMPORT_TO_LIBRARY
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_IMPORT_TO_LIBRARY
 uint16_t uniffi_firstproof_core_checksum_func_import_to_library(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_PLAN_TRASH_TARGETS
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_PLAN_TRASH_TARGETS
+uint16_t uniffi_firstproof_core_checksum_func_plan_trash_targets(void
     
 );
 #endif

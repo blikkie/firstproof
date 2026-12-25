@@ -1,4 +1,5 @@
 import Foundation
+import FirstProofBridge
 
 public struct TrashBatchResult: Sendable, Equatable {
     public let trashedMasterPaths: [String]
@@ -42,28 +43,8 @@ public enum FileTrashService {
         try FileManager.default.trashItem(at: url, resultingItemURL: nil)
     }
 
-    private static let ignoredMetadataFilenames: Set<String> = [
-        ".DS_Store",
-        "Thumbs.db",
-    ]
-
     public static func companionSidecarPaths(for masterPath: String) -> [String] {
-        let normalizedMaster = URL(fileURLWithPath: masterPath).standardizedFileURL.path
-        let url = URL(fileURLWithPath: masterPath)
-        let fullSidecar = url.appendingPathExtension("xmp").standardizedFileURL.path
-        let stemSidecar = URL(fileURLWithPath: (masterPath as NSString).deletingPathExtension)
-            .appendingPathExtension("xmp")
-            .standardizedFileURL
-            .path
-
-        var result: [String] = []
-        var seen: Set<String> = [normalizedMaster]
-        for candidate in [stemSidecar, fullSidecar] {
-            if seen.insert(candidate).inserted {
-                result.append(candidate)
-            }
-        }
-        return result
+        FirstProofBridge.companionSidecarPaths(masterPath: masterPath)
     }
 
     public static func trashMastersAndSidecars(
@@ -83,17 +64,10 @@ public enum FileTrashService {
         fileManager: FileManager = .default,
         trashHandler: TrashItemHandler = defaultTrashHandler
     ) -> TrashBatchResult {
-        var uniqueTargets: [TrashTargetInput] = []
-        var indexByMaster: [String: Int] = [:]
-        for target in targets {
-            if let idx = indexByMaster[target.masterPath] {
-                let merged = uniqueTargets[idx].extraSidecarPaths + target.extraSidecarPaths
-                uniqueTargets[idx] = TrashTargetInput(masterPath: target.masterPath, extraSidecarPaths: merged)
-            } else {
-                indexByMaster[target.masterPath] = uniqueTargets.count
-                uniqueTargets.append(target)
-            }
+        let specs = targets.map {
+            TrashTargetSpec(masterPath: $0.masterPath, extraSidecarPaths: $0.extraSidecarPaths)
         }
+        let plannedTargets = FirstProofBridge.planTrashTargets(targets: specs)
 
         var trashedMasterPaths: [String] = []
         var trashedSidecars: Set<String> = []
@@ -101,23 +75,21 @@ public enum FileTrashService {
         var failedPaths: [String] = []
         var errorMessages: [String] = []
 
-        for target in uniqueTargets {
-            let path = target.masterPath
+        for planned in plannedTargets {
+            let path = planned.masterPath
             let masterURL = URL(fileURLWithPath: path)
-            let masterSize = fileSizeBytes(at: path, fileManager: fileManager)
 
             do {
                 try trashHandler(masterURL)
                 trashedMasterPaths.append(path)
-                reclaimedBytes += masterSize
+                reclaimedBytes += planned.masterSizeBytes
             } catch {
                 failedPaths.append(path)
                 errorMessages.append("\(masterURL.lastPathComponent): \(error.localizedDescription)")
                 continue
             }
 
-            let associatedSidecars = companionSidecarPaths(for: path) + target.extraSidecarPaths
-            for rawSidecarPath in associatedSidecars {
+            for rawSidecarPath in planned.sidecarPaths {
                 let normalizedSidecar = URL(fileURLWithPath: rawSidecarPath).standardizedFileURL.path
                 guard !trashedSidecars.contains(normalizedSidecar),
                       fileManager.fileExists(atPath: rawSidecarPath) else { continue }
@@ -142,74 +114,29 @@ public enum FileTrashService {
 
     public static func evaluateFolderForTrashAfterConsolidation(
         folderPath: String,
-        destinationFolder: String,
-        fileManager: FileManager = .default
+        destinationFolder: String
     ) -> DrainedFolderEvaluation {
-        let canonFolder = canonicalPath(folderPath)
-        let canonDest = canonicalPath(destinationFolder)
-
-        var isDir: ObjCBool = false
-        guard fileManager.fileExists(atPath: canonFolder, isDirectory: &isDir), isDir.boolValue else {
-            return .unsafeProtectedRoot(reason: "Source path is not an existing folder")
+        switch FirstProofBridge.evaluateFolderForTrashAfterConsolidation(
+            folderPath: folderPath,
+            destinationFolder: destinationFolder
+        ) {
+        case .safeToTrash:
+            return .safeToTrash
+        case .unsafeProtectedRoot(let reason):
+            return .unsafeProtectedRoot(reason: reason)
+        case .hasRemainingFiles(let count, let sampleNames):
+            return .hasRemainingFiles(count: Int(count), sampleNames: sampleNames)
         }
-
-        if let violation = protectedRootViolation(canonFolder: canonFolder, canonDest: canonDest) {
-            return .unsafeProtectedRoot(reason: violation)
-        }
-
-        let rootURL = URL(fileURLWithPath: canonFolder, isDirectory: true)
-        guard let enumerator = fileManager.enumerator(
-            at: rootURL,
-            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-            options: []
-        ) else {
-            return .unsafeProtectedRoot(reason: "Unable to inspect remaining folder contents")
-        }
-
-        var remainingCount = 0
-        var sampleNames: [String] = []
-
-        for case let entryURL as URL in enumerator {
-            let name = entryURL.lastPathComponent
-            let values = try? entryURL.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-            let isEntryDir = values?.isDirectory ?? false
-            let isSymlink = values?.isSymbolicLink ?? false
-
-            if name == ".firstproof" && isEntryDir && !isSymlink {
-                enumerator.skipDescendants()
-                continue
-            }
-
-            if isEntryDir && !isSymlink {
-                continue
-            }
-
-            if ignoredMetadataFilenames.contains(name) {
-                continue
-            }
-
-            remainingCount += 1
-            if sampleNames.count < 3 {
-                sampleNames.append(name)
-            }
-        }
-
-        if remainingCount > 0 {
-            return .hasRemainingFiles(count: remainingCount, sampleNames: sampleNames)
-        }
-        return .safeToTrash
     }
 
     public static func trashDrainedSourceFolder(
         at folderPath: String,
         destinationFolder: String,
-        fileManager: FileManager = .default,
         trashHandler: TrashItemHandler = defaultTrashHandler
     ) -> Result<DrainedFolderEvaluation, Error> {
         let evaluation = evaluateFolderForTrashAfterConsolidation(
             folderPath: folderPath,
-            destinationFolder: destinationFolder,
-            fileManager: fileManager
+            destinationFolder: destinationFolder
         )
         guard evaluation == .safeToTrash else {
             return .success(evaluation)
@@ -229,42 +156,5 @@ public enum FileTrashService {
             return 0
         }
         return size.uint64Value
-    }
-
-    private static func canonicalPath(_ path: String) -> String {
-        URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
-    }
-
-    private static func protectedRootViolation(canonFolder: String, canonDest: String) -> String? {
-        let folderURL = URL(fileURLWithPath: canonFolder)
-        let components = folderURL.pathComponents
-        if canonFolder == "/" || canonFolder == "/Volumes" {
-            return "System root paths cannot be moved to Trash"
-        }
-        if components.count == 3 && components[0] == "/" && components[1] == "Volumes" {
-            return "Mounted volume roots cannot be moved to Trash"
-        }
-
-        let homePath = canonicalPath(NSHomeDirectory())
-        let protectedUserDirs: [String] = [
-            homePath,
-            canonicalPath((homePath as NSString).appendingPathComponent("Pictures")),
-            canonicalPath((homePath as NSString).appendingPathComponent("Desktop")),
-            canonicalPath((homePath as NSString).appendingPathComponent("Documents")),
-            canonicalPath((homePath as NSString).appendingPathComponent("Downloads")),
-        ]
-        if protectedUserDirs.contains(canonFolder) {
-            return "Standard user folder cannot be moved to Trash"
-        }
-
-        let destPrefix = canonDest.hasSuffix("/") ? canonDest : canonDest + "/"
-        let folderPrefix = canonFolder.hasSuffix("/") ? canonFolder : canonFolder + "/"
-        if canonFolder == canonDest || canonFolder.hasPrefix(destPrefix) {
-            return "Main Library folders cannot be moved to Trash"
-        }
-        if canonDest.hasPrefix(folderPrefix) {
-            return "Folders containing the Main Library cannot be moved to Trash"
-        }
-        return nil
     }
 }
