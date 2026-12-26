@@ -1,7 +1,6 @@
 use firstproof_engine::catalog::normalize_catalog_status;
 
 /// Maximum number of catalog culling actions (rating/flag) retained in the session undo stack.
-/// Matches macOS `UndoHistoryManager.maxCatalogHistoryCount`.
 pub const MAX_CATALOG_HISTORY: usize = 100;
 
 /// Single photo's star-rating delta captured for reversible catalog undo/redo.
@@ -80,6 +79,14 @@ impl CatalogUndoHistory {
 
     pub fn redo_title(&self) -> Option<String> {
         self.redo_stack.last().map(|e| format!("Redo {}", e.title))
+    }
+
+    pub fn undo_labels(&self) -> Vec<String> {
+        self.undo_stack.iter().map(|e| e.title.clone()).collect()
+    }
+
+    pub fn redo_labels(&self) -> Vec<String> {
+        self.redo_stack.iter().rev().map(|e| e.title.clone()).collect()
     }
 
     pub fn pop_undo(&mut self) -> Option<CatalogUndoEntry> {
@@ -175,6 +182,107 @@ impl super::LibrarySession {
         self.catalog_undo.redo_title()
     }
 
+    pub fn catalog_undo_labels(&self) -> Vec<String> {
+        self.catalog_undo.undo_labels()
+    }
+
+    pub fn catalog_redo_labels(&self) -> Vec<String> {
+        self.catalog_undo.redo_labels()
+    }
+
+    pub fn apply_batch_rating_to_paths(
+        &mut self,
+        targets: &[String],
+        rating: i32,
+    ) -> Option<CatalogUndoOutcome> {
+        if targets.is_empty() {
+            return None;
+        }
+        let clamped = rating.clamp(0, 5);
+        let mut transitions = Vec::new();
+        let mut updates = Vec::new();
+        for path in targets {
+            if let Some(&idx) = self.path_to_index.get(path) {
+                let old = self.all_items[idx].rating;
+                if old != clamped {
+                    self.all_items[idx].rating = clamped;
+                    transitions.push(RatingTransition {
+                        path: path.clone(),
+                        old_rating: old,
+                        new_rating: clamped,
+                    });
+                    updates.push((path.clone(), clamped));
+                }
+            }
+        }
+        if transitions.is_empty() {
+            return None;
+        }
+        let title = format_rating_action_title(clamped, targets.len());
+        let primary_path = self.active_path.clone().unwrap_or_else(|| targets[0].clone());
+        self.record_rating_undo(targets, clamped, transitions);
+        self.recompute_sidebar_counts();
+        if self.filter_depends_on_cull_state() {
+            self.rebuild_visible_paths(false);
+        }
+        Some(CatalogUndoOutcome {
+            title,
+            primary_path,
+            rating_updates: updates,
+            status_updates: Vec::new(),
+        })
+    }
+
+    fn filter_depends_on_cull_state(&self) -> bool {
+        self.filter.min_rating > 0
+            || self.filter.exact_rating.is_some()
+            || self.filter.status_filter.is_some()
+            || matches!(self.scope, super::LibraryScope::SmartAlbum { .. })
+    }
+
+    pub fn apply_batch_status_to_paths(
+        &mut self,
+        targets: &[String],
+        status: &str,
+    ) -> Option<CatalogUndoOutcome> {
+        if targets.is_empty() {
+            return None;
+        }
+        let normalized = normalize_catalog_status(status).to_string();
+        let mut transitions = Vec::new();
+        let mut updates = Vec::new();
+        for path in targets {
+            if let Some(&idx) = self.path_to_index.get(path) {
+                let old = normalize_catalog_status(&self.all_items[idx].status).to_string();
+                if old != normalized {
+                    self.all_items[idx].status = normalized.clone();
+                    transitions.push(StatusTransition {
+                        path: path.clone(),
+                        old_status: old,
+                        new_status: normalized.clone(),
+                    });
+                    updates.push((path.clone(), normalized.clone()));
+                }
+            }
+        }
+        if transitions.is_empty() {
+            return None;
+        }
+        let title = format_status_action_title(&normalized, targets.len());
+        let primary_path = self.active_path.clone().unwrap_or_else(|| targets[0].clone());
+        self.record_status_undo(targets, &normalized, transitions);
+        self.recompute_sidebar_counts();
+        if self.filter_depends_on_cull_state() {
+            self.rebuild_visible_paths(false);
+        }
+        Some(CatalogUndoOutcome {
+            title,
+            primary_path,
+            rating_updates: Vec::new(),
+            status_updates: updates,
+        })
+    }
+
     pub fn clear_catalog_undo(&mut self) {
         self.catalog_undo.clear();
     }
@@ -202,8 +310,8 @@ impl super::LibrarySession {
                     let r = if is_undo { t.old_rating } else { t.new_rating };
                     if let Some(&idx) = self.path_to_index.get(&t.path) {
                         self.all_items[idx].rating = r;
-                        rating_updates.push((t.path, r));
                     }
+                    rating_updates.push((t.path, r));
                 }
             }
             CatalogUndoPayload::Status(ts) => {
@@ -211,16 +319,13 @@ impl super::LibrarySession {
                     let s = if is_undo { t.old_status } else { t.new_status };
                     if let Some(&idx) = self.path_to_index.get(&t.path) {
                         self.all_items[idx].status = s.clone();
-                        status_updates.push((t.path, s));
                     }
+                    status_updates.push((t.path, s));
                 }
             }
         }
         self.recompute_sidebar_counts();
-        if self.filter.min_rating > 0
-            || self.filter.status_filter.is_some()
-            || matches!(self.scope, super::LibraryScope::SmartAlbum { .. })
-        {
+        if self.filter_depends_on_cull_state() {
             self.rebuild_visible_paths(false);
         }
         CatalogUndoOutcome {
@@ -342,5 +447,36 @@ mod tests {
         lib.clear_catalog_undo();
         assert!(!lib.can_undo_catalog());
         assert!(!lib.can_redo_catalog());
+    }
+
+    #[test]
+    fn exact_rating_filter_matches_strictly_and_updates_on_undo() {
+        let mut lib = LibrarySession::new();
+        lib.set_photos(vec![
+            make_item("/3.dng", 3, "none"),
+            make_item("/4.dng", 4, "none"),
+            make_item("/5.dng", 5, "none"),
+        ]);
+
+        lib.set_filter(LibraryFilter {
+            min_rating: 3,
+            ..LibraryFilter::default()
+        });
+        assert_eq!(lib.visible_paths(), &["/3.dng", "/4.dng", "/5.dng"]);
+
+        lib.set_filter(LibraryFilter {
+            exact_rating: Some(3),
+            ..LibraryFilter::default()
+        });
+        assert_eq!(lib.visible_paths(), &["/3.dng"]);
+
+        let outcome = lib
+            .apply_batch_rating_to_paths(&["/3.dng".to_string()], 5)
+            .expect("rating transition");
+        assert_eq!(outcome.rating_updates.len(), 1);
+        assert!(lib.visible_paths().is_empty());
+
+        lib.undo_catalog().expect("undo rating");
+        assert_eq!(lib.visible_paths(), &["/3.dng"]);
     }
 }

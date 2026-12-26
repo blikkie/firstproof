@@ -120,56 +120,6 @@ extension AppViewModel {
         }
     }
     
-    func executeUndoPayload(_ payload: UndoActionPayload, isUndo: Bool, primaryPath: String) {
-        if canvasMode == .grid {
-            if let currentPath = currentlyLoadedPhotoPath ?? selectedPhoto?.filePath, currentPath != primaryPath {
-                if let matching = photos.first(where: { $0.filePath == primaryPath }) {
-                    selectPhoto(matching)
-                }
-            }
-        }
-        
-        switch payload {
-        case .rating(let targets):
-            guard let db = db else { return }
-            var ratingByPath: [String: Int32?] = [:]
-            for target in targets {
-                let targetRating = isUndo ? target.oldRating : target.newRating
-                _ = db.updateRatingStatusBatch(filePaths: [target.path], rating: targetRating, updateRating: true, status: nil)
-                ratingByPath[target.path] = targetRating
-                if selectedPhoto?.filePath == target.path {
-                    selectedPhoto?.rating = targetRating
-                }
-                syncXmp(for: target.path, rating: targetRating, status: nil, edits: nil)
-            }
-            updatePhotosInPlace { record in
-                if let next = ratingByPath[record.filePath] {
-                    record.rating = next
-                }
-            }
-            refreshSmartAlbumsIfPresent()
-            
-        case .status(let targets):
-            guard let db = db else { return }
-            var statusByPath: [String: String] = [:]
-            for target in targets {
-                let targetStatus = isUndo ? target.oldStatus : target.newStatus
-                _ = db.updateRatingStatusBatch(filePaths: [target.path], rating: nil, updateRating: false, status: targetStatus)
-                statusByPath[target.path] = targetStatus
-                if selectedPhoto?.filePath == target.path {
-                    selectedPhoto?.status = targetStatus
-                }
-                syncXmp(for: target.path, rating: nil, status: targetStatus, edits: nil)
-            }
-            updatePhotosInPlace { record in
-                if let next = statusByPath[record.filePath] {
-                    record.status = next
-                }
-            }
-            refreshSmartAlbumsIfPresent()
-        }
-    }
-    
     // MARK: - Crop & Composition Controls
     
     /// Transient snapshot capturing pre-crop darkroom state so users can cancel via Escape.

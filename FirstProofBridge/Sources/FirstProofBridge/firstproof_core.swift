@@ -1650,6 +1650,487 @@ public func FfiConverterTypeFirstProofLensfun_lower(_ value: FirstProofLensfun) 
 
 
 /**
+ * UniFFI handle wrapping `firstproof_app_core::LibrarySession` for native desktop shells.
+ */
+public protocol LibrarySessionHandleProtocol: AnyObject, Sendable {
+    
+    func activePath()  -> String?
+    
+    func applyBatchRatingToPaths(paths: [String], rating: Int32)  -> CatalogUndoOutcomeRecord?
+    
+    func applyBatchStatusToPaths(paths: [String], status: String)  -> CatalogUndoOutcomeRecord?
+    
+    func canRedoCatalog()  -> Bool
+    
+    func canTrashSelectedRejects()  -> Bool
+    
+    func canUndoCatalog()  -> Bool
+    
+    func catalogRedoLabels()  -> [String]
+    
+    func catalogRedoTitle()  -> String?
+    
+    func catalogUndoLabels()  -> [String]
+    
+    func catalogUndoTitle()  -> String?
+    
+    func clearCatalogUndo() 
+    
+    func clearSelection() 
+    
+    func exitBulkSelectionMode() 
+    
+    func handleSpacebarInGrid()  -> Bool
+    
+    func isBulkSelectionMode()  -> Bool
+    
+    func isInRejectsFilter()  -> Bool
+    
+    func redoCatalog()  -> CatalogUndoOutcomeRecord?
+    
+    func removeTrashedPaths(paths: [String])  -> GridDiff
+    
+    func selectAll() 
+    
+    func selectRangeTo(targetPath: String)  -> Bool
+    
+    func selectSingle(path: String)  -> Bool
+    
+    func selectedPaths()  -> [String]
+    
+    func selectedRejectPaths()  -> [String]
+    
+    func setFilter(filter: LibraryFilter)  -> GridDiff
+    
+    func setPhotos(items: [LibraryPhotoItem])  -> GridDiff
+    
+    func setScope(scope: LibraryScope)  -> GridDiff
+    
+    func setSortOrder(sortOrder: CatalogSortOrder)  -> GridDiff
+    
+    func sidebarCounts()  -> SidebarCounts
+    
+    func toggleBulkSelectionFor(path: String)  -> Bool
+    
+    func toggleSelect(path: String)  -> Bool
+    
+    func undoCatalog()  -> CatalogUndoOutcomeRecord?
+    
+    func visiblePaths()  -> [String]
+    
+}
+/**
+ * UniFFI handle wrapping `firstproof_app_core::LibrarySession` for native desktop shells.
+ */
+open class LibrarySessionHandle: LibrarySessionHandleProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_firstproof_core_fn_clone_librarysessionhandle(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_constructor_librarysessionhandle_new(uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_firstproof_core_fn_free_librarysessionhandle(handle, $0) }
+    }
+
+    
+
+    
+open func activePath() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_active_path(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func applyBatchRatingToPaths(paths: [String], rating: Int32) -> CatalogUndoOutcomeRecord?  {
+    return try!  FfiConverterOptionTypeCatalogUndoOutcomeRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_apply_batch_rating_to_paths(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(paths),
+        FfiConverterInt32.lower(rating),uniffiCallStatus
+    )
+})
+}
+    
+open func applyBatchStatusToPaths(paths: [String], status: String) -> CatalogUndoOutcomeRecord?  {
+    return try!  FfiConverterOptionTypeCatalogUndoOutcomeRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_apply_batch_status_to_paths(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(paths),
+        FfiConverterString.lower(status),uniffiCallStatus
+    )
+})
+}
+    
+open func canRedoCatalog() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_can_redo_catalog(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func canTrashSelectedRejects() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_can_trash_selected_rejects(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func canUndoCatalog() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_can_undo_catalog(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func catalogRedoLabels() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_catalog_redo_labels(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func catalogRedoTitle() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_catalog_redo_title(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func catalogUndoLabels() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_catalog_undo_labels(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func catalogUndoTitle() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_catalog_undo_title(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func clearCatalogUndo()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_clear_catalog_undo(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func clearSelection()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_clear_selection(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func exitBulkSelectionMode()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_exit_bulk_selection_mode(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func handleSpacebarInGrid() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_handle_spacebar_in_grid(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func isBulkSelectionMode() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_is_bulk_selection_mode(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func isInRejectsFilter() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_is_in_rejects_filter(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func redoCatalog() -> CatalogUndoOutcomeRecord?  {
+    return try!  FfiConverterOptionTypeCatalogUndoOutcomeRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_redo_catalog(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func removeTrashedPaths(paths: [String]) -> GridDiff  {
+    return try!  FfiConverterTypeGridDiff_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_remove_trashed_paths(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(paths),uniffiCallStatus
+    )
+})
+}
+    
+open func selectAll()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_select_all(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func selectRangeTo(targetPath: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_select_range_to(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(targetPath),uniffiCallStatus
+    )
+})
+}
+    
+open func selectSingle(path: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_select_single(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+    
+open func selectedPaths() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_selected_paths(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func selectedRejectPaths() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_selected_reject_paths(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func setFilter(filter: LibraryFilter) -> GridDiff  {
+    return try!  FfiConverterTypeGridDiff_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_set_filter(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeLibraryFilter_lower(filter),uniffiCallStatus
+    )
+})
+}
+    
+open func setPhotos(items: [LibraryPhotoItem]) -> GridDiff  {
+    return try!  FfiConverterTypeGridDiff_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_set_photos(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeLibraryPhotoItem.lower(items),uniffiCallStatus
+    )
+})
+}
+    
+open func setScope(scope: LibraryScope) -> GridDiff  {
+    return try!  FfiConverterTypeGridDiff_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_set_scope(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeLibraryScope_lower(scope),uniffiCallStatus
+    )
+})
+}
+    
+open func setSortOrder(sortOrder: CatalogSortOrder) -> GridDiff  {
+    return try!  FfiConverterTypeGridDiff_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_set_sort_order(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCatalogSortOrder_lower(sortOrder),uniffiCallStatus
+    )
+})
+}
+    
+open func sidebarCounts() -> SidebarCounts  {
+    return try!  FfiConverterTypeSidebarCounts_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_sidebar_counts(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func toggleBulkSelectionFor(path: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_toggle_bulk_selection_for(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+    
+open func toggleSelect(path: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_toggle_select(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+    
+open func undoCatalog() -> CatalogUndoOutcomeRecord?  {
+    return try!  FfiConverterOptionTypeCatalogUndoOutcomeRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_undo_catalog(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func visiblePaths() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_visible_paths(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLibrarySessionHandle: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = LibrarySessionHandle
+
+    public static func lift(_ handle: UInt64) throws -> LibrarySessionHandle {
+        return LibrarySessionHandle(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: LibrarySessionHandle) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LibrarySessionHandle {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: LibrarySessionHandle, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLibrarySessionHandle_lift(_ handle: UInt64) throws -> LibrarySessionHandle {
+    return try FfiConverterTypeLibrarySessionHandle.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLibrarySessionHandle_lower(_ value: LibrarySessionHandle) -> UInt64 {
+    return FfiConverterTypeLibrarySessionHandle.lower(value)
+}
+
+
+
+
+
+
+/**
  * UniFFI handle wrapping `firstproof_app_core::ViewportController` for native desktop shells.
  */
 public protocol ViewportControllerHandleProtocol: AnyObject, Sendable {
@@ -2094,6 +2575,176 @@ public func FfiConverterTypeBatchExportResultRecord_lift(_ buf: RustBuffer) thro
 #endif
 public func FfiConverterTypeBatchExportResultRecord_lower(_ value: BatchExportResultRecord) -> RustBuffer {
     return FfiConverterTypeBatchExportResultRecord.lower(value)
+}
+
+
+public struct CatalogRatingUpdate: Equatable, Hashable {
+    public var path: String
+    public var rating: Int32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(path: String, rating: Int32) {
+        self.path = path
+        self.rating = rating
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CatalogRatingUpdate: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCatalogRatingUpdate: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CatalogRatingUpdate {
+        return
+            try CatalogRatingUpdate(
+                path: FfiConverterString.read(from: &buf), 
+                rating: FfiConverterInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CatalogRatingUpdate, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterInt32.write(value.rating, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCatalogRatingUpdate_lift(_ buf: RustBuffer) throws -> CatalogRatingUpdate {
+    return try FfiConverterTypeCatalogRatingUpdate.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCatalogRatingUpdate_lower(_ value: CatalogRatingUpdate) -> RustBuffer {
+    return FfiConverterTypeCatalogRatingUpdate.lower(value)
+}
+
+
+public struct CatalogStatusUpdate: Equatable, Hashable {
+    public var path: String
+    public var status: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(path: String, status: String) {
+        self.path = path
+        self.status = status
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CatalogStatusUpdate: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCatalogStatusUpdate: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CatalogStatusUpdate {
+        return
+            try CatalogStatusUpdate(
+                path: FfiConverterString.read(from: &buf), 
+                status: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CatalogStatusUpdate, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterString.write(value.status, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCatalogStatusUpdate_lift(_ buf: RustBuffer) throws -> CatalogStatusUpdate {
+    return try FfiConverterTypeCatalogStatusUpdate.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCatalogStatusUpdate_lower(_ value: CatalogStatusUpdate) -> RustBuffer {
+    return FfiConverterTypeCatalogStatusUpdate.lower(value)
+}
+
+
+public struct CatalogUndoOutcomeRecord: Equatable, Hashable {
+    public var title: String
+    public var primaryPath: String
+    public var ratingUpdates: [CatalogRatingUpdate]
+    public var statusUpdates: [CatalogStatusUpdate]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(title: String, primaryPath: String, ratingUpdates: [CatalogRatingUpdate], statusUpdates: [CatalogStatusUpdate]) {
+        self.title = title
+        self.primaryPath = primaryPath
+        self.ratingUpdates = ratingUpdates
+        self.statusUpdates = statusUpdates
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CatalogUndoOutcomeRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCatalogUndoOutcomeRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CatalogUndoOutcomeRecord {
+        return
+            try CatalogUndoOutcomeRecord(
+                title: FfiConverterString.read(from: &buf), 
+                primaryPath: FfiConverterString.read(from: &buf), 
+                ratingUpdates: FfiConverterSequenceTypeCatalogRatingUpdate.read(from: &buf), 
+                statusUpdates: FfiConverterSequenceTypeCatalogStatusUpdate.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CatalogUndoOutcomeRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.primaryPath, into: &buf)
+        FfiConverterSequenceTypeCatalogRatingUpdate.write(value.ratingUpdates, into: &buf)
+        FfiConverterSequenceTypeCatalogStatusUpdate.write(value.statusUpdates, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCatalogUndoOutcomeRecord_lift(_ buf: RustBuffer) throws -> CatalogUndoOutcomeRecord {
+    return try FfiConverterTypeCatalogUndoOutcomeRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCatalogUndoOutcomeRecord_lower(_ value: CatalogUndoOutcomeRecord) -> RustBuffer {
+    return FfiConverterTypeCatalogUndoOutcomeRecord.lower(value)
 }
 
 
@@ -4955,6 +5606,30 @@ fileprivate struct FfiConverterOptionTypeAutoAdjustments: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCatalogUndoOutcomeRecord: FfiConverterRustBuffer {
+    typealias SwiftType = CatalogUndoOutcomeRecord?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCatalogUndoOutcomeRecord.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCatalogUndoOutcomeRecord.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCubeLutRecord: FfiConverterRustBuffer {
     typealias SwiftType = CubeLutRecord?
 
@@ -5509,6 +6184,31 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeLibraryPhotoItem: FfiConverterRustBuffer {
+    typealias SwiftType = [LibraryPhotoItem]
+
+    public static func write(_ value: [LibraryPhotoItem], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLibraryPhotoItem.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LibraryPhotoItem] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LibraryPhotoItem]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLibraryPhotoItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeUndoEntry: FfiConverterRustBuffer {
     typealias SwiftType = [UndoEntry]
 
@@ -5576,6 +6276,56 @@ fileprivate struct FfiConverterSequenceTypeBatchExportResultRecord: FfiConverter
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeBatchExportResultRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCatalogRatingUpdate: FfiConverterRustBuffer {
+    typealias SwiftType = [CatalogRatingUpdate]
+
+    public static func write(_ value: [CatalogRatingUpdate], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCatalogRatingUpdate.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CatalogRatingUpdate] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CatalogRatingUpdate]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCatalogRatingUpdate.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCatalogStatusUpdate: FfiConverterRustBuffer {
+    typealias SwiftType = [CatalogStatusUpdate]
+
+    public static func write(_ value: [CatalogStatusUpdate], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCatalogStatusUpdate.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CatalogStatusUpdate] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CatalogStatusUpdate]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCatalogStatusUpdate.read(from: &buf))
         }
         return seq
     }
@@ -6025,6 +6775,13 @@ public func evaluateCurveLut(points: [CurvePointRecord]) -> [Float]  {
         uniffiCallStatus in
     uniffi_firstproof_core_fn_func_evaluate_curve_lut(
         FfiConverterSequenceTypeCurvePointRecord.lower(points),uniffiCallStatus
+    )
+})
+}
+public func getBuiltinSmartAlbums() -> [SmartAlbumRecord]  {
+    return try!  FfiConverterSequenceTypeSmartAlbumRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_get_builtin_smart_albums(uniffiCallStatus
     )
 })
 }
@@ -6782,6 +7539,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_evaluate_curve_lut() != 29254) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_func_get_builtin_smart_albums() != 27776) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_func_compute_camera_counts() != 1472) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -7064,6 +7824,102 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo_title() != 11898) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_active_path() != 8674) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_apply_batch_rating_to_paths() != 30115) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_apply_batch_status_to_paths() != 10302) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_can_redo_catalog() != 34924) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_can_trash_selected_rejects() != 36419) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_can_undo_catalog() != 55728) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_catalog_redo_labels() != 59283) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_catalog_redo_title() != 36405) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_catalog_undo_labels() != 11974) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_catalog_undo_title() != 19453) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_clear_catalog_undo() != 60407) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_clear_selection() != 27931) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_exit_bulk_selection_mode() != 53177) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_handle_spacebar_in_grid() != 36953) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_is_bulk_selection_mode() != 12545) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_is_in_rejects_filter() != 9866) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_redo_catalog() != 44279) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_remove_trashed_paths() != 52948) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_select_all() != 52348) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_select_range_to() != 22876) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_select_single() != 49727) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_selected_paths() != 16646) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_selected_reject_paths() != 19954) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_set_filter() != 33455) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_set_photos() != 37612) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_set_scope() != 32892) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_set_sort_order() != 33969) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_sidebar_counts() != 13901) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_toggle_bulk_selection_for() != 6627) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_toggle_select() != 47224) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_undo_catalog() != 14320) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_visible_paths() != 7214) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_camera() != 25549) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -7194,6 +8050,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_constructor_darkroomsessionhandle_new() != 60824) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_constructor_librarysessionhandle_new() != 25442) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_constructor_viewportcontrollerhandle_new() != 64575) {

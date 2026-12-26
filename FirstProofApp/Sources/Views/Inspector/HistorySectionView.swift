@@ -12,35 +12,27 @@ public struct HistorySectionView: View {
         viewModel.canvasMode == .detail
     }
 
-    private var detailUndoLabels: [String] {
-        _ = viewModel.darkroomHistoryRevision
-        return viewModel.darkroomSession.undoLabels()
+    private var undoLabels: [String] {
+        if isDetailMode {
+            _ = viewModel.darkroomHistoryRevision
+            return viewModel.darkroomSession.undoLabels()
+        }
+        _ = viewModel.libraryHistoryRevision
+        return viewModel.librarySession.catalogUndoLabels()
     }
 
-    private var detailRedoLabels: [String] {
-        _ = viewModel.darkroomHistoryRevision
-        return viewModel.darkroomSession.redoLabels()
-    }
-
-    private var catalogUndoStack: [UndoEntry] {
-        _ = viewModel.undoHistory.historyRevision
-        return viewModel.undoHistory.catalogUndoStack
-    }
-
-    private var catalogRedoStack: [UndoEntry] {
-        _ = viewModel.undoHistory.historyRevision
-        return viewModel.undoHistory.catalogRedoStack
-    }
-
-    private var undoCount: Int {
-        isDetailMode ? detailUndoLabels.count : catalogUndoStack.count
-    }
-
-    private var redoCount: Int {
-        isDetailMode ? detailRedoLabels.count : catalogRedoStack.count
+    private var redoLabels: [String] {
+        if isDetailMode {
+            _ = viewModel.darkroomHistoryRevision
+            return viewModel.darkroomSession.redoLabels()
+        }
+        _ = viewModel.libraryHistoryRevision
+        return viewModel.librarySession.catalogRedoLabels()
     }
 
     public var body: some View {
+        let uLabels = undoLabels
+        let rLabels = redoLabels
         DisclosureGroup(isExpanded: $isExpanded) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
@@ -64,8 +56,8 @@ public struct HistorySectionView: View {
 
                     Spacer()
 
-                    if undoCount > 0 || redoCount > 0 {
-                        Text("\(undoCount) step\(undoCount == 1 ? "" : "s")")
+                    if !uLabels.isEmpty || !rLabels.isEmpty {
+                        Text("\(uLabels.count) step\(uLabels.count == 1 ? "" : "s")")
                             .font(.system(size: 10, design: .monospaced))
                             .foregroundColor(.secondary)
                     }
@@ -74,61 +66,49 @@ public struct HistorySectionView: View {
 
                 VStack(spacing: 2) {
                     historyRow(
-                        title: "Original (As-Shot)",
-                        icon: "camera.aperture",
-                        isActive: undoCount == 0,
+                        title: isDetailMode ? "Original (As-Shot)" : "Session Start",
+                        icon: isDetailMode ? "camera.aperture" : "photo.stack",
+                        isActive: uLabels.isEmpty,
                         isFuture: false,
                         action: {
                             if isDetailMode {
                                 viewModel.jumpToHistoryIndex(0)
                             } else {
-                                while viewModel.canUndo {
-                                    viewModel.undo()
-                                }
+                                viewModel.jumpToCatalogHistoryIndex(0)
                             }
                         }
                     )
 
-                    if isDetailMode {
-                        let uLabels = detailUndoLabels
-                        let rLabels = detailRedoLabels
-                        ForEach(Array(uLabels.enumerated()), id: \.offset) { index, title in
-                            historyRow(
-                                title: title,
-                                icon: iconForEditTitle(title),
-                                isActive: index == uLabels.count - 1,
-                                isFuture: false,
-                                action: { viewModel.jumpToHistoryIndex(index + 1) }
-                            )
-                        }
-                        ForEach(Array(rLabels.enumerated()), id: \.offset) { index, title in
-                            historyRow(
-                                title: title,
-                                icon: iconForEditTitle(title),
-                                isActive: false,
-                                isFuture: true,
-                                action: { viewModel.jumpToHistoryIndex(uLabels.count + index + 1) }
-                            )
-                        }
-                    } else {
-                        ForEach(Array(catalogUndoStack.enumerated()), id: \.element.id) { index, entry in
-                            historyRow(
-                                title: entry.title,
-                                icon: iconForCatalogPayload(entry.payload),
-                                isActive: index == catalogUndoStack.count - 1,
-                                isFuture: false,
-                                action: { viewModel.jumpToHistoryStep(entry) }
-                            )
-                        }
-                        ForEach(catalogRedoStack.reversed(), id: \.id) { entry in
-                            historyRow(
-                                title: entry.title,
-                                icon: iconForCatalogPayload(entry.payload),
-                                isActive: false,
-                                isFuture: true,
-                                action: { viewModel.jumpToHistoryStep(entry) }
-                            )
-                        }
+                    ForEach(Array(uLabels.enumerated()), id: \.offset) { index, title in
+                        historyRow(
+                            title: title,
+                            icon: iconForTitle(title),
+                            isActive: index == uLabels.count - 1,
+                            isFuture: false,
+                            action: {
+                                if isDetailMode {
+                                    viewModel.jumpToHistoryIndex(index + 1)
+                                } else {
+                                    viewModel.jumpToCatalogHistoryIndex(index + 1)
+                                }
+                            }
+                        )
+                    }
+
+                    ForEach(Array(rLabels.enumerated()), id: \.offset) { index, title in
+                        historyRow(
+                            title: title,
+                            icon: iconForTitle(title),
+                            isActive: false,
+                            isFuture: true,
+                            action: {
+                                if isDetailMode {
+                                    viewModel.jumpToHistoryIndex(uLabels.count + index + 1)
+                                } else {
+                                    viewModel.jumpToCatalogHistoryIndex(uLabels.count + index + 1)
+                                }
+                            }
+                        )
                     }
                 }
                 .padding(4)
@@ -142,8 +122,8 @@ public struct HistorySectionView: View {
                     .font(.system(size: 10, weight: .bold))
                     .foregroundColor(.secondary)
                 Spacer()
-                if undoCount > 0 {
-                    Text("\(undoCount)")
+                if !uLabels.isEmpty {
+                    Text("\(uLabels.count)")
                         .font(.system(size: 9, weight: .semibold))
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1)
@@ -188,7 +168,11 @@ public struct HistorySectionView: View {
         .help(isFuture ? "Redo to this state" : (isActive ? "Current state" : "Restore to this state"))
     }
 
-    private func iconForEditTitle(_ title: String) -> String {
+    private func iconForTitle(_ title: String) -> String {
+        if !isDetailMode {
+            if title.contains("Rating") { return "star.fill" }
+            return "flag.fill"
+        }
         if title.contains("Crop") || title.contains("Aspect Ratio") {
             return "crop"
         } else if title.contains("Straighten") {
@@ -207,12 +191,5 @@ public struct HistorySectionView: View {
             return "film"
         }
         return "slider.horizontal.3"
-    }
-
-    private func iconForCatalogPayload(_ payload: UndoActionPayload) -> String {
-        switch payload {
-        case .rating: return "star.fill"
-        case .status: return "flag.fill"
-        }
     }
 }

@@ -66,6 +66,8 @@ pub enum LibraryScope {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LibraryFilter {
     pub min_rating: i32,
+    #[serde(default)]
+    pub exact_rating: Option<i32>,
     pub status_filter: Option<String>,
     pub raw_only: bool,
     pub search_query: String,
@@ -76,6 +78,7 @@ impl Default for LibraryFilter {
     fn default() -> Self {
         Self {
             min_rating: 0,
+            exact_rating: None,
             status_filter: None,
             raw_only: false,
             search_query: String::new(),

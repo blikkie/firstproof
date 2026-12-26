@@ -77,8 +77,10 @@ final class PhotoGridItemView: NSCollectionViewItem {
 // MARK: - Anchored Collection View Layout
 final class AnchoredGridLayout: NSCollectionViewFlowLayout {
     var onColumnsChanged: ((Int) -> Void)?
+    var targetTileWidth: CGFloat = 180
     private var anchorItemIndex: Int?
     private var lastWidth: CGFloat = 0
+    private var lastTileWidth: CGFloat = 180
     private var lastCols: Int = 0
     
     override func prepare() {
@@ -88,17 +90,18 @@ final class AnchoredGridLayout: NSCollectionViewFlowLayout {
         guard currentWidth > 50 else { return }
         
         let availableWidth = max(100, currentWidth - 32)
-        let targetWidth: CGFloat = 180
+        let targetWidth = max(100, min(320, targetTileWidth))
         let spacing: CGFloat = 12
         let cols = max(1, Int((availableWidth + spacing) / (targetWidth + spacing)))
         
-        if lastWidth != currentWidth {
+        if lastWidth != currentWidth || abs(lastTileWidth - targetWidth) > 0.5 {
             let shouldAlign = !cv.inLiveResize && lastCols > 0 && lastCols != cols
             if shouldAlign {
                 captureAnchor()
             }
             
             lastWidth = currentWidth
+            lastTileWidth = targetWidth
             let colsChanged = (lastCols != cols)
             lastCols = cols
             updateItemSize(for: currentWidth)
@@ -115,7 +118,7 @@ final class AnchoredGridLayout: NSCollectionViewFlowLayout {
     
     func updateItemSize(for width: CGFloat) {
         let availableWidth = max(100, width - 32)
-        let targetWidth: CGFloat = 180
+        let targetWidth = max(100, min(320, targetTileWidth))
         let spacing: CGFloat = 12
         let cols = max(1, Int((availableWidth + spacing) / (targetWidth + spacing)))
         let totalSpacing = CGFloat(cols - 1) * spacing

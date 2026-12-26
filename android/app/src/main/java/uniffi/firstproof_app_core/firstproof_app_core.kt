@@ -1370,6 +1370,8 @@ public object FfiConverterTypeGridDiff: FfiConverterRustBuffer<GridDiff> {
 data class LibraryFilter (
     var `minRating`: kotlin.Int
     , 
+    var `exactRating`: kotlin.Int?
+    , 
     var `statusFilter`: kotlin.String?
     , 
     var `rawOnly`: kotlin.Boolean
@@ -1394,6 +1396,7 @@ public object FfiConverterTypeLibraryFilter: FfiConverterRustBuffer<LibraryFilte
     override fun read(buf: ByteBuffer): LibraryFilter {
         return LibraryFilter(
             FfiConverterInt.read(buf),
+            FfiConverterOptionalInt.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
@@ -1403,6 +1406,7 @@ public object FfiConverterTypeLibraryFilter: FfiConverterRustBuffer<LibraryFilte
 
     override fun allocationSize(value: LibraryFilter) = (
             FfiConverterInt.allocationSize(value.`minRating`) +
+            FfiConverterOptionalInt.allocationSize(value.`exactRating`) +
             FfiConverterOptionalString.allocationSize(value.`statusFilter`) +
             FfiConverterBoolean.allocationSize(value.`rawOnly`) +
             FfiConverterString.allocationSize(value.`searchQuery`) +
@@ -1411,6 +1415,7 @@ public object FfiConverterTypeLibraryFilter: FfiConverterRustBuffer<LibraryFilte
 
     override fun write(value: LibraryFilter, buf: ByteBuffer) {
             FfiConverterInt.write(value.`minRating`, buf)
+            FfiConverterOptionalInt.write(value.`exactRating`, buf)
             FfiConverterOptionalString.write(value.`statusFilter`, buf)
             FfiConverterBoolean.write(value.`rawOnly`, buf)
             FfiConverterString.write(value.`searchQuery`, buf)

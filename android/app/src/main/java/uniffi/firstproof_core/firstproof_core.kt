@@ -33,8 +33,18 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import uniffi.firstproof_app_core.CanvasPoint
 import uniffi.firstproof_app_core.FfiConverterTypeCanvasPoint
+import uniffi.firstproof_app_core.FfiConverterTypeGridDiff
+import uniffi.firstproof_app_core.FfiConverterTypeLibraryFilter
+import uniffi.firstproof_app_core.FfiConverterTypeLibraryPhotoItem
+import uniffi.firstproof_app_core.FfiConverterTypeLibraryScope
+import uniffi.firstproof_app_core.FfiConverterTypeSidebarCounts
 import uniffi.firstproof_app_core.FfiConverterTypeUndoEntry
 import uniffi.firstproof_app_core.FfiConverterTypeViewportCameraState
+import uniffi.firstproof_app_core.GridDiff
+import uniffi.firstproof_app_core.LibraryFilter
+import uniffi.firstproof_app_core.LibraryPhotoItem
+import uniffi.firstproof_app_core.LibraryScope
+import uniffi.firstproof_app_core.SidebarCounts
 import uniffi.firstproof_app_core.UndoEntry
 import uniffi.firstproof_app_core.ViewportCameraState
 import uniffi.firstproof_engine.AdjustmentDescriptor
@@ -90,6 +100,11 @@ import uniffi.firstproof_engine.ToneCurvesRecord
 import uniffi.firstproof_engine.WhiteBalancePreset
 import uniffi.firstproof_engine.WhiteBalanceResult
 import uniffi.firstproof_app_core.RustBuffer as RustBufferCanvasPoint
+import uniffi.firstproof_app_core.RustBuffer as RustBufferGridDiff
+import uniffi.firstproof_app_core.RustBuffer as RustBufferLibraryFilter
+import uniffi.firstproof_app_core.RustBuffer as RustBufferLibraryPhotoItem
+import uniffi.firstproof_app_core.RustBuffer as RustBufferLibraryScope
+import uniffi.firstproof_app_core.RustBuffer as RustBufferSidebarCounts
 import uniffi.firstproof_app_core.RustBuffer as RustBufferUndoEntry
 import uniffi.firstproof_app_core.RustBuffer as RustBufferViewportCameraState
 import uniffi.firstproof_engine.RustBuffer as RustBufferAdjustmentDescriptor
@@ -832,6 +847,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_func_evaluate_curve_lut(
     ): Int
+    external fun uniffi_firstproof_core_checksum_func_get_builtin_smart_albums(
+    ): Int
     external fun uniffi_firstproof_core_checksum_func_compute_camera_counts(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_filter_catalog_photos(
@@ -1020,6 +1037,70 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo_title(
     ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_active_path(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_apply_batch_rating_to_paths(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_apply_batch_status_to_paths(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_can_redo_catalog(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_can_trash_selected_rejects(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_can_undo_catalog(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_catalog_redo_labels(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_catalog_redo_title(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_catalog_undo_labels(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_catalog_undo_title(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_clear_catalog_undo(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_clear_selection(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_exit_bulk_selection_mode(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_handle_spacebar_in_grid(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_is_bulk_selection_mode(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_is_in_rejects_filter(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_redo_catalog(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_remove_trashed_paths(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_select_all(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_select_range_to(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_select_single(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_selected_paths(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_selected_reject_paths(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_set_filter(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_set_photos(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_set_scope(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_set_sort_order(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_sidebar_counts(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_toggle_bulk_selection_for(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_toggle_select(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_undo_catalog(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_visible_paths(
+    ): Int
     external fun uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_camera(
     ): Int
     external fun uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_clamp_pan(
@@ -1108,6 +1189,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_constructor_darkroomsessionhandle_new(
     ): Int
+    external fun uniffi_firstproof_core_checksum_constructor_librarysessionhandle_new(
+    ): Int
     external fun uniffi_firstproof_core_checksum_constructor_viewportcontrollerhandle_new(
     ): Int
     external fun uniffi_firstproof_core_checksum_constructor_firstproofdatabase_open(
@@ -1186,6 +1269,76 @@ internal object UniffiLib {
     external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_undo_labels(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_undo_title(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_clone_librarysessionhandle(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_firstproof_core_fn_free_librarysessionhandle(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_firstproof_core_fn_constructor_librarysessionhandle_new(uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_active_path(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_apply_batch_rating_to_paths(`ptr`: Long,`paths`: RustBuffer.ByValue,`rating`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_apply_batch_status_to_paths(`ptr`: Long,`paths`: RustBuffer.ByValue,`status`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_can_redo_catalog(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_can_trash_selected_rejects(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_can_undo_catalog(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_catalog_redo_labels(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_catalog_redo_title(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_catalog_undo_labels(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_catalog_undo_title(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_clear_catalog_undo(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_clear_selection(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_exit_bulk_selection_mode(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_handle_spacebar_in_grid(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_is_bulk_selection_mode(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_is_in_rejects_filter(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_redo_catalog(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_remove_trashed_paths(`ptr`: Long,`paths`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferGridDiff.ByValue
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_select_all(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_select_range_to(`ptr`: Long,`targetPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_select_single(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_selected_paths(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_selected_reject_paths(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_set_filter(`ptr`: Long,`filter`: RustBufferLibraryFilter.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferGridDiff.ByValue
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_set_photos(`ptr`: Long,`items`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferGridDiff.ByValue
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_set_scope(`ptr`: Long,`scope`: RustBufferLibraryScope.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferGridDiff.ByValue
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_set_sort_order(`ptr`: Long,`sortOrder`: RustBufferCatalogSortOrder.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferGridDiff.ByValue
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_sidebar_counts(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferSidebarCounts.ByValue
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_toggle_bulk_selection_for(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_toggle_select(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_undo_catalog(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_visible_paths(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_clone_viewportcontrollerhandle(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -1300,6 +1453,8 @@ internal object UniffiLib {
     external fun uniffi_firstproof_core_fn_func_evaluate_all_curves_lut(`curves`: RustBufferToneCurvesRecord.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBufferAllCurvesLutRecord.ByValue
     external fun uniffi_firstproof_core_fn_func_evaluate_curve_lut(`points`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_get_builtin_smart_albums(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_compute_camera_counts(`photos`: RustBuffer.ByValue,`rawOnly`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1576,6 +1731,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_evaluate_curve_lut() and 0xFFFF) != 29254) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_get_builtin_smart_albums() and 0xFFFF) != 27776) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_compute_camera_counts() and 0xFFFF) != 1472) {
@@ -1860,6 +2018,102 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo_title() and 0xFFFF) != 11898) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_active_path() and 0xFFFF) != 8674) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_apply_batch_rating_to_paths() and 0xFFFF) != 30115) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_apply_batch_status_to_paths() and 0xFFFF) != 10302) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_can_redo_catalog() and 0xFFFF) != 34924) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_can_trash_selected_rejects() and 0xFFFF) != 36419) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_can_undo_catalog() and 0xFFFF) != 55728) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_catalog_redo_labels() and 0xFFFF) != 59283) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_catalog_redo_title() and 0xFFFF) != 36405) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_catalog_undo_labels() and 0xFFFF) != 11974) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_catalog_undo_title() and 0xFFFF) != 19453) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_clear_catalog_undo() and 0xFFFF) != 60407) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_clear_selection() and 0xFFFF) != 27931) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_exit_bulk_selection_mode() and 0xFFFF) != 53177) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_handle_spacebar_in_grid() and 0xFFFF) != 36953) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_is_bulk_selection_mode() and 0xFFFF) != 12545) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_is_in_rejects_filter() and 0xFFFF) != 9866) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_redo_catalog() and 0xFFFF) != 44279) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_remove_trashed_paths() and 0xFFFF) != 52948) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_select_all() and 0xFFFF) != 52348) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_select_range_to() and 0xFFFF) != 22876) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_select_single() and 0xFFFF) != 49727) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_selected_paths() and 0xFFFF) != 16646) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_selected_reject_paths() and 0xFFFF) != 19954) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_set_filter() and 0xFFFF) != 33455) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_set_photos() and 0xFFFF) != 37612) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_set_scope() and 0xFFFF) != 32892) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_set_sort_order() and 0xFFFF) != 33969) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_sidebar_counts() and 0xFFFF) != 13901) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_toggle_bulk_selection_for() and 0xFFFF) != 6627) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_toggle_select() and 0xFFFF) != 47224) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_undo_catalog() and 0xFFFF) != 14320) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_visible_paths() and 0xFFFF) != 7214) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_camera() and 0xFFFF) != 25549) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1990,6 +2244,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_constructor_darkroomsessionhandle_new() and 0xFFFF) != 60824) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_constructor_librarysessionhandle_new() and 0xFFFF) != 25442) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_constructor_viewportcontrollerhandle_new() and 0xFFFF) != 64575) {
@@ -4153,6 +4410,749 @@ public object FfiConverterTypeFirstProofLensfun: FfiConverter<FirstProofLensfun,
 
 
 /**
+ * UniFFI handle wrapping `firstproof_app_core::LibrarySession` for native desktop shells.
+ */
+public interface LibrarySessionHandleInterface {
+    
+    fun `activePath`(): kotlin.String?
+    
+    fun `applyBatchRatingToPaths`(`paths`: List<kotlin.String>, `rating`: kotlin.Int): CatalogUndoOutcomeRecord?
+    
+    fun `applyBatchStatusToPaths`(`paths`: List<kotlin.String>, `status`: kotlin.String): CatalogUndoOutcomeRecord?
+    
+    fun `canRedoCatalog`(): kotlin.Boolean
+    
+    fun `canTrashSelectedRejects`(): kotlin.Boolean
+    
+    fun `canUndoCatalog`(): kotlin.Boolean
+    
+    fun `catalogRedoLabels`(): List<kotlin.String>
+    
+    fun `catalogRedoTitle`(): kotlin.String?
+    
+    fun `catalogUndoLabels`(): List<kotlin.String>
+    
+    fun `catalogUndoTitle`(): kotlin.String?
+    
+    fun `clearCatalogUndo`()
+    
+    fun `clearSelection`()
+    
+    fun `exitBulkSelectionMode`()
+    
+    fun `handleSpacebarInGrid`(): kotlin.Boolean
+    
+    fun `isBulkSelectionMode`(): kotlin.Boolean
+    
+    fun `isInRejectsFilter`(): kotlin.Boolean
+    
+    fun `redoCatalog`(): CatalogUndoOutcomeRecord?
+    
+    fun `removeTrashedPaths`(`paths`: List<kotlin.String>): GridDiff
+    
+    fun `selectAll`()
+    
+    fun `selectRangeTo`(`targetPath`: kotlin.String): kotlin.Boolean
+    
+    fun `selectSingle`(`path`: kotlin.String): kotlin.Boolean
+    
+    fun `selectedPaths`(): List<kotlin.String>
+    
+    fun `selectedRejectPaths`(): List<kotlin.String>
+    
+    fun `setFilter`(`filter`: LibraryFilter): GridDiff
+    
+    fun `setPhotos`(`items`: List<LibraryPhotoItem>): GridDiff
+    
+    fun `setScope`(`scope`: LibraryScope): GridDiff
+    
+    fun `setSortOrder`(`sortOrder`: CatalogSortOrder): GridDiff
+    
+    fun `sidebarCounts`(): SidebarCounts
+    
+    fun `toggleBulkSelectionFor`(`path`: kotlin.String): kotlin.Boolean
+    
+    fun `toggleSelect`(`path`: kotlin.String): kotlin.Boolean
+    
+    fun `undoCatalog`(): CatalogUndoOutcomeRecord?
+    
+    fun `visiblePaths`(): List<kotlin.String>
+    
+    companion object
+}
+
+/**
+ * UniFFI handle wrapping `firstproof_app_core::LibrarySession` for native desktop shells.
+ */
+open class LibrarySessionHandle: Disposable, AutoCloseable, LibrarySessionHandleInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    constructor() :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_constructor_librarysessionhandle_new(
+    
+        _status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_firstproof_core_fn_free_librarysessionhandle(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_firstproof_core_fn_clone_librarysessionhandle(handle, status)
+        }
+    }
+
+    override fun `activePath`(): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_active_path(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `applyBatchRatingToPaths`(`paths`: List<kotlin.String>, `rating`: kotlin.Int): CatalogUndoOutcomeRecord? {
+            return FfiConverterOptionalTypeCatalogUndoOutcomeRecord.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_apply_batch_rating_to_paths(
+        it,
+        
+        FfiConverterSequenceString.lower(`paths`),
+        FfiConverterInt.lower(`rating`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `applyBatchStatusToPaths`(`paths`: List<kotlin.String>, `status`: kotlin.String): CatalogUndoOutcomeRecord? {
+            return FfiConverterOptionalTypeCatalogUndoOutcomeRecord.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_apply_batch_status_to_paths(
+        it,
+        
+        FfiConverterSequenceString.lower(`paths`),
+        FfiConverterString.lower(`status`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `canRedoCatalog`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_can_redo_catalog(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `canTrashSelectedRejects`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_can_trash_selected_rejects(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `canUndoCatalog`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_can_undo_catalog(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `catalogRedoLabels`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_catalog_redo_labels(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `catalogRedoTitle`(): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_catalog_redo_title(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `catalogUndoLabels`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_catalog_undo_labels(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `catalogUndoTitle`(): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_catalog_undo_title(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `clearCatalogUndo`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_clear_catalog_undo(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    override fun `clearSelection`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_clear_selection(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    override fun `exitBulkSelectionMode`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_exit_bulk_selection_mode(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    override fun `handleSpacebarInGrid`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_handle_spacebar_in_grid(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `isBulkSelectionMode`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_is_bulk_selection_mode(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `isInRejectsFilter`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_is_in_rejects_filter(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `redoCatalog`(): CatalogUndoOutcomeRecord? {
+            return FfiConverterOptionalTypeCatalogUndoOutcomeRecord.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_redo_catalog(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `removeTrashedPaths`(`paths`: List<kotlin.String>): GridDiff {
+            return FfiConverterTypeGridDiff.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_remove_trashed_paths(
+        it,
+        
+        FfiConverterSequenceString.lower(`paths`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `selectAll`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_select_all(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    override fun `selectRangeTo`(`targetPath`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_select_range_to(
+        it,
+        
+        FfiConverterString.lower(`targetPath`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `selectSingle`(`path`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_select_single(
+        it,
+        
+        FfiConverterString.lower(`path`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `selectedPaths`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_selected_paths(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `selectedRejectPaths`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_selected_reject_paths(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `setFilter`(`filter`: LibraryFilter): GridDiff {
+            return FfiConverterTypeGridDiff.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_set_filter(
+        it,
+        
+        FfiConverterTypeLibraryFilter.lower(`filter`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `setPhotos`(`items`: List<LibraryPhotoItem>): GridDiff {
+            return FfiConverterTypeGridDiff.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_set_photos(
+        it,
+        
+        FfiConverterSequenceTypeLibraryPhotoItem.lower(`items`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `setScope`(`scope`: LibraryScope): GridDiff {
+            return FfiConverterTypeGridDiff.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_set_scope(
+        it,
+        
+        FfiConverterTypeLibraryScope.lower(`scope`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `setSortOrder`(`sortOrder`: CatalogSortOrder): GridDiff {
+            return FfiConverterTypeGridDiff.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_set_sort_order(
+        it,
+        
+        FfiConverterTypeCatalogSortOrder.lower(`sortOrder`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `sidebarCounts`(): SidebarCounts {
+            return FfiConverterTypeSidebarCounts.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_sidebar_counts(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `toggleBulkSelectionFor`(`path`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_toggle_bulk_selection_for(
+        it,
+        
+        FfiConverterString.lower(`path`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `toggleSelect`(`path`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_toggle_select(
+        it,
+        
+        FfiConverterString.lower(`path`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `undoCatalog`(): CatalogUndoOutcomeRecord? {
+            return FfiConverterOptionalTypeCatalogUndoOutcomeRecord.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_undo_catalog(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `visiblePaths`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_visible_paths(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLibrarySessionHandle: FfiConverter<LibrarySessionHandle, Long> {
+    override fun lower(value: LibrarySessionHandle): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): LibrarySessionHandle {
+        return LibrarySessionHandle(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): LibrarySessionHandle {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: LibrarySessionHandle) = 8UL
+
+    override fun write(value: LibrarySessionHandle, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
  * UniFFI handle wrapping `firstproof_app_core::ViewportController` for native desktop shells.
  */
 public interface ViewportControllerHandleInterface {
@@ -4634,6 +5634,130 @@ public object FfiConverterTypeBatchExportResultRecord: FfiConverterRustBuffer<Ba
             FfiConverterString.write(value.`outputPath`, buf)
             FfiConverterBoolean.write(value.`success`, buf)
             FfiConverterOptionalString.write(value.`errorMessage`, buf)
+    }
+}
+
+
+
+data class CatalogRatingUpdate (
+    var `path`: kotlin.String
+    , 
+    var `rating`: kotlin.Int
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCatalogRatingUpdate: FfiConverterRustBuffer<CatalogRatingUpdate> {
+    override fun read(buf: ByteBuffer): CatalogRatingUpdate {
+        return CatalogRatingUpdate(
+            FfiConverterString.read(buf),
+            FfiConverterInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CatalogRatingUpdate) = (
+            FfiConverterString.allocationSize(value.`path`) +
+            FfiConverterInt.allocationSize(value.`rating`)
+    )
+
+    override fun write(value: CatalogRatingUpdate, buf: ByteBuffer) {
+            FfiConverterString.write(value.`path`, buf)
+            FfiConverterInt.write(value.`rating`, buf)
+    }
+}
+
+
+
+data class CatalogStatusUpdate (
+    var `path`: kotlin.String
+    , 
+    var `status`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCatalogStatusUpdate: FfiConverterRustBuffer<CatalogStatusUpdate> {
+    override fun read(buf: ByteBuffer): CatalogStatusUpdate {
+        return CatalogStatusUpdate(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CatalogStatusUpdate) = (
+            FfiConverterString.allocationSize(value.`path`) +
+            FfiConverterString.allocationSize(value.`status`)
+    )
+
+    override fun write(value: CatalogStatusUpdate, buf: ByteBuffer) {
+            FfiConverterString.write(value.`path`, buf)
+            FfiConverterString.write(value.`status`, buf)
+    }
+}
+
+
+
+data class CatalogUndoOutcomeRecord (
+    var `title`: kotlin.String
+    , 
+    var `primaryPath`: kotlin.String
+    , 
+    var `ratingUpdates`: List<CatalogRatingUpdate>
+    , 
+    var `statusUpdates`: List<CatalogStatusUpdate>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCatalogUndoOutcomeRecord: FfiConverterRustBuffer<CatalogUndoOutcomeRecord> {
+    override fun read(buf: ByteBuffer): CatalogUndoOutcomeRecord {
+        return CatalogUndoOutcomeRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeCatalogRatingUpdate.read(buf),
+            FfiConverterSequenceTypeCatalogStatusUpdate.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CatalogUndoOutcomeRecord) = (
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`primaryPath`) +
+            FfiConverterSequenceTypeCatalogRatingUpdate.allocationSize(value.`ratingUpdates`) +
+            FfiConverterSequenceTypeCatalogStatusUpdate.allocationSize(value.`statusUpdates`)
+    )
+
+    override fun write(value: CatalogUndoOutcomeRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`primaryPath`, buf)
+            FfiConverterSequenceTypeCatalogRatingUpdate.write(value.`ratingUpdates`, buf)
+            FfiConverterSequenceTypeCatalogStatusUpdate.write(value.`statusUpdates`, buf)
     }
 }
 
@@ -7065,6 +8189,38 @@ public object FfiConverterOptionalTypeAutoAdjustments: FfiConverterRustBuffer<Au
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeCatalogUndoOutcomeRecord: FfiConverterRustBuffer<CatalogUndoOutcomeRecord?> {
+    override fun read(buf: ByteBuffer): CatalogUndoOutcomeRecord? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCatalogUndoOutcomeRecord.read(buf)
+    }
+
+    override fun allocationSize(value: CatalogUndoOutcomeRecord?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCatalogUndoOutcomeRecord.allocationSize(value)
+        }
+    }
+
+    override fun write(value: CatalogUndoOutcomeRecord?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCatalogUndoOutcomeRecord.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeCubeLutRecord: FfiConverterRustBuffer<CubeLutRecord?> {
     override fun read(buf: ByteBuffer): CubeLutRecord? {
         if (buf.get().toInt() == 0) {
@@ -7793,6 +8949,34 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeLibraryPhotoItem: FfiConverterRustBuffer<List<LibraryPhotoItem>> {
+    override fun read(buf: ByteBuffer): List<LibraryPhotoItem> {
+        val len = buf.getInt()
+        return List<LibraryPhotoItem>(len) {
+            FfiConverterTypeLibraryPhotoItem.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<LibraryPhotoItem>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeLibraryPhotoItem.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<LibraryPhotoItem>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeLibraryPhotoItem.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeUndoEntry: FfiConverterRustBuffer<List<UndoEntry>> {
     override fun read(buf: ByteBuffer): List<UndoEntry> {
         val len = buf.getInt()
@@ -7867,6 +9051,62 @@ public object FfiConverterSequenceTypeBatchExportResultRecord: FfiConverterRustB
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeBatchExportResultRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCatalogRatingUpdate: FfiConverterRustBuffer<List<CatalogRatingUpdate>> {
+    override fun read(buf: ByteBuffer): List<CatalogRatingUpdate> {
+        val len = buf.getInt()
+        return List<CatalogRatingUpdate>(len) {
+            FfiConverterTypeCatalogRatingUpdate.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CatalogRatingUpdate>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCatalogRatingUpdate.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CatalogRatingUpdate>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCatalogRatingUpdate.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCatalogStatusUpdate: FfiConverterRustBuffer<List<CatalogStatusUpdate>> {
+    override fun read(buf: ByteBuffer): List<CatalogStatusUpdate> {
+        val len = buf.getInt()
+        return List<CatalogStatusUpdate>(len) {
+            FfiConverterTypeCatalogStatusUpdate.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CatalogStatusUpdate>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCatalogStatusUpdate.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CatalogStatusUpdate>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCatalogStatusUpdate.write(it, buf)
         }
     }
 }
@@ -8404,6 +9644,16 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
 
 
 
+
+
+
+
+
+
+
+
+
+
         /**
          * Evaluates the 4 channels of ToneCurvesRecord into four 256-sample LUTs (Master, Red, Green, Blue).
          */ fun `evaluateAllCurvesLut`(`curves`: ToneCurvesRecord): AllCurvesLutRecord {
@@ -8428,6 +9678,16 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
     
         
         FfiConverterSequenceTypeCurvePointRecord.lower(`points`),_status)
+}
+    )
+    }
+    
+ fun `getBuiltinSmartAlbums`(): List<SmartAlbumRecord> {
+            return FfiConverterSequenceTypeSmartAlbumRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_get_builtin_smart_albums(
+    
+        _status)
 }
     )
     }

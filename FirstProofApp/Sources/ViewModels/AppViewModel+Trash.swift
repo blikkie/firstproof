@@ -81,6 +81,7 @@ extension AppViewModel {
         _ = db?.deletePhotos(filePaths: trashedPaths)
 
         let trashedSet = Set(trashedPaths)
+        _ = librarySession.removeTrashedPaths(paths: trashedPaths)
         photos.removeAll { trashedSet.contains($0.filePath) }
         let visiblePaths = Set(filteredPhotos.map(\.filePath))
         selectedPhotoPaths.subtract(trashedSet)

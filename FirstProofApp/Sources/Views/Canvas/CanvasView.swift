@@ -62,6 +62,7 @@ struct CanvasView: View {
                         activeAlbum: viewModel.activeAlbum,
                         isReorderEnabled: viewModel.canReorderActiveAlbum,
                         isRejectsFilterActive: viewModel.isInRejectsFilter,
+                        tileSize: CGFloat(viewModel.gridTileSize),
                         dragPathsProvider: { photo in
                             viewModel.targetPhotoPaths(for: photo)
                         },

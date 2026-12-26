@@ -207,7 +207,8 @@ extension AppViewModel {
         // Reset state for new scope
         LookaheadPreloadService.shared.cancelPendingPreloads()
         PreviewRingBuffer.shared.clear()
-        undoHistory.clearAll()
+        librarySession.clearCatalogUndo()
+        libraryHistoryRevision += 1
         self.photos = []
         self.selectedPhoto = nil
         self.previewImage = nil
@@ -234,6 +235,7 @@ extension AppViewModel {
                 self.db = database
                 self.albums = cachedAlbums
                 self.smartAlbums = cachedSmartAlbums
+                self.builtInSmartAlbums = Self.computeBuiltInSmartAlbums(db: database)
                 let tCached = CFAbsoluteTimeGetCurrent()
                 print("⚡ [PERF] Cached photos loaded: \(cachedPhotos.count) photos in \(String(format: "%.1f", (tCached - t0) * 1000.0)) ms")
                 
@@ -245,7 +247,7 @@ extension AppViewModel {
                         self.selectAlbum(matchedAlbum.id)
                     } else if self.activeAlbumId == nil && self.activeSmartAlbumId == nil,
                               let targetSmartName = restoreSmartAlbumName,
-                              let matchedSmart = cachedSmartAlbums.first(where: { $0.name.caseInsensitiveCompare(targetSmartName) == .orderedSame }) {
+                              let matchedSmart = self.allSmartAlbumsForDisplay.first(where: { $0.name.caseInsensitiveCompare(targetSmartName) == .orderedSame }) {
                         self.selectSmartAlbum(matchedSmart.id)
                     }
                     let selectionPool = (self.activeAlbumId != nil || self.activeSmartAlbumId != nil) ? self.filteredPhotos : cachedPhotos
@@ -280,6 +282,7 @@ extension AppViewModel {
                 // 3. Publish Final Indexed Photos, Albums & Smart Albums
                 self.albums = finalAlbums
                 self.smartAlbums = finalSmartAlbums
+                self.builtInSmartAlbums = Self.computeBuiltInSmartAlbums(db: database)
                 if let activeId = self.activeAlbumId {
                     if let activeExists = finalAlbums.first(where: { $0.id == activeId }) {
                         let order = await Task.detached(priority: .userInitiated) {
@@ -292,7 +295,7 @@ extension AppViewModel {
                     }
                 }
                 if let activeSmartId = self.activeSmartAlbumId {
-                    if let activeSmart = finalSmartAlbums.first(where: { $0.id == activeSmartId }) {
+                    if let activeSmart = self.allSmartAlbumsForDisplay.first(where: { $0.id == activeSmartId }) {
                         let matchedPaths = await Task.detached(priority: .userInitiated) {
                             Set(database.querySmartAlbum(query: activeSmart.query, rawOnly: false, sortOrder: .dateNewest).map(\.filePath))
                         }.value
@@ -310,7 +313,7 @@ extension AppViewModel {
                         self.selectAlbum(matchedAlbum.id)
                     } else if restoreSmartAlbumName != nil,
                               let targetSmartName = self.lastActiveSmartAlbum(for: self.currentScope),
-                              let matchedSmart = finalSmartAlbums.first(where: { $0.name.caseInsensitiveCompare(targetSmartName) == .orderedSame }) {
+                              let matchedSmart = self.allSmartAlbumsForDisplay.first(where: { $0.name.caseInsensitiveCompare(targetSmartName) == .orderedSame }) {
                         self.selectSmartAlbum(matchedSmart.id)
                     }
                 }
@@ -469,16 +472,8 @@ extension AppViewModel {
     }
 
     public func applyDisplayFilters() {
-        let filtered = filterCatalogPhotos(
-            photos: scopeBasePhotos,
-            ratingFilter: ratingFilter.map(Int32.init),
-            statusFilter: statusFilter,
-            cameraFilter: cameraFilter,
-            rawOnly: rawOnlyFilter
-        )
-        self.filteredPhotos = sortCatalogPhotos(
-            photos: filtered,
-            sortOrder: sortOrder,
+        self.filteredPhotos = filterAndSortViaLibrarySession(
+            records: scopeBasePhotos,
             customOrderPaths: activeAlbumPhotoOrder
         )
     }
@@ -535,7 +530,7 @@ extension AppViewModel {
                 sortOrder = nonAlbumSortOrder
             }
             activeSmartAlbumId = smartAlbumId
-            if let db, let smart = smartAlbums.first(where: { $0.id == smartAlbumId }) {
+            if let db, let smart = allSmartAlbumsForDisplay.first(where: { $0.id == smartAlbumId }) {
                 let matched = db.querySmartAlbum(query: smart.query, rawOnly: false, sortOrder: sortOrder)
                 activeSmartAlbumPhotoPaths = Set(matched.map(\.filePath))
                 saveLastActiveSmartAlbum(for: currentScope, smartAlbumName: smart.name)
@@ -558,6 +553,7 @@ extension AppViewModel {
     }
 
     public func presentEditSmartAlbumSheet(_ smartAlbum: SmartAlbumRecord) {
+        guard smartAlbum.id >= 0 else { return }
         editingSmartAlbum = smartAlbum
         isSmartAlbumEditorPresented = true
     }
@@ -597,7 +593,7 @@ extension AppViewModel {
     }
 
     public func deleteSmartAlbum(id: Int64) {
-        guard let db else { return }
+        guard id >= 0, let db else { return }
         if activeSmartAlbumId == id {
             selectSmartAlbum(nil)
         }
@@ -612,8 +608,9 @@ extension AppViewModel {
         guard let db else { return }
         let listed = db.listSmartAlbums()
         self.smartAlbums = listed
+        self.builtInSmartAlbums = Self.computeBuiltInSmartAlbums(db: db)
         if let activeId = self.activeSmartAlbumId {
-            if let smart = listed.first(where: { $0.id == activeId }) {
+            if let smart = allSmartAlbumsForDisplay.first(where: { $0.id == activeId }) {
                 let matched = db.querySmartAlbum(query: smart.query, rawOnly: false, sortOrder: sortOrder)
                 self.activeSmartAlbumPhotoPaths = Set(matched.map(\.filePath))
                 self.refreshCameraCounts()
@@ -626,7 +623,7 @@ extension AppViewModel {
     }
 
     internal func refreshSmartAlbumsIfPresent() {
-        guard !smartAlbums.isEmpty || activeSmartAlbumId != nil else { return }
+        guard !smartAlbums.isEmpty || !builtInSmartAlbums.isEmpty || activeSmartAlbumId != nil else { return }
         refreshSmartAlbums()
     }
 
@@ -916,6 +913,7 @@ extension AppViewModel {
         ratingFilter = nil
         statusFilter = nil
         cameraFilter = nil
+        searchQuery = ""
         suppressFilterDidSet = false
         if reapplyDisplay {
             applyDisplayFilters()

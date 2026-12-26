@@ -170,7 +170,7 @@ struct SidebarScopeChildrenView: View {
                             .font(.system(size: 8, weight: .bold))
                             .foregroundColor(.secondary)
                             .frame(width: 9)
-                        Text("SMART ALBUMS (\(viewModel.smartAlbums.count))")
+                        Text("SMART ALBUMS (\(viewModel.allSmartAlbumsForDisplay.count))")
                             .font(.caption2)
                             .fontWeight(.bold)
                             .foregroundColor(.secondary)
@@ -193,7 +193,8 @@ struct SidebarScopeChildrenView: View {
             .padding(.horizontal, 8)
 
             if isSmartAlbumsExpanded {
-                if viewModel.smartAlbums.isEmpty {
+                let displayedSmartAlbums = viewModel.allSmartAlbumsForDisplay
+                if displayedSmartAlbums.isEmpty {
                     Button(action: {
                         viewModel.presentNewSmartAlbumSheet()
                     }) {
@@ -208,13 +209,14 @@ struct SidebarScopeChildrenView: View {
                     }
                     .buttonStyle(.plain)
                 } else {
-                    ForEach(viewModel.smartAlbums, id: \.id) { smartAlbum in
+                    ForEach(displayedSmartAlbums, id: \.id) { smartAlbum in
                         let isSmartSelected = viewModel.activeSmartAlbumId == smartAlbum.id
+                        let isBuiltIn = smartAlbum.id < 0
                         Button(action: {
                             viewModel.openSmartAlbum(smartAlbum.id)
                         }) {
                             HStack(spacing: 7) {
-                                Image(systemName: "gearshape.2.fill")
+                                Image(systemName: isBuiltIn ? "sparkles" : "gearshape.2.fill")
                                     .foregroundColor(isSmartSelected ? .accentColor : .secondary)
                                     .font(.caption)
                                 Text(smartAlbum.name)
@@ -234,17 +236,21 @@ struct SidebarScopeChildrenView: View {
                         }
                         .buttonStyle(.plain)
                         .contextMenu {
-                            Button("Edit Rules...") {
-                                viewModel.presentEditSmartAlbumSheet(smartAlbum)
+                            if !isBuiltIn {
+                                Button("Edit Rules...") {
+                                    viewModel.presentEditSmartAlbumSheet(smartAlbum)
+                                }
                             }
                             Button("Duplicate Smart Album") {
                                 if let copy = viewModel.duplicateSmartAlbum(smartAlbum) {
                                     viewModel.openSmartAlbum(copy.id)
                                 }
                             }
-                            Divider()
-                            Button("Delete Smart Album", role: .destructive) {
-                                viewModel.deleteSmartAlbum(id: smartAlbum.id)
+                            if !isBuiltIn {
+                                Divider()
+                                Button("Delete Smart Album", role: .destructive) {
+                                    viewModel.deleteSmartAlbum(id: smartAlbum.id)
+                                }
                             }
                         }
                     }

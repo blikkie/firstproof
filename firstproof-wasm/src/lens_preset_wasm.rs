@@ -435,6 +435,7 @@ export type LibraryScope =
 
 export interface LibraryFilter {
     min_rating: number;
+    exact_rating?: number;
     status_filter?: string;
     raw_only: boolean;
     search_query: string;

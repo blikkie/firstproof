@@ -628,6 +628,11 @@ impl LibrarySession {
                 if item.rating < self.filter.min_rating {
                     return false;
                 }
+                if let Some(exact) = self.filter.exact_rating {
+                    if item.rating != exact {
+                        return false;
+                    }
+                }
                 if let Some(req) = status_req {
                     if normalize_catalog_status(&item.status) != req {
                         return false;

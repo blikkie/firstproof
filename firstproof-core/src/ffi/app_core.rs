@@ -1,10 +1,55 @@
 use std::sync::{Arc, Mutex};
 
 use firstproof_app_core::{
-    CanvasPoint, DarkroomSession, UndoEntry as DarkroomUndoEntry, ViewportCameraState,
-    ViewportController,
+    CanvasPoint, CatalogUndoOutcome, DarkroomSession, GridDiff, LibraryFilter, LibraryPhotoItem,
+    LibraryScope, LibrarySession, SidebarCounts, UndoEntry as DarkroomUndoEntry,
+    ViewportCameraState, ViewportController,
 };
-use firstproof_engine::EditSettings;
+use firstproof_engine::{CatalogSortOrder, EditSettings, SmartAlbumRecord};
+
+#[uniffi::export]
+pub fn get_builtin_smart_albums() -> Vec<SmartAlbumRecord> {
+    firstproof_engine::catalog::builtin_smart_albums()
+}
+
+#[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
+pub struct CatalogRatingUpdate {
+    pub path: String,
+    pub rating: i32,
+}
+
+#[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
+pub struct CatalogStatusUpdate {
+    pub path: String,
+    pub status: String,
+}
+
+#[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
+pub struct CatalogUndoOutcomeRecord {
+    pub title: String,
+    pub primary_path: String,
+    pub rating_updates: Vec<CatalogRatingUpdate>,
+    pub status_updates: Vec<CatalogStatusUpdate>,
+}
+
+impl From<CatalogUndoOutcome> for CatalogUndoOutcomeRecord {
+    fn from(outcome: CatalogUndoOutcome) -> Self {
+        Self {
+            title: outcome.title,
+            primary_path: outcome.primary_path,
+            rating_updates: outcome
+                .rating_updates
+                .into_iter()
+                .map(|(path, rating)| CatalogRatingUpdate { path, rating })
+                .collect(),
+            status_updates: outcome
+                .status_updates
+                .into_iter()
+                .map(|(path, status)| CatalogStatusUpdate { path, status })
+                .collect(),
+        }
+    }
+}
 
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct DarkroomHistorySnapshot {
@@ -252,5 +297,171 @@ impl DarkroomSessionHandle {
             .lock()
             .unwrap()
             .restore_history(snapshot.undo_stack, snapshot.redo_stack);
+    }
+}
+
+/// UniFFI handle wrapping `firstproof_app_core::LibrarySession` for native desktop shells.
+#[derive(uniffi::Object)]
+pub struct LibrarySessionHandle {
+    inner: Mutex<LibrarySession>,
+}
+
+impl Default for LibrarySessionHandle {
+    fn default() -> Self {
+        Self {
+            inner: Mutex::new(LibrarySession::new()),
+        }
+    }
+}
+
+#[uniffi::export]
+impl LibrarySessionHandle {
+    #[uniffi::constructor]
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    pub fn set_photos(&self, items: Vec<LibraryPhotoItem>) -> GridDiff {
+        self.inner.lock().unwrap().set_photos(items)
+    }
+
+    pub fn set_scope(&self, scope: LibraryScope) -> GridDiff {
+        self.inner.lock().unwrap().set_scope(scope)
+    }
+
+    pub fn set_filter(&self, filter: LibraryFilter) -> GridDiff {
+        self.inner.lock().unwrap().set_filter(filter)
+    }
+
+    pub fn set_sort_order(&self, sort_order: CatalogSortOrder) -> GridDiff {
+        self.inner.lock().unwrap().set_sort_order(sort_order)
+    }
+
+    pub fn visible_paths(&self) -> Vec<String> {
+        self.inner.lock().unwrap().visible_paths().to_vec()
+    }
+
+    pub fn sidebar_counts(&self) -> SidebarCounts {
+        self.inner.lock().unwrap().sidebar_counts().clone()
+    }
+
+    pub fn active_path(&self) -> Option<String> {
+        self.inner.lock().unwrap().active_path().map(str::to_string)
+    }
+
+    pub fn selected_paths(&self) -> Vec<String> {
+        self.inner.lock().unwrap().selected_paths()
+    }
+
+    pub fn is_bulk_selection_mode(&self) -> bool {
+        self.inner.lock().unwrap().is_bulk_selection_mode()
+    }
+
+    pub fn select_single(&self, path: String) -> bool {
+        self.inner.lock().unwrap().select_single(&path)
+    }
+
+    pub fn toggle_select(&self, path: String) -> bool {
+        self.inner.lock().unwrap().toggle_select(&path)
+    }
+
+    pub fn select_range_to(&self, target_path: String) -> bool {
+        self.inner.lock().unwrap().select_range_to(&target_path)
+    }
+
+    pub fn select_all(&self) {
+        self.inner.lock().unwrap().select_all();
+    }
+
+    pub fn clear_selection(&self) {
+        self.inner.lock().unwrap().clear_selection();
+    }
+
+    pub fn handle_spacebar_in_grid(&self) -> bool {
+        self.inner.lock().unwrap().handle_spacebar_in_grid()
+    }
+
+    pub fn toggle_bulk_selection_for(&self, path: String) -> bool {
+        self.inner.lock().unwrap().toggle_bulk_selection_for(&path)
+    }
+
+    pub fn exit_bulk_selection_mode(&self) {
+        self.inner.lock().unwrap().exit_bulk_selection_mode();
+    }
+
+    pub fn is_in_rejects_filter(&self) -> bool {
+        self.inner.lock().unwrap().is_in_rejects_filter()
+    }
+
+    pub fn selected_reject_paths(&self) -> Vec<String> {
+        self.inner.lock().unwrap().selected_reject_paths()
+    }
+
+    pub fn can_trash_selected_rejects(&self) -> bool {
+        self.inner.lock().unwrap().can_trash_selected_rejects()
+    }
+
+    pub fn remove_trashed_paths(&self, paths: Vec<String>) -> GridDiff {
+        self.inner.lock().unwrap().remove_trashed_paths(&paths)
+    }
+
+    pub fn apply_batch_rating_to_paths(
+        &self,
+        paths: Vec<String>,
+        rating: i32,
+    ) -> Option<CatalogUndoOutcomeRecord> {
+        self.inner
+            .lock()
+            .unwrap()
+            .apply_batch_rating_to_paths(&paths, rating)
+            .map(Into::into)
+    }
+
+    pub fn apply_batch_status_to_paths(
+        &self,
+        paths: Vec<String>,
+        status: String,
+    ) -> Option<CatalogUndoOutcomeRecord> {
+        self.inner
+            .lock()
+            .unwrap()
+            .apply_batch_status_to_paths(&paths, &status)
+            .map(Into::into)
+    }
+
+    pub fn can_undo_catalog(&self) -> bool {
+        self.inner.lock().unwrap().can_undo_catalog()
+    }
+
+    pub fn can_redo_catalog(&self) -> bool {
+        self.inner.lock().unwrap().can_redo_catalog()
+    }
+
+    pub fn catalog_undo_title(&self) -> Option<String> {
+        self.inner.lock().unwrap().catalog_undo_title()
+    }
+
+    pub fn catalog_redo_title(&self) -> Option<String> {
+        self.inner.lock().unwrap().catalog_redo_title()
+    }
+
+    pub fn catalog_undo_labels(&self) -> Vec<String> {
+        self.inner.lock().unwrap().catalog_undo_labels()
+    }
+
+    pub fn catalog_redo_labels(&self) -> Vec<String> {
+        self.inner.lock().unwrap().catalog_redo_labels()
+    }
+
+    pub fn undo_catalog(&self) -> Option<CatalogUndoOutcomeRecord> {
+        self.inner.lock().unwrap().undo_catalog().map(Into::into)
+    }
+
+    pub fn redo_catalog(&self) -> Option<CatalogUndoOutcomeRecord> {
+        self.inner.lock().unwrap().redo_catalog().map(Into::into)
+    }
+
+    pub fn clear_catalog_undo(&self) {
+        self.inner.lock().unwrap().clear_catalog_undo();
     }
 }

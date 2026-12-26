@@ -14,6 +14,7 @@ struct PhotoGridCollectionView: NSViewRepresentable {
     let activeAlbum: AlbumRecord?
     let isReorderEnabled: Bool
     let isRejectsFilterActive: Bool
+    var tileSize: CGFloat = 180
     let dragPathsProvider: (PhotoRecord) -> [String]
     
     let onCellClick: (PhotoRecord, NSEvent.ModifierFlags) -> Void
@@ -124,6 +125,13 @@ struct PhotoGridCollectionView: NSViewRepresentable {
     
     func updateNSView(_ nsView: NSScrollView, context: Context) {
         context.coordinator.parent = self
+        if let layout = context.coordinator.layout, abs(layout.targetTileWidth - tileSize) > 0.5 {
+            layout.targetTileWidth = tileSize
+            if let cv = context.coordinator.collectionView, cv.bounds.width > 50 {
+                layout.updateItemSize(for: cv.bounds.width)
+            }
+            layout.invalidateLayout()
+        }
         context.coordinator.reloadDataIfNeeded()
     }
     

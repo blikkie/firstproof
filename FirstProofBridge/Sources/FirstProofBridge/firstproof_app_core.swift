@@ -959,6 +959,7 @@ public func FfiConverterTypeGridDiff_lower(_ value: GridDiff) -> RustBuffer {
 
 public struct LibraryFilter: Equatable, Hashable {
     public var minRating: Int32
+    public var exactRating: Int32?
     public var statusFilter: String?
     public var rawOnly: Bool
     public var searchQuery: String
@@ -966,8 +967,9 @@ public struct LibraryFilter: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(minRating: Int32, statusFilter: String?, rawOnly: Bool, searchQuery: String, hideDerivatives: Bool) {
+    public init(minRating: Int32, exactRating: Int32?, statusFilter: String?, rawOnly: Bool, searchQuery: String, hideDerivatives: Bool) {
         self.minRating = minRating
+        self.exactRating = exactRating
         self.statusFilter = statusFilter
         self.rawOnly = rawOnly
         self.searchQuery = searchQuery
@@ -991,6 +993,7 @@ public struct FfiConverterTypeLibraryFilter: FfiConverterRustBuffer {
         return
             try LibraryFilter(
                 minRating: FfiConverterInt32.read(from: &buf), 
+                exactRating: FfiConverterOptionInt32.read(from: &buf), 
                 statusFilter: FfiConverterOptionString.read(from: &buf), 
                 rawOnly: FfiConverterBool.read(from: &buf), 
                 searchQuery: FfiConverterString.read(from: &buf), 
@@ -1000,6 +1003,7 @@ public struct FfiConverterTypeLibraryFilter: FfiConverterRustBuffer {
 
     public static func write(_ value: LibraryFilter, into buf: inout [UInt8]) {
         FfiConverterInt32.write(value.minRating, into: &buf)
+        FfiConverterOptionInt32.write(value.exactRating, into: &buf)
         FfiConverterOptionString.write(value.statusFilter, into: &buf)
         FfiConverterBool.write(value.rawOnly, into: &buf)
         FfiConverterString.write(value.searchQuery, into: &buf)

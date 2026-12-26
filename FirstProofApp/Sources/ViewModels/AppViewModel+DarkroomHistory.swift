@@ -117,8 +117,9 @@ extension AppViewModel {
             }
             return
         }
-        guard let entry = undoHistory.popUndo() else { return }
-        executeUndoPayload(entry.payload, isUndo: true, primaryPath: entry.primaryPhotoPath)
+        if let outcome = librarySession.undoCatalog() {
+            applyCatalogUndoOutcome(outcome)
+        }
     }
 
     public func redo() {
@@ -130,8 +131,9 @@ extension AppViewModel {
             }
             return
         }
-        guard let entry = undoHistory.popRedo() else { return }
-        executeUndoPayload(entry.payload, isUndo: false, primaryPath: entry.primaryPhotoPath)
+        if let outcome = librarySession.redoCatalog() {
+            applyCatalogUndoOutcome(outcome)
+        }
     }
 
     public func jumpToHistoryIndex(_ targetUndoLen: Int) {
@@ -143,20 +145,27 @@ extension AppViewModel {
         }
     }
 
-    public func jumpToHistoryStep(_ targetEntry: UndoEntry) {
-        let uStack = undoHistory.catalogUndoStack
-        let rStack = undoHistory.catalogRedoStack
-
-        if let targetIdx = uStack.firstIndex(where: { $0.id == targetEntry.id }) {
-            let stepsToUndo = uStack.count - 1 - targetIdx
-            for _ in 0..<stepsToUndo {
-                undo()
+    public func jumpToCatalogHistoryIndex(_ targetUndoLen: Int) {
+        let currentLen = librarySession.catalogUndoLabels().count
+        var didMutate = false
+        if targetUndoLen < currentLen {
+            for _ in 0..<(currentLen - targetUndoLen) {
+                if let outcome = librarySession.undoCatalog() {
+                    applyCatalogUndoOutcome(outcome, refreshSmartAlbums: false, bumpHistoryRevision: false)
+                    didMutate = true
+                }
             }
-        } else if let targetIdx = rStack.firstIndex(where: { $0.id == targetEntry.id }) {
-            let stepsToRedo = rStack.count - targetIdx
-            for _ in 0..<stepsToRedo {
-                redo()
+        } else if targetUndoLen > currentLen {
+            for _ in 0..<(targetUndoLen - currentLen) {
+                if let outcome = librarySession.redoCatalog() {
+                    applyCatalogUndoOutcome(outcome, refreshSmartAlbums: false, bumpHistoryRevision: false)
+                    didMutate = true
+                }
             }
+        }
+        if didMutate {
+            refreshSmartAlbumsIfPresent()
+            libraryHistoryRevision += 1
         }
     }
 }

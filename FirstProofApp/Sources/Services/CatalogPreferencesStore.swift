@@ -49,6 +49,16 @@ public final class CatalogPreferencesStore {
         set { defaults.set(newValue, forKey: "hideDerivativeClones") }
     }
 
+    public var gridTileSize: Double {
+        get {
+            let stored = defaults.object(forKey: "gridTileSize") as? Double ?? 180.0
+            return min(max(stored, 100.0), 320.0)
+        }
+        set {
+            defaults.set(min(max(newValue, 100.0), 320.0), forKey: "gridTileSize")
+        }
+    }
+
     public var openedFolders: [String] {
         get { defaults.stringArray(forKey: "openedFolders") ?? [] }
         set { defaults.set(newValue, forKey: "openedFolders") }

@@ -340,8 +340,26 @@ public final class AppViewModel {
     public var activeAlbumId: Int64? = nil
     public internal(set) var activeAlbumPhotoOrder: [String] = []
     public internal(set) var smartAlbums: [SmartAlbumRecord] = []
+    public internal(set) var builtInSmartAlbums: [SmartAlbumRecord] = []
     public var activeSmartAlbumId: Int64? = nil
     public internal(set) var activeSmartAlbumPhotoPaths: Set<String> = []
+    public var searchQuery: String = "" {
+        didSet {
+            guard !suppressFilterDidSet else { return }
+            applyDisplayFilters()
+            reconcileSelectionAfterFilterChange()
+        }
+    }
+    public var gridTileSize: Double = 180.0 {
+        didSet {
+            let clamped = min(max(gridTileSize, 100.0), 320.0)
+            if gridTileSize != clamped {
+                gridTileSize = clamped
+                return
+            }
+            preferences.gridTileSize = clamped
+        }
+    }
     public var sortOrder: CatalogSortOrder = .dateNewest {
         didSet {
             if activeAlbumId == nil && sortOrder != .customSequence {
@@ -369,7 +387,7 @@ public final class AppViewModel {
 
     public var activeSmartAlbum: SmartAlbumRecord? {
         guard let id = activeSmartAlbumId else { return nil }
-        return smartAlbums.first(where: { $0.id == id })
+        return allSmartAlbumsForDisplay.first(where: { $0.id == id })
     }
 
     public var canReorderActiveAlbum: Bool {
@@ -379,6 +397,7 @@ public final class AppViewModel {
             && ratingFilter == nil
             && statusFilter == nil
             && !rawOnlyFilter
+            && searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     public var ratingFilter: Int? = nil {
@@ -523,43 +542,48 @@ public final class AppViewModel {
     
     // MARK: - Undo/Redo & Session History
     public let darkroomSession = DarkroomSessionHandle()
+    public let librarySession = LibrarySessionHandle()
     public var darkroomHistoryRevision: Int = 0
+    public var libraryHistoryRevision: Int = 0
     public var scrubStartEdits: EditSettings? = nil
     public var scrubPhotoPath: String? = nil
-    public var undoHistory = UndoHistoryManager()
 
     public var canUndo: Bool {
-        _ = darkroomHistoryRevision
         if canvasMode == .detail {
+            _ = darkroomHistoryRevision
             return darkroomSession.canUndo()
         }
-        return undoHistory.canUndo()
+        _ = libraryHistoryRevision
+        return librarySession.canUndoCatalog()
     }
     public var canRedo: Bool {
-        _ = darkroomHistoryRevision
         if canvasMode == .detail {
+            _ = darkroomHistoryRevision
             return darkroomSession.canRedo()
         }
-        return undoHistory.canRedo()
+        _ = libraryHistoryRevision
+        return librarySession.canRedoCatalog()
     }
     public var undoActionTitle: String {
-        _ = darkroomHistoryRevision
         if canvasMode == .detail {
+            _ = darkroomHistoryRevision
             return darkroomSession.undoTitle() ?? "Undo"
         }
-        return undoHistory.undoTitle()
+        _ = libraryHistoryRevision
+        return librarySession.catalogUndoTitle() ?? "Undo"
     }
     public var redoActionTitle: String {
-        _ = darkroomHistoryRevision
         if canvasMode == .detail {
+            _ = darkroomHistoryRevision
             return darkroomSession.redoTitle() ?? "Redo"
         }
-        return undoHistory.redoTitle()
+        _ = libraryHistoryRevision
+        return librarySession.catalogRedoTitle() ?? "Redo"
     }
     
     // MARK: - Viewport Zoom & Pan
     public let viewportController = ViewportControllerHandle()
-    public var lastCanvasLogicalSize: CGSize = CGSize(width: 1200, height: 800)
+    @ObservationIgnored public var lastCanvasLogicalSize: CGSize = CGSize(width: 1200, height: 800)
     public var zoomScale: Float = 1.0
     public var panOffset: CGPoint = .zero
     public var zoomScale100: Float = 1.0
@@ -605,6 +629,7 @@ public final class AppViewModel {
         self.preferences = preferences
         self.rawOnlyFilter = preferences.rawOnlyFilter
         self.hideDerivativeClones = preferences.hideDerivativeClones
+        self.gridTileSize = preferences.gridTileSize
         var baseline = defaultEditSettings()
         preferences.applyDefaultDevelopPreferences(to: &baseline)
         self.edits = baseline
