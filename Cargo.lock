@@ -584,7 +584,7 @@ checksum = "5baebc0774151f905a1a2cc41989300b1e6fbb29aff0ceffa1064fdd3088d582"
 
 [[package]]
 name = "firstproof-app-core"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "firstproof-engine",
  "serde",
@@ -595,7 +595,7 @@ dependencies = [
 
 [[package]]
 name = "firstproof-core"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "firstproof-app-core",
  "firstproof-engine",
@@ -621,7 +621,7 @@ dependencies = [
 
 [[package]]
 name = "firstproof-engine"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "glam",
  "kamadak-exif",
@@ -636,7 +636,7 @@ dependencies = [
 
 [[package]]
 name = "firstproof-linux"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "firstproof-app-core",
  "firstproof-core",
@@ -653,7 +653,7 @@ dependencies = [
 
 [[package]]
 name = "firstproof-wasm"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "firstproof-app-core",
  "firstproof-engine",

@@ -2,7 +2,7 @@
 
 ARCH := $(shell uname -m)
 UNAME_S := $(shell uname -s)
-VERSION ?= 0.11.0
+VERSION ?= 0.12.0
 PREFIX ?= /usr/local
 DESTDIR ?=
 ifeq ($(UNAME_S),Darwin)
