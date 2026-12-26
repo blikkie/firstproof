@@ -848,6 +848,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_func_ensure_pdf_extension(
     ): Int
+    external fun uniffi_firstproof_core_checksum_func_gate_lens_coefficients(
+    ): Int
     external fun uniffi_firstproof_core_checksum_func_get_builtin_smart_albums(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_get_split_toning_presets(
@@ -855,6 +857,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_firstproof_core_checksum_func_is_landscape_after_edits(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_read_xmp_byte_size(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_resolve_initial_edits_with_defaults(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_resolve_soft_proof_toggles(
     ): Int
@@ -1451,6 +1455,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_ensure_pdf_extension(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_gate_lens_coefficients(`coeffs`: RustBuffer.ByValue,`edits`: RustBufferEditSettings.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_get_builtin_smart_albums(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_get_split_toning_presets(uniffi_out_err: UniffiRustCallStatus, 
@@ -1459,6 +1465,8 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_firstproof_core_fn_func_read_xmp_byte_size(`imagePath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_resolve_initial_edits_with_defaults(`xmpEdits`: RustBuffer.ByValue,`asShotTemp`: Float,`asShotTint`: Float,`exifRotation`: Int,`exifFlipH`: Byte,`exifFlipV`: Byte,`defaults`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferEditSettings.ByValue
     external fun uniffi_firstproof_core_fn_func_resolve_soft_proof_toggles(`currentProof`: Byte,`currentGamut`: Byte,`nextValue`: Byte,`isGamutToggle`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_suggest_print_pdf_basename(`paths`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1728,6 +1736,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_firstproof_core_checksum_func_ensure_pdf_extension() and 0xFFFF) != 63366) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_firstproof_core_checksum_func_gate_lens_coefficients() and 0xFFFF) != 42337) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_firstproof_core_checksum_func_get_builtin_smart_albums() and 0xFFFF) != 27776) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1738,6 +1749,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_read_xmp_byte_size() and 0xFFFF) != 9325) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_resolve_initial_edits_with_defaults() and 0xFFFF) != 47334) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_resolve_soft_proof_toggles() and 0xFFFF) != 29318) {
@@ -5827,6 +5841,59 @@ public object FfiConverterTypeDarkroomHistorySnapshot: FfiConverterRustBuffer<Da
 
 
 
+data class DevelopDefaultsRecord (
+    var `defaultAutoDistortion`: kotlin.Boolean
+    , 
+    var `defaultAutoTca`: kotlin.Boolean
+    , 
+    var `defaultAutoVignetting`: kotlin.Boolean
+    , 
+    var `defaultLookLutName`: kotlin.String?
+    , 
+    var `defaultLookLutIntensity`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDevelopDefaultsRecord: FfiConverterRustBuffer<DevelopDefaultsRecord> {
+    override fun read(buf: ByteBuffer): DevelopDefaultsRecord {
+        return DevelopDefaultsRecord(
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DevelopDefaultsRecord) = (
+            FfiConverterBoolean.allocationSize(value.`defaultAutoDistortion`) +
+            FfiConverterBoolean.allocationSize(value.`defaultAutoTca`) +
+            FfiConverterBoolean.allocationSize(value.`defaultAutoVignetting`) +
+            FfiConverterOptionalString.allocationSize(value.`defaultLookLutName`) +
+            FfiConverterFloat.allocationSize(value.`defaultLookLutIntensity`)
+    )
+
+    override fun write(value: DevelopDefaultsRecord, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`defaultAutoDistortion`, buf)
+            FfiConverterBoolean.write(value.`defaultAutoTca`, buf)
+            FfiConverterBoolean.write(value.`defaultAutoVignetting`, buf)
+            FfiConverterOptionalString.write(value.`defaultLookLutName`, buf)
+            FfiConverterFloat.write(value.`defaultLookLutIntensity`, buf)
+    }
+}
+
+
+
 data class DngBatchReportRecord (
     var `totalRequested`: kotlin.UInt
     , 
@@ -9686,6 +9753,18 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
     )
     }
     
+ fun `gateLensCoefficients`(`coeffs`: LensCorrectionCoefficientsRecord?, `edits`: EditSettings): LensCorrectionCoefficientsRecord? {
+            return FfiConverterOptionalTypeLensCorrectionCoefficientsRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_gate_lens_coefficients(
+    
+        
+        FfiConverterOptionalTypeLensCorrectionCoefficientsRecord.lower(`coeffs`),
+        FfiConverterTypeEditSettings.lower(`edits`),_status)
+}
+    )
+    }
+    
  fun `getBuiltinSmartAlbums`(): List<SmartAlbumRecord> {
             return FfiConverterSequenceTypeSmartAlbumRecord.lift(
     uniffiRustCall() { _status ->
@@ -9726,6 +9805,23 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
     
         
         FfiConverterString.lower(`imagePath`),_status)
+}
+    )
+    }
+    
+ fun `resolveInitialEditsWithDefaults`(`xmpEdits`: EditSettings?, `asShotTemp`: kotlin.Float, `asShotTint`: kotlin.Float, `exifRotation`: kotlin.Int, `exifFlipH`: kotlin.Boolean, `exifFlipV`: kotlin.Boolean, `defaults`: DevelopDefaultsRecord): EditSettings {
+            return FfiConverterTypeEditSettings.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_resolve_initial_edits_with_defaults(
+    
+        
+        FfiConverterOptionalTypeEditSettings.lower(`xmpEdits`),
+        FfiConverterFloat.lower(`asShotTemp`),
+        FfiConverterFloat.lower(`asShotTint`),
+        FfiConverterInt.lower(`exifRotation`),
+        FfiConverterBoolean.lower(`exifFlipH`),
+        FfiConverterBoolean.lower(`exifFlipV`),
+        FfiConverterTypeDevelopDefaultsRecord.lower(`defaults`),_status)
 }
     )
     }

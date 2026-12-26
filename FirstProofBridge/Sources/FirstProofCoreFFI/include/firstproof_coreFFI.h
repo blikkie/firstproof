@@ -870,6 +870,11 @@ RustBuffer uniffi_firstproof_core_fn_func_compute_print_fit_rect(double page_w, 
 RustBuffer uniffi_firstproof_core_fn_func_ensure_pdf_extension(RustBuffer path, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GATE_LENS_COEFFICIENTS
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GATE_LENS_COEFFICIENTS
+RustBuffer uniffi_firstproof_core_fn_func_gate_lens_coefficients(RustBuffer coeffs, RustBuffer edits, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_BUILTIN_SMART_ALBUMS
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_BUILTIN_SMART_ALBUMS
 RustBuffer uniffi_firstproof_core_fn_func_get_builtin_smart_albums(RustCallStatus *_Nonnull out_status
@@ -890,6 +895,11 @@ int8_t uniffi_firstproof_core_fn_func_is_landscape_after_edits(uint32_t width, u
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_READ_XMP_BYTE_SIZE
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_READ_XMP_BYTE_SIZE
 RustBuffer uniffi_firstproof_core_fn_func_read_xmp_byte_size(RustBuffer image_path, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_RESOLVE_INITIAL_EDITS_WITH_DEFAULTS
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_RESOLVE_INITIAL_EDITS_WITH_DEFAULTS
+RustBuffer uniffi_firstproof_core_fn_func_resolve_initial_edits_with_defaults(RustBuffer xmp_edits, float as_shot_temp, float as_shot_tint, int32_t exif_rotation, int8_t exif_flip_h, int8_t exif_flip_v, RustBuffer defaults, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_RESOLVE_SOFT_PROOF_TOGGLES
@@ -1528,6 +1538,12 @@ uint16_t uniffi_firstproof_core_checksum_func_ensure_pdf_extension(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GATE_LENS_COEFFICIENTS
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GATE_LENS_COEFFICIENTS
+uint16_t uniffi_firstproof_core_checksum_func_gate_lens_coefficients(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_BUILTIN_SMART_ALBUMS
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_BUILTIN_SMART_ALBUMS
 uint16_t uniffi_firstproof_core_checksum_func_get_builtin_smart_albums(void
@@ -1549,6 +1565,12 @@ uint16_t uniffi_firstproof_core_checksum_func_is_landscape_after_edits(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_READ_XMP_BYTE_SIZE
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_READ_XMP_BYTE_SIZE
 uint16_t uniffi_firstproof_core_checksum_func_read_xmp_byte_size(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_RESOLVE_INITIAL_EDITS_WITH_DEFAULTS
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_RESOLVE_INITIAL_EDITS_WITH_DEFAULTS
+uint16_t uniffi_firstproof_core_checksum_func_resolve_initial_edits_with_defaults(void
     
 );
 #endif

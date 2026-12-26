@@ -2860,6 +2860,72 @@ public func FfiConverterTypeDarkroomHistorySnapshot_lower(_ value: DarkroomHisto
 }
 
 
+public struct DevelopDefaultsRecord: Equatable, Hashable {
+    public var defaultAutoDistortion: Bool
+    public var defaultAutoTca: Bool
+    public var defaultAutoVignetting: Bool
+    public var defaultLookLutName: String?
+    public var defaultLookLutIntensity: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(defaultAutoDistortion: Bool, defaultAutoTca: Bool, defaultAutoVignetting: Bool, defaultLookLutName: String?, defaultLookLutIntensity: Float) {
+        self.defaultAutoDistortion = defaultAutoDistortion
+        self.defaultAutoTca = defaultAutoTca
+        self.defaultAutoVignetting = defaultAutoVignetting
+        self.defaultLookLutName = defaultLookLutName
+        self.defaultLookLutIntensity = defaultLookLutIntensity
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DevelopDefaultsRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDevelopDefaultsRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DevelopDefaultsRecord {
+        return
+            try DevelopDefaultsRecord(
+                defaultAutoDistortion: FfiConverterBool.read(from: &buf), 
+                defaultAutoTca: FfiConverterBool.read(from: &buf), 
+                defaultAutoVignetting: FfiConverterBool.read(from: &buf), 
+                defaultLookLutName: FfiConverterOptionString.read(from: &buf), 
+                defaultLookLutIntensity: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DevelopDefaultsRecord, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.defaultAutoDistortion, into: &buf)
+        FfiConverterBool.write(value.defaultAutoTca, into: &buf)
+        FfiConverterBool.write(value.defaultAutoVignetting, into: &buf)
+        FfiConverterOptionString.write(value.defaultLookLutName, into: &buf)
+        FfiConverterFloat.write(value.defaultLookLutIntensity, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDevelopDefaultsRecord_lift(_ buf: RustBuffer) throws -> DevelopDefaultsRecord {
+    return try FfiConverterTypeDevelopDefaultsRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDevelopDefaultsRecord_lower(_ value: DevelopDefaultsRecord) -> RustBuffer {
+    return FfiConverterTypeDevelopDefaultsRecord.lower(value)
+}
+
+
 public struct DngBatchReportRecord: Equatable, Hashable {
     public var totalRequested: UInt32
     public var convertedCount: UInt32
@@ -6818,6 +6884,15 @@ public func ensurePdfExtension(path: String) -> String  {
     )
 })
 }
+public func gateLensCoefficients(coeffs: LensCorrectionCoefficientsRecord?, edits: EditSettings) -> LensCorrectionCoefficientsRecord?  {
+    return try!  FfiConverterOptionTypeLensCorrectionCoefficientsRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_gate_lens_coefficients(
+        FfiConverterOptionTypeLensCorrectionCoefficientsRecord.lower(coeffs),
+        FfiConverterTypeEditSettings_lower(edits),uniffiCallStatus
+    )
+})
+}
 public func getBuiltinSmartAlbums() -> [SmartAlbumRecord]  {
     return try!  FfiConverterSequenceTypeSmartAlbumRecord.lift(try! rustCall() {
         uniffiCallStatus in
@@ -6847,6 +6922,20 @@ public func readXmpByteSize(imagePath: String) -> UInt64?  {
         uniffiCallStatus in
     uniffi_firstproof_core_fn_func_read_xmp_byte_size(
         FfiConverterString.lower(imagePath),uniffiCallStatus
+    )
+})
+}
+public func resolveInitialEditsWithDefaults(xmpEdits: EditSettings?, asShotTemp: Float, asShotTint: Float, exifRotation: Int32, exifFlipH: Bool, exifFlipV: Bool, defaults: DevelopDefaultsRecord) -> EditSettings  {
+    return try!  FfiConverterTypeEditSettings_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_resolve_initial_edits_with_defaults(
+        FfiConverterOptionTypeEditSettings.lower(xmpEdits),
+        FfiConverterFloat.lower(asShotTemp),
+        FfiConverterFloat.lower(asShotTint),
+        FfiConverterInt32.lower(exifRotation),
+        FfiConverterBool.lower(exifFlipH),
+        FfiConverterBool.lower(exifFlipV),
+        FfiConverterTypeDevelopDefaultsRecord_lower(defaults),uniffiCallStatus
     )
 })
 }
@@ -7539,6 +7628,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_ensure_pdf_extension() != 63366) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_func_gate_lens_coefficients() != 42337) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_func_get_builtin_smart_albums() != 27776) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -7549,6 +7641,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_read_xmp_byte_size() != 9325) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_resolve_initial_edits_with_defaults() != 47334) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_resolve_soft_proof_toggles() != 29318) {

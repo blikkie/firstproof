@@ -563,3 +563,65 @@ pub fn resolve_soft_proof_toggles(
 pub fn read_xmp_byte_size(image_path: String) -> Option<u64> {
     crate::sidecar_io::read_xmp_byte_size(std::path::Path::new(&image_path))
 }
+
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct DevelopDefaultsRecord {
+    pub default_auto_distortion: bool,
+    pub default_auto_tca: bool,
+    pub default_auto_vignetting: bool,
+    pub default_look_lut_name: Option<String>,
+    pub default_look_lut_intensity: f32,
+}
+
+impl From<DevelopDefaultsRecord> for crate::sidecar_io::DevelopDefaults {
+    fn from(d: DevelopDefaultsRecord) -> Self {
+        Self {
+            default_auto_distortion: d.default_auto_distortion,
+            default_auto_tca: d.default_auto_tca,
+            default_auto_vignetting: d.default_auto_vignetting,
+            default_look_lut_name: d.default_look_lut_name,
+            default_look_lut_intensity: d.default_look_lut_intensity,
+        }
+    }
+}
+
+#[uniffi::export]
+pub fn resolve_initial_edits_with_defaults(
+    xmp_edits: Option<EditSettings>,
+    as_shot_temp: f32,
+    as_shot_tint: f32,
+    exif_rotation: i32,
+    exif_flip_h: bool,
+    exif_flip_v: bool,
+    defaults: DevelopDefaultsRecord,
+) -> EditSettings {
+    crate::sidecar_io::resolve_initial_edits(
+        xmp_edits,
+        as_shot_temp,
+        as_shot_tint,
+        exif_rotation,
+        exif_flip_h,
+        exif_flip_v,
+        &defaults.into(),
+    )
+}
+
+#[uniffi::export]
+pub fn gate_lens_coefficients(
+    coeffs: Option<crate::LensCorrectionCoefficientsRecord>,
+    edits: EditSettings,
+) -> Option<crate::LensCorrectionCoefficientsRecord> {
+    let c = coeffs?;
+    let (has_distortion, has_tca, has_vignetting) = crate::sidecar_io::gate_lens_flags(
+        c.has_distortion,
+        c.has_tca,
+        c.has_vignetting,
+        &edits,
+    )?;
+    Some(crate::LensCorrectionCoefficientsRecord {
+        has_distortion,
+        has_tca,
+        has_vignetting,
+        ..c
+    })
+}

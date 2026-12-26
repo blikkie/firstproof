@@ -614,29 +614,21 @@ extension AppViewModel {
         exifFlipH: Bool,
         exifFlipV: Bool
     ) -> EditSettings {
-        if let xmp {
-            var edits = xmp.edits
-            if !editsHasModifications(
-                edits: edits,
-                asShotTemp: asShotTemp,
-                asShotTint: asShotTint,
-                exifRotation: exifRotation
-            ) {
-                edits.temperature = asShotTemp
-                edits.tint = asShotTint
-                edits.flipHorizontal = exifFlipH
-                edits.flipVertical = exifFlipV
-                preferences.applyDefaultDevelopPreferences(to: &edits)
-            }
-            return edits
-        }
-        var defaultEdits = EditSettings.defaultIdentity
-        defaultEdits.rotation = Int32(exifRotation)
-        defaultEdits.flipHorizontal = exifFlipH
-        defaultEdits.flipVertical = exifFlipV
-        defaultEdits.temperature = asShotTemp
-        defaultEdits.tint = asShotTint
-        preferences.applyDefaultDevelopPreferences(to: &defaultEdits)
-        return defaultEdits
+        let defaults = DevelopDefaultsRecord(
+            defaultAutoDistortion: preferences.defaultAutoDistortion,
+            defaultAutoTca: preferences.defaultAutoTca,
+            defaultAutoVignetting: preferences.defaultAutoVignetting,
+            defaultLookLutName: preferences.defaultLookLutName,
+            defaultLookLutIntensity: preferences.defaultLookLutIntensity
+        )
+        return resolveInitialEditsWithDefaults(
+            xmpEdits: xmp?.edits,
+            asShotTemp: asShotTemp,
+            asShotTint: asShotTint,
+            exifRotation: Int32(exifRotation),
+            exifFlipH: exifFlipH,
+            exifFlipV: exifFlipV,
+            defaults: defaults
+        )
     }
 }

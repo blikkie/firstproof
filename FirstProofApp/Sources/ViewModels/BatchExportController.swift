@@ -51,14 +51,14 @@ public final class BatchExportController {
             )
         }
 
-        public func apply(to edits: inout EditSettings) {
-            edits.lensCorrectionEnabled = defaultAutoDistortion
-            edits.tcaCorrectionEnabled = defaultAutoTca
-            edits.vignettingCorrectionEnabled = defaultAutoVignetting
-            if let defaultLut = defaultLookLutName {
-                edits.lutName = defaultLut
-                edits.lutIntensity = defaultLookLutIntensity
-            }
+        public func toRecord() -> DevelopDefaultsRecord {
+            DevelopDefaultsRecord(
+                defaultAutoDistortion: defaultAutoDistortion,
+                defaultAutoTca: defaultAutoTca,
+                defaultAutoVignetting: defaultAutoVignetting,
+                defaultLookLutName: defaultLookLutName,
+                defaultLookLutIntensity: defaultLookLutIntensity
+            )
         }
     }
 
@@ -92,8 +92,6 @@ public final class BatchExportController {
                 return getAsShotWhiteBalance(path: photo.filePath)
             }()
             let meta = metadataOverride ?? extractMetadata(path: photo.filePath)
-            let asShotTemp = wb?.temperature ?? 5500.0
-            let asShotTint = wb?.tint ?? 0.0
             var exifRotation = 0
             var exifFlipH = false
             var exifFlipV = false
@@ -103,31 +101,15 @@ public final class BatchExportController {
                 exifFlipH = dec.flipHorizontal
                 exifFlipV = dec.flipVertical
             }
-            if let xmp {
-                var edits = xmp.edits
-                if !editsHasModifications(
-                    edits: edits,
-                    asShotTemp: asShotTemp,
-                    asShotTint: asShotTint,
-                    exifRotation: exifRotation
-                ) {
-                    edits.temperature = asShotTemp
-                    edits.tint = asShotTint
-                    edits.flipHorizontal = exifFlipH
-                    edits.flipVertical = exifFlipV
-                    defaults.apply(to: &edits)
-                }
-                resolvedEdits = edits
-            } else {
-                var edits = EditSettings.defaultIdentity
-                edits.rotation = Int32(exifRotation)
-                edits.flipHorizontal = exifFlipH
-                edits.flipVertical = exifFlipV
-                edits.temperature = asShotTemp
-                edits.tint = asShotTint
-                defaults.apply(to: &edits)
-                resolvedEdits = edits
-            }
+            resolvedEdits = resolveInitialEditsWithDefaults(
+                xmpEdits: xmp?.edits,
+                asShotTemp: wb?.temperature ?? 5500.0,
+                asShotTint: wb?.tint ?? 0.0,
+                exifRotation: Int32(exifRotation),
+                exifFlipH: exifFlipH,
+                exifFlipV: exifFlipV,
+                defaults: defaults.toRecord()
+            )
         }
 
         let baseCoeffs: LensCorrectionCoefficientsRecord?
@@ -148,29 +130,7 @@ public final class BatchExportController {
             baseCoeffs = nil
         }
 
-        let gatedCoeffs: LensCorrectionCoefficientsRecord?
-        if let c = baseCoeffs {
-            let distOn = resolvedEdits.lensCorrectionEnabled && c.hasDistortion
-            let tcaOn = resolvedEdits.tcaCorrectionEnabled && c.hasTca
-            let vigOn = resolvedEdits.vignettingCorrectionEnabled && c.hasVignetting
-            if distOn || tcaOn || vigOn {
-                gatedCoeffs = LensCorrectionCoefficientsRecord(
-                    matchedModel: c.matchedModel,
-                    distortion: c.distortion,
-                    tca: c.tca,
-                    vignetting: c.vignetting,
-                    distortionModel: c.distortionModel,
-                    hasDistortion: distOn,
-                    hasTca: tcaOn,
-                    hasVignetting: vigOn
-                )
-            } else {
-                gatedCoeffs = nil
-            }
-        } else {
-            gatedCoeffs = nil
-        }
-
+        let gatedCoeffs = gateLensCoefficients(coeffs: baseCoeffs, edits: resolvedEdits)
         return ResolvedPhotoExportParams(edits: resolvedEdits, lensCoeffs: gatedCoeffs)
     }
 

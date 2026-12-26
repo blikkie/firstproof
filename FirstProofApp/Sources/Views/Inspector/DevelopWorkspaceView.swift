@@ -2,6 +2,9 @@ import SwiftUI
 import FirstProofBridge
 
 public struct DevelopWorkspaceView: View {
+    private static let splitToningPresets: [SplitToningPresetRecord] =
+        getSplitToningPresets().filter { $0.id != "off" }
+
     @Environment(AppViewModel.self) private var viewModel
     @State private var isSplitToningExpanded: Bool = false
     
@@ -272,7 +275,7 @@ public struct DevelopWorkspaceView: View {
                             .foregroundColor(.secondary)
                         Spacer()
                         
-                        let presets = getSplitToningPresets().filter { $0.id != "off" }
+                        let presets = Self.splitToningPresets
                         Menu {
                             Button("Custom / Off") {
                                 viewModel.applySplitToningPreset(nil)

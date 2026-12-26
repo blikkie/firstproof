@@ -58,24 +58,39 @@ public actor XmpSyncCoordinator {
         } else if let e = existingXmp?.edits {
             finalEdits = e
         } else {
-            var baseline = EditSettings.defaultIdentity
+            let wb: (Float, Float)
             if let t = finalAsShotTemp, let tint = finalAsShotTint {
-                baseline.temperature = t
-                baseline.tint = tint
+                wb = (t, tint)
             } else if let asShot = getAsShotWhiteBalance(path: filePath) {
-                baseline.temperature = asShot.temperature
-                baseline.tint = asShot.tint
+                wb = (asShot.temperature, asShot.tint)
+            } else {
+                wb = (5500.0, 0.0)
             }
+            var exifRotation = 0
+            var exifFlipH = false
+            var exifFlipV = false
             if let orient = extractMetadata(path: filePath)?.orientation {
                 let dec = decodeExifOrientation(orientation: orient)
-                baseline.rotation = Int32(dec.rotation)
-                baseline.flipHorizontal = dec.flipHorizontal
-                baseline.flipVertical = dec.flipVertical
+                exifRotation = Int(dec.rotation)
+                exifFlipH = dec.flipHorizontal
+                exifFlipV = dec.flipVertical
             }
-            baseline.lensCorrectionEnabled = UserDefaults.standard.object(forKey: "defaultAutoDistortion") as? Bool ?? false
-            baseline.tcaCorrectionEnabled = UserDefaults.standard.object(forKey: "defaultAutoTca") as? Bool ?? true
-            baseline.vignettingCorrectionEnabled = UserDefaults.standard.object(forKey: "defaultAutoVignetting") as? Bool ?? false
-            finalEdits = baseline
+            let defaults = DevelopDefaultsRecord(
+                defaultAutoDistortion: UserDefaults.standard.object(forKey: "defaultAutoDistortion") as? Bool ?? false,
+                defaultAutoTca: UserDefaults.standard.object(forKey: "defaultAutoTca") as? Bool ?? true,
+                defaultAutoVignetting: UserDefaults.standard.object(forKey: "defaultAutoVignetting") as? Bool ?? false,
+                defaultLookLutName: nil,
+                defaultLookLutIntensity: 1.0
+            )
+            finalEdits = resolveInitialEditsWithDefaults(
+                xmpEdits: nil,
+                asShotTemp: wb.0,
+                asShotTint: wb.1,
+                exifRotation: Int32(exifRotation),
+                exifFlipH: exifFlipH,
+                exifFlipV: exifFlipV,
+                defaults: defaults
+            )
         }
         
         // 2. Metadata resolution (cleared fields stay cleared, never resurrecting from existing XMP)

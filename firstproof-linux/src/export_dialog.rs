@@ -6,20 +6,14 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use firstproof_core::export::export_photo_file_advanced;
-use firstproof_core::raw::extract_metadata_fast;
-use firstproof_core::xmp::read_xmp_file;
 use firstproof_core::{
-    decode_exif_orientation, DemosaicQuality, EditSettings, ExportColorSpace,
-    ExportRenderingIntent, RenderTier,
+    DemosaicQuality, EditSettings, ExportColorSpace, ExportRenderingIntent, RenderTier,
 };
-use firstproof_engine::is_raw_file_path;
 use gtk4::gio;
 use gtk4::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 use rayon::prelude::*;
-
-use crate::io::has_adjacent_xmp_sidecar;
 
 /// Handles for the non-blocking bottom Batch Export HUD bar in `window.blp`.
 pub struct ExportHudHandles {
@@ -89,42 +83,7 @@ pub fn resolve_edits_for_io(
     path: &Path,
     active_override: Option<&(String, EditSettings)>,
 ) -> EditSettings {
-    let path_str = path.to_string_lossy();
-    if let Some((active_path, edits)) = active_override {
-        if active_path == path_str.as_ref() {
-            return edits.clone();
-        }
-    }
-
-    let is_raw = is_raw_file_path(&path_str);
-    if has_adjacent_xmp_sidecar(path) {
-        if let Ok(xmp) = read_xmp_file(path) {
-            let mut edits = xmp.edits;
-            if is_raw
-                && xmp.as_shot_temperature.is_none()
-                && (edits.temperature - 5500.0).abs() < 1e-2
-                && edits.tint.abs() < 1e-2
-            {
-                // Tell `apply_scene_referred_edits_with_tier` to preserve the camera's As-Shot WB.
-                edits.temperature = 0.0;
-            }
-            return edits;
-        }
-    }
-
-    let mut edits = EditSettings::default();
-    if is_raw {
-        edits.temperature = 0.0;
-    }
-    if let Ok(meta) = extract_metadata_fast(path) {
-        if let Some(orient) = meta.orientation {
-            let ex = decode_exif_orientation(orient);
-            edits.rotation = ex.rotation;
-            edits.flip_horizontal = ex.flip_horizontal;
-            edits.flip_vertical = ex.flip_vertical;
-        }
-    }
-    edits
+    firstproof_core::sidecar_io::resolve_edits_for_io(path, active_override, None)
 }
 
 /// Computes a collision-free output path under `dest_dir` with extension `ext`.

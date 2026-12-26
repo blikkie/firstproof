@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use firstproof_engine::color::{Color3, LINEAR_SRGB_TO_REC2020};
+use firstproof_engine::lensfun::LensCorrectionCoefficients;
 use firstproof_engine::{
     decode_exif_orientation, f32_to_f16, generate_xmp_sidecar, is_raw_file_path,
     parse_xmp_sidecar, srgb_gamma_to_linear, EditSettings, XmpData,
@@ -170,6 +171,162 @@ pub fn read_xmp_byte_size(path: &Path) -> Option<u64> {
 pub fn has_adjacent_xmp_sidecar(path: &Path) -> bool {
     let sidecar = PathBuf::from(format!("{}.xmp", path.to_string_lossy()));
     sidecar.exists() || path.with_extension("xmp").exists()
+}
+
+/// User-configured default develop settings applied to unmodified photos across platforms.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DevelopDefaults {
+    pub default_auto_distortion: bool,
+    pub default_auto_tca: bool,
+    pub default_auto_vignetting: bool,
+    pub default_look_lut_name: Option<String>,
+    pub default_look_lut_intensity: f32,
+}
+
+impl Default for DevelopDefaults {
+    fn default() -> Self {
+        Self {
+            default_auto_distortion: false,
+            default_auto_tca: true,
+            default_auto_vignetting: false,
+            default_look_lut_name: None,
+            default_look_lut_intensity: 1.0,
+        }
+    }
+}
+
+pub fn apply_develop_defaults(edits: &mut EditSettings, defaults: &DevelopDefaults) {
+    edits.lens_correction_enabled = defaults.default_auto_distortion;
+    edits.tca_correction_enabled = defaults.default_auto_tca;
+    edits.vignetting_correction_enabled = defaults.default_auto_vignetting;
+    if let Some(ref lut_name) = defaults.default_look_lut_name {
+        edits.lut_name = Some(lut_name.clone());
+        edits.lut_intensity = defaults.default_look_lut_intensity;
+    }
+}
+
+fn edits_differ_from_baseline(
+    edits: &EditSettings,
+    as_shot_temp: f32,
+    as_shot_tint: f32,
+    exif_rotation: i32,
+) -> bool {
+    if edits.rotation != exif_rotation {
+        return true;
+    }
+    let mut normalized = edits.clone();
+    normalized.rotation = 0;
+    let mut baseline = EditSettings::default();
+    baseline.temperature = as_shot_temp;
+    baseline.tint = as_shot_tint;
+    normalized != baseline
+}
+
+/// Canonical edit resolution shared by viewport staging, XMP sync, print, and batch export.
+pub fn resolve_initial_edits(
+    xmp_edits: Option<EditSettings>,
+    as_shot_temp: f32,
+    as_shot_tint: f32,
+    exif_rotation: i32,
+    exif_flip_h: bool,
+    exif_flip_v: bool,
+    defaults: &DevelopDefaults,
+) -> EditSettings {
+    if let Some(mut edits) = xmp_edits {
+        if !edits_differ_from_baseline(&edits, as_shot_temp, as_shot_tint, exif_rotation) {
+            edits.temperature = as_shot_temp;
+            edits.tint = as_shot_tint;
+            edits.flip_horizontal = exif_flip_h;
+            edits.flip_vertical = exif_flip_v;
+            apply_develop_defaults(&mut edits, defaults);
+        }
+        return edits;
+    }
+    let mut edits = EditSettings::default();
+    edits.rotation = exif_rotation;
+    edits.flip_horizontal = exif_flip_h;
+    edits.flip_vertical = exif_flip_v;
+    edits.temperature = as_shot_temp;
+    edits.tint = as_shot_tint;
+    apply_develop_defaults(&mut edits, defaults);
+    edits
+}
+
+/// Gates Lensfun capability flags against a photo's resolved develop toggle settings.
+pub fn gate_lens_flags(
+    has_distortion: bool,
+    has_tca: bool,
+    has_vignetting: bool,
+    edits: &EditSettings,
+) -> Option<(bool, bool, bool)> {
+    let dist_on = edits.lens_correction_enabled && has_distortion;
+    let tca_on = edits.tca_correction_enabled && has_tca;
+    let vig_on = edits.vignetting_correction_enabled && has_vignetting;
+    if dist_on || tca_on || vig_on {
+        Some((dist_on, tca_on, vig_on))
+    } else {
+        None
+    }
+}
+
+pub fn gate_lens_coefficients(
+    coeffs: Option<LensCorrectionCoefficients>,
+    edits: &EditSettings,
+) -> Option<LensCorrectionCoefficients> {
+    let mut c = coeffs?;
+    let (dist_on, tca_on, vig_on) =
+        gate_lens_flags(c.has_distortion, c.has_tca, c.has_vignetting, edits)?;
+    c.has_distortion = dist_on;
+    c.has_tca = tca_on;
+    c.has_vignetting = vig_on;
+    Some(c)
+}
+
+/// Resolves `EditSettings` for archival export or printing without double-decoding RAW negatives.
+pub fn resolve_edits_for_io(
+    path: &Path,
+    active_override: Option<&(String, EditSettings)>,
+    defaults: Option<&DevelopDefaults>,
+) -> EditSettings {
+    let path_str = path.to_string_lossy();
+    if let Some((active_path, edits)) = active_override {
+        if active_path == path_str.as_ref() {
+            return edits.clone();
+        }
+    }
+
+    let is_raw = is_raw_file_path(&path_str);
+    if has_adjacent_xmp_sidecar(path) {
+        if let Ok(xmp) = read_xmp_file(path) {
+            let mut edits = xmp.edits;
+            if is_raw
+                && xmp.as_shot_temperature.is_none()
+                && (edits.temperature - 5500.0).abs() < 1e-2
+                && edits.tint.abs() < 1e-2
+            {
+                // Tell `apply_scene_referred_edits_with_tier` to preserve the camera's As-Shot WB.
+                edits.temperature = 0.0;
+            }
+            return edits;
+        }
+    }
+
+    let mut edits = EditSettings::default();
+    if is_raw {
+        edits.temperature = 0.0;
+    }
+    if let Ok(meta) = raw::extract_metadata_fast(path) {
+        if let Some(orient) = meta.orientation {
+            let ex = decode_exif_orientation(orient);
+            edits.rotation = ex.rotation;
+            edits.flip_horizontal = ex.flip_horizontal;
+            edits.flip_vertical = ex.flip_vertical;
+        }
+    }
+    if let Some(defs) = defaults {
+        apply_develop_defaults(&mut edits, defs);
+    }
+    edits
 }
 
 fn read_existing_sidecar_strict(path: &Path) -> Result<XmpData, String> {
@@ -449,5 +606,61 @@ mod tests {
         assert_eq!(fs::read(&xmp_path).unwrap(), corrupt);
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resolve_initial_edits_and_lens_gating_rules() {
+        let defs = DevelopDefaults {
+            default_auto_distortion: false,
+            default_auto_tca: true,
+            default_auto_vignetting: false,
+            default_look_lut_name: Some("Kodak 2383".to_string()),
+            default_look_lut_intensity: 0.65,
+        };
+
+        // Missing XMP applies EXIF rotation/flips, As-Shot WB, and defaults.
+        let fresh = resolve_initial_edits(None, 4900.0, -6.0, 90, true, false, &defs);
+        assert_eq!(fresh.temperature, 4900.0);
+        assert_eq!(fresh.tint, -6.0);
+        assert_eq!(fresh.rotation, 90);
+        assert!(fresh.flip_horizontal);
+        assert!(!fresh.flip_vertical);
+        assert!(!fresh.lens_correction_enabled);
+        assert!(fresh.tca_correction_enabled);
+        assert!(!fresh.vignetting_correction_enabled);
+        assert_eq!(fresh.lut_name.as_deref(), Some("Kodak 2383"));
+        assert_eq!(fresh.lut_intensity, 0.65);
+
+        // Modified XMP is preserved as-is without overwriting with defaults.
+        let mut custom = EditSettings::default();
+        custom.exposure = 1.25;
+        custom.lens_correction_enabled = true;
+        custom.tca_correction_enabled = false;
+        let kept = resolve_initial_edits(Some(custom), 4900.0, -6.0, 0, false, false, &defs);
+        assert_eq!(kept.exposure, 1.25);
+        assert!(kept.lens_correction_enabled);
+        assert!(!kept.tca_correction_enabled);
+        assert_eq!(kept.lut_name, None);
+
+        // Unmodified XMP picks up As-Shot WB, flips, and defaults.
+        let mut neutral = EditSettings::default();
+        neutral.temperature = 4900.0;
+        neutral.tint = -6.0;
+        neutral.rotation = 90;
+        let filled = resolve_initial_edits(Some(neutral), 4900.0, -6.0, 90, false, true, &defs);
+        assert!(filled.flip_vertical);
+        assert!(filled.tca_correction_enabled);
+        assert_eq!(filled.lut_name.as_deref(), Some("Kodak 2383"));
+
+        // Lens gating masks flags and returns None when all effective flags are off.
+        assert_eq!(
+            gate_lens_flags(true, true, true, &kept),
+            Some((true, false, false))
+        );
+        let mut all_off = EditSettings::default();
+        all_off.lens_correction_enabled = false;
+        all_off.tca_correction_enabled = false;
+        all_off.vignetting_correction_enabled = false;
+        assert_eq!(gate_lens_flags(true, true, true, &all_off), None);
     }
 }
