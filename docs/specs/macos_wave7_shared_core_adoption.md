@@ -1,6 +1,6 @@
 # Tech Spec: Wave 7 — Incremental macOS Adoption of Shared Core & Linux UX Backports
 
-- **Status**: Approved — Slice 7A In Progress
+- **Status**: Complete (Slices 7A–7F)
 - **Tracking**: GitHub Issue [`#5`](https://github.com/blikkie/firstproof/issues/5) (Parent: Epic 18 [`#1`](https://github.com/blikkie/firstproof/issues/1))
 - **Related ADRs**: [ADR-0002](../adr/0002-linear-rec2020-working-gamut-and-terminal-rgb-encoding.md), [ADR-0003](../adr/0003-canonical-wgsl-naga-transpilation.md), [ADR-0005](../adr/0005-xmp-sidecars-archival-truth-sqlite-ephemeral-index.md), [ADR-0008](../adr/0008-modular-catalog-and-observable-domain-stores.md), [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md)
 - **Related Spec**: [`docs/specs/native_linux_and_cross_desktop_architecture.md`](native_linux_and_cross_desktop_architecture.md)

@@ -4201,130 +4201,6 @@ public func FfiConverterTypeRawPreviewRecord_lower(_ value: RawPreviewRecord) ->
 }
 
 
-public struct TakeoutMatchRecord: Equatable, Hashable {
-    public var imagePath: String
-    public var jsonPath: String
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(imagePath: String, jsonPath: String) {
-        self.imagePath = imagePath
-        self.jsonPath = jsonPath
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension TakeoutMatchRecord: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeTakeoutMatchRecord: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TakeoutMatchRecord {
-        return
-            try TakeoutMatchRecord(
-                imagePath: FfiConverterString.read(from: &buf), 
-                jsonPath: FfiConverterString.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: TakeoutMatchRecord, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.imagePath, into: &buf)
-        FfiConverterString.write(value.jsonPath, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeTakeoutMatchRecord_lift(_ buf: RustBuffer) throws -> TakeoutMatchRecord {
-    return try FfiConverterTypeTakeoutMatchRecord.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeTakeoutMatchRecord_lower(_ value: TakeoutMatchRecord) -> RustBuffer {
-    return FfiConverterTypeTakeoutMatchRecord.lower(value)
-}
-
-
-public struct TakeoutMetadataRecord: Equatable, Hashable {
-    public var title: String
-    public var description: String?
-    public var latitude: Double?
-    public var longitude: Double?
-    public var altitude: Double?
-    public var takenTime: Int64?
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(title: String, description: String?, latitude: Double?, longitude: Double?, altitude: Double?, takenTime: Int64?) {
-        self.title = title
-        self.description = description
-        self.latitude = latitude
-        self.longitude = longitude
-        self.altitude = altitude
-        self.takenTime = takenTime
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension TakeoutMetadataRecord: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeTakeoutMetadataRecord: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TakeoutMetadataRecord {
-        return
-            try TakeoutMetadataRecord(
-                title: FfiConverterString.read(from: &buf), 
-                description: FfiConverterOptionString.read(from: &buf), 
-                latitude: FfiConverterOptionDouble.read(from: &buf), 
-                longitude: FfiConverterOptionDouble.read(from: &buf), 
-                altitude: FfiConverterOptionDouble.read(from: &buf), 
-                takenTime: FfiConverterOptionInt64.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: TakeoutMetadataRecord, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.title, into: &buf)
-        FfiConverterOptionString.write(value.description, into: &buf)
-        FfiConverterOptionDouble.write(value.latitude, into: &buf)
-        FfiConverterOptionDouble.write(value.longitude, into: &buf)
-        FfiConverterOptionDouble.write(value.altitude, into: &buf)
-        FfiConverterOptionInt64.write(value.takenTime, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeTakeoutMetadataRecord_lift(_ buf: RustBuffer) throws -> TakeoutMetadataRecord {
-    return try FfiConverterTypeTakeoutMetadataRecord.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeTakeoutMetadataRecord_lower(_ value: TakeoutMetadataRecord) -> RustBuffer {
-    return FfiConverterTypeTakeoutMetadataRecord.lower(value)
-}
-
-
 public struct TransferredPhotoRecord: Equatable, Hashable {
     public var sourcePath: String
     public var destPath: String
@@ -5836,30 +5712,6 @@ fileprivate struct FfiConverterOptionTypeRawPreviewRecord: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterOptionTypeTakeoutMetadataRecord: FfiConverterRustBuffer {
-    typealias SwiftType = TakeoutMetadataRecord?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypeTakeoutMetadataRecord.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterTypeTakeoutMetadataRecord.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterOptionTypeWhiteBalancePresetValuesRecord: FfiConverterRustBuffer {
     typealias SwiftType = WhiteBalancePresetValuesRecord?
 
@@ -5900,30 +5752,6 @@ fileprivate struct FfiConverterOptionTypeXmpDataRecord: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeXmpDataRecord.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterOptionTypeAdjustmentDescriptor: FfiConverterRustBuffer {
-    typealias SwiftType = AdjustmentDescriptor?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypeAdjustmentDescriptor.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterTypeAdjustmentDescriptor.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -6546,31 +6374,6 @@ fileprivate struct FfiConverterSequenceTypePlannedTrashTarget: FfiConverterRustB
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterSequenceTypeTakeoutMatchRecord: FfiConverterRustBuffer {
-    typealias SwiftType = [TakeoutMatchRecord]
-
-    public static func write(_ value: [TakeoutMatchRecord], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeTakeoutMatchRecord.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [TakeoutMatchRecord] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [TakeoutMatchRecord]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeTakeoutMatchRecord.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterSequenceTypeTransferredPhotoRecord: FfiConverterRustBuffer {
     typealias SwiftType = [TransferredPhotoRecord]
 
@@ -6638,31 +6441,6 @@ fileprivate struct FfiConverterSequenceTypeVerifiedDuplicateTarget: FfiConverter
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeVerifiedDuplicateTarget.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterSequenceTypeAdjustmentDescriptor: FfiConverterRustBuffer {
-    typealias SwiftType = [AdjustmentDescriptor]
-
-    public static func write(_ value: [AdjustmentDescriptor], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeAdjustmentDescriptor.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AdjustmentDescriptor] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [AdjustmentDescriptor]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeAdjustmentDescriptor.read(from: &buf))
         }
         return seq
     }
@@ -6893,18 +6671,6 @@ public func computeCameraCounts(photos: [PhotoRecord], rawOnly: Bool) -> [Camera
     )
 })
 }
-public func filterCatalogPhotos(photos: [PhotoRecord], ratingFilter: Int32?, statusFilter: String?, cameraFilter: String?, rawOnly: Bool) -> [PhotoRecord]  {
-    return try!  FfiConverterSequenceTypePhotoRecord.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_filter_catalog_photos(
-        FfiConverterSequenceTypePhotoRecord.lower(photos),
-        FfiConverterOptionInt32.lower(ratingFilter),
-        FfiConverterOptionString.lower(statusFilter),
-        FfiConverterOptionString.lower(cameraFilter),
-        FfiConverterBool.lower(rawOnly),uniffiCallStatus
-    )
-})
-}
 public func filterDerivativeClones(photos: [PhotoRecord]) -> [PhotoRecord]  {
     return try!  FfiConverterSequenceTypePhotoRecord.lift(try! rustCall() {
         uniffiCallStatus in
@@ -7080,30 +6846,6 @@ public func computeEvHistogramActive(exposure: Float, contrast: Float, highlight
     )
 })
 }
-public func computeEvHistogramFromPath(path: String, exposure: Float, contrast: Float, highlights: Float, shadows: Float, whites: Float, blacks: Float, cropLeft: Float, cropTop: Float, cropRight: Float, cropBottom: Float, lensCorrectionEnabled: Bool, tcaCorrectionEnabled: Bool, vignettingCorrectionEnabled: Bool, vignettingK1: Float, vignettingK2: Float, vignettingK3: Float) -> EvHistogramRecord?  {
-    return try!  FfiConverterOptionTypeEvHistogramRecord.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_compute_ev_histogram_from_path(
-        FfiConverterString.lower(path),
-        FfiConverterFloat.lower(exposure),
-        FfiConverterFloat.lower(contrast),
-        FfiConverterFloat.lower(highlights),
-        FfiConverterFloat.lower(shadows),
-        FfiConverterFloat.lower(whites),
-        FfiConverterFloat.lower(blacks),
-        FfiConverterFloat.lower(cropLeft),
-        FfiConverterFloat.lower(cropTop),
-        FfiConverterFloat.lower(cropRight),
-        FfiConverterFloat.lower(cropBottom),
-        FfiConverterBool.lower(lensCorrectionEnabled),
-        FfiConverterBool.lower(tcaCorrectionEnabled),
-        FfiConverterBool.lower(vignettingCorrectionEnabled),
-        FfiConverterFloat.lower(vignettingK1),
-        FfiConverterFloat.lower(vignettingK2),
-        FfiConverterFloat.lower(vignettingK3),uniffiCallStatus
-    )
-})
-}
 public func convertKelvinToMiredNorm(kelvin: Double) -> Double  {
     return try!  FfiConverterDouble.lift(try! rustCall() {
         uniffiCallStatus in
@@ -7199,21 +6941,6 @@ public func executeDarkroomCommandHeadless(jsonStr: String) -> String  {
         uniffiCallStatus in
     uniffi_firstproof_core_fn_func_execute_darkroom_command_headless(
         FfiConverterString.lower(jsonStr),uniffiCallStatus
-    )
-})
-}
-public func getAdjustmentDescriptor(id: String) -> AdjustmentDescriptor?  {
-    return try!  FfiConverterOptionTypeAdjustmentDescriptor.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_get_adjustment_descriptor(
-        FfiConverterString.lower(id),uniffiCallStatus
-    )
-})
-}
-public func getAllAdjustments() -> [AdjustmentDescriptor]  {
-    return try!  FfiConverterSequenceTypeAdjustmentDescriptor.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_get_all_adjustments(uniffiCallStatus
     )
 })
 }
@@ -7360,35 +7087,11 @@ public func hasUltraHdrGainMap(filePath: String) -> Bool  {
     )
 })
 }
-public func matchTakeoutJson(imagePath: String) -> String?  {
-    return try!  FfiConverterOptionString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_match_takeout_json(
-        FfiConverterString.lower(imagePath),uniffiCallStatus
-    )
-})
-}
-public func parseTakeoutJson(jsonPath: String) -> TakeoutMetadataRecord?  {
-    return try!  FfiConverterOptionTypeTakeoutMetadataRecord.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_parse_takeout_json(
-        FfiConverterString.lower(jsonPath),uniffiCallStatus
-    )
-})
-}
 public func readXmp(path: String) -> XmpDataRecord?  {
     return try!  FfiConverterOptionTypeXmpDataRecord.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_firstproof_core_fn_func_read_xmp(
         FfiConverterString.lower(path),uniffiCallStatus
-    )
-})
-}
-public func scanDirectoryForTakeout(dirPath: String) -> [TakeoutMatchRecord]  {
-    return try!  FfiConverterSequenceTypeTakeoutMatchRecord.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_scan_directory_for_takeout(
-        FfiConverterString.lower(dirPath),uniffiCallStatus
     )
 })
 }
@@ -7398,13 +7101,6 @@ public func writeXmp(path: String, record: XmpDataRecord) -> Bool  {
     uniffi_firstproof_core_fn_func_write_xmp(
         FfiConverterString.lower(path),
         FfiConverterTypeXmpDataRecord_lower(record),uniffiCallStatus
-    )
-})
-}
-public func checkConnection() -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_check_connection(uniffiCallStatus
     )
 })
 }
@@ -7478,14 +7174,6 @@ public func importGlobalLut(sourcePath: String)throws  -> LutRecord  {
         uniffiCallStatus in
     uniffi_firstproof_core_fn_func_import_global_lut(
         FfiConverterString.lower(sourcePath),uniffiCallStatus
-    )
-})
-}
-public func loadCubeLut(path: String) -> CubeLutRecord?  {
-    return try!  FfiConverterOptionTypeCubeLutRecord.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_load_cube_lut(
-        FfiConverterString.lower(path),uniffiCallStatus
     )
 })
 }
@@ -7656,9 +7344,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_compute_camera_counts() != 1472) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_func_filter_catalog_photos() != 37139) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_firstproof_core_checksum_func_filter_derivative_clones() != 36484) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -7707,9 +7392,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_compute_ev_histogram_active() != 61424) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_func_compute_ev_histogram_from_path() != 51050) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_firstproof_core_checksum_func_convert_kelvin_to_mired_norm() != 19458) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -7738,12 +7420,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_execute_darkroom_command_headless() != 25349) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_get_adjustment_descriptor() != 62719) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_get_all_adjustments() != 4646) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_get_all_slider_specs() != 49262) {
@@ -7794,22 +7470,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_has_ultra_hdr_gain_map() != 18488) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_func_match_takeout_json() != 27833) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_parse_takeout_json() != 47673) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_firstproof_core_checksum_func_read_xmp() != 44701) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_func_scan_directory_for_takeout() != 45989) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_firstproof_core_checksum_func_write_xmp() != 37428) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_check_connection() != 28965) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_delete_global_lut() != 53180) {
@@ -7837,9 +7501,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_import_global_lut() != 27778) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_load_cube_lut() != 61995) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_rename_global_lut() != 60364) {

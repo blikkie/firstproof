@@ -315,44 +315,6 @@ pub fn compute_camera_counts(photos: Vec<PhotoRecord>, raw_only: bool) -> Vec<Ca
 }
 
 #[uniffi::export]
-pub fn filter_catalog_photos(
-    photos: Vec<PhotoRecord>,
-    rating_filter: Option<i32>,
-    status_filter: Option<String>,
-    camera_filter: Option<String>,
-    raw_only: bool,
-) -> Vec<PhotoRecord> {
-    photos
-        .into_iter()
-        .filter(|photo| {
-            if raw_only && !firstproof_engine::is_raw_file_path(&photo.file_path) {
-                return false;
-            }
-            if let Some(rating) = rating_filter {
-                if photo.rating != Some(rating) {
-                    return false;
-                }
-            }
-            if let Some(ref status) = status_filter {
-                if &photo.status != status {
-                    return false;
-                }
-            }
-            if let Some(ref camera) = camera_filter {
-                let formatted = firstproof_engine::format_camera_display_name(
-                    photo.camera_make.as_deref(),
-                    photo.camera_model.as_deref(),
-                );
-                if formatted.as_deref() != Some(camera.as_str()) {
-                    return false;
-                }
-            }
-            true
-        })
-        .collect()
-}
-
-#[uniffi::export]
 pub fn sort_catalog_photos(
     photos: Vec<PhotoRecord>,
     sort_order: CatalogSortOrder,

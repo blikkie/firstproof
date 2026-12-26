@@ -75,16 +75,6 @@ pub fn decode_exif_orientation(orientation: u32) -> ExifOrientationRecord {
 }
 
 #[uniffi::export]
-pub fn get_all_adjustments() -> Vec<AdjustmentDescriptor> {
-    all_adjustments()
-}
-
-#[uniffi::export]
-pub fn get_adjustment_descriptor(id: String) -> Option<AdjustmentDescriptor> {
-    get_adjustment(&id)
-}
-
-#[uniffi::export]
 pub fn get_all_slider_specs() -> Vec<SliderSpec> {
     all_slider_specs()
 }
@@ -366,38 +356,6 @@ pub fn compute_ev_histogram(
         lens_correction_enabled, tca_correction_enabled,
         vignetting_correction_enabled, vignetting_k1, vignetting_k2, vignetting_k3,
     )
-}
-
-#[uniffi::export]
-pub fn compute_ev_histogram_from_path(
-    path: String,
-    exposure: f32,
-    contrast: f32,
-    highlights: f32,
-    shadows: f32,
-    whites: f32,
-    blacks: f32,
-    crop_left: f32,
-    crop_top: f32,
-    crop_right: f32,
-    crop_bottom: f32,
-    lens_correction_enabled: bool,
-    tca_correction_enabled: bool,
-    vignetting_correction_enabled: bool,
-    vignetting_k1: f32,
-    vignetting_k2: f32,
-    vignetting_k3: f32,
-) -> Option<EvHistogramRecord> {
-    if let Ok((width, height, data)) = export::decode_raw_preview_binned_buffer(&path) {
-        firstproof_engine::histogram::compute_ev_histogram_from_f16_buffer(
-            width, height, &data, exposure, contrast, highlights, shadows, whites, blacks,
-            crop_left, crop_top, crop_right, crop_bottom,
-            lens_correction_enabled, tca_correction_enabled,
-            vignetting_correction_enabled, vignetting_k1, vignetting_k2, vignetting_k3,
-        )
-    } else {
-        None
-    }
 }
 
 #[uniffi::export]

@@ -611,8 +611,7 @@ public final class AppViewModel {
         }
     }
     
-    // MARK: - Takeout & Metadata
-    public var takeoutMatches: [TakeoutMatchRecord] = []
+    // MARK: - Lens Coefficients
     public var lensCoefficients: LensCorrectionCoefficientsRecord? = nil
     
     // MARK: - As-Shot Baselines

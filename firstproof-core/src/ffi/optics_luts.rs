@@ -85,11 +85,6 @@ impl FirstProofLensfun {
 }
 
 #[uniffi::export]
-pub fn check_connection() -> String {
-    "First Proof Rust Core Connected!".to_string()
-}
-
-#[uniffi::export]
 pub fn get_builtin_cube_lut_titles() -> Vec<String> {
     Vec::new()
 }
@@ -135,12 +130,6 @@ pub fn resolve_cube_lut(name_or_path: String) -> Option<CubeLutRecord> {
         }
     })
 }
-
-#[uniffi::export]
-pub fn load_cube_lut(path: String) -> Option<CubeLutRecord> {
-    resolve_cube_lut(path)
-}
-
 
 // MARK: - ColorSync Soft Proofing UniFFI Exports
 

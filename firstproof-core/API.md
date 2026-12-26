@@ -53,4 +53,4 @@
   - `.resolve_coefficients(camera_make, camera_model, lens_model, focal_length, aperture) -> LensCorrectionCoefficientsRecord`
 - `get_builtin_cube_lut_titles() -> Vec<String>`
 - `get_builtin_cube_lut(title, size) -> Option<CubeLutRecord>`
-- `load_cube_lut(path) -> Option<CubeLutRecord>`
+- `resolve_cube_lut(name_or_path) -> Option<CubeLutRecord>`

@@ -47,7 +47,6 @@ import uniffi.firstproof_app_core.LibraryScope
 import uniffi.firstproof_app_core.SidebarCounts
 import uniffi.firstproof_app_core.UndoEntry
 import uniffi.firstproof_app_core.ViewportCameraState
-import uniffi.firstproof_engine.AdjustmentDescriptor
 import uniffi.firstproof_engine.AdjustmentId
 import uniffi.firstproof_engine.AlbumRecord
 import uniffi.firstproof_engine.AllCurvesLutRecord
@@ -63,7 +62,6 @@ import uniffi.firstproof_engine.EvHistogramRecord
 import uniffi.firstproof_engine.ExifOrientationRecord
 import uniffi.firstproof_engine.ExportColorSpace
 import uniffi.firstproof_engine.ExportRenderingIntent
-import uniffi.firstproof_engine.FfiConverterTypeAdjustmentDescriptor
 import uniffi.firstproof_engine.FfiConverterTypeAdjustmentId
 import uniffi.firstproof_engine.FfiConverterTypeAlbumRecord
 import uniffi.firstproof_engine.FfiConverterTypeAllCurvesLutRecord
@@ -107,7 +105,6 @@ import uniffi.firstproof_app_core.RustBuffer as RustBufferLibraryScope
 import uniffi.firstproof_app_core.RustBuffer as RustBufferSidebarCounts
 import uniffi.firstproof_app_core.RustBuffer as RustBufferUndoEntry
 import uniffi.firstproof_app_core.RustBuffer as RustBufferViewportCameraState
-import uniffi.firstproof_engine.RustBuffer as RustBufferAdjustmentDescriptor
 import uniffi.firstproof_engine.RustBuffer as RustBufferAdjustmentId
 import uniffi.firstproof_engine.RustBuffer as RustBufferAlbumRecord
 import uniffi.firstproof_engine.RustBuffer as RustBufferAllCurvesLutRecord
@@ -859,8 +856,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_func_compute_camera_counts(
     ): Int
-    external fun uniffi_firstproof_core_checksum_func_filter_catalog_photos(
-    ): Int
     external fun uniffi_firstproof_core_checksum_func_filter_derivative_clones(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_find_duplicate_clusters(
@@ -893,8 +888,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_func_compute_ev_histogram_active(
     ): Int
-    external fun uniffi_firstproof_core_checksum_func_compute_ev_histogram_from_path(
-    ): Int
     external fun uniffi_firstproof_core_checksum_func_convert_kelvin_to_mired_norm(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_convert_mired_norm_to_kelvin(
@@ -914,10 +907,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_firstproof_core_checksum_func_edits_has_modifications(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_execute_darkroom_command_headless(
-    ): Int
-    external fun uniffi_firstproof_core_checksum_func_get_adjustment_descriptor(
-    ): Int
-    external fun uniffi_firstproof_core_checksum_func_get_all_adjustments(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_get_all_slider_specs(
     ): Int
@@ -951,17 +940,9 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_func_has_ultra_hdr_gain_map(
     ): Int
-    external fun uniffi_firstproof_core_checksum_func_match_takeout_json(
-    ): Int
-    external fun uniffi_firstproof_core_checksum_func_parse_takeout_json(
-    ): Int
     external fun uniffi_firstproof_core_checksum_func_read_xmp(
     ): Int
-    external fun uniffi_firstproof_core_checksum_func_scan_directory_for_takeout(
-    ): Int
     external fun uniffi_firstproof_core_checksum_func_write_xmp(
-    ): Int
-    external fun uniffi_firstproof_core_checksum_func_check_connection(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_delete_global_lut(
     ): Int
@@ -980,8 +961,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_firstproof_core_checksum_func_import_color_sync_profile(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_import_global_lut(
-    ): Int
-    external fun uniffi_firstproof_core_checksum_func_load_cube_lut(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_rename_global_lut(
     ): Int
@@ -1474,8 +1453,6 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_compute_camera_counts(`photos`: RustBuffer.ByValue,`rawOnly`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_filter_catalog_photos(`photos`: RustBuffer.ByValue,`ratingFilter`: RustBuffer.ByValue,`statusFilter`: RustBuffer.ByValue,`cameraFilter`: RustBuffer.ByValue,`rawOnly`: Byte,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_filter_derivative_clones(`photos`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_find_duplicate_clusters(`photos`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1508,8 +1485,6 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_compute_ev_histogram_active(`exposure`: Float,`contrast`: Float,`highlights`: Float,`shadows`: Float,`whites`: Float,`blacks`: Float,`cropLeft`: Float,`cropTop`: Float,`cropRight`: Float,`cropBottom`: Float,`lensCorrectionEnabled`: Byte,`tcaCorrectionEnabled`: Byte,`vignettingCorrectionEnabled`: Byte,`vignettingK1`: Float,`vignettingK2`: Float,`vignettingK3`: Float,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_compute_ev_histogram_from_path(`path`: RustBuffer.ByValue,`exposure`: Float,`contrast`: Float,`highlights`: Float,`shadows`: Float,`whites`: Float,`blacks`: Float,`cropLeft`: Float,`cropTop`: Float,`cropRight`: Float,`cropBottom`: Float,`lensCorrectionEnabled`: Byte,`tcaCorrectionEnabled`: Byte,`vignettingCorrectionEnabled`: Byte,`vignettingK1`: Float,`vignettingK2`: Float,`vignettingK3`: Float,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_convert_kelvin_to_mired_norm(`kelvin`: Double,uniffi_out_err: UniffiRustCallStatus, 
     ): Double
     external fun uniffi_firstproof_core_fn_func_convert_mired_norm_to_kelvin(`norm`: Double,uniffi_out_err: UniffiRustCallStatus, 
@@ -1529,10 +1504,6 @@ internal object UniffiLib {
     external fun uniffi_firstproof_core_fn_func_edits_has_modifications(`edits`: RustBufferEditSettings.ByValue,`asShotTemp`: RustBuffer.ByValue,`asShotTint`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     external fun uniffi_firstproof_core_fn_func_execute_darkroom_command_headless(`jsonStr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_get_adjustment_descriptor(`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_get_all_adjustments(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_get_all_slider_specs(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1566,18 +1537,10 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_has_ultra_hdr_gain_map(`filePath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_func_match_takeout_json(`imagePath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_parse_takeout_json(`jsonPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_read_xmp(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_scan_directory_for_takeout(`dirPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_write_xmp(`path`: RustBuffer.ByValue,`record`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_func_check_connection(uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_delete_global_lut(`idOrPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     external fun uniffi_firstproof_core_fn_func_discover_color_sync_profiles(uniffi_out_err: UniffiRustCallStatus, 
@@ -1595,8 +1558,6 @@ internal object UniffiLib {
     external fun uniffi_firstproof_core_fn_func_import_color_sync_profile(`sourcePath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_import_global_lut(`sourcePath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_load_cube_lut(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_rename_global_lut(`idOrPath`: RustBuffer.ByValue,`newTitle`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1767,9 +1728,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_firstproof_core_checksum_func_compute_camera_counts() and 0xFFFF) != 1472) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_filter_catalog_photos() and 0xFFFF) != 37139) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_firstproof_core_checksum_func_filter_derivative_clones() and 0xFFFF) != 36484) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1818,9 +1776,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_firstproof_core_checksum_func_compute_ev_histogram_active() and 0xFFFF) != 61424) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_compute_ev_histogram_from_path() and 0xFFFF) != 51050) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_firstproof_core_checksum_func_convert_kelvin_to_mired_norm() and 0xFFFF) != 19458) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1849,12 +1804,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_execute_darkroom_command_headless() and 0xFFFF) != 25349) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_firstproof_core_checksum_func_get_adjustment_descriptor() and 0xFFFF) != 62719) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_firstproof_core_checksum_func_get_all_adjustments() and 0xFFFF) != 4646) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_get_all_slider_specs() and 0xFFFF) != 49262) {
@@ -1905,22 +1854,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_firstproof_core_checksum_func_has_ultra_hdr_gain_map() and 0xFFFF) != 18488) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_match_takeout_json() and 0xFFFF) != 27833) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_firstproof_core_checksum_func_parse_takeout_json() and 0xFFFF) != 47673) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_firstproof_core_checksum_func_read_xmp() and 0xFFFF) != 44701) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_scan_directory_for_takeout() and 0xFFFF) != 45989) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_firstproof_core_checksum_func_write_xmp() and 0xFFFF) != 37428) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_firstproof_core_checksum_func_check_connection() and 0xFFFF) != 28965) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_delete_global_lut() and 0xFFFF) != 53180) {
@@ -1948,9 +1885,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_import_global_lut() and 0xFFFF) != 27778) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_firstproof_core_checksum_func_load_cube_lut() and 0xFFFF) != 61995) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_rename_global_lut() and 0xFFFF) != 60364) {
@@ -7046,102 +6980,6 @@ public object FfiConverterTypeRawPreviewRecord: FfiConverterRustBuffer<RawPrevie
 
 
 
-data class TakeoutMatchRecord (
-    var `imagePath`: kotlin.String
-    , 
-    var `jsonPath`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeTakeoutMatchRecord: FfiConverterRustBuffer<TakeoutMatchRecord> {
-    override fun read(buf: ByteBuffer): TakeoutMatchRecord {
-        return TakeoutMatchRecord(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: TakeoutMatchRecord) = (
-            FfiConverterString.allocationSize(value.`imagePath`) +
-            FfiConverterString.allocationSize(value.`jsonPath`)
-    )
-
-    override fun write(value: TakeoutMatchRecord, buf: ByteBuffer) {
-            FfiConverterString.write(value.`imagePath`, buf)
-            FfiConverterString.write(value.`jsonPath`, buf)
-    }
-}
-
-
-
-data class TakeoutMetadataRecord (
-    var `title`: kotlin.String
-    , 
-    var `description`: kotlin.String?
-    , 
-    var `latitude`: kotlin.Double?
-    , 
-    var `longitude`: kotlin.Double?
-    , 
-    var `altitude`: kotlin.Double?
-    , 
-    var `takenTime`: kotlin.Long?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeTakeoutMetadataRecord: FfiConverterRustBuffer<TakeoutMetadataRecord> {
-    override fun read(buf: ByteBuffer): TakeoutMetadataRecord {
-        return TakeoutMetadataRecord(
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalDouble.read(buf),
-            FfiConverterOptionalDouble.read(buf),
-            FfiConverterOptionalDouble.read(buf),
-            FfiConverterOptionalLong.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: TakeoutMetadataRecord) = (
-            FfiConverterString.allocationSize(value.`title`) +
-            FfiConverterOptionalString.allocationSize(value.`description`) +
-            FfiConverterOptionalDouble.allocationSize(value.`latitude`) +
-            FfiConverterOptionalDouble.allocationSize(value.`longitude`) +
-            FfiConverterOptionalDouble.allocationSize(value.`altitude`) +
-            FfiConverterOptionalLong.allocationSize(value.`takenTime`)
-    )
-
-    override fun write(value: TakeoutMetadataRecord, buf: ByteBuffer) {
-            FfiConverterString.write(value.`title`, buf)
-            FfiConverterOptionalString.write(value.`description`, buf)
-            FfiConverterOptionalDouble.write(value.`latitude`, buf)
-            FfiConverterOptionalDouble.write(value.`longitude`, buf)
-            FfiConverterOptionalDouble.write(value.`altitude`, buf)
-            FfiConverterOptionalLong.write(value.`takenTime`, buf)
-    }
-}
-
-
-
 data class TransferredPhotoRecord (
     var `sourcePath`: kotlin.String
     , 
@@ -8489,38 +8327,6 @@ public object FfiConverterOptionalTypeRawPreviewRecord: FfiConverterRustBuffer<R
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeTakeoutMetadataRecord: FfiConverterRustBuffer<TakeoutMetadataRecord?> {
-    override fun read(buf: ByteBuffer): TakeoutMetadataRecord? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeTakeoutMetadataRecord.read(buf)
-    }
-
-    override fun allocationSize(value: TakeoutMetadataRecord?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeTakeoutMetadataRecord.allocationSize(value)
-        }
-    }
-
-    override fun write(value: TakeoutMetadataRecord?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeTakeoutMetadataRecord.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeWhiteBalancePresetValuesRecord: FfiConverterRustBuffer<WhiteBalancePresetValuesRecord?> {
     override fun read(buf: ByteBuffer): WhiteBalancePresetValuesRecord? {
         if (buf.get().toInt() == 0) {
@@ -8575,38 +8381,6 @@ public object FfiConverterOptionalTypeXmpDataRecord: FfiConverterRustBuffer<XmpD
         } else {
             buf.put(1)
             FfiConverterTypeXmpDataRecord.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeAdjustmentDescriptor: FfiConverterRustBuffer<AdjustmentDescriptor?> {
-    override fun read(buf: ByteBuffer): AdjustmentDescriptor? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeAdjustmentDescriptor.read(buf)
-    }
-
-    override fun allocationSize(value: AdjustmentDescriptor?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeAdjustmentDescriptor.allocationSize(value)
-        }
-    }
-
-    override fun write(value: AdjustmentDescriptor?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeAdjustmentDescriptor.write(value, buf)
         }
     }
 }
@@ -9361,34 +9135,6 @@ public object FfiConverterSequenceTypePlannedTrashTarget: FfiConverterRustBuffer
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeTakeoutMatchRecord: FfiConverterRustBuffer<List<TakeoutMatchRecord>> {
-    override fun read(buf: ByteBuffer): List<TakeoutMatchRecord> {
-        val len = buf.getInt()
-        return List<TakeoutMatchRecord>(len) {
-            FfiConverterTypeTakeoutMatchRecord.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<TakeoutMatchRecord>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeTakeoutMatchRecord.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<TakeoutMatchRecord>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeTakeoutMatchRecord.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeTransferredPhotoRecord: FfiConverterRustBuffer<List<TransferredPhotoRecord>> {
     override fun read(buf: ByteBuffer): List<TransferredPhotoRecord> {
         val len = buf.getInt()
@@ -9463,34 +9209,6 @@ public object FfiConverterSequenceTypeVerifiedDuplicateTarget: FfiConverterRustB
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeVerifiedDuplicateTarget.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeAdjustmentDescriptor: FfiConverterRustBuffer<List<AdjustmentDescriptor>> {
-    override fun read(buf: ByteBuffer): List<AdjustmentDescriptor> {
-        val len = buf.getInt()
-        return List<AdjustmentDescriptor>(len) {
-            FfiConverterTypeAdjustmentDescriptor.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<AdjustmentDescriptor>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeAdjustmentDescriptor.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<AdjustmentDescriptor>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeAdjustmentDescriptor.write(it, buf)
         }
     }
 }
@@ -9728,8 +9446,6 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
 
 
 
-
-
         /**
          * Evaluates the 4 channels of ToneCurvesRecord into four 256-sample LUTs (Master, Red, Green, Blue).
          */ fun `evaluateAllCurvesLut`(`curves`: ToneCurvesRecord): AllCurvesLutRecord {
@@ -9824,21 +9540,6 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
     
         
         FfiConverterSequenceTypePhotoRecord.lower(`photos`),
-        FfiConverterBoolean.lower(`rawOnly`),_status)
-}
-    )
-    }
-    
- fun `filterCatalogPhotos`(`photos`: List<PhotoRecord>, `ratingFilter`: kotlin.Int?, `statusFilter`: kotlin.String?, `cameraFilter`: kotlin.String?, `rawOnly`: kotlin.Boolean): List<PhotoRecord> {
-            return FfiConverterSequenceTypePhotoRecord.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_firstproof_core_fn_func_filter_catalog_photos(
-    
-        
-        FfiConverterSequenceTypePhotoRecord.lower(`photos`),
-        FfiConverterOptionalInt.lower(`ratingFilter`),
-        FfiConverterOptionalString.lower(`statusFilter`),
-        FfiConverterOptionalString.lower(`cameraFilter`),
         FfiConverterBoolean.lower(`rawOnly`),_status)
 }
     )
@@ -10067,33 +9768,6 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
     )
     }
     
- fun `computeEvHistogramFromPath`(`path`: kotlin.String, `exposure`: kotlin.Float, `contrast`: kotlin.Float, `highlights`: kotlin.Float, `shadows`: kotlin.Float, `whites`: kotlin.Float, `blacks`: kotlin.Float, `cropLeft`: kotlin.Float, `cropTop`: kotlin.Float, `cropRight`: kotlin.Float, `cropBottom`: kotlin.Float, `lensCorrectionEnabled`: kotlin.Boolean, `tcaCorrectionEnabled`: kotlin.Boolean, `vignettingCorrectionEnabled`: kotlin.Boolean, `vignettingK1`: kotlin.Float, `vignettingK2`: kotlin.Float, `vignettingK3`: kotlin.Float): EvHistogramRecord? {
-            return FfiConverterOptionalTypeEvHistogramRecord.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_firstproof_core_fn_func_compute_ev_histogram_from_path(
-    
-        
-        FfiConverterString.lower(`path`),
-        FfiConverterFloat.lower(`exposure`),
-        FfiConverterFloat.lower(`contrast`),
-        FfiConverterFloat.lower(`highlights`),
-        FfiConverterFloat.lower(`shadows`),
-        FfiConverterFloat.lower(`whites`),
-        FfiConverterFloat.lower(`blacks`),
-        FfiConverterFloat.lower(`cropLeft`),
-        FfiConverterFloat.lower(`cropTop`),
-        FfiConverterFloat.lower(`cropRight`),
-        FfiConverterFloat.lower(`cropBottom`),
-        FfiConverterBoolean.lower(`lensCorrectionEnabled`),
-        FfiConverterBoolean.lower(`tcaCorrectionEnabled`),
-        FfiConverterBoolean.lower(`vignettingCorrectionEnabled`),
-        FfiConverterFloat.lower(`vignettingK1`),
-        FfiConverterFloat.lower(`vignettingK2`),
-        FfiConverterFloat.lower(`vignettingK3`),_status)
-}
-    )
-    }
-    
  fun `convertKelvinToMiredNorm`(`kelvin`: kotlin.Double): kotlin.Double {
             return FfiConverterDouble.lift(
     uniffiRustCall() { _status ->
@@ -10218,27 +9892,6 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
     
         
         FfiConverterString.lower(`jsonStr`),_status)
-}
-    )
-    }
-    
- fun `getAdjustmentDescriptor`(`id`: kotlin.String): AdjustmentDescriptor? {
-            return FfiConverterOptionalTypeAdjustmentDescriptor.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_firstproof_core_fn_func_get_adjustment_descriptor(
-    
-        
-        FfiConverterString.lower(`id`),_status)
-}
-    )
-    }
-    
- fun `getAllAdjustments`(): List<AdjustmentDescriptor> {
-            return FfiConverterSequenceTypeAdjustmentDescriptor.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_firstproof_core_fn_func_get_all_adjustments(
-    
-        _status)
 }
     )
     }
@@ -10434,28 +10087,6 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
     )
     }
     
- fun `matchTakeoutJson`(`imagePath`: kotlin.String): kotlin.String? {
-            return FfiConverterOptionalString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_firstproof_core_fn_func_match_takeout_json(
-    
-        
-        FfiConverterString.lower(`imagePath`),_status)
-}
-    )
-    }
-    
- fun `parseTakeoutJson`(`jsonPath`: kotlin.String): TakeoutMetadataRecord? {
-            return FfiConverterOptionalTypeTakeoutMetadataRecord.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_firstproof_core_fn_func_parse_takeout_json(
-    
-        
-        FfiConverterString.lower(`jsonPath`),_status)
-}
-    )
-    }
-    
  fun `readXmp`(`path`: kotlin.String): XmpDataRecord? {
             return FfiConverterOptionalTypeXmpDataRecord.lift(
     uniffiRustCall() { _status ->
@@ -10463,17 +10094,6 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
     
         
         FfiConverterString.lower(`path`),_status)
-}
-    )
-    }
-    
- fun `scanDirectoryForTakeout`(`dirPath`: kotlin.String): List<TakeoutMatchRecord> {
-            return FfiConverterSequenceTypeTakeoutMatchRecord.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_firstproof_core_fn_func_scan_directory_for_takeout(
-    
-        
-        FfiConverterString.lower(`dirPath`),_status)
 }
     )
     }
@@ -10486,16 +10106,6 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
         
         FfiConverterString.lower(`path`),
         FfiConverterTypeXmpDataRecord.lower(`record`),_status)
-}
-    )
-    }
-    
- fun `checkConnection`(): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_firstproof_core_fn_func_check_connection(
-    
-        _status)
 }
     )
     }
@@ -10600,17 +10210,6 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
     
         
         FfiConverterString.lower(`sourcePath`),_status)
-}
-    )
-    }
-    
- fun `loadCubeLut`(`path`: kotlin.String): CubeLutRecord? {
-            return FfiConverterOptionalTypeCubeLutRecord.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_firstproof_core_fn_func_load_cube_lut(
-    
-        
-        FfiConverterString.lower(`path`),_status)
 }
     )
     }

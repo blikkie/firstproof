@@ -891,11 +891,6 @@ RustBuffer uniffi_firstproof_core_fn_func_suggest_print_pdf_basename(RustBuffer 
 RustBuffer uniffi_firstproof_core_fn_func_compute_camera_counts(RustBuffer photos, int8_t raw_only, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_FILTER_CATALOG_PHOTOS
-#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_FILTER_CATALOG_PHOTOS
-RustBuffer uniffi_firstproof_core_fn_func_filter_catalog_photos(RustBuffer photos, RustBuffer rating_filter, RustBuffer status_filter, RustBuffer camera_filter, int8_t raw_only, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_FILTER_DERIVATIVE_CLONES
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_FILTER_DERIVATIVE_CLONES
 RustBuffer uniffi_firstproof_core_fn_func_filter_derivative_clones(RustBuffer photos, RustCallStatus *_Nonnull out_status
@@ -977,11 +972,6 @@ RustBuffer uniffi_firstproof_core_fn_func_compute_ev_histogram(uint32_t width, u
 RustBuffer uniffi_firstproof_core_fn_func_compute_ev_histogram_active(float exposure, float contrast, float highlights, float shadows, float whites, float blacks, float crop_left, float crop_top, float crop_right, float crop_bottom, int8_t lens_correction_enabled, int8_t tca_correction_enabled, int8_t vignetting_correction_enabled, float vignetting_k1, float vignetting_k2, float vignetting_k3, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_COMPUTE_EV_HISTOGRAM_FROM_PATH
-#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_COMPUTE_EV_HISTOGRAM_FROM_PATH
-RustBuffer uniffi_firstproof_core_fn_func_compute_ev_histogram_from_path(RustBuffer path, float exposure, float contrast, float highlights, float shadows, float whites, float blacks, float crop_left, float crop_top, float crop_right, float crop_bottom, int8_t lens_correction_enabled, int8_t tca_correction_enabled, int8_t vignetting_correction_enabled, float vignetting_k1, float vignetting_k2, float vignetting_k3, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_CONVERT_KELVIN_TO_MIRED_NORM
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_CONVERT_KELVIN_TO_MIRED_NORM
 double uniffi_firstproof_core_fn_func_convert_kelvin_to_mired_norm(double kelvin, RustCallStatus *_Nonnull out_status
@@ -1031,17 +1021,6 @@ int8_t uniffi_firstproof_core_fn_func_edits_has_modifications(RustBuffer edits, 
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_EXECUTE_DARKROOM_COMMAND_HEADLESS
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_EXECUTE_DARKROOM_COMMAND_HEADLESS
 RustBuffer uniffi_firstproof_core_fn_func_execute_darkroom_command_headless(RustBuffer json_str, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_ADJUSTMENT_DESCRIPTOR
-#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_ADJUSTMENT_DESCRIPTOR
-RustBuffer uniffi_firstproof_core_fn_func_get_adjustment_descriptor(RustBuffer id, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_ALL_ADJUSTMENTS
-#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_ALL_ADJUSTMENTS
-RustBuffer uniffi_firstproof_core_fn_func_get_all_adjustments(RustCallStatus *_Nonnull out_status
-    
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_ALL_SLIDER_SPECS
@@ -1125,35 +1104,14 @@ RustBuffer uniffi_firstproof_core_fn_func_extract_ultra_hdr_gain_map(RustBuffer 
 int8_t uniffi_firstproof_core_fn_func_has_ultra_hdr_gain_map(RustBuffer file_path, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_MATCH_TAKEOUT_JSON
-#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_MATCH_TAKEOUT_JSON
-RustBuffer uniffi_firstproof_core_fn_func_match_takeout_json(RustBuffer image_path, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_PARSE_TAKEOUT_JSON
-#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_PARSE_TAKEOUT_JSON
-RustBuffer uniffi_firstproof_core_fn_func_parse_takeout_json(RustBuffer json_path, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_READ_XMP
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_READ_XMP
 RustBuffer uniffi_firstproof_core_fn_func_read_xmp(RustBuffer path, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_SCAN_DIRECTORY_FOR_TAKEOUT
-#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_SCAN_DIRECTORY_FOR_TAKEOUT
-RustBuffer uniffi_firstproof_core_fn_func_scan_directory_for_takeout(RustBuffer dir_path, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_WRITE_XMP
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_WRITE_XMP
 int8_t uniffi_firstproof_core_fn_func_write_xmp(RustBuffer path, RustBuffer record, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_CHECK_CONNECTION
-#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_CHECK_CONNECTION
-RustBuffer uniffi_firstproof_core_fn_func_check_connection(RustCallStatus *_Nonnull out_status
-    
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_DELETE_GLOBAL_LUT
@@ -1203,11 +1161,6 @@ RustBuffer uniffi_firstproof_core_fn_func_import_color_sync_profile(RustBuffer s
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_IMPORT_GLOBAL_LUT
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_IMPORT_GLOBAL_LUT
 RustBuffer uniffi_firstproof_core_fn_func_import_global_lut(RustBuffer source_path, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_LOAD_CUBE_LUT
-#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_LOAD_CUBE_LUT
-RustBuffer uniffi_firstproof_core_fn_func_load_cube_lut(RustBuffer path, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_RENAME_GLOBAL_LUT
@@ -1583,12 +1536,6 @@ uint16_t uniffi_firstproof_core_checksum_func_compute_camera_counts(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_FILTER_CATALOG_PHOTOS
-#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_FILTER_CATALOG_PHOTOS
-uint16_t uniffi_firstproof_core_checksum_func_filter_catalog_photos(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_FILTER_DERIVATIVE_CLONES
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_FILTER_DERIVATIVE_CLONES
 uint16_t uniffi_firstproof_core_checksum_func_filter_derivative_clones(void
@@ -1685,12 +1632,6 @@ uint16_t uniffi_firstproof_core_checksum_func_compute_ev_histogram_active(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_COMPUTE_EV_HISTOGRAM_FROM_PATH
-#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_COMPUTE_EV_HISTOGRAM_FROM_PATH
-uint16_t uniffi_firstproof_core_checksum_func_compute_ev_histogram_from_path(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_CONVERT_KELVIN_TO_MIRED_NORM
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_CONVERT_KELVIN_TO_MIRED_NORM
 uint16_t uniffi_firstproof_core_checksum_func_convert_kelvin_to_mired_norm(void
@@ -1748,18 +1689,6 @@ uint16_t uniffi_firstproof_core_checksum_func_edits_has_modifications(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_EXECUTE_DARKROOM_COMMAND_HEADLESS
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_EXECUTE_DARKROOM_COMMAND_HEADLESS
 uint16_t uniffi_firstproof_core_checksum_func_execute_darkroom_command_headless(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_ADJUSTMENT_DESCRIPTOR
-#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_ADJUSTMENT_DESCRIPTOR
-uint16_t uniffi_firstproof_core_checksum_func_get_adjustment_descriptor(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_ALL_ADJUSTMENTS
-#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_ALL_ADJUSTMENTS
-uint16_t uniffi_firstproof_core_checksum_func_get_all_adjustments(void
     
 );
 #endif
@@ -1859,39 +1788,15 @@ uint16_t uniffi_firstproof_core_checksum_func_has_ultra_hdr_gain_map(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_MATCH_TAKEOUT_JSON
-#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_MATCH_TAKEOUT_JSON
-uint16_t uniffi_firstproof_core_checksum_func_match_takeout_json(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_PARSE_TAKEOUT_JSON
-#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_PARSE_TAKEOUT_JSON
-uint16_t uniffi_firstproof_core_checksum_func_parse_takeout_json(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_READ_XMP
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_READ_XMP
 uint16_t uniffi_firstproof_core_checksum_func_read_xmp(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_SCAN_DIRECTORY_FOR_TAKEOUT
-#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_SCAN_DIRECTORY_FOR_TAKEOUT
-uint16_t uniffi_firstproof_core_checksum_func_scan_directory_for_takeout(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_WRITE_XMP
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_WRITE_XMP
 uint16_t uniffi_firstproof_core_checksum_func_write_xmp(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_CHECK_CONNECTION
-#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_CHECK_CONNECTION
-uint16_t uniffi_firstproof_core_checksum_func_check_connection(void
     
 );
 #endif
@@ -1946,12 +1851,6 @@ uint16_t uniffi_firstproof_core_checksum_func_import_color_sync_profile(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_IMPORT_GLOBAL_LUT
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_IMPORT_GLOBAL_LUT
 uint16_t uniffi_firstproof_core_checksum_func_import_global_lut(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_LOAD_CUBE_LUT
-#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_LOAD_CUBE_LUT
-uint16_t uniffi_firstproof_core_checksum_func_load_cube_lut(void
     
 );
 #endif

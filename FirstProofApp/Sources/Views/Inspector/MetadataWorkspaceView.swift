@@ -62,7 +62,7 @@ public struct MetadataWorkspaceView: View {
                 MetadataRow(label: "XMP Sidecar", value: xmpSidecarStatus(for: photo))
             }
             
-            let hasTakeout = viewModel.takeoutMatches.contains(where: { $0.imagePath == photo.filePath })
+            let hasTakeout = photo.hasTakeout
             HStack {
                 Text("Google Takeout:")
                     .font(.caption)

@@ -1,5 +1,4 @@
 use crate::*;
-use std::path::Path;
 
 #[derive(uniffi::Record)]
 pub struct ImageMetadata {
@@ -36,22 +35,6 @@ pub struct XmpDataRecord {
     pub as_shot_temperature: Option<f32>,
     pub as_shot_tint: Option<f32>,
     pub collections: Vec<CollectionMembership>,
-}
-
-#[derive(uniffi::Record)]
-pub struct TakeoutMetadataRecord {
-    pub title: String,
-    pub description: Option<String>,
-    pub latitude: Option<f64>,
-    pub longitude: Option<f64>,
-    pub altitude: Option<f64>,
-    pub taken_time: Option<i64>,
-}
-
-#[derive(uniffi::Record)]
-pub struct TakeoutMatchRecord {
-    pub image_path: String,
-    pub json_path: String,
 }
 
 #[uniffi::export]
@@ -171,38 +154,5 @@ pub fn extract_ultra_hdr_gain_map(file_path: String) -> Option<GainMapRecord> {
         width,
         height,
     })
-}
-
-
-#[uniffi::export]
-pub fn match_takeout_json(image_path: String) -> Option<String> {
-    takeout::match_takeout_json(Path::new(&image_path))
-        .map(|p| p.to_string_lossy().into_owned())
-}
-
-#[uniffi::export]
-pub fn parse_takeout_json(json_path: String) -> Option<TakeoutMetadataRecord> {
-    match takeout::parse_takeout_json(Path::new(&json_path)) {
-        Ok(t) => Some(TakeoutMetadataRecord {
-            title: t.title,
-            description: t.description,
-            latitude: t.latitude,
-            longitude: t.longitude,
-            altitude: t.altitude,
-            taken_time: t.taken_time,
-        }),
-        Err(_) => None,
-    }
-}
-
-#[uniffi::export]
-pub fn scan_directory_for_takeout(dir_path: String) -> Vec<TakeoutMatchRecord> {
-    takeout::scan_directory_for_takeout(Path::new(&dir_path))
-        .into_iter()
-        .map(|m| TakeoutMatchRecord {
-            image_path: m.image_path.to_string_lossy().into_owned(),
-            json_path: m.json_path.to_string_lossy().into_owned(),
-        })
-        .collect()
 }
 
