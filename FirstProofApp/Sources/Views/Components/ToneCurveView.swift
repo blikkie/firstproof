@@ -94,16 +94,26 @@ public struct ToneCurveView: View {
     
     public init() {}
     
+    static func isIdentityCurve(_ points: [CurvePointRecord]) -> Bool {
+        guard points.count == 2 else { return points.count < 2 }
+        return abs(points[0].x) < 1e-4
+            && abs(points[0].y) < 1e-4
+            && abs(points[1].x - 1.0) < 1e-4
+            && abs(points[1].y - 1.0) < 1e-4
+    }
+
     // MARK: - Current Channel Points Helper
-    private var currentPoints: [CurvePointRecord] {
-        get {
-            switch selectedChannel {
-            case .master: return viewModel.curves.master
-            case .red: return viewModel.curves.red
-            case .green: return viewModel.curves.green
-            case .blue: return viewModel.curves.blue
-            }
+    private func points(for channel: ToneCurveChannel) -> [CurvePointRecord] {
+        switch channel {
+        case .master: return viewModel.curves.master
+        case .red: return viewModel.curves.red
+        case .green: return viewModel.curves.green
+        case .blue: return viewModel.curves.blue
         }
+    }
+
+    private var currentPoints: [CurvePointRecord] {
+        points(for: selectedChannel)
     }
     
     private func setPoints(_ points: [CurvePointRecord]) {
@@ -211,10 +221,13 @@ public struct ToneCurveView: View {
                         }
                         .stroke(Color.white.opacity(0.15), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
                         
-                        // 4. Ghost Curves (Master curve if in RGB channel mode, or RGB curves if in Master mode)
-                        if selectedChannel != .master && viewModel.curves.master.count > 1 {
-                            renderCurvePath(points: viewModel.curves.master, size: size, height: height)
-                                .stroke(Color.white.opacity(0.2), lineWidth: 1.5)
+                        // 4. All-Channel Ghost Curves (every inactive modified channel rendered behind active curve)
+                        ForEach(ToneCurveChannel.allCases.filter { $0 != selectedChannel }) { ghostChannel in
+                            let ghostPoints = points(for: ghostChannel)
+                            if ghostPoints.count > 1 && !Self.isIdentityCurve(ghostPoints) {
+                                renderCurvePath(points: ghostPoints, size: size, height: height)
+                                    .stroke(ghostChannel.color.opacity(0.24), lineWidth: 1.25)
+                            }
                         }
                         
                         // 5. Active Channel Fill Gradient under curve

@@ -128,7 +128,19 @@ struct FirstProofApp: App {
                 }
                 .keyboardShortcut("u", modifiers: [.command])
                 .disabled(viewModel.selectedPhoto == nil || viewModel.canvasMode != .detail)
-                
+
+                Button("Copy Edits") {
+                    viewModel.copyEdits()
+                }
+                .keyboardShortcut("c", modifiers: [.command, .shift])
+                .disabled(viewModel.selectedPhoto == nil || viewModel.canvasMode != .detail)
+
+                Button("Paste Edits") {
+                    viewModel.pasteEdits()
+                }
+                .keyboardShortcut("v", modifiers: [.command, .shift])
+                .disabled(!viewModel.canPasteEdits || viewModel.canvasMode != .detail)
+
                 Button("Reset All Edits") {
                     viewModel.resetAllSliders()
                 }

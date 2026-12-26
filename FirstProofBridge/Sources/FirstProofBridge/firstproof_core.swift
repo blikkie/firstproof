@@ -655,6 +655,331 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 
 
 
+/**
+ * UniFFI handle wrapping `firstproof_app_core::DarkroomSession` for native desktop shells.
+ */
+public protocol DarkroomSessionHandleProtocol: AnyObject, Sendable {
+    
+    func canRedo()  -> Bool
+    
+    func canUndo()  -> Bool
+    
+    func copyRecipe() 
+    
+    func edits()  -> EditSettings
+    
+    func hasCopiedRecipe()  -> Bool
+    
+    func jumpToHistoryIndex(targetUndoLen: UInt32)  -> EditSettings?
+    
+    func loadPhoto(photoId: String, edits: EditSettings, asShotTemperature: Float, asShotTint: Float) 
+    
+    func pasteRecipe(includeGeometry: Bool)  -> EditSettings?
+    
+    func recordDiscreteEdit(label: String, before: EditSettings, after: EditSettings)  -> Bool
+    
+    func redo()  -> EditSettings?
+    
+    func redoLabels()  -> [String]
+    
+    func redoTitle()  -> String?
+    
+    func restoreHistory(snapshot: DarkroomHistorySnapshot) 
+    
+    func setEdits(edits: EditSettings) 
+    
+    func snapshotHistory()  -> DarkroomHistorySnapshot
+    
+    func undo()  -> EditSettings?
+    
+    func undoLabels()  -> [String]
+    
+    func undoTitle()  -> String?
+    
+}
+/**
+ * UniFFI handle wrapping `firstproof_app_core::DarkroomSession` for native desktop shells.
+ */
+open class DarkroomSessionHandle: DarkroomSessionHandleProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_firstproof_core_fn_clone_darkroomsessionhandle(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_constructor_darkroomsessionhandle_new(uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_firstproof_core_fn_free_darkroomsessionhandle(handle, $0) }
+    }
+
+    
+
+    
+open func canRedo() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_can_redo(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func canUndo() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_can_undo(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func copyRecipe()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_copy_recipe(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func edits() -> EditSettings  {
+    return try!  FfiConverterTypeEditSettings_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_edits(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func hasCopiedRecipe() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_has_copied_recipe(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func jumpToHistoryIndex(targetUndoLen: UInt32) -> EditSettings?  {
+    return try!  FfiConverterOptionTypeEditSettings.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_jump_to_history_index(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(targetUndoLen),uniffiCallStatus
+    )
+})
+}
+    
+open func loadPhoto(photoId: String, edits: EditSettings, asShotTemperature: Float, asShotTint: Float)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_load_photo(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterTypeEditSettings_lower(edits),
+        FfiConverterFloat.lower(asShotTemperature),
+        FfiConverterFloat.lower(asShotTint),uniffiCallStatus
+    )
+}
+}
+    
+open func pasteRecipe(includeGeometry: Bool) -> EditSettings?  {
+    return try!  FfiConverterOptionTypeEditSettings.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_paste_recipe(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(includeGeometry),uniffiCallStatus
+    )
+})
+}
+    
+open func recordDiscreteEdit(label: String, before: EditSettings, after: EditSettings) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_record_discrete_edit(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(label),
+        FfiConverterTypeEditSettings_lower(before),
+        FfiConverterTypeEditSettings_lower(after),uniffiCallStatus
+    )
+})
+}
+    
+open func redo() -> EditSettings?  {
+    return try!  FfiConverterOptionTypeEditSettings.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_redo(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func redoLabels() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_redo_labels(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func redoTitle() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_redo_title(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func restoreHistory(snapshot: DarkroomHistorySnapshot)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_restore_history(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeDarkroomHistorySnapshot_lower(snapshot),uniffiCallStatus
+    )
+}
+}
+    
+open func setEdits(edits: EditSettings)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_set_edits(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeEditSettings_lower(edits),uniffiCallStatus
+    )
+}
+}
+    
+open func snapshotHistory() -> DarkroomHistorySnapshot  {
+    return try!  FfiConverterTypeDarkroomHistorySnapshot_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_snapshot_history(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func undo() -> EditSettings?  {
+    return try!  FfiConverterOptionTypeEditSettings.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_undo(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func undoLabels() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_undo_labels(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func undoTitle() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_undo_title(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDarkroomSessionHandle: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = DarkroomSessionHandle
+
+    public static func lift(_ handle: UInt64) throws -> DarkroomSessionHandle {
+        return DarkroomSessionHandle(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: DarkroomSessionHandle) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DarkroomSessionHandle {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: DarkroomSessionHandle, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDarkroomSessionHandle_lift(_ handle: UInt64) throws -> DarkroomSessionHandle {
+    return try FfiConverterTypeDarkroomSessionHandle.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDarkroomSessionHandle_lower(_ value: DarkroomSessionHandle) -> UInt64 {
+    return FfiConverterTypeDarkroomSessionHandle.lower(value)
+}
+
+
+
+
+
+
 public protocol FirstProofDatabaseProtocol: AnyObject, Sendable {
     
     func addPhotosToAlbum(albumId: Int64, filePaths: [String]) throws  -> UInt32
@@ -1322,6 +1647,242 @@ public func FfiConverterTypeFirstProofLensfun_lower(_ value: FirstProofLensfun) 
 
 
 
+
+
+/**
+ * UniFFI handle wrapping `firstproof_app_core::ViewportController` for native desktop shells.
+ */
+public protocol ViewportControllerHandleProtocol: AnyObject, Sendable {
+    
+    func camera()  -> ViewportCameraState
+    
+    func clampPan(canvasW: Double, canvasH: Double)  -> ViewportCameraState
+    
+    func panBy(dx: Double, dy: Double, canvasW: Double, canvasH: Double)  -> ViewportCameraState
+    
+    func setCamera(zoomScale: Double, panX: Double, panY: Double, canvasW: Double, canvasH: Double)  -> ViewportCameraState
+    
+    func zoomAtPoint(factor: Double, anchor: CanvasPoint, canvasW: Double, canvasH: Double)  -> ViewportCameraState
+    
+    func zoomTo100(canvasW: Double, canvasH: Double, imgW: Double, imgH: Double, rotationDeg: Int32, backingScale: Double)  -> ViewportCameraState
+    
+    func zoomToDoubleClickAtPoint(anchor: CanvasPoint, canvasW: Double, canvasH: Double, imgW: Double, imgH: Double, rotationDeg: Int32, backingScale: Double)  -> ViewportCameraState
+    
+    func zoomToFit()  -> ViewportCameraState
+    
+}
+/**
+ * UniFFI handle wrapping `firstproof_app_core::ViewportController` for native desktop shells.
+ */
+open class ViewportControllerHandle: ViewportControllerHandleProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_firstproof_core_fn_clone_viewportcontrollerhandle(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_constructor_viewportcontrollerhandle_new(uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_firstproof_core_fn_free_viewportcontrollerhandle(handle, $0) }
+    }
+
+    
+
+    
+open func camera() -> ViewportCameraState  {
+    return try!  FfiConverterTypeViewportCameraState_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_viewportcontrollerhandle_camera(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func clampPan(canvasW: Double, canvasH: Double) -> ViewportCameraState  {
+    return try!  FfiConverterTypeViewportCameraState_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_viewportcontrollerhandle_clamp_pan(
+            self.uniffiCloneHandle(),
+        FfiConverterDouble.lower(canvasW),
+        FfiConverterDouble.lower(canvasH),uniffiCallStatus
+    )
+})
+}
+    
+open func panBy(dx: Double, dy: Double, canvasW: Double, canvasH: Double) -> ViewportCameraState  {
+    return try!  FfiConverterTypeViewportCameraState_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_viewportcontrollerhandle_pan_by(
+            self.uniffiCloneHandle(),
+        FfiConverterDouble.lower(dx),
+        FfiConverterDouble.lower(dy),
+        FfiConverterDouble.lower(canvasW),
+        FfiConverterDouble.lower(canvasH),uniffiCallStatus
+    )
+})
+}
+    
+open func setCamera(zoomScale: Double, panX: Double, panY: Double, canvasW: Double, canvasH: Double) -> ViewportCameraState  {
+    return try!  FfiConverterTypeViewportCameraState_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_viewportcontrollerhandle_set_camera(
+            self.uniffiCloneHandle(),
+        FfiConverterDouble.lower(zoomScale),
+        FfiConverterDouble.lower(panX),
+        FfiConverterDouble.lower(panY),
+        FfiConverterDouble.lower(canvasW),
+        FfiConverterDouble.lower(canvasH),uniffiCallStatus
+    )
+})
+}
+    
+open func zoomAtPoint(factor: Double, anchor: CanvasPoint, canvasW: Double, canvasH: Double) -> ViewportCameraState  {
+    return try!  FfiConverterTypeViewportCameraState_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_viewportcontrollerhandle_zoom_at_point(
+            self.uniffiCloneHandle(),
+        FfiConverterDouble.lower(factor),
+        FfiConverterTypeCanvasPoint_lower(anchor),
+        FfiConverterDouble.lower(canvasW),
+        FfiConverterDouble.lower(canvasH),uniffiCallStatus
+    )
+})
+}
+    
+open func zoomTo100(canvasW: Double, canvasH: Double, imgW: Double, imgH: Double, rotationDeg: Int32, backingScale: Double) -> ViewportCameraState  {
+    return try!  FfiConverterTypeViewportCameraState_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_viewportcontrollerhandle_zoom_to_100(
+            self.uniffiCloneHandle(),
+        FfiConverterDouble.lower(canvasW),
+        FfiConverterDouble.lower(canvasH),
+        FfiConverterDouble.lower(imgW),
+        FfiConverterDouble.lower(imgH),
+        FfiConverterInt32.lower(rotationDeg),
+        FfiConverterDouble.lower(backingScale),uniffiCallStatus
+    )
+})
+}
+    
+open func zoomToDoubleClickAtPoint(anchor: CanvasPoint, canvasW: Double, canvasH: Double, imgW: Double, imgH: Double, rotationDeg: Int32, backingScale: Double) -> ViewportCameraState  {
+    return try!  FfiConverterTypeViewportCameraState_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_viewportcontrollerhandle_zoom_to_double_click_at_point(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCanvasPoint_lower(anchor),
+        FfiConverterDouble.lower(canvasW),
+        FfiConverterDouble.lower(canvasH),
+        FfiConverterDouble.lower(imgW),
+        FfiConverterDouble.lower(imgH),
+        FfiConverterInt32.lower(rotationDeg),
+        FfiConverterDouble.lower(backingScale),uniffiCallStatus
+    )
+})
+}
+    
+open func zoomToFit() -> ViewportCameraState  {
+    return try!  FfiConverterTypeViewportCameraState_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_viewportcontrollerhandle_zoom_to_fit(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeViewportControllerHandle: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = ViewportControllerHandle
+
+    public static func lift(_ handle: UInt64) throws -> ViewportControllerHandle {
+        return ViewportControllerHandle(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: ViewportControllerHandle) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ViewportControllerHandle {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: ViewportControllerHandle, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeViewportControllerHandle_lift(_ handle: UInt64) throws -> ViewportControllerHandle {
+    return try FfiConverterTypeViewportControllerHandle.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeViewportControllerHandle_lower(_ value: ViewportControllerHandle) -> UInt64 {
+    return FfiConverterTypeViewportControllerHandle.lower(value)
+}
+
+
+
+
 public struct AutoAdjustments: Equatable, Hashable {
     public var exposure: Float
     public var contrast: Float
@@ -1591,6 +2152,60 @@ public func FfiConverterTypeCubeLutRecord_lift(_ buf: RustBuffer) throws -> Cube
 #endif
 public func FfiConverterTypeCubeLutRecord_lower(_ value: CubeLutRecord) -> RustBuffer {
     return FfiConverterTypeCubeLutRecord.lower(value)
+}
+
+
+public struct DarkroomHistorySnapshot: Equatable, Hashable {
+    public var undoStack: [UndoEntry]
+    public var redoStack: [UndoEntry]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(undoStack: [UndoEntry], redoStack: [UndoEntry]) {
+        self.undoStack = undoStack
+        self.redoStack = redoStack
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DarkroomHistorySnapshot: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDarkroomHistorySnapshot: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DarkroomHistorySnapshot {
+        return
+            try DarkroomHistorySnapshot(
+                undoStack: FfiConverterSequenceTypeUndoEntry.read(from: &buf), 
+                redoStack: FfiConverterSequenceTypeUndoEntry.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DarkroomHistorySnapshot, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeUndoEntry.write(value.undoStack, into: &buf)
+        FfiConverterSequenceTypeUndoEntry.write(value.redoStack, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDarkroomHistorySnapshot_lift(_ buf: RustBuffer) throws -> DarkroomHistorySnapshot {
+    return try FfiConverterTypeDarkroomHistorySnapshot.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDarkroomHistorySnapshot_lower(_ value: DarkroomHistorySnapshot) -> RustBuffer {
+    return FfiConverterTypeDarkroomHistorySnapshot.lower(value)
 }
 
 
@@ -4580,6 +5195,30 @@ fileprivate struct FfiConverterOptionTypeAdjustmentDescriptor: FfiConverterRustB
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeEditSettings: FfiConverterRustBuffer {
+    typealias SwiftType = EditSettings?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeEditSettings.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeEditSettings.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeEvHistogramRecord: FfiConverterRustBuffer {
     typealias SwiftType = EvHistogramRecord?
 
@@ -4862,6 +5501,31 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeUndoEntry: FfiConverterRustBuffer {
+    typealias SwiftType = [UndoEntry]
+
+    public static func write(_ value: [UndoEntry], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeUndoEntry.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [UndoEntry] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [UndoEntry]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeUndoEntry.read(from: &buf))
         }
         return seq
     }
@@ -6346,6 +7010,84 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_resolve_catalog_path() != 40786) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_can_redo() != 31827) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_can_undo() != 29975) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_copy_recipe() != 48690) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_edits() != 4202) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_has_copied_recipe() != 9335) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_jump_to_history_index() != 49374) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_load_photo() != 60610) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_paste_recipe() != 26059) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_record_discrete_edit() != 61221) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_redo() != 52815) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_redo_labels() != 18556) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_redo_title() != 23728) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_restore_history() != 46419) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_set_edits() != 57246) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_snapshot_history() != 26511) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo() != 56895) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo_labels() != 15505) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo_title() != 11898) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_camera() != 25549) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_clamp_pan() != 17018) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_pan_by() != 25431) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_set_camera() != 44602) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_zoom_at_point() != 48397) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_zoom_to_100() != 17664) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_zoom_to_double_click_at_point() != 13124) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_zoom_to_fit() != 45269) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_method_firstproofdatabase_add_photos_to_album() != 61419) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6451,6 +7193,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_method_firstprooflensfun_resolve_coefficients() != 48902) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_constructor_darkroomsessionhandle_new() != 60824) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_constructor_viewportcontrollerhandle_new() != 64575) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_constructor_firstproofdatabase_open() != 4940) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6470,6 +7218,7 @@ private let initializationResult: InitializationResult = {
     uniffiCallbackInitDngProgressCallback()
     uniffiCallbackInitImportProgressCallback()
     uniffiCallbackInitIndexProgressCallback()
+    uniffiEnsureFirstproofAppCoreInitialized()
     uniffiEnsureFirstproofEngineInitialized()
     return InitializationResult.ok
 }()

@@ -128,6 +128,7 @@ public struct MetalCanvasView: NSViewRepresentable {
         let imageChanged = context.coordinator.lastPreviewImage !== viewModel.previewImage
         
         if photoChanged || rawChanged || imageChanged {
+            if photoChanged { _ = viewModel.viewportController.zoomToFit() }
             if let rawRecord = viewModel.rawPreviewRecord {
                 renderer.updateLinearRawTexture(
                     width: Int(rawRecord.width),
@@ -208,6 +209,10 @@ public struct MetalCanvasView: NSViewRepresentable {
         }
         
         // 5. Viewport Zoom & Pan
+        if nsView.bounds.width > 1 && nsView.bounds.height > 1 {
+            viewModel.lastCanvasLogicalSize = nsView.bounds.size
+        }
+        if zoomScale <= 1.001 { _ = viewModel.viewportController.zoomToFit() }
         renderer.zoomScale = zoomScale
         renderer.panOffset = SIMD2<Float>(Float(panOffset.x), Float(panOffset.y))
         renderer.updateQuad(viewSize: nsView.drawableSize)
@@ -294,49 +299,54 @@ public struct MetalCanvasView: NSViewRepresentable {
         var lastLutName: String?
         var lastGainMapRecord: GainMapRecord?
         var lastProofLutRecord: CubeLutRecord?
-        
-        func handleDoubleTap(at pointInNDC: CGPoint) {
+
+        func applyCameraState(_ cam: ViewportCameraState, view: CanvasMTKView) {
+            guard let renderer = renderer, let vm = viewModel else { return }
+            let cw = max(Double(view.bounds.width), 1.0)
+            let ch = max(Double(view.bounds.height), 1.0)
+            let ndcX = Float((cam.panX / cw) * 2.0)
+            let ndcY = Float((-cam.panY / ch) * 2.0)
+            let zoom = Float(cam.zoomScale)
+            renderer.zoomScale = zoom
+            renderer.panOffset = SIMD2<Float>(ndcX, ndcY)
+            vm.zoomScale = zoom
+            vm.panOffset = CGPoint(x: CGFloat(ndcX), y: CGFloat(ndcY))
+            renderer.updateQuad(viewSize: view.drawableSize)
+            view.draw()
+        }
+
+        private func logicalAnchor(from viewPoint: CGPoint, in view: CanvasMTKView) -> CanvasPoint {
+            CanvasPoint(x: Double(viewPoint.x), y: Double(view.bounds.height - viewPoint.y))
+        }
+
+        func handleDoubleTap(at viewPoint: CGPoint) {
             guard let vm = viewModel, let renderer = renderer, let view = nsView else { return }
+            let cam: ViewportCameraState
             if vm.isZoomed {
-                vm.zoomToFit()
-                renderer.zoomScale = 1.0
-                renderer.panOffset = .zero
+                cam = vm.viewportController.zoomToFit()
             } else {
-                let base = renderer.zoomScale100 > 1.05 ? renderer.zoomScale100 : 3.0
-                let target200 = base * 2.0 // Double-click targets 200% Retina Loupe
-                vm.zoomScale = target200
-                renderer.zoomScale = target200
-                
-                let ratio = CGFloat(target200 - 1.0)
-                let targetPan = CGPoint(x: -pointInNDC.x * ratio, y: -pointInNDC.y * ratio)
-                vm.panOffset = targetPan
-                renderer.panOffset = SIMD2<Float>(Float(targetPan.x), Float(targetPan.y))
+                let dims = vm.currentImageDimensions
+                cam = vm.viewportController.zoomToDoubleClickAtPoint(
+                    anchor: logicalAnchor(from: viewPoint, in: view),
+                    canvasW: Double(max(view.bounds.width, 1.0)),
+                    canvasH: Double(max(view.bounds.height, 1.0)),
+                    imgW: Double(max(dims.width, 1.0)),
+                    imgH: Double(max(dims.height, 1.0)),
+                    rotationDeg: Int32(renderer.rotationDegrees),
+                    backingScale: Double(view.window?.backingScaleFactor ?? 2.0)
+                )
             }
-            renderer.updateQuad(viewSize: view.drawableSize)
-            view.draw()
+            applyCameraState(cam, view: view)
         }
-        
-        func handlePanDelta(dx: Float, dy: Float) {
-            guard let renderer = renderer, let view = nsView, let vm = viewModel else { return }
-            renderer.panOffset.x += dx
-            renderer.panOffset.y += dy
-            renderer.updateQuad(viewSize: view.drawableSize)
-            vm.panOffset = CGPoint(x: CGFloat(renderer.panOffset.x), y: CGFloat(renderer.panOffset.y))
-            view.draw()
+
+        func handlePanDelta(logicalDx: Double, logicalDy: Double) {
+            guard let view = nsView, let vm = viewModel else { return }
+            applyCameraState(vm.viewportController.panBy(dx: logicalDx, dy: logicalDy, canvasW: Double(max(view.bounds.width, 1.0)), canvasH: Double(max(view.bounds.height, 1.0))), view: view)
         }
-        
-        func handlePinch(scaleMultiplier: Float) {
-            guard let renderer = renderer, let view = nsView, let vm = viewModel else { return }
-            let maxZoom = max(16.0, renderer.zoomScale100 * 8.0)
-            let newScale = max(1.0, min(maxZoom, renderer.zoomScale * scaleMultiplier))
-            renderer.zoomScale = newScale
-            if newScale <= 1.05 {
-                renderer.panOffset = .zero
-            }
-            renderer.updateQuad(viewSize: view.drawableSize)
-            vm.zoomScale = newScale
-            vm.panOffset = CGPoint(x: CGFloat(renderer.panOffset.x), y: CGFloat(renderer.panOffset.y))
-            view.draw()
+
+        func handlePinch(scaleMultiplier: Float, at viewPoint: CGPoint) {
+            guard let view = nsView, let vm = viewModel else { return }
+            applyCameraState(vm.viewportController.zoomAtPoint(factor: Double(scaleMultiplier), anchor: logicalAnchor(from: viewPoint, in: view), canvasW: Double(max(view.bounds.width, 1.0)), canvasH: Double(max(view.bounds.height, 1.0))), view: view)
         }
     }
 }
@@ -361,6 +371,15 @@ public final class CanvasMTKView: MTKView {
     public override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         if let coordinator = coordinator, let renderer = coordinator.renderer {
+            if let vm = coordinator.viewModel, newSize.width > 1 && newSize.height > 1 {
+                vm.lastCanvasLogicalSize = newSize
+                if vm.isZoomed {
+                    coordinator.applyCameraState(
+                        vm.viewportController.clampPan(canvasW: Double(newSize.width), canvasH: Double(newSize.height)),
+                        view: self
+                    )
+                }
+            }
             renderer.updateQuad(viewSize: self.drawableSize)
             self.needsDisplay = true
             let z100 = renderer.zoomScale100
@@ -460,9 +479,7 @@ public final class CanvasMTKView: MTKView {
         
         if event.clickCount == 2 {
             let loc = convert(event.locationInWindow, from: nil)
-            let ndcX = Float((loc.x / max(bounds.width, 1.0)) * 2.0 - 1.0)
-            let ndcY = Float((loc.y / max(bounds.height, 1.0)) * 2.0 - 1.0)
-            coordinator.handleDoubleTap(at: CGPoint(x: CGFloat(ndcX), y: CGFloat(ndcY)))
+            coordinator.handleDoubleTap(at: loc)
             updateCursor()
             return
         }
@@ -487,11 +504,8 @@ public final class CanvasMTKView: MTKView {
         let deltaX = currentLoc.x - lastDragLocation.x
         let deltaY = currentLoc.y - lastDragLocation.y
         lastDragLocation = currentLoc
-        
-        let ndcDeltaX = Float(deltaX / max(bounds.width, 1.0) * 2.0)
-        let ndcDeltaY = Float(deltaY / max(bounds.height, 1.0) * 2.0)
-        
-        coordinator.handlePanDelta(dx: ndcDeltaX, dy: ndcDeltaY)
+
+        coordinator.handlePanDelta(logicalDx: Double(deltaX), logicalDy: Double(-deltaY))
     }
     
     public override func mouseUp(with event: NSEvent) {
@@ -510,9 +524,7 @@ public final class CanvasMTKView: MTKView {
         }
         
         if renderer.zoomScale > 1.05 {
-            let dx = Float(event.scrollingDeltaX / max(bounds.width, 1.0) * 2.0)
-            let dy = Float(-event.scrollingDeltaY / max(bounds.height, 1.0) * 2.0)
-            coordinator.handlePanDelta(dx: dx, dy: dy)
+            coordinator.handlePanDelta(logicalDx: Double(event.scrollingDeltaX), logicalDy: Double(event.scrollingDeltaY))
         } else {
             super.scrollWheel(with: event)
         }
@@ -524,7 +536,8 @@ public final class CanvasMTKView: MTKView {
             return
         }
         let factor = Float(1.0 + event.magnification)
-        coordinator.handlePinch(scaleMultiplier: factor)
+        let loc = convert(event.locationInWindow, from: nil)
+        coordinator.handlePinch(scaleMultiplier: factor, at: loc)
         updateCursor()
     }
 }

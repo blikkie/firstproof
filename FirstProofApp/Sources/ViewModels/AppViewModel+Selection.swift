@@ -281,7 +281,7 @@ extension AppViewModel {
         )
         
         self.applyEdits(initialEdits)
-        
+        stageDarkroomSession(photoId: photo.filePath, edits: initialEdits, asShotTemp: initialAsShotTemp, asShotTint: initialAsShotTint)
         // Fast in-memory lookup on @MainActor (0ms instant transition for pre-warmed / cached items)
         if let preloaded = preloadedRecord {
             self.rawPreviewRecord = preloaded
@@ -610,63 +610,48 @@ extension AppViewModel {
     
     // MARK: - Viewport Zoom & Pan
     public func zoomToFit() {
-        withAnimation(.easeInOut(duration: 0.15)) {
-            zoomScale = 1.0
-            panOffset = .zero
-        }
+        zoomScale = 1.0
+        panOffset = .zero
+        syncViewportCameraFromViewModel()
     }
-    
     public func zoomTo100() {
-        let target = zoomScale100 > 1.05 ? zoomScale100 : 3.0
-        withAnimation(.easeInOut(duration: 0.15)) {
-            zoomScale = target
-            panOffset = .zero
-        }
+        zoomScale = zoomScale100 > 1.05 ? zoomScale100 : 3.0
+        panOffset = .zero
+        syncViewportCameraFromViewModel()
     }
-    
     public func zoomTo200() {
-        let base = zoomScale100 > 1.05 ? zoomScale100 : 3.0
-        withAnimation(.easeInOut(duration: 0.15)) {
-            zoomScale = base * 2.0
-            panOffset = .zero
-        }
+        zoomScale = (zoomScale100 > 1.05 ? zoomScale100 : 3.0) * 2.0
+        panOffset = .zero
+        syncViewportCameraFromViewModel()
     }
-    
     public func toggleZoom(at pointInNDC: CGPoint = .zero) {
         if isZoomed {
             zoomToFit()
         } else {
-            let base = zoomScale100 > 1.05 ? zoomScale100 : 3.0
-            let target = base * 2.0 // Double-click targets 200% Retina Loupe
-            withAnimation(.easeInOut(duration: 0.15)) {
-                zoomScale = target
-                panOffset = CGPoint(x: -pointInNDC.x * CGFloat(zoomScale - 1.0), y: -pointInNDC.y * CGFloat(zoomScale - 1.0))
-            }
+            let target = (zoomScale100 > 1.05 ? zoomScale100 : 3.0) * 2.0
+            zoomScale = target
+            panOffset = CGPoint(x: -pointInNDC.x * CGFloat(zoomScale - 1.0), y: -pointInNDC.y * CGFloat(zoomScale - 1.0))
+            syncViewportCameraFromViewModel()
         }
     }
-    
     public func zoomIn() {
         zoomScale = min(zoomScale * 1.3, max(16.0, zoomScale100 * 8.0))
+        syncViewportCameraFromViewModel()
     }
-    
     public func zoomOut() {
         zoomScale = max(zoomScale / 1.3, 1.0)
-        if zoomScale <= 1.05 {
-            panOffset = .zero
-        }
+        if zoomScale <= 1.05 { panOffset = .zero }
+        syncViewportCameraFromViewModel()
     }
-    
     public func applyPanDelta(_ delta: CGSize) {
         panOffset.x += delta.width
         panOffset.y += delta.height
+        syncViewportCameraFromViewModel()
     }
-    
     public func applyZoomScale(_ scale: Float) {
-        let maxZoom = max(16.0, zoomScale100 * 8.0)
-        zoomScale = min(max(scale, 0.5), maxZoom)
-        if zoomScale <= 1.05 {
-            panOffset = .zero
-        }
+        zoomScale = min(max(scale, 0.5), max(16.0, zoomScale100 * 8.0))
+        if zoomScale <= 1.05 { panOffset = .zero }
+        syncViewportCameraFromViewModel()
     }
 
     internal func resolveInitialEdits(

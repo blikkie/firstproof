@@ -15,6 +15,7 @@ name = "firstproof_core"
 
 [dependencies]
 firstproof-engine = { path = "../firstproof-engine", features = ["uniffi"] }
+firstproof-app-core = { path = "../firstproof-app-core", features = ["uniffi"] }
 # Core dependencies
 uniffi = { version = "0.32", features = ["cli"] }
 rawler = "0.8"

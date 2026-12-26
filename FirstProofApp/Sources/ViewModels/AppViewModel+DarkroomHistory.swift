@@ -1,0 +1,162 @@
+import Foundation
+import FirstProofBridge
+
+extension AppViewModel {
+    func stageDarkroomSession(
+        photoId: String,
+        edits: EditSettings,
+        asShotTemp: Float,
+        asShotTint: Float
+    ) {
+        darkroomSession.loadPhoto(
+            photoId: photoId,
+            edits: edits,
+            asShotTemperature: asShotTemp,
+            asShotTint: asShotTint
+        )
+        scrubStartEdits = nil
+        scrubPhotoPath = nil
+        zoomToFit()
+        darkroomHistoryRevision += 1
+    }
+
+    func syncViewportCameraFromViewModel() {
+        let cw = max(Double(lastCanvasLogicalSize.width), 1.0)
+        let ch = max(Double(lastCanvasLogicalSize.height), 1.0)
+        let cam = viewportController.setCamera(
+            zoomScale: Double(zoomScale),
+            panX: Double(panOffset.x) * cw * 0.5,
+            panY: Double(-panOffset.y) * ch * 0.5,
+            canvasW: cw,
+            canvasH: ch
+        )
+        zoomScale = Float(cam.zoomScale)
+        panOffset = CGPoint(x: CGFloat((cam.panX / cw) * 2.0), y: CGFloat((-cam.panY / ch) * 2.0))
+    }
+
+    // MARK: - Undo/Redo, Coalesced Scrubbing & Copy/Paste Edits
+    public var hasActiveSliderScrub: Bool {
+        scrubStartEdits != nil
+    }
+
+    public func beginSliderScrub() {
+        guard let path = currentlyLoadedPhotoPath ?? selectedPhoto?.filePath else { return }
+        if scrubStartEdits == nil {
+            scrubStartEdits = currentEdits
+            scrubPhotoPath = path
+        }
+    }
+
+    public func cancelSliderScrub() {
+        cachedHasCustomEdits = nil
+        guard let startEdits = scrubStartEdits else {
+            scrubStartEdits = nil
+            scrubPhotoPath = nil
+            return
+        }
+        scrubStartEdits = nil
+        scrubPhotoPath = nil
+        applyEdits(startEdits)
+        darkroomSession.setEdits(edits: startEdits)
+    }
+
+    public func endSliderScrub(actionName: String) {
+        guard let path = currentlyLoadedPhotoPath ?? selectedPhoto?.filePath else { return }
+        if let startEdits = scrubStartEdits, scrubPhotoPath == path, startEdits != currentEdits {
+            _ = darkroomSession.recordDiscreteEdit(label: actionName, before: startEdits, after: currentEdits)
+            darkroomHistoryRevision += 1
+        }
+        scrubStartEdits = nil
+        scrubPhotoPath = nil
+        cachedHasCustomEdits = nil
+        saveCurrentEdits()
+        if canvasMode == .detail && isHistogramVisible {
+            scheduleHistogramUpdate()
+        }
+    }
+
+    public func copyEdits() {
+        darkroomSession.setEdits(edits: currentEdits)
+        darkroomSession.copyRecipe()
+        darkroomHistoryRevision += 1
+    }
+
+    public var canPasteEdits: Bool {
+        _ = darkroomHistoryRevision
+        return darkroomSession.hasCopiedRecipe() && selectedPhoto != nil
+    }
+
+    public func pasteEdits() {
+        guard selectedPhoto != nil else { return }
+        darkroomSession.setEdits(edits: currentEdits)
+        guard let next = darkroomSession.pasteRecipe(includeGeometry: false) else { return }
+        applyEdits(next)
+        darkroomHistoryRevision += 1
+        saveCurrentEdits()
+        if canvasMode == .detail && isHistogramVisible {
+            scheduleHistogramUpdate()
+        }
+    }
+
+    public func registerDiscreteEdit(title: String, before: EditSettings) {
+        guard (currentlyLoadedPhotoPath ?? selectedPhoto?.filePath) != nil else { return }
+        let after = currentEdits
+        if before != after {
+            _ = darkroomSession.recordDiscreteEdit(label: title, before: before, after: after)
+            darkroomHistoryRevision += 1
+        }
+        saveCurrentEdits()
+    }
+
+    public func undo() {
+        if canvasMode == .detail {
+            if let next = darkroomSession.undo() {
+                applyEdits(next)
+                darkroomHistoryRevision += 1
+                saveCurrentEdits()
+            }
+            return
+        }
+        guard let entry = undoHistory.popUndo() else { return }
+        executeUndoPayload(entry.payload, isUndo: true, primaryPath: entry.primaryPhotoPath)
+    }
+
+    public func redo() {
+        if canvasMode == .detail {
+            if let next = darkroomSession.redo() {
+                applyEdits(next)
+                darkroomHistoryRevision += 1
+                saveCurrentEdits()
+            }
+            return
+        }
+        guard let entry = undoHistory.popRedo() else { return }
+        executeUndoPayload(entry.payload, isUndo: false, primaryPath: entry.primaryPhotoPath)
+    }
+
+    public func jumpToHistoryIndex(_ targetUndoLen: Int) {
+        guard canvasMode == .detail else { return }
+        if let next = darkroomSession.jumpToHistoryIndex(targetUndoLen: UInt32(max(0, targetUndoLen))) {
+            applyEdits(next)
+            darkroomHistoryRevision += 1
+            saveCurrentEdits()
+        }
+    }
+
+    public func jumpToHistoryStep(_ targetEntry: UndoEntry) {
+        let uStack = undoHistory.catalogUndoStack
+        let rStack = undoHistory.catalogRedoStack
+
+        if let targetIdx = uStack.firstIndex(where: { $0.id == targetEntry.id }) {
+            let stepsToUndo = uStack.count - 1 - targetIdx
+            for _ in 0..<stepsToUndo {
+                undo()
+            }
+        } else if let targetIdx = rStack.firstIndex(where: { $0.id == targetEntry.id }) {
+            let stepsToRedo = rStack.count - targetIdx
+            for _ in 0..<stepsToRedo {
+                redo()
+            }
+        }
+    }
+}

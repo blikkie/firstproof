@@ -117,7 +117,7 @@ public struct CropOverlayView: View {
                 }
                 if activeHandle != nil {
                     handleDragEnded()
-                } else if viewModel.undoHistory.scrubStartEdits != nil {
+                } else if viewModel.scrubStartEdits != nil {
                     viewModel.endSliderScrub(actionName: "Crop Box")
                 }
             }

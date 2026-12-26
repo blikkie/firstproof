@@ -392,7 +392,7 @@ impl ViewportController {
         self.clamp_pan(canvas_w, canvas_h);
     }
 
-    fn clamp_pan(&mut self, canvas_w: f64, canvas_h: f64) {
+    pub fn clamp_pan(&mut self, canvas_w: f64, canvas_h: f64) {
         let max_x = ((self.camera.zoom_scale - 1.0) * canvas_w * 0.5).max(0.0);
         let max_y = ((self.camera.zoom_scale - 1.0) * canvas_h * 0.5).max(0.0);
         self.camera.pan_x = self.camera.pan_x.clamp(-max_x, max_x);

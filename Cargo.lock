@@ -597,6 +597,7 @@ dependencies = [
 name = "firstproof-core"
 version = "0.11.0"
 dependencies = [
+ "firstproof-app-core",
  "firstproof-engine",
  "glam",
  "image",

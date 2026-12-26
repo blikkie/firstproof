@@ -31,6 +31,12 @@ import java.nio.charset.CodingErrorAction
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import uniffi.firstproof_app_core.CanvasPoint
+import uniffi.firstproof_app_core.FfiConverterTypeCanvasPoint
+import uniffi.firstproof_app_core.FfiConverterTypeUndoEntry
+import uniffi.firstproof_app_core.FfiConverterTypeViewportCameraState
+import uniffi.firstproof_app_core.UndoEntry
+import uniffi.firstproof_app_core.ViewportCameraState
 import uniffi.firstproof_engine.AdjustmentDescriptor
 import uniffi.firstproof_engine.AdjustmentId
 import uniffi.firstproof_engine.AlbumRecord
@@ -83,6 +89,9 @@ import uniffi.firstproof_engine.SmartAlbumRecord
 import uniffi.firstproof_engine.ToneCurvesRecord
 import uniffi.firstproof_engine.WhiteBalancePreset
 import uniffi.firstproof_engine.WhiteBalanceResult
+import uniffi.firstproof_app_core.RustBuffer as RustBufferCanvasPoint
+import uniffi.firstproof_app_core.RustBuffer as RustBufferUndoEntry
+import uniffi.firstproof_app_core.RustBuffer as RustBufferViewportCameraState
 import uniffi.firstproof_engine.RustBuffer as RustBufferAdjustmentDescriptor
 import uniffi.firstproof_engine.RustBuffer as RustBufferAdjustmentId
 import uniffi.firstproof_engine.RustBuffer as RustBufferAlbumRecord
@@ -975,6 +984,58 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_func_resolve_catalog_path(
     ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_can_redo(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_can_undo(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_copy_recipe(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_edits(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_has_copied_recipe(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_jump_to_history_index(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_load_photo(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_paste_recipe(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_record_discrete_edit(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_redo(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_redo_labels(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_redo_title(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_restore_history(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_set_edits(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_snapshot_history(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo_labels(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo_title(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_camera(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_clamp_pan(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_pan_by(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_set_camera(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_zoom_at_point(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_zoom_to_100(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_zoom_to_double_click_at_point(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_zoom_to_fit(
+    ): Int
     external fun uniffi_firstproof_core_checksum_method_firstproofdatabase_add_photos_to_album(
     ): Int
     external fun uniffi_firstproof_core_checksum_method_firstproofdatabase_close(
@@ -1045,6 +1106,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_method_firstprooflensfun_resolve_coefficients(
     ): Int
+    external fun uniffi_firstproof_core_checksum_constructor_darkroomsessionhandle_new(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_constructor_viewportcontrollerhandle_new(
+    ): Int
     external fun uniffi_firstproof_core_checksum_constructor_firstproofdatabase_open(
     ): Int
     external fun uniffi_firstproof_core_checksum_constructor_firstprooflensfun_new(
@@ -1074,11 +1139,76 @@ internal object UniffiLib {
         uniffiCallbackInterfaceDngProgressCallback.register(this)
         uniffiCallbackInterfaceImportProgressCallback.register(this)
         uniffiCallbackInterfaceIndexProgressCallback.register(this)
+        uniffi.firstproof_app_core.uniffiEnsureInitialized()
         uniffi.firstproof_engine.uniffiEnsureInitialized()
         
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_firstproof_core_fn_clone_darkroomsessionhandle(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_firstproof_core_fn_free_darkroomsessionhandle(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_firstproof_core_fn_constructor_darkroomsessionhandle_new(uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_can_redo(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_can_undo(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_copy_recipe(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_edits(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferEditSettings.ByValue
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_has_copied_recipe(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_jump_to_history_index(`ptr`: Long,`targetUndoLen`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_load_photo(`ptr`: Long,`photoId`: RustBuffer.ByValue,`edits`: RustBufferEditSettings.ByValue,`asShotTemperature`: Float,`asShotTint`: Float,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_paste_recipe(`ptr`: Long,`includeGeometry`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_record_discrete_edit(`ptr`: Long,`label`: RustBuffer.ByValue,`before`: RustBufferEditSettings.ByValue,`after`: RustBufferEditSettings.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_redo(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_redo_labels(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_redo_title(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_restore_history(`ptr`: Long,`snapshot`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_set_edits(`ptr`: Long,`edits`: RustBufferEditSettings.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_snapshot_history(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_undo(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_undo_labels(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_undo_title(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_clone_viewportcontrollerhandle(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_firstproof_core_fn_free_viewportcontrollerhandle(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_firstproof_core_fn_constructor_viewportcontrollerhandle_new(uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_camera(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferViewportCameraState.ByValue
+    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_clamp_pan(`ptr`: Long,`canvasW`: Double,`canvasH`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferViewportCameraState.ByValue
+    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_pan_by(`ptr`: Long,`dx`: Double,`dy`: Double,`canvasW`: Double,`canvasH`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferViewportCameraState.ByValue
+    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_set_camera(`ptr`: Long,`zoomScale`: Double,`panX`: Double,`panY`: Double,`canvasW`: Double,`canvasH`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferViewportCameraState.ByValue
+    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_zoom_at_point(`ptr`: Long,`factor`: Double,`anchor`: RustBufferCanvasPoint.ByValue,`canvasW`: Double,`canvasH`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferViewportCameraState.ByValue
+    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_zoom_to_100(`ptr`: Long,`canvasW`: Double,`canvasH`: Double,`imgW`: Double,`imgH`: Double,`rotationDeg`: Int,`backingScale`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferViewportCameraState.ByValue
+    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_zoom_to_double_click_at_point(`ptr`: Long,`anchor`: RustBufferCanvasPoint.ByValue,`canvasW`: Double,`canvasH`: Double,`imgW`: Double,`imgH`: Double,`rotationDeg`: Int,`backingScale`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferViewportCameraState.ByValue
+    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_zoom_to_fit(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferViewportCameraState.ByValue
     external fun uniffi_firstproof_core_fn_clone_firstproofdatabase(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_firstproof_core_fn_free_firstproofdatabase(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1676,6 +1806,84 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_firstproof_core_checksum_func_resolve_catalog_path() and 0xFFFF) != 40786) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_can_redo() and 0xFFFF) != 31827) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_can_undo() and 0xFFFF) != 29975) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_copy_recipe() and 0xFFFF) != 48690) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_edits() and 0xFFFF) != 4202) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_has_copied_recipe() and 0xFFFF) != 9335) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_jump_to_history_index() and 0xFFFF) != 49374) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_load_photo() and 0xFFFF) != 60610) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_paste_recipe() and 0xFFFF) != 26059) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_record_discrete_edit() and 0xFFFF) != 61221) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_redo() and 0xFFFF) != 52815) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_redo_labels() and 0xFFFF) != 18556) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_redo_title() and 0xFFFF) != 23728) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_restore_history() and 0xFFFF) != 46419) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_set_edits() and 0xFFFF) != 57246) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_snapshot_history() and 0xFFFF) != 26511) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo() and 0xFFFF) != 56895) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo_labels() and 0xFFFF) != 15505) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo_title() and 0xFFFF) != 11898) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_camera() and 0xFFFF) != 25549) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_clamp_pan() and 0xFFFF) != 17018) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_pan_by() and 0xFFFF) != 25431) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_set_camera() and 0xFFFF) != 44602) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_zoom_at_point() and 0xFFFF) != 48397) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_zoom_to_100() and 0xFFFF) != 17664) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_zoom_to_double_click_at_point() and 0xFFFF) != 13124) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_zoom_to_fit() and 0xFFFF) != 45269) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_add_photos_to_album() and 0xFFFF) != 61419) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1779,6 +1987,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_method_firstprooflensfun_resolve_coefficients() and 0xFFFF) != 48902) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_constructor_darkroomsessionhandle_new() and 0xFFFF) != 60824) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_constructor_viewportcontrollerhandle_new() and 0xFFFF) != 64575) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_constructor_firstproofdatabase_open() and 0xFFFF) != 4940) {
@@ -2218,6 +2432,537 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
     override fun write(value: ByteArray, buf: ByteBuffer) {
         buf.putInt(value.size)
         buf.put(value)
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * UniFFI handle wrapping `firstproof_app_core::DarkroomSession` for native desktop shells.
+ */
+public interface DarkroomSessionHandleInterface {
+    
+    fun `canRedo`(): kotlin.Boolean
+    
+    fun `canUndo`(): kotlin.Boolean
+    
+    fun `copyRecipe`()
+    
+    fun `edits`(): EditSettings
+    
+    fun `hasCopiedRecipe`(): kotlin.Boolean
+    
+    fun `jumpToHistoryIndex`(`targetUndoLen`: kotlin.UInt): EditSettings?
+    
+    fun `loadPhoto`(`photoId`: kotlin.String, `edits`: EditSettings, `asShotTemperature`: kotlin.Float, `asShotTint`: kotlin.Float)
+    
+    fun `pasteRecipe`(`includeGeometry`: kotlin.Boolean): EditSettings?
+    
+    fun `recordDiscreteEdit`(`label`: kotlin.String, `before`: EditSettings, `after`: EditSettings): kotlin.Boolean
+    
+    fun `redo`(): EditSettings?
+    
+    fun `redoLabels`(): List<kotlin.String>
+    
+    fun `redoTitle`(): kotlin.String?
+    
+    fun `restoreHistory`(`snapshot`: DarkroomHistorySnapshot)
+    
+    fun `setEdits`(`edits`: EditSettings)
+    
+    fun `snapshotHistory`(): DarkroomHistorySnapshot
+    
+    fun `undo`(): EditSettings?
+    
+    fun `undoLabels`(): List<kotlin.String>
+    
+    fun `undoTitle`(): kotlin.String?
+    
+    companion object
+}
+
+/**
+ * UniFFI handle wrapping `firstproof_app_core::DarkroomSession` for native desktop shells.
+ */
+open class DarkroomSessionHandle: Disposable, AutoCloseable, DarkroomSessionHandleInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    constructor() :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_constructor_darkroomsessionhandle_new(
+    
+        _status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_firstproof_core_fn_free_darkroomsessionhandle(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_firstproof_core_fn_clone_darkroomsessionhandle(handle, status)
+        }
+    }
+
+    override fun `canRedo`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_can_redo(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `canUndo`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_can_undo(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `copyRecipe`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_copy_recipe(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    override fun `edits`(): EditSettings {
+            return FfiConverterTypeEditSettings.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_edits(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `hasCopiedRecipe`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_has_copied_recipe(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `jumpToHistoryIndex`(`targetUndoLen`: kotlin.UInt): EditSettings? {
+            return FfiConverterOptionalTypeEditSettings.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_jump_to_history_index(
+        it,
+        
+        FfiConverterUInt.lower(`targetUndoLen`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `loadPhoto`(`photoId`: kotlin.String, `edits`: EditSettings, `asShotTemperature`: kotlin.Float, `asShotTint`: kotlin.Float)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_load_photo(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterTypeEditSettings.lower(`edits`),
+        FfiConverterFloat.lower(`asShotTemperature`),
+        FfiConverterFloat.lower(`asShotTint`),_status)
+}
+    }
+    
+    
+
+    override fun `pasteRecipe`(`includeGeometry`: kotlin.Boolean): EditSettings? {
+            return FfiConverterOptionalTypeEditSettings.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_paste_recipe(
+        it,
+        
+        FfiConverterBoolean.lower(`includeGeometry`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `recordDiscreteEdit`(`label`: kotlin.String, `before`: EditSettings, `after`: EditSettings): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_record_discrete_edit(
+        it,
+        
+        FfiConverterString.lower(`label`),
+        FfiConverterTypeEditSettings.lower(`before`),
+        FfiConverterTypeEditSettings.lower(`after`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `redo`(): EditSettings? {
+            return FfiConverterOptionalTypeEditSettings.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_redo(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `redoLabels`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_redo_labels(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `redoTitle`(): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_redo_title(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `restoreHistory`(`snapshot`: DarkroomHistorySnapshot)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_restore_history(
+        it,
+        
+        FfiConverterTypeDarkroomHistorySnapshot.lower(`snapshot`),_status)
+}
+    }
+    
+    
+
+    override fun `setEdits`(`edits`: EditSettings)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_set_edits(
+        it,
+        
+        FfiConverterTypeEditSettings.lower(`edits`),_status)
+}
+    }
+    
+    
+
+    override fun `snapshotHistory`(): DarkroomHistorySnapshot {
+            return FfiConverterTypeDarkroomHistorySnapshot.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_snapshot_history(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `undo`(): EditSettings? {
+            return FfiConverterOptionalTypeEditSettings.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_undo(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `undoLabels`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_undo_labels(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `undoTitle`(): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_undo_title(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDarkroomSessionHandle: FfiConverter<DarkroomSessionHandle, Long> {
+    override fun lower(value: DarkroomSessionHandle): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): DarkroomSessionHandle {
+        return DarkroomSessionHandle(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): DarkroomSessionHandle {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: DarkroomSessionHandle) = 8UL
+
+    override fun write(value: DarkroomSessionHandle, buf: ByteBuffer) {
+        buf.putLong(lower(value))
     }
 }
 
@@ -3312,6 +4057,408 @@ public object FfiConverterTypeFirstProofLensfun: FfiConverter<FirstProofLensfun,
 }
 
 
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * UniFFI handle wrapping `firstproof_app_core::ViewportController` for native desktop shells.
+ */
+public interface ViewportControllerHandleInterface {
+    
+    fun `camera`(): ViewportCameraState
+    
+    fun `clampPan`(`canvasW`: kotlin.Double, `canvasH`: kotlin.Double): ViewportCameraState
+    
+    fun `panBy`(`dx`: kotlin.Double, `dy`: kotlin.Double, `canvasW`: kotlin.Double, `canvasH`: kotlin.Double): ViewportCameraState
+    
+    fun `setCamera`(`zoomScale`: kotlin.Double, `panX`: kotlin.Double, `panY`: kotlin.Double, `canvasW`: kotlin.Double, `canvasH`: kotlin.Double): ViewportCameraState
+    
+    fun `zoomAtPoint`(`factor`: kotlin.Double, `anchor`: CanvasPoint, `canvasW`: kotlin.Double, `canvasH`: kotlin.Double): ViewportCameraState
+    
+    fun `zoomTo100`(`canvasW`: kotlin.Double, `canvasH`: kotlin.Double, `imgW`: kotlin.Double, `imgH`: kotlin.Double, `rotationDeg`: kotlin.Int, `backingScale`: kotlin.Double): ViewportCameraState
+    
+    fun `zoomToDoubleClickAtPoint`(`anchor`: CanvasPoint, `canvasW`: kotlin.Double, `canvasH`: kotlin.Double, `imgW`: kotlin.Double, `imgH`: kotlin.Double, `rotationDeg`: kotlin.Int, `backingScale`: kotlin.Double): ViewportCameraState
+    
+    fun `zoomToFit`(): ViewportCameraState
+    
+    companion object
+}
+
+/**
+ * UniFFI handle wrapping `firstproof_app_core::ViewportController` for native desktop shells.
+ */
+open class ViewportControllerHandle: Disposable, AutoCloseable, ViewportControllerHandleInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    constructor() :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_constructor_viewportcontrollerhandle_new(
+    
+        _status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_firstproof_core_fn_free_viewportcontrollerhandle(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_firstproof_core_fn_clone_viewportcontrollerhandle(handle, status)
+        }
+    }
+
+    override fun `camera`(): ViewportCameraState {
+            return FfiConverterTypeViewportCameraState.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_viewportcontrollerhandle_camera(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `clampPan`(`canvasW`: kotlin.Double, `canvasH`: kotlin.Double): ViewportCameraState {
+            return FfiConverterTypeViewportCameraState.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_viewportcontrollerhandle_clamp_pan(
+        it,
+        
+        FfiConverterDouble.lower(`canvasW`),
+        FfiConverterDouble.lower(`canvasH`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `panBy`(`dx`: kotlin.Double, `dy`: kotlin.Double, `canvasW`: kotlin.Double, `canvasH`: kotlin.Double): ViewportCameraState {
+            return FfiConverterTypeViewportCameraState.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_viewportcontrollerhandle_pan_by(
+        it,
+        
+        FfiConverterDouble.lower(`dx`),
+        FfiConverterDouble.lower(`dy`),
+        FfiConverterDouble.lower(`canvasW`),
+        FfiConverterDouble.lower(`canvasH`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `setCamera`(`zoomScale`: kotlin.Double, `panX`: kotlin.Double, `panY`: kotlin.Double, `canvasW`: kotlin.Double, `canvasH`: kotlin.Double): ViewportCameraState {
+            return FfiConverterTypeViewportCameraState.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_viewportcontrollerhandle_set_camera(
+        it,
+        
+        FfiConverterDouble.lower(`zoomScale`),
+        FfiConverterDouble.lower(`panX`),
+        FfiConverterDouble.lower(`panY`),
+        FfiConverterDouble.lower(`canvasW`),
+        FfiConverterDouble.lower(`canvasH`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `zoomAtPoint`(`factor`: kotlin.Double, `anchor`: CanvasPoint, `canvasW`: kotlin.Double, `canvasH`: kotlin.Double): ViewportCameraState {
+            return FfiConverterTypeViewportCameraState.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_viewportcontrollerhandle_zoom_at_point(
+        it,
+        
+        FfiConverterDouble.lower(`factor`),
+        FfiConverterTypeCanvasPoint.lower(`anchor`),
+        FfiConverterDouble.lower(`canvasW`),
+        FfiConverterDouble.lower(`canvasH`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `zoomTo100`(`canvasW`: kotlin.Double, `canvasH`: kotlin.Double, `imgW`: kotlin.Double, `imgH`: kotlin.Double, `rotationDeg`: kotlin.Int, `backingScale`: kotlin.Double): ViewportCameraState {
+            return FfiConverterTypeViewportCameraState.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_viewportcontrollerhandle_zoom_to_100(
+        it,
+        
+        FfiConverterDouble.lower(`canvasW`),
+        FfiConverterDouble.lower(`canvasH`),
+        FfiConverterDouble.lower(`imgW`),
+        FfiConverterDouble.lower(`imgH`),
+        FfiConverterInt.lower(`rotationDeg`),
+        FfiConverterDouble.lower(`backingScale`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `zoomToDoubleClickAtPoint`(`anchor`: CanvasPoint, `canvasW`: kotlin.Double, `canvasH`: kotlin.Double, `imgW`: kotlin.Double, `imgH`: kotlin.Double, `rotationDeg`: kotlin.Int, `backingScale`: kotlin.Double): ViewportCameraState {
+            return FfiConverterTypeViewportCameraState.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_viewportcontrollerhandle_zoom_to_double_click_at_point(
+        it,
+        
+        FfiConverterTypeCanvasPoint.lower(`anchor`),
+        FfiConverterDouble.lower(`canvasW`),
+        FfiConverterDouble.lower(`canvasH`),
+        FfiConverterDouble.lower(`imgW`),
+        FfiConverterDouble.lower(`imgH`),
+        FfiConverterInt.lower(`rotationDeg`),
+        FfiConverterDouble.lower(`backingScale`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `zoomToFit`(): ViewportCameraState {
+            return FfiConverterTypeViewportCameraState.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_viewportcontrollerhandle_zoom_to_fit(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeViewportControllerHandle: FfiConverter<ViewportControllerHandle, Long> {
+    override fun lower(value: ViewportControllerHandle): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): ViewportControllerHandle {
+        return ViewportControllerHandle(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): ViewportControllerHandle {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: ViewportControllerHandle) = 8UL
+
+    override fun write(value: ViewportControllerHandle, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
 
 data class AutoAdjustments (
     var `exposure`: kotlin.Float
@@ -3530,6 +4677,44 @@ public object FfiConverterTypeCubeLutRecord: FfiConverterRustBuffer<CubeLutRecor
             FfiConverterString.write(value.`title`, buf)
             FfiConverterUInt.write(value.`size`, buf)
             FfiConverterByteArray.write(value.`dataRgba32f`, buf)
+    }
+}
+
+
+
+data class DarkroomHistorySnapshot (
+    var `undoStack`: List<UndoEntry>
+    , 
+    var `redoStack`: List<UndoEntry>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDarkroomHistorySnapshot: FfiConverterRustBuffer<DarkroomHistorySnapshot> {
+    override fun read(buf: ByteBuffer): DarkroomHistorySnapshot {
+        return DarkroomHistorySnapshot(
+            FfiConverterSequenceTypeUndoEntry.read(buf),
+            FfiConverterSequenceTypeUndoEntry.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DarkroomHistorySnapshot) = (
+            FfiConverterSequenceTypeUndoEntry.allocationSize(value.`undoStack`) +
+            FfiConverterSequenceTypeUndoEntry.allocationSize(value.`redoStack`)
+    )
+
+    override fun write(value: DarkroomHistorySnapshot, buf: ByteBuffer) {
+            FfiConverterSequenceTypeUndoEntry.write(value.`undoStack`, buf)
+            FfiConverterSequenceTypeUndoEntry.write(value.`redoStack`, buf)
     }
 }
 
@@ -6200,6 +7385,38 @@ public object FfiConverterOptionalTypeAdjustmentDescriptor: FfiConverterRustBuff
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeEditSettings: FfiConverterRustBuffer<EditSettings?> {
+    override fun read(buf: ByteBuffer): EditSettings? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeEditSettings.read(buf)
+    }
+
+    override fun allocationSize(value: EditSettings?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeEditSettings.allocationSize(value)
+        }
+    }
+
+    override fun write(value: EditSettings?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeEditSettings.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeEvHistogramRecord: FfiConverterRustBuffer<EvHistogramRecord?> {
     override fun read(buf: ByteBuffer): EvHistogramRecord? {
         if (buf.get().toInt() == 0) {
@@ -6566,6 +7783,34 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterString.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeUndoEntry: FfiConverterRustBuffer<List<UndoEntry>> {
+    override fun read(buf: ByteBuffer): List<UndoEntry> {
+        val len = buf.getInt()
+        return List<UndoEntry>(len) {
+            FfiConverterTypeUndoEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<UndoEntry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeUndoEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<UndoEntry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeUndoEntry.write(it, buf)
         }
     }
 }
@@ -7101,6 +8346,12 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
         }
     }
 }
+
+
+
+
+
+
 
 
 

@@ -8,155 +8,131 @@ import FirstProofBridge
 
 @Suite("Undo & Redo History Invariants")
 struct UndoHistoryTests {
-    
+
     @Test("Single edit registration pushes to undo stack and clears redo stack")
     func testSingleEditRegistration() {
-        let manager = UndoHistoryManager()
-        let path = "/tmp/photo1.cr2"
-        let initialEdits = EditSettings.defaultIdentity
-        var editedEdits = initialEdits
-        editedEdits.exposure = 1.0
-        
-        manager.registerEdit(
-            title: "Exposure +1.0 EV",
-            photoPath: path,
-            before: initialEdits,
-            after: editedEdits
-        )
-        
-        #expect(manager.canUndo(isDetailMode: true, activePhotoPath: path))
-        #expect(!manager.canRedo(isDetailMode: true, activePhotoPath: path))
-        #expect(manager.undoTitle(isDetailMode: true, activePhotoPath: path) == "Undo Exposure +1.0 EV")
-        
-        let stack = manager.undoStack(for: path)
-        #expect(stack.count == 1)
-        #expect(stack[0].title == "Exposure +1.0 EV")
+        let session = DarkroomSessionHandle()
+        let initial = EditSettings.defaultIdentity
+        var edited = initial
+        edited.exposure = 1.0
+
+        session.loadPhoto(photoId: "/tmp/photo1.cr2", edits: initial, asShotTemperature: 5500, asShotTint: 0)
+        #expect(session.recordDiscreteEdit(label: "Exposure +1.00 EV", before: initial, after: edited))
+        #expect(session.canUndo())
+        #expect(!session.canRedo())
+        #expect(session.undoTitle() == "Undo Exposure +1.00 EV")
+        #expect(session.undoLabels() == ["Exposure +1.00 EV"])
     }
-    
-    @Test("Slider scrub lifecycle coalesces continuous drag frames into a single atomic undo state")
-    func testSliderScrubbingCoalescing() {
-        let manager = UndoHistoryManager()
-        let path = "/tmp/photo1.cr2"
-        let startEdits = EditSettings.defaultIdentity
-        
-        // 1. User begins dragging a slider (e.g. Exposure)
-        manager.beginScrub(photoPath: path, currentEdits: startEdits)
-        #expect(manager.scrubStartEdits != nil)
-        #expect(manager.scrubPhotoPath == path)
-        
-        // 2. Continuous drag events fire 50 times during mouse move
-        var intermediateEdits = startEdits
-        for ev in 1...50 {
-            intermediateEdits.exposure = Float(ev) * 0.05
-        }
-        
-        // 3. User releases mouse pointer to end drag scrub
-        manager.endScrub(photoPath: path, currentEdits: intermediateEdits, title: "Adjust Exposure")
-        
-        // 4. Invariant: Scrub state cleared
-        #expect(manager.scrubStartEdits == nil)
-        #expect(manager.scrubPhotoPath == nil)
-        
-        // 5. Invariant: Exactly ONE undo entry exists, with the initial state and final state
-        let stack = manager.undoStack(for: path)
-        #expect(stack.count == 1)
-        #expect(stack[0].title == "Adjust Exposure")
-        
-        if case let .edits(before, after) = stack[0].payload {
-            #expect(before.exposure == 0.0)
-            #expect(after.exposure == intermediateEdits.exposure)
-        } else {
-            Issue.record("Expected .edits payload in undo entry")
-        }
-    }
-    
-    @Test("Cancelling a slider scrub discards transient drag frames without touching history")
-    func testSliderScrubCancellation() {
-        let manager = UndoHistoryManager()
-        let path = "/tmp/photo1.cr2"
-        let startEdits = EditSettings.defaultIdentity
-        
-        manager.beginScrub(photoPath: path, currentEdits: startEdits)
-        #expect(manager.scrubStartEdits != nil)
-        
-        manager.cancelScrub()
-        
-        #expect(manager.scrubStartEdits == nil)
-        #expect(manager.scrubPhotoPath == nil)
-        #expect(manager.undoStack(for: path).isEmpty)
-    }
-    
-    @Test("Undo and redo cycle correctly moves entries between stacks")
+
+    @Test("Undo and redo cycle moves edits between stacks and restores values")
     func testUndoRedoLifecycle() {
-        let manager = UndoHistoryManager()
-        let path = "/tmp/photo1.cr2"
+        let session = DarkroomSessionHandle()
         let e0 = EditSettings.defaultIdentity
         var e1 = e0
         e1.contrast = 20.0
-        
-        manager.registerEdit(title: "Contrast +20", photoPath: path, before: e0, after: e1)
-        #expect(manager.canUndo(isDetailMode: true, activePhotoPath: path))
-        #expect(!manager.canRedo(isDetailMode: true, activePhotoPath: path))
-        
-        // Execute Undo
-        guard let undoEntry = manager.popUndo(isDetailMode: true, activePhotoPath: path) else {
-            Issue.record("Undo entry should be available")
-            return
-        }
-        #expect(undoEntry.title == "Contrast +20")
-        #expect(!manager.canUndo(isDetailMode: true, activePhotoPath: path))
-        #expect(manager.canRedo(isDetailMode: true, activePhotoPath: path))
-        #expect(manager.redoTitle(isDetailMode: true, activePhotoPath: path) == "Redo Contrast +20")
-        
-        // Execute Redo
-        guard let redoEntry = manager.popRedo(isDetailMode: true, activePhotoPath: path) else {
-            Issue.record("Redo entry should be available")
-            return
-        }
-        #expect(redoEntry.title == "Contrast +20")
-        #expect(manager.canUndo(isDetailMode: true, activePhotoPath: path))
-        #expect(!manager.canRedo(isDetailMode: true, activePhotoPath: path))
+
+        session.loadPhoto(photoId: "/tmp/photo1.cr2", edits: e0, asShotTemperature: 5500, asShotTint: 0)
+        #expect(session.recordDiscreteEdit(label: "Contrast +20", before: e0, after: e1))
+
+        let undone = session.undo()
+        #expect(undone?.contrast == 0.0)
+        #expect(!session.canUndo())
+        #expect(session.canRedo())
+        #expect(session.redoTitle() == "Redo Contrast +20")
+
+        let redone = session.redo()
+        #expect(redone?.contrast == 20.0)
+        #expect(session.canUndo())
+        #expect(!session.canRedo())
     }
-    
+
+    @Test("Jumping to history index restores target state including Original (As-Shot)")
+    func testJumpToHistoryIndex() {
+        let session = DarkroomSessionHandle()
+        let e0 = EditSettings.defaultIdentity
+        var e1 = e0
+        e1.exposure = 0.5
+        var e2 = e1
+        e2.contrast = 25.0
+
+        session.loadPhoto(photoId: "/tmp/jump.cr2", edits: e0, asShotTemperature: 5500, asShotTint: 0)
+        _ = session.recordDiscreteEdit(label: "Exposure +0.50 EV", before: e0, after: e1)
+        _ = session.recordDiscreteEdit(label: "Contrast +25", before: e1, after: e2)
+
+        let original = session.jumpToHistoryIndex(targetUndoLen: 0)
+        #expect(original?.exposure == 0.0)
+        #expect(original?.contrast == 0.0)
+        #expect(session.redoLabels() == ["Exposure +0.50 EV", "Contrast +25"])
+
+        let latest = session.jumpToHistoryIndex(targetUndoLen: 2)
+        #expect(latest?.exposure == 0.5)
+        #expect(latest?.contrast == 25.0)
+    }
+
     @Test("Photo history stack caps at maximum limit (50 entries)")
     func testMaxPhotoHistoryLimit() {
-        let manager = UndoHistoryManager()
-        let path = "/tmp/photo1.cr2"
+        let session = DarkroomSessionHandle()
         var current = EditSettings.defaultIdentity
-        
-        // Push 60 distinct edits
+        session.loadPhoto(photoId: "/tmp/cap.cr2", edits: current, asShotTemperature: 5500, asShotTint: 0)
+
         for i in 1...60 {
             var next = current
             next.exposure = Float(i) * 0.1
-            manager.registerEdit(title: "Step \(i)", photoPath: path, before: current, after: next)
+            _ = session.recordDiscreteEdit(label: "Step \(i)", before: current, after: next)
             current = next
         }
-        
-        let stack = manager.undoStack(for: path)
-        #expect(stack.count == UndoHistoryManager.maxPhotoHistoryCount)
-        #expect(stack.last?.title == "Step 60")
-        #expect(stack.first?.title == "Step 11") // Earliest 10 dropped FIFO
+
+        let labels = session.undoLabels()
+        #expect(labels.count == 50)
+        #expect(labels.first == "Step 11")
+        #expect(labels.last == "Step 60")
     }
-    
+
     @Test("Per-photo edit histories remain strictly isolated")
     func testPerPhotoStackIsolation() {
-        let manager = UndoHistoryManager()
-        let pathA = "/tmp/photo_a.cr2"
-        let pathB = "/tmp/photo_b.cr2"
+        let session = DarkroomSessionHandle()
         let e0 = EditSettings.defaultIdentity
-        var eA = e0; eA.exposure = 0.5
-        var eB = e0; eB.contrast = 15.0
-        
-        manager.registerEdit(title: "Exposure A", photoPath: pathA, before: e0, after: eA)
-        manager.registerEdit(title: "Contrast B", photoPath: pathB, before: e0, after: eB)
-        
-        let stackA = manager.undoStack(for: pathA)
-        let stackB = manager.undoStack(for: pathB)
-        
-        #expect(stackA.count == 1)
-        #expect(stackA[0].title == "Exposure A")
-        
-        #expect(stackB.count == 1)
-        #expect(stackB[0].title == "Contrast B")
+        var eA = e0
+        eA.exposure = 0.5
+        var eB = e0
+        eB.contrast = 15.0
+
+        session.loadPhoto(photoId: "/tmp/photo_a.cr2", edits: e0, asShotTemperature: 5500, asShotTint: 0)
+        _ = session.recordDiscreteEdit(label: "Exposure A", before: e0, after: eA)
+
+        session.loadPhoto(photoId: "/tmp/photo_b.cr2", edits: e0, asShotTemperature: 5500, asShotTint: 0)
+        #expect(session.undoLabels().isEmpty)
+        _ = session.recordDiscreteEdit(label: "Contrast B", before: e0, after: eB)
+        #expect(session.undoLabels() == ["Contrast B"])
+
+        session.loadPhoto(photoId: "/tmp/photo_a.cr2", edits: eA, asShotTemperature: 5500, asShotTint: 0)
+        #expect(session.undoLabels() == ["Exposure A"])
+    }
+
+    @Test("Slider scrub coalescing on AppViewModel commits one atomic undo step and cancels cleanly")
+    @MainActor
+    func testSliderScrubCoalescingAndCancel() {
+        let vm = AppViewModel(startCatalogScan: false, preferences: CatalogPreferencesStore.ephemeral())
+        let path = "/tmp/scrub_test.dng"
+        let start = EditSettings.defaultIdentity
+        vm.currentlyLoadedPhotoPath = path
+        vm.applyEdits(start)
+        vm.stageDarkroomSession(photoId: path, edits: start, asShotTemp: 5500, asShotTint: 0)
+
+        vm.beginSliderScrub()
+        #expect(vm.hasActiveSliderScrub)
+        vm.edits.exposure = 0.4
+        vm.edits.exposure = 1.1
+        vm.endSliderScrub(actionName: "Exposure (+1.10 EV)")
+
+        #expect(!vm.hasActiveSliderScrub)
+        #expect(vm.darkroomSession.undoLabels() == ["Exposure (+1.10 EV)"])
+
+        vm.beginSliderScrub()
+        vm.edits.contrast = 45.0
+        vm.cancelSliderScrub()
+        #expect(!vm.hasActiveSliderScrub)
+        #expect(vm.edits.contrast == 0.0)
+        #expect(vm.darkroomSession.undoLabels().count == 1)
     }
 }

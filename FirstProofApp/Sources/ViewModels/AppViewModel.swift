@@ -522,26 +522,44 @@ public final class AppViewModel {
     public var isShowingOriginal: Bool = false
     
     // MARK: - Undo/Redo & Session History
+    public let darkroomSession = DarkroomSessionHandle()
+    public var darkroomHistoryRevision: Int = 0
+    public var scrubStartEdits: EditSettings? = nil
+    public var scrubPhotoPath: String? = nil
     public var undoHistory = UndoHistoryManager()
-    
+
     public var canUndo: Bool {
-        let activePath = currentlyLoadedPhotoPath ?? selectedPhoto?.filePath
-        return undoHistory.canUndo(isDetailMode: canvasMode == .detail, activePhotoPath: activePath)
+        _ = darkroomHistoryRevision
+        if canvasMode == .detail {
+            return darkroomSession.canUndo()
+        }
+        return undoHistory.canUndo()
     }
     public var canRedo: Bool {
-        let activePath = currentlyLoadedPhotoPath ?? selectedPhoto?.filePath
-        return undoHistory.canRedo(isDetailMode: canvasMode == .detail, activePhotoPath: activePath)
+        _ = darkroomHistoryRevision
+        if canvasMode == .detail {
+            return darkroomSession.canRedo()
+        }
+        return undoHistory.canRedo()
     }
     public var undoActionTitle: String {
-        let activePath = currentlyLoadedPhotoPath ?? selectedPhoto?.filePath
-        return undoHistory.undoTitle(isDetailMode: canvasMode == .detail, activePhotoPath: activePath)
+        _ = darkroomHistoryRevision
+        if canvasMode == .detail {
+            return darkroomSession.undoTitle() ?? "Undo"
+        }
+        return undoHistory.undoTitle()
     }
     public var redoActionTitle: String {
-        let activePath = currentlyLoadedPhotoPath ?? selectedPhoto?.filePath
-        return undoHistory.redoTitle(isDetailMode: canvasMode == .detail, activePhotoPath: activePath)
+        _ = darkroomHistoryRevision
+        if canvasMode == .detail {
+            return darkroomSession.redoTitle() ?? "Redo"
+        }
+        return undoHistory.redoTitle()
     }
     
     // MARK: - Viewport Zoom & Pan
+    public let viewportController = ViewportControllerHandle()
+    public var lastCanvasLogicalSize: CGSize = CGSize(width: 1200, height: 800)
     public var zoomScale: Float = 1.0
     public var panOffset: CGPoint = .zero
     public var zoomScale100: Float = 1.0

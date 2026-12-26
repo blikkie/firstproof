@@ -71,37 +71,7 @@ extension AppViewModel {
         return result
     }
     
-    // MARK: - Undo/Redo & Coalesced Scrubbing
-    public var hasActiveSliderScrub: Bool {
-        undoHistory.scrubStartEdits != nil
-    }
-    
-    public func beginSliderScrub() {
-        guard let path = currentlyLoadedPhotoPath ?? selectedPhoto?.filePath else { return }
-        undoHistory.beginScrub(photoPath: path, currentEdits: currentEdits)
-    }
-    
-    public func cancelSliderScrub() {
-        cachedHasCustomEdits = nil
-        guard (currentlyLoadedPhotoPath ?? selectedPhoto?.filePath) != nil,
-              let startEdits = undoHistory.scrubStartEdits else {
-            undoHistory.cancelScrub()
-            return
-        }
-        undoHistory.cancelScrub()
-        applyEdits(startEdits)
-    }
-    
-    public func endSliderScrub(actionName: String) {
-        guard let path = currentlyLoadedPhotoPath ?? selectedPhoto?.filePath else { return }
-        undoHistory.endScrub(photoPath: path, currentEdits: currentEdits, title: actionName)
-        cachedHasCustomEdits = nil
-        saveCurrentEdits()
-        if canvasMode == .detail && isHistogramVisible {
-            scheduleHistogramUpdate()
-        }
-    }
-    
+    // MARK: - Slider Reset & Formatting Helpers
     private func currentValue(for slider: AdjustmentId) -> Float {
         switch slider {
         case .exposure: return edits.exposure
@@ -150,47 +120,7 @@ extension AppViewModel {
         }
     }
     
-    public func registerDiscreteEdit(title: String, before: EditSettings) {
-        guard let path = currentlyLoadedPhotoPath ?? selectedPhoto?.filePath else { return }
-        let after = currentEdits
-        if before != after {
-            undoHistory.registerEdit(title: title, photoPath: path, before: before, after: after)
-        }
-        saveCurrentEdits()
-    }
-    
-    public func undo() {
-        let activePath = currentlyLoadedPhotoPath ?? selectedPhoto?.filePath
-        guard let entry = undoHistory.popUndo(isDetailMode: canvasMode == .detail, activePhotoPath: activePath) else { return }
-        executeUndoPayload(entry.payload, isUndo: true, primaryPath: entry.primaryPhotoPath)
-    }
-    
-    public func redo() {
-        let activePath = currentlyLoadedPhotoPath ?? selectedPhoto?.filePath
-        guard let entry = undoHistory.popRedo(isDetailMode: canvasMode == .detail, activePhotoPath: activePath) else { return }
-        executeUndoPayload(entry.payload, isUndo: false, primaryPath: entry.primaryPhotoPath)
-    }
-    
-    public func jumpToHistoryStep(_ targetEntry: UndoEntry) {
-        let isDetail = (canvasMode == .detail)
-        let activePath = currentlyLoadedPhotoPath ?? selectedPhoto?.filePath
-        let uStack = undoHistory.undoStack(for: isDetail ? activePath : nil)
-        let rStack = undoHistory.redoStack(for: isDetail ? activePath : nil)
-        
-        if let targetIdx = uStack.firstIndex(where: { $0.id == targetEntry.id }) {
-            let stepsToUndo = uStack.count - 1 - targetIdx
-            for _ in 0..<stepsToUndo {
-                undo()
-            }
-        } else if let targetIdx = rStack.firstIndex(where: { $0.id == targetEntry.id }) {
-            let stepsToRedo = rStack.count - targetIdx
-            for _ in 0..<stepsToRedo {
-                redo()
-            }
-        }
-    }
-    
-    private func executeUndoPayload(_ payload: UndoActionPayload, isUndo: Bool, primaryPath: String) {
+    func executeUndoPayload(_ payload: UndoActionPayload, isUndo: Bool, primaryPath: String) {
         if canvasMode == .grid {
             if let currentPath = currentlyLoadedPhotoPath ?? selectedPhoto?.filePath, currentPath != primaryPath {
                 if let matching = photos.first(where: { $0.filePath == primaryPath }) {
@@ -200,11 +130,6 @@ extension AppViewModel {
         }
         
         switch payload {
-        case .edits(let before, let after):
-            let targetEdits = isUndo ? before : after
-            applyEdits(targetEdits)
-            saveCurrentEdits()
-            
         case .rating(let targets):
             guard let db = db else { return }
             var ratingByPath: [String: Int32?] = [:]
@@ -252,69 +177,56 @@ extension AppViewModel {
         public let edits: EditSettings
         public let preset: CropAspectRatioPreset
         public let photoPath: String?
-        public let undoStack: [UndoEntry]
-        public let redoStack: [UndoEntry]
-        
+        public let history: DarkroomHistorySnapshot
+
         public init(
             edits: EditSettings,
             preset: CropAspectRatioPreset,
             photoPath: String?,
-            undoStack: [UndoEntry],
-            redoStack: [UndoEntry]
+            history: DarkroomHistorySnapshot
         ) {
             self.edits = edits
             self.preset = preset
             self.photoPath = photoPath
-            self.undoStack = undoStack
-            self.redoStack = redoStack
+            self.history = history
         }
     }
     public func enterCropMode() {
         guard !isCropToolActive else { return }
-        let currentPhotoPath = selectedPhoto?.filePath
-        let currentUndoStack = undoHistory.undoStack(for: currentPhotoPath)
-        let currentRedoStack = undoHistory.redoStack(for: currentPhotoPath)
-        
         cropSessionSnapshot = CropSessionSnapshot(
             edits: currentEdits,
             preset: cropAspectRatioPreset,
-            photoPath: currentPhotoPath,
-            undoStack: currentUndoStack,
-            redoStack: currentRedoStack
+            photoPath: selectedPhoto?.filePath,
+            history: darkroomSession.snapshotHistory()
         )
         isCropToolActive = true
     }
-    
+
     public func commitCrop() {
         guard isCropToolActive else { return }
-        if undoHistory.scrubStartEdits != nil {
+        if scrubStartEdits != nil {
             endSliderScrub(actionName: "Crop Box")
         }
         isCropToolActive = false
         cropSessionSnapshot = nil
         saveCurrentEdits()
     }
-    
+
     public func cancelCrop() {
         guard isCropToolActive else { return }
-        
-        // Discard any active gesture scrub without recording undo
-        undoHistory.scrubStartEdits = nil
-        undoHistory.scrubPhotoPath = nil
-        
+
+        scrubStartEdits = nil
+        scrubPhotoPath = nil
+
         if let snapshot = cropSessionSnapshot {
             applyEdits(snapshot.edits)
+            darkroomSession.setEdits(edits: snapshot.edits)
             cropAspectRatioPreset = snapshot.preset
-            if let path = snapshot.photoPath {
-                undoHistory.restorePhotoHistory(
-                    for: path,
-                    undoStack: snapshot.undoStack,
-                    redoStack: snapshot.redoStack
-                )
-            }
+            darkroomSession.restoreHistory(snapshot: snapshot.history)
+            darkroomHistoryRevision += 1
             cropSessionSnapshot = nil
         }
-        
+
         isCropToolActive = false
         saveCurrentEdits()
     }

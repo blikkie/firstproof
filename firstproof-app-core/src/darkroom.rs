@@ -209,6 +209,29 @@ impl DarkroomSession {
         effects
     }
 
+    pub fn record_discrete_edit(
+        &mut self,
+        label: impl Into<String>,
+        before: EditSettings,
+        after: EditSettings,
+    ) -> Vec<AppEffect> {
+        self.edits = after.clone();
+        if before == after {
+            return Vec::new();
+        }
+        self.record_history(label.into(), before, after)
+    }
+
+    pub fn snapshot_history(&self) -> (Vec<UndoEntry>, Vec<UndoEntry>) {
+        (self.undo_stack.clone(), self.redo_stack.clone())
+    }
+
+    pub fn restore_history(&mut self, undo: Vec<UndoEntry>, redo: Vec<UndoEntry>) {
+        self.undo_stack = undo;
+        self.redo_stack = redo;
+        self.active_scrub = None;
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.undo_stack.is_empty()
     }
