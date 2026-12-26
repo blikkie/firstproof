@@ -299,4 +299,19 @@ struct LibrarySessionParityTests {
         #expect(vm.photos.first?.rating == nil)
         #expect(vm.librarySession.catalogUndoLabels().count == 4)
     }
+
+    @Test("resolvedScrollY restores fitting offsets and falls back to top when absent or out of bounds")
+    @MainActor
+    func testResolvedGridScrollY() {
+        let resolve = PhotoGridCollectionView.Coordinator.resolvedScrollY
+        #expect(resolve(nil, 2400, 600) == 0)
+        #expect(resolve(0, 2400, 600) == 0)
+        #expect(resolve(450, 2400, 600) == 450)
+        #expect(resolve(1800, 2400, 600) == 1800)
+        // Saved offset exceeds maxScrollY (e.g. album shrank) -> fall back to top.
+        #expect(resolve(1801, 2400, 600) == 0)
+        // Content fits within viewport -> always top.
+        #expect(resolve(200, 400, 600) == 0)
+        #expect(resolve(100, 600, 600) == 0)
+    }
 }

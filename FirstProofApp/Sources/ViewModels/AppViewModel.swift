@@ -584,6 +584,7 @@ public final class AppViewModel {
     // MARK: - Viewport Zoom & Pan
     public let viewportController = ViewportControllerHandle()
     @ObservationIgnored public var lastCanvasLogicalSize: CGSize = CGSize(width: 1200, height: 800)
+    @ObservationIgnored public var savedGridScrollYByScope: [String: CGFloat] = [:]
     public var zoomScale: Float = 1.0
     public var panOffset: CGPoint = .zero
     public var zoomScale100: Float = 1.0

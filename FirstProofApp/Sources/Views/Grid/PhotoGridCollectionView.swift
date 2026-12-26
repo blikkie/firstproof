@@ -14,6 +14,9 @@ struct PhotoGridCollectionView: NSViewRepresentable {
     let activeAlbum: AlbumRecord?
     let isReorderEnabled: Bool
     let isRejectsFilterActive: Bool
+    let scrollScopeKey: String
+    let savedScrollYProvider: (String) -> CGFloat?
+    let onSaveScrollY: (String, CGFloat) -> Void
     var tileSize: CGFloat = 180
     let dragPathsProvider: (PhotoRecord) -> [String]
     
@@ -134,6 +137,10 @@ struct PhotoGridCollectionView: NSViewRepresentable {
         }
         context.coordinator.reloadDataIfNeeded()
     }
+
+    static func dismantleNSView(_ nsView: NSScrollView, coordinator: Coordinator) {
+        coordinator.saveCurrentScrollPositionIfSettled()
+    }
     
     // MARK: - Coordinator
     @MainActor
@@ -150,11 +157,40 @@ struct PhotoGridCollectionView: NSViewRepresentable {
         private var lastFolderPath: String? = nil
         private var lastCanvasMode: CanvasMode = .grid
         private var lastActiveAlbumId: Int64? = nil
+        private var lastScrollScopeKey: String
+        private var pendingScrollRestoreScopeKey: String? = nil
         private var currentPhotos: [PhotoRecord] = []
         
         private var hasScrolledInitial: Bool = false
         var isUserDirectClick: Bool = false
         
+        static func resolvedScrollY(savedY: CGFloat?, contentHeight: CGFloat, viewportHeight: CGFloat) -> CGFloat {
+            let maxScrollY = max(0, contentHeight - viewportHeight)
+            guard let savedY, savedY > 0, savedY <= maxScrollY else { return 0 }
+            return savedY
+        }
+
+        func saveCurrentScrollPositionIfSettled() {
+            guard pendingScrollRestoreScopeKey != lastScrollScopeKey, let sv = scrollView else { return }
+            parent.onSaveScrollY(lastScrollScopeKey, max(0, sv.contentView.bounds.origin.y))
+        }
+
+        func scheduleScrollRestore(for targetScopeKey: String) {
+            pendingScrollRestoreScopeKey = targetScopeKey
+            let savedY = parent.savedScrollYProvider(targetScopeKey)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.lastScrollScopeKey == targetScopeKey,
+                      let cv = self.collectionView, let sv = self.scrollView else { return }
+                self.pendingScrollRestoreScopeKey = nil
+                if cv.bounds.width > 50 { self.layout?.updateItemSize(for: cv.bounds.width) }
+                cv.layoutSubtreeIfNeeded()
+                let contentHeight = self.layout?.collectionViewContentSize.height ?? cv.bounds.height
+                let targetY = Self.resolvedScrollY(savedY: savedY, contentHeight: contentHeight, viewportHeight: sv.contentView.bounds.height)
+                sv.contentView.scroll(to: NSPoint(x: 0, y: targetY))
+                sv.reflectScrolledClipView(sv.contentView)
+            }
+        }
+
         init(_ parent: PhotoGridCollectionView) {
             self.parent = parent
             self.lastPhotoCount = parent.photos.count
@@ -164,6 +200,7 @@ struct PhotoGridCollectionView: NSViewRepresentable {
             self.lastFolderPath = parent.currentFolderPath
             self.lastCanvasMode = parent.canvasMode
             self.lastActiveAlbumId = parent.activeAlbum?.id
+            self.lastScrollScopeKey = parent.scrollScopeKey
             self.currentPhotos = parent.photos
         }
         
@@ -174,10 +211,18 @@ struct PhotoGridCollectionView: NSViewRepresentable {
             let folder = parent.currentFolderPath
             let mode = parent.canvasMode
             
+            let scopeKeyChanged = parent.scrollScopeKey != lastScrollScopeKey
+            if scopeKeyChanged {
+                saveCurrentScrollPositionIfSettled()
+                lastScrollScopeKey = parent.scrollScopeKey
+                hasScrolledInitial = true
+            }
             let folderChanged = folder != lastFolderPath
             if folderChanged {
                 lastFolderPath = folder
-                hasScrolledInitial = false
+                if !scopeKeyChanged {
+                    hasScrolledInitial = parent.savedScrollYProvider(parent.scrollScopeKey) != nil
+                }
             }
             
             let countChanged = count != lastPhotoCount
@@ -188,14 +233,13 @@ struct PhotoGridCollectionView: NSViewRepresentable {
             let activeAlbumChanged = lastActiveAlbumId != parent.activeAlbum?.id
             let photosChanged = currentPhotos != parent.photos
             
-            let structuralChanged = countChanged || bulkChanged || photosChanged || folderChanged || activeAlbumChanged
+            let structuralChanged = countChanged || bulkChanged || photosChanged || folderChanged || activeAlbumChanged || scopeKeyChanged
             let selectionOnlyChanged = !structuralChanged && (selectionChanged || selPathsChanged)
             
             if structuralChanged {
-                // If the photo count changed (e.g. toggling Originals Only / All Copies),
-                // capture the top visible original in the viewport so the user remains
-                // anchored in the exact same visual ballpark.
-                let anchorPhoto = countChanged ? findTopVisiblePhoto(in: currentPhotos) : nil
+                // Anchor to top visible photo only for in-scope count changes (e.g. Originals Only),
+                // never across album/scope switches where saved per-scope scroll (or top) applies.
+                let anchorPhoto = (!scopeKeyChanged && countChanged) ? findTopVisiblePhoto(in: currentPhotos) : nil
                 
                 lastPhotoCount = count
                 lastSelectedPath = path
@@ -205,7 +249,9 @@ struct PhotoGridCollectionView: NSViewRepresentable {
                 currentPhotos = parent.photos
                 collectionView?.reloadData()
                 
-                if let anchor = anchorPhoto, countChanged {
+                if scopeKeyChanged {
+                    scheduleScrollRestore(for: parent.scrollScopeKey)
+                } else if let anchor = anchorPhoto, countChanged {
                     let newPhotos = parent.photos
                     DispatchQueue.main.async { [weak self] in
                         guard let self = self, let cv = self.collectionView, let sv = self.scrollView else { return }
@@ -256,22 +302,21 @@ struct PhotoGridCollectionView: NSViewRepresentable {
             let switchedToGrid = modeChanged && mode == .grid
             lastCanvasMode = mode
             
-            // 1. Initial scroll on startup / restart or folder change
-            if !hasScrolledInitial && count > 0 && parent.selectedPhoto != nil {
-                hasScrolledInitial = true
-                DispatchQueue.main.async { [weak self] in
-                    self?.scrollToSelected(centered: true)
+            // 1. Initial scroll on startup / mount or folder change
+            if !scopeKeyChanged && !hasScrolledInitial && count > 0 {
+                if parent.savedScrollYProvider(parent.scrollScopeKey) != nil {
+                    hasScrolledInitial = true
+                    scheduleScrollRestore(for: parent.scrollScopeKey)
+                } else if parent.selectedPhoto != nil {
+                    hasScrolledInitial = true
+                    DispatchQueue.main.async { [weak self] in self?.scrollToSelected(centered: true) }
                 }
-            } else if switchedToGrid && parent.selectedPhoto != nil {
+            } else if !scopeKeyChanged && switchedToGrid && parent.selectedPhoto != nil {
                 // 2. Returning from detail mode back to grid mode
-                DispatchQueue.main.async { [weak self] in
-                    self?.scrollToSelected(centered: true)
-                }
-            } else if !countChanged && selectionChanged && !isUserDirectClick && parent.selectedPhoto != nil {
+                DispatchQueue.main.async { [weak self] in self?.scrollToSelected(centered: true) }
+            } else if !scopeKeyChanged && !countChanged && selectionChanged && !isUserDirectClick && parent.selectedPhoto != nil {
                 // 3. Selection change via keyboard navigation (arrow keys)
-                DispatchQueue.main.async { [weak self] in
-                    self?.scrollToSelected(centered: false)
-                }
+                DispatchQueue.main.async { [weak self] in self?.scrollToSelected(centered: false) }
             }
             
             isUserDirectClick = false

@@ -6,6 +6,17 @@ struct CanvasView: View {
     @Environment(AppViewModel.self) private var viewModel
     @State private var isDropTargeted: Bool = false
 
+    private var gridScrollScopeKey: String {
+        let root = viewModel.currentFolderPath ?? "library"
+        if let albumId = viewModel.activeAlbumId {
+            return "\(root)|album:\(albumId)"
+        }
+        if let smartAlbumId = viewModel.activeSmartAlbumId {
+            return "\(root)|smart:\(smartAlbumId)"
+        }
+        return "\(root)|all"
+    }
+
     var body: some View {
         @Bindable var cullWorkflow = viewModel.cullWorkflow
         VStack(spacing: 0) {
@@ -62,6 +73,9 @@ struct CanvasView: View {
                         activeAlbum: viewModel.activeAlbum,
                         isReorderEnabled: viewModel.canReorderActiveAlbum,
                         isRejectsFilterActive: viewModel.isInRejectsFilter,
+                        scrollScopeKey: gridScrollScopeKey,
+                        savedScrollYProvider: { viewModel.savedGridScrollYByScope[$0] },
+                        onSaveScrollY: { viewModel.savedGridScrollYByScope[$0] = $1 },
                         tileSize: CGFloat(viewModel.gridTileSize),
                         dragPathsProvider: { photo in
                             viewModel.targetPhotoPaths(for: photo)
