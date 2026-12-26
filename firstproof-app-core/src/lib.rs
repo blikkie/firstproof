@@ -16,8 +16,8 @@ pub use darkroom::{DarkroomSession, SliderScrubResult, UndoEntry};
 pub use darkroom_math::{
     compute_print_fit_rect, ensure_pdf_extension, ev_zone_readout, hit_test_curve_point,
     hue_sat_to_wheel_xy, insert_curve_point, is_landscape_after_edits, move_curve_point,
-    remove_curve_point, suggest_print_pdf_basename, suggest_print_pdf_path, wheel_xy_to_hue_sat,
-    SplitToningPreset, SPLIT_TONING_PRESETS,
+    remove_curve_point, resolve_soft_proof_toggles, suggest_print_pdf_basename,
+    suggest_print_pdf_path, wheel_xy_to_hue_sat, SplitToningPreset, SPLIT_TONING_PRESETS,
 };
 pub use library::{
     BatchCullOutcome, CatalogUndoEntry, CatalogUndoOutcome, CatalogUndoPayload, GridDiff,

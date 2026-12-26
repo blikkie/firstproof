@@ -6,7 +6,9 @@ use firstproof_engine::{CurvePointRecord, EditSettings};
 /// Chemical split-toning preset shared across desktop, web, and mobile clients.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SplitToningPreset {
+    pub id: &'static str,
     pub name: &'static str,
+    pub subtitle: &'static str,
     pub shadow_hue: f32,
     pub shadow_sat: f32,
     pub highlight_hue: f32,
@@ -16,7 +18,9 @@ pub struct SplitToningPreset {
 
 pub const SPLIT_TONING_PRESETS: &[SplitToningPreset] = &[
     SplitToningPreset {
+        id: "off",
         name: "Off",
+        subtitle: "Neutral un-toned black and white or color print",
         shadow_hue: 215.0,
         shadow_sat: 0.0,
         highlight_hue: 45.0,
@@ -24,7 +28,9 @@ pub const SPLIT_TONING_PRESETS: &[SplitToningPreset] = &[
         balance: 0.0,
     },
     SplitToningPreset {
+        id: "selenium_silver",
         name: "Selenium & Warm Silver",
+        subtitle: "Cool plum-black shadow D-max with warm paper base highlights",
         shadow_hue: 235.0,
         shadow_sat: 28.0,
         highlight_hue: 45.0,
@@ -32,7 +38,9 @@ pub const SPLIT_TONING_PRESETS: &[SplitToningPreset] = &[
         balance: 10.0,
     },
     SplitToningPreset {
+        id: "sulfide_sepia",
         name: "Sulfide Sepia",
+        subtitle: "Traditional chemical sulfur toner with warm umber shadows",
         shadow_hue: 35.0,
         shadow_sat: 32.0,
         highlight_hue: 48.0,
@@ -40,7 +48,9 @@ pub const SPLIT_TONING_PRESETS: &[SplitToningPreset] = &[
         balance: -15.0,
     },
     SplitToningPreset {
+        id: "cyanotype_gold",
         name: "Cyanotype & Gold",
+        subtitle: "Historic Prussian blue shadows with pale protective gold highlights",
         shadow_hue: 210.0,
         shadow_sat: 36.0,
         highlight_hue: 50.0,
@@ -48,7 +58,9 @@ pub const SPLIT_TONING_PRESETS: &[SplitToningPreset] = &[
         balance: 20.0,
     },
     SplitToningPreset {
+        id: "platinum_palladium",
         name: "Platinum / Palladium",
+        subtitle: "Subtle cool shadow depth with luminous platinum highlight warmth",
         shadow_hue: 220.0,
         shadow_sat: 16.0,
         highlight_hue: 40.0,
@@ -56,7 +68,9 @@ pub const SPLIT_TONING_PRESETS: &[SplitToningPreset] = &[
         balance: 5.0,
     },
     SplitToningPreset {
+        id: "photographic_print",
         name: "Photographic Print Stock",
+        subtitle: "Classic photochemical print stock with teal-cyan shadow bias and amber sun",
         shadow_hue: 195.0,
         shadow_sat: 22.0,
         highlight_hue: 42.0,
@@ -64,6 +78,21 @@ pub const SPLIT_TONING_PRESETS: &[SplitToningPreset] = &[
         balance: 0.0,
     },
 ];
+
+/// Cascading toggle state rule: disabling soft proof clears gamut warning;
+/// enabling gamut warning enables soft proof.
+pub fn resolve_soft_proof_toggles(
+    current_proof: bool,
+    current_gamut: bool,
+    next_value: bool,
+    is_gamut_toggle: bool,
+) -> (bool, bool) {
+    if is_gamut_toggle {
+        (if next_value { true } else { current_proof }, next_value)
+    } else {
+        (next_value, if next_value { current_gamut } else { false })
+    }
+}
 
 /// Converts pointer coordinates inside a `w × h` color wheel into `(hue_deg, sat_pct)`.
 pub fn wheel_xy_to_hue_sat(x: f64, y: f64, w: f64, h: f64) -> (f32, f32) {
@@ -358,5 +387,25 @@ mod tests {
             ensure_pdf_extension(PathBuf::from("/tmp/OUT.PDF")),
             PathBuf::from("/tmp/OUT.PDF")
         );
+    }
+
+    #[test]
+    fn split_toning_presets_and_soft_proof_toggles() {
+        assert_eq!(SPLIT_TONING_PRESETS.len(), 6);
+        assert_eq!(SPLIT_TONING_PRESETS[0].id, "off");
+        let mut seen = std::collections::HashSet::new();
+        for preset in SPLIT_TONING_PRESETS {
+            assert!(!preset.id.is_empty());
+            assert!(!preset.name.is_empty());
+            assert!(!preset.subtitle.is_empty());
+            assert!(seen.insert(preset.id), "duplicate preset id {}", preset.id);
+        }
+
+        // Turning soft proof off clears gamut warning; turning it on preserves gamut warning.
+        assert_eq!(resolve_soft_proof_toggles(true, true, false, false), (false, false));
+        assert_eq!(resolve_soft_proof_toggles(false, false, true, false), (true, false));
+        // Turning gamut warning on enables soft proof; turning it off keeps soft proof as-is.
+        assert_eq!(resolve_soft_proof_toggles(false, false, true, true), (true, true));
+        assert_eq!(resolve_soft_proof_toggles(true, true, false, true), (true, false));
     }
 }

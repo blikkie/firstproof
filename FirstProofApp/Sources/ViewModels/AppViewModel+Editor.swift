@@ -545,7 +545,7 @@ extension AppViewModel {
         registerDiscreteEdit(title: "Reset Highlight Tone", before: before)
     }
     
-    public func applySplitToningPreset(_ preset: SplitToningPreset?) {
+    public func applySplitToningPreset(_ preset: SplitToningPresetRecord?) {
         let before = currentEdits
         guard let p = preset else {
             selectedSplitToningPresetId = nil

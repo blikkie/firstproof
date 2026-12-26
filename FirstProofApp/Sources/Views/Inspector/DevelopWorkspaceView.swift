@@ -272,12 +272,13 @@ public struct DevelopWorkspaceView: View {
                             .foregroundColor(.secondary)
                         Spacer()
                         
+                        let presets = getSplitToningPresets().filter { $0.id != "off" }
                         Menu {
                             Button("Custom / Off") {
                                 viewModel.applySplitToningPreset(nil)
                             }
                             Divider()
-                            ForEach(SplitToningPreset.builtInPresets) { preset in
+                            ForEach(presets, id: \.id) { preset in
                                 Button(action: {
                                     viewModel.applySplitToningPreset(preset)
                                 }) {
@@ -291,7 +292,7 @@ public struct DevelopWorkspaceView: View {
                             }
                         } label: {
                             HStack(spacing: 4) {
-                                let activeName = SplitToningPreset.builtInPresets.first(where: { $0.id == viewModel.selectedSplitToningPresetId })?.name ?? (viewModel.splitToningShadowSat > 0 || viewModel.splitToningHighlightSat > 0 ? "Custom" : "Off")
+                                let activeName = presets.first(where: { $0.id == viewModel.selectedSplitToningPresetId })?.name ?? (viewModel.splitToningShadowSat > 0 || viewModel.splitToningHighlightSat > 0 ? "Custom" : "Off")
                                 Text(activeName)
                                     .font(.caption)
                                     .foregroundColor(.primary)

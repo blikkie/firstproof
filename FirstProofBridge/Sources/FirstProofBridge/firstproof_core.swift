@@ -4201,6 +4201,138 @@ public func FfiConverterTypeRawPreviewRecord_lower(_ value: RawPreviewRecord) ->
 }
 
 
+public struct SoftProofToggleState: Equatable, Hashable {
+    public var isSoftProofActive: Bool
+    public var isGamutWarningActive: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(isSoftProofActive: Bool, isGamutWarningActive: Bool) {
+        self.isSoftProofActive = isSoftProofActive
+        self.isGamutWarningActive = isGamutWarningActive
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SoftProofToggleState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSoftProofToggleState: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SoftProofToggleState {
+        return
+            try SoftProofToggleState(
+                isSoftProofActive: FfiConverterBool.read(from: &buf), 
+                isGamutWarningActive: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SoftProofToggleState, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.isSoftProofActive, into: &buf)
+        FfiConverterBool.write(value.isGamutWarningActive, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSoftProofToggleState_lift(_ buf: RustBuffer) throws -> SoftProofToggleState {
+    return try FfiConverterTypeSoftProofToggleState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSoftProofToggleState_lower(_ value: SoftProofToggleState) -> RustBuffer {
+    return FfiConverterTypeSoftProofToggleState.lower(value)
+}
+
+
+public struct SplitToningPresetRecord: Equatable, Hashable {
+    public var id: String
+    public var name: String
+    public var subtitle: String
+    public var shadowHue: Float
+    public var shadowSat: Float
+    public var highlightHue: Float
+    public var highlightSat: Float
+    public var balance: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, name: String, subtitle: String, shadowHue: Float, shadowSat: Float, highlightHue: Float, highlightSat: Float, balance: Float) {
+        self.id = id
+        self.name = name
+        self.subtitle = subtitle
+        self.shadowHue = shadowHue
+        self.shadowSat = shadowSat
+        self.highlightHue = highlightHue
+        self.highlightSat = highlightSat
+        self.balance = balance
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SplitToningPresetRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSplitToningPresetRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SplitToningPresetRecord {
+        return
+            try SplitToningPresetRecord(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                subtitle: FfiConverterString.read(from: &buf), 
+                shadowHue: FfiConverterFloat.read(from: &buf), 
+                shadowSat: FfiConverterFloat.read(from: &buf), 
+                highlightHue: FfiConverterFloat.read(from: &buf), 
+                highlightSat: FfiConverterFloat.read(from: &buf), 
+                balance: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SplitToningPresetRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.subtitle, into: &buf)
+        FfiConverterFloat.write(value.shadowHue, into: &buf)
+        FfiConverterFloat.write(value.shadowSat, into: &buf)
+        FfiConverterFloat.write(value.highlightHue, into: &buf)
+        FfiConverterFloat.write(value.highlightSat, into: &buf)
+        FfiConverterFloat.write(value.balance, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSplitToningPresetRecord_lift(_ buf: RustBuffer) throws -> SplitToningPresetRecord {
+    return try FfiConverterTypeSplitToningPresetRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSplitToningPresetRecord_lower(_ value: SplitToningPresetRecord) -> RustBuffer {
+    return FfiConverterTypeSplitToningPresetRecord.lower(value)
+}
+
+
 public struct TransferredPhotoRecord: Equatable, Hashable {
     public var sourcePath: String
     public var destPath: String
@@ -5376,6 +5508,30 @@ fileprivate struct FfiConverterOptionInt32: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionUInt64: FfiConverterRustBuffer {
+    typealias SwiftType = UInt64?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt64.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt64.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionInt64: FfiConverterRustBuffer {
     typealias SwiftType = Int64?
 
@@ -6374,6 +6530,31 @@ fileprivate struct FfiConverterSequenceTypePlannedTrashTarget: FfiConverterRustB
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeSplitToningPresetRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [SplitToningPresetRecord]
+
+    public static func write(_ value: [SplitToningPresetRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSplitToningPresetRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SplitToningPresetRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SplitToningPresetRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSplitToningPresetRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeTransferredPhotoRecord: FfiConverterRustBuffer {
     typealias SwiftType = [TransferredPhotoRecord]
 
@@ -6644,6 +6825,13 @@ public func getBuiltinSmartAlbums() -> [SmartAlbumRecord]  {
     )
 })
 }
+public func getSplitToningPresets() -> [SplitToningPresetRecord]  {
+    return try!  FfiConverterSequenceTypeSplitToningPresetRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_get_split_toning_presets(uniffiCallStatus
+    )
+})
+}
 public func isLandscapeAfterEdits(width: UInt32, height: UInt32, edits: EditSettings) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
         uniffiCallStatus in
@@ -6651,6 +6839,25 @@ public func isLandscapeAfterEdits(width: UInt32, height: UInt32, edits: EditSett
         FfiConverterUInt32.lower(width),
         FfiConverterUInt32.lower(height),
         FfiConverterTypeEditSettings_lower(edits),uniffiCallStatus
+    )
+})
+}
+public func readXmpByteSize(imagePath: String) -> UInt64?  {
+    return try!  FfiConverterOptionUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_read_xmp_byte_size(
+        FfiConverterString.lower(imagePath),uniffiCallStatus
+    )
+})
+}
+public func resolveSoftProofToggles(currentProof: Bool, currentGamut: Bool, nextValue: Bool, isGamutToggle: Bool) -> SoftProofToggleState  {
+    return try!  FfiConverterTypeSoftProofToggleState_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_resolve_soft_proof_toggles(
+        FfiConverterBool.lower(currentProof),
+        FfiConverterBool.lower(currentGamut),
+        FfiConverterBool.lower(nextValue),
+        FfiConverterBool.lower(isGamutToggle),uniffiCallStatus
     )
 })
 }
@@ -7335,7 +7542,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_get_builtin_smart_albums() != 27776) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_func_get_split_toning_presets() != 48004) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_func_is_landscape_after_edits() != 24744) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_read_xmp_byte_size() != 9325) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_resolve_soft_proof_toggles() != 29318) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_suggest_print_pdf_basename() != 18149) {

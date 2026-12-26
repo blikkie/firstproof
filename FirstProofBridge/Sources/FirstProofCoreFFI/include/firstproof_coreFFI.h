@@ -876,9 +876,25 @@ RustBuffer uniffi_firstproof_core_fn_func_get_builtin_smart_albums(RustCallStatu
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_SPLIT_TONING_PRESETS
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_SPLIT_TONING_PRESETS
+RustBuffer uniffi_firstproof_core_fn_func_get_split_toning_presets(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_IS_LANDSCAPE_AFTER_EDITS
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_IS_LANDSCAPE_AFTER_EDITS
 int8_t uniffi_firstproof_core_fn_func_is_landscape_after_edits(uint32_t width, uint32_t height, RustBuffer edits, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_READ_XMP_BYTE_SIZE
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_READ_XMP_BYTE_SIZE
+RustBuffer uniffi_firstproof_core_fn_func_read_xmp_byte_size(RustBuffer image_path, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_RESOLVE_SOFT_PROOF_TOGGLES
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_RESOLVE_SOFT_PROOF_TOGGLES
+RustBuffer uniffi_firstproof_core_fn_func_resolve_soft_proof_toggles(int8_t current_proof, int8_t current_gamut, int8_t next_value, int8_t is_gamut_toggle, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_SUGGEST_PRINT_PDF_BASENAME
@@ -1518,9 +1534,27 @@ uint16_t uniffi_firstproof_core_checksum_func_get_builtin_smart_albums(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_SPLIT_TONING_PRESETS
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_SPLIT_TONING_PRESETS
+uint16_t uniffi_firstproof_core_checksum_func_get_split_toning_presets(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_IS_LANDSCAPE_AFTER_EDITS
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_IS_LANDSCAPE_AFTER_EDITS
 uint16_t uniffi_firstproof_core_checksum_func_is_landscape_after_edits(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_READ_XMP_BYTE_SIZE
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_READ_XMP_BYTE_SIZE
+uint16_t uniffi_firstproof_core_checksum_func_read_xmp_byte_size(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_RESOLVE_SOFT_PROOF_TOGGLES
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_RESOLVE_SOFT_PROOF_TOGGLES
+uint16_t uniffi_firstproof_core_checksum_func_resolve_soft_proof_toggles(void
     
 );
 #endif

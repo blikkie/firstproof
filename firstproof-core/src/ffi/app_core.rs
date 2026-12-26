@@ -503,3 +503,63 @@ pub fn ensure_pdf_extension(path: String) -> String {
         .to_string_lossy()
         .into_owned()
 }
+
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct SplitToningPresetRecord {
+    pub id: String,
+    pub name: String,
+    pub subtitle: String,
+    pub shadow_hue: f32,
+    pub shadow_sat: f32,
+    pub highlight_hue: f32,
+    pub highlight_sat: f32,
+    pub balance: f32,
+}
+
+#[uniffi::export]
+pub fn get_split_toning_presets() -> Vec<SplitToningPresetRecord> {
+    firstproof_app_core::SPLIT_TONING_PRESETS
+        .iter()
+        .map(|p| SplitToningPresetRecord {
+            id: p.id.to_string(),
+            name: p.name.to_string(),
+            subtitle: p.subtitle.to_string(),
+            shadow_hue: p.shadow_hue,
+            shadow_sat: p.shadow_sat,
+            highlight_hue: p.highlight_hue,
+            highlight_sat: p.highlight_sat,
+            balance: p.balance,
+        })
+        .collect()
+}
+
+#[derive(uniffi::Record, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SoftProofToggleState {
+    pub is_soft_proof_active: bool,
+    pub is_gamut_warning_active: bool,
+}
+
+#[uniffi::export]
+pub fn resolve_soft_proof_toggles(
+    current_proof: bool,
+    current_gamut: bool,
+    next_value: bool,
+    is_gamut_toggle: bool,
+) -> SoftProofToggleState {
+    let (is_soft_proof_active, is_gamut_warning_active) =
+        firstproof_app_core::resolve_soft_proof_toggles(
+            current_proof,
+            current_gamut,
+            next_value,
+            is_gamut_toggle,
+        );
+    SoftProofToggleState {
+        is_soft_proof_active,
+        is_gamut_warning_active,
+    }
+}
+
+#[uniffi::export]
+pub fn read_xmp_byte_size(image_path: String) -> Option<u64> {
+    crate::sidecar_io::read_xmp_byte_size(std::path::Path::new(&image_path))
+}

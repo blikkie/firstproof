@@ -24,11 +24,12 @@ pub fn resolve_soft_proof_toggles(
     next_value: bool,
     is_gamut_toggle: bool,
 ) -> (bool, bool) {
-    if is_gamut_toggle {
-        (if next_value { true } else { current_proof }, next_value)
-    } else {
-        (next_value, if next_value { current_gamut } else { false })
-    }
+    firstproof_app_core::resolve_soft_proof_toggles(
+        current_proof,
+        current_gamut,
+        next_value,
+        is_gamut_toggle,
+    )
 }
 
 /// Compact LittleCMS2 Soft Proofing & Gamut Warning controls under the Emulsion workspace tab.

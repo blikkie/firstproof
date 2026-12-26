@@ -104,4 +104,25 @@ struct SoftProofTests {
         #expect(lut33.size == 33)
         #expect(lut33.dataRgba32f.count == expected33Bytes)
     }
+
+    @Test("Shared split toning presets and readXmpByteSize bridge cleanly")
+    func testSharedSplitToningPresetsAndXmpByteSize() throws {
+        let presets = getSplitToningPresets()
+        #expect(presets.count == 6)
+        #expect(presets.first?.id == "off")
+        #expect(presets.contains(where: { $0.id == "selenium_silver" }))
+        #expect(presets.allSatisfy { !$0.id.isEmpty && !$0.name.isEmpty && !$0.subtitle.isEmpty })
+
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("firstproof_xmp_size_\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        let img = tmpDir.appendingPathComponent("shot.dng")
+        let xmp = tmpDir.appendingPathComponent("shot.dng.xmp")
+        let payload = Data("<x:xmpmeta/>".utf8)
+        try Data("raw".utf8).write(to: img)
+        #expect(readXmpByteSize(imagePath: img.path) == nil)
+        try payload.write(to: xmp)
+        #expect(readXmpByteSize(imagePath: img.path) == UInt64(payload.count))
+    }
 }

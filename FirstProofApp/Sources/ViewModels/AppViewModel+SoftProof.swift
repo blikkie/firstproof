@@ -31,23 +31,30 @@ extension AppViewModel {
     }
     
     public func toggleSoftProof() {
-        isSoftProofActive.toggle()
-        if isSoftProofActive {
-            if currentProofLutRecord == nil {
-                refreshProofLut()
-            }
-        } else {
-            isGamutWarningActive = false
+        let next = resolveSoftProofToggles(
+            currentProof: isSoftProofActive,
+            currentGamut: isGamutWarningActive,
+            nextValue: !isSoftProofActive,
+            isGamutToggle: false
+        )
+        isSoftProofActive = next.isSoftProofActive
+        isGamutWarningActive = next.isGamutWarningActive
+        if isSoftProofActive && currentProofLutRecord == nil {
+            refreshProofLut()
         }
     }
     
     public func toggleGamutWarning() {
-        isGamutWarningActive.toggle()
-        if isGamutWarningActive && !isSoftProofActive {
-            isSoftProofActive = true
-            if currentProofLutRecord == nil {
-                refreshProofLut()
-            }
+        let next = resolveSoftProofToggles(
+            currentProof: isSoftProofActive,
+            currentGamut: isGamutWarningActive,
+            nextValue: !isGamutWarningActive,
+            isGamutToggle: true
+        )
+        isSoftProofActive = next.isSoftProofActive
+        isGamutWarningActive = next.isGamutWarningActive
+        if isSoftProofActive && currentProofLutRecord == nil {
+            refreshProofLut()
         }
     }
     

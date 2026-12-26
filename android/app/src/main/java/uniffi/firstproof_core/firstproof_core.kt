@@ -850,7 +850,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_func_get_builtin_smart_albums(
     ): Int
+    external fun uniffi_firstproof_core_checksum_func_get_split_toning_presets(
+    ): Int
     external fun uniffi_firstproof_core_checksum_func_is_landscape_after_edits(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_read_xmp_byte_size(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_resolve_soft_proof_toggles(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_suggest_print_pdf_basename(
     ): Int
@@ -1447,8 +1453,14 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_get_builtin_smart_albums(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_get_split_toning_presets(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_is_landscape_after_edits(`width`: Int,`height`: Int,`edits`: RustBufferEditSettings.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
+    external fun uniffi_firstproof_core_fn_func_read_xmp_byte_size(`imagePath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_resolve_soft_proof_toggles(`currentProof`: Byte,`currentGamut`: Byte,`nextValue`: Byte,`isGamutToggle`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_suggest_print_pdf_basename(`paths`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_compute_camera_counts(`photos`: RustBuffer.ByValue,`rawOnly`: Byte,uniffi_out_err: UniffiRustCallStatus, 
@@ -1719,7 +1731,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_firstproof_core_checksum_func_get_builtin_smart_albums() and 0xFFFF) != 27776) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_firstproof_core_checksum_func_get_split_toning_presets() and 0xFFFF) != 48004) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_firstproof_core_checksum_func_is_landscape_after_edits() and 0xFFFF) != 24744) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_read_xmp_byte_size() and 0xFFFF) != 9325) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_resolve_soft_proof_toggles() and 0xFFFF) != 29318) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_suggest_print_pdf_basename() and 0xFFFF) != 18149) {
@@ -6980,6 +7001,112 @@ public object FfiConverterTypeRawPreviewRecord: FfiConverterRustBuffer<RawPrevie
 
 
 
+data class SoftProofToggleState (
+    var `isSoftProofActive`: kotlin.Boolean
+    , 
+    var `isGamutWarningActive`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSoftProofToggleState: FfiConverterRustBuffer<SoftProofToggleState> {
+    override fun read(buf: ByteBuffer): SoftProofToggleState {
+        return SoftProofToggleState(
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SoftProofToggleState) = (
+            FfiConverterBoolean.allocationSize(value.`isSoftProofActive`) +
+            FfiConverterBoolean.allocationSize(value.`isGamutWarningActive`)
+    )
+
+    override fun write(value: SoftProofToggleState, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`isSoftProofActive`, buf)
+            FfiConverterBoolean.write(value.`isGamutWarningActive`, buf)
+    }
+}
+
+
+
+data class SplitToningPresetRecord (
+    var `id`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `subtitle`: kotlin.String
+    , 
+    var `shadowHue`: kotlin.Float
+    , 
+    var `shadowSat`: kotlin.Float
+    , 
+    var `highlightHue`: kotlin.Float
+    , 
+    var `highlightSat`: kotlin.Float
+    , 
+    var `balance`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSplitToningPresetRecord: FfiConverterRustBuffer<SplitToningPresetRecord> {
+    override fun read(buf: ByteBuffer): SplitToningPresetRecord {
+        return SplitToningPresetRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SplitToningPresetRecord) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`subtitle`) +
+            FfiConverterFloat.allocationSize(value.`shadowHue`) +
+            FfiConverterFloat.allocationSize(value.`shadowSat`) +
+            FfiConverterFloat.allocationSize(value.`highlightHue`) +
+            FfiConverterFloat.allocationSize(value.`highlightSat`) +
+            FfiConverterFloat.allocationSize(value.`balance`)
+    )
+
+    override fun write(value: SplitToningPresetRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`subtitle`, buf)
+            FfiConverterFloat.write(value.`shadowHue`, buf)
+            FfiConverterFloat.write(value.`shadowSat`, buf)
+            FfiConverterFloat.write(value.`highlightHue`, buf)
+            FfiConverterFloat.write(value.`highlightSat`, buf)
+            FfiConverterFloat.write(value.`balance`, buf)
+    }
+}
+
+
+
 data class TransferredPhotoRecord (
     var `sourcePath`: kotlin.String
     , 
@@ -7869,6 +7996,38 @@ public object FfiConverterOptionalInt: FfiConverterRustBuffer<kotlin.Int?> {
         } else {
             buf.put(1)
             FfiConverterInt.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
+    override fun read(buf: ByteBuffer): kotlin.ULong? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterULong.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.ULong?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterULong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.ULong?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterULong.write(value, buf)
         }
     }
 }
@@ -9135,6 +9294,34 @@ public object FfiConverterSequenceTypePlannedTrashTarget: FfiConverterRustBuffer
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeSplitToningPresetRecord: FfiConverterRustBuffer<List<SplitToningPresetRecord>> {
+    override fun read(buf: ByteBuffer): List<SplitToningPresetRecord> {
+        val len = buf.getInt()
+        return List<SplitToningPresetRecord>(len) {
+            FfiConverterTypeSplitToningPresetRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SplitToningPresetRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSplitToningPresetRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SplitToningPresetRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSplitToningPresetRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeTransferredPhotoRecord: FfiConverterRustBuffer<List<TransferredPhotoRecord>> {
     override fun read(buf: ByteBuffer): List<TransferredPhotoRecord> {
         val len = buf.getInt()
@@ -9509,6 +9696,16 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
     )
     }
     
+ fun `getSplitToningPresets`(): List<SplitToningPresetRecord> {
+            return FfiConverterSequenceTypeSplitToningPresetRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_get_split_toning_presets(
+    
+        _status)
+}
+    )
+    }
+    
  fun `isLandscapeAfterEdits`(`width`: kotlin.UInt, `height`: kotlin.UInt, `edits`: EditSettings): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     uniffiRustCall() { _status ->
@@ -9518,6 +9715,31 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
         FfiConverterUInt.lower(`width`),
         FfiConverterUInt.lower(`height`),
         FfiConverterTypeEditSettings.lower(`edits`),_status)
+}
+    )
+    }
+    
+ fun `readXmpByteSize`(`imagePath`: kotlin.String): kotlin.ULong? {
+            return FfiConverterOptionalULong.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_read_xmp_byte_size(
+    
+        
+        FfiConverterString.lower(`imagePath`),_status)
+}
+    )
+    }
+    
+ fun `resolveSoftProofToggles`(`currentProof`: kotlin.Boolean, `currentGamut`: kotlin.Boolean, `nextValue`: kotlin.Boolean, `isGamutToggle`: kotlin.Boolean): SoftProofToggleState {
+            return FfiConverterTypeSoftProofToggleState.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_resolve_soft_proof_toggles(
+    
+        
+        FfiConverterBoolean.lower(`currentProof`),
+        FfiConverterBoolean.lower(`currentGamut`),
+        FfiConverterBoolean.lower(`nextValue`),
+        FfiConverterBoolean.lower(`isGamutToggle`),_status)
 }
     )
     }
