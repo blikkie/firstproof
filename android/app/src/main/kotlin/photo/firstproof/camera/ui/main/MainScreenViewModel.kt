@@ -381,7 +381,8 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     fun setCullingRating(rating: Int) {
         val current = _uiState.value.selectedCullingItem ?: return
-        val newRating = if (current.rating == rating) 0 else rating
+        val newRating = rating.coerceIn(0, 5)
+        if (current.rating == newRating) return
         val updated = current.copy(rating = newRating)
 
         // Optimistic UI update

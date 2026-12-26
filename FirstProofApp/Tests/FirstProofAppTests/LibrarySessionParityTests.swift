@@ -256,4 +256,47 @@ struct LibrarySessionParityTests {
         vm.searchQuery = "   "
         #expect(vm.canReorderActiveAlbum)
     }
+
+    @Test("setRating is idempotent on repeat values and clears only on explicit 0 or nil")
+    @MainActor
+    func testSetRatingIsIdempotent() async throws {
+        let prefs = CatalogPreferencesStore.ephemeral()
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("firstproof_idempotent_rating_\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let p1 = tempDir.appendingPathComponent("a.dng")
+        try Data("dng".utf8).write(to: p1)
+        let db = try FirstProofDatabase.open(dbPath: tempDir.appendingPathComponent(".firstproof/catalog.db").path)
+        _ = db.indexFolder(folderPath: tempDir.path)
+
+        let vm = AppViewModel(startCatalogScan: false, preferences: prefs)
+        vm.db = db
+        vm.hideDerivativeClones = false
+        vm.currentScope = .session(folderPath: tempDir.path)
+        vm.currentFolderPath = tempDir.path
+        vm.photos = db.getAllPhotos()
+        vm.selectedPhotoPaths = [p1.path]
+
+        vm.setRating(4)
+        #expect(vm.photos.first?.rating == 4)
+        #expect(vm.librarySession.catalogUndoLabels().count == 1)
+
+        // Repeating the same rating is a no-op (does not clear or push another undo entry).
+        vm.setRating(4)
+        #expect(vm.photos.first?.rating == 4)
+        #expect(vm.librarySession.catalogUndoLabels().count == 1)
+
+        // Explicit 0 and nil clear the rating.
+        vm.setRating(0)
+        #expect(vm.photos.first?.rating == nil)
+        #expect(vm.librarySession.catalogUndoLabels().count == 2)
+
+        vm.setRating(3)
+        #expect(vm.photos.first?.rating == 3)
+        vm.setRating(nil)
+        #expect(vm.photos.first?.rating == nil)
+        #expect(vm.librarySession.catalogUndoLabels().count == 4)
+    }
 }

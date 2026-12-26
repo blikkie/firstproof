@@ -474,8 +474,8 @@ extension AppViewModel {
         guard !targets.isEmpty else { return }
         
         let targetPhotos = photos.filter { targets.contains($0.filePath) }
-        let allMatch = targetPhotos.allSatisfy { $0.rating == rating }
-        let newRating: Int32? = allMatch ? nil : rating
+        let newRating: Int32? = (rating ?? 0) > 0 ? rating : nil
+        guard !targetPhotos.allSatisfy({ $0.rating == newRating }) else { return }
 
         _ = db.updateRatingStatusBatch(filePaths: targets, rating: newRating, updateRating: true, status: nil)
         if librarySession.applyBatchRatingToPaths(paths: targets, rating: newRating ?? 0) != nil {
