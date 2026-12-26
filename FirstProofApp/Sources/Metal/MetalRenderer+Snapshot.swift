@@ -18,8 +18,8 @@ extension MetalRenderer {
         guard origW > 0, origH > 0 else { return nil }
         
         let isOrthogonal = (rotationDegrees == 90 || rotationDegrees == 270)
-        let cropWFrac = max(CGFloat(uniforms.cropRight - uniforms.cropLeft), 0.01)
-        let cropHFrac = max(CGFloat(uniforms.cropBottom - uniforms.cropTop), 0.01)
+        let cropWFrac = max(CGFloat(lastEdits.cropRight - lastEdits.cropLeft), 0.01)
+        let cropHFrac = max(CGFloat(lastEdits.cropBottom - lastEdits.cropTop), 0.01)
         let effectiveOrigW = CGFloat(origW) * cropWFrac
         let effectiveOrigH = CGFloat(origH) * cropHFrac
         let dispW = isOrthogonal ? effectiveOrigH : effectiveOrigW
@@ -65,18 +65,22 @@ extension MetalRenderer {
             options: .storageModeShared
         ) else { return nil }
         
-        var thumbUniforms = self.uniforms
-        thumbUniforms.isOriginal = 0.0
-        thumbUniforms.cropModeActive = 0
-        thumbUniforms.aspectRatio = Float(origW) / Float(origH)
-        thumbUniforms.edrEnabled = 0
-        thumbUniforms.edrHeadroom = 1.0
-        
-        guard let thumbUniformsBuffer = device.makeBuffer(
-            bytes: &thumbUniforms,
-            length: MemoryLayout<ShaderUniforms>.size,
-            options: .storageModeShared
-        ) else { return nil }
+        var thumbParams = self.lastPackParams
+        thumbParams.isOriginal = false
+        thumbParams.isCropToolActive = false
+        thumbParams.imageAspect = Float(origW) / Float(origH)
+        thumbParams.edrEnabled = false
+        thumbParams.edrHeadroom = 1.0
+        let thumbBytes = packEditUniformsBytes(edits: self.lastEdits, params: thumbParams)
+
+        guard let thumbUniformsBuffer = thumbBytes.withUnsafeBytes({ raw in
+            guard let base = raw.baseAddress else { return nil as MTLBuffer? }
+            return device.makeBuffer(
+                bytes: base,
+                length: thumbBytes.count,
+                options: .storageModeShared
+            )
+        }) else { return nil }
         
         let passDesc = MTLRenderPassDescriptor()
         passDesc.colorAttachments[0].texture = offscreenTexture

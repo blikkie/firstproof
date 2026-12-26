@@ -265,7 +265,7 @@ describe('Edit Settings & Modification Invariants', () => {
         formatAdjustmentValue(
           {
             id: 'temperature',
-            name: 'Warmth (Temp)',
+            name: 'Temperature',
             category: 'Color',
             min: 2000,
             max: 20000,

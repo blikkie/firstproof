@@ -141,7 +141,7 @@ pub fn slider_spec(id: AdjustmentId) -> SliderSpec {
         // Color
         AdjustmentId::Temperature => build_spec(
             id,
-            "Warmth (Temp)",
+            "Temperature",
             SliderCategory::Color,
             2000.0,
             20000.0,

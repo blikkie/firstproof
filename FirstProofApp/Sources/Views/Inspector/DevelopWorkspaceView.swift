@@ -128,9 +128,9 @@ public struct DevelopWorkspaceView: View {
                 .help("White Balance Eyedropper: Click any neutral patch in the photo (Esc to cancel)")
             }
             
-            TemperatureSliderRow(
-                label: "Temperature",
-                kelvin: $viewModel.temperature,
+            SliderRow(
+                slider: .temperature,
+                value: $viewModel.temperature,
                 onReset: { viewModel.resetSlider(.temperature) },
                 onEditingChanged: { viewModel.handleSliderEditing($0, slider: .temperature) },
                 onCancel: { viewModel.cancelSliderScrub() }

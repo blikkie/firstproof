@@ -5,37 +5,6 @@ import AppKit
 import FirstProofBridge
 import FirstProofShaderTypes
 
-extension ShaderUniforms {
-    public static var defaultUniforms: ShaderUniforms {
-        var u = ShaderUniforms()
-        u.temperature = 5500.0
-        u.aspectRatio = 1.5
-        u.lensCorrectionEnabled = 1
-        u.lutIntensity = 1.0
-        u.lutSize = 33.0
-        u.sharpeningRadius = 1.0
-        u.baselineSharpness = 1.0
-        u.cropRight = 1.0
-        u.cropBottom = 1.0
-        u.cropConstrain = 1
-        u.edrHeadroom = 1.0
-        u.edrEnabled = 1
-        u.splitToningShadowHue = 215.0
-        u.splitToningShadowSat = 0.0
-        u.splitToningHighlightHue = 45.0
-        u.splitToningHighlightSat = 0.0
-        u.splitToningBalance = 0.0
-        u.emulsionGrainMode = 0
-        u.grainScale = 1.0
-        u.grainSize = 1.0
-        u.grainAmount = 1.0
-        u.rotation = 0
-        u.asShotTemperature = 5500.0
-        u.asShotTint = 0.0
-        return u
-    }
-}
-
 public final class MetalRenderer: NSObject, MTKViewDelegate {
     public let device: MTLDevice
     var commandQueue: MTLCommandQueue
@@ -64,7 +33,9 @@ public final class MetalRenderer: NSObject, MTKViewDelegate {
     var lastCurves: ToneCurvesRecord?
     var textureLoader: MTKTextureLoader
     
-    public var uniforms = ShaderUniforms()
+    var lastEdits: EditSettings
+    var lastPackParams: UniformPackParamsRecord
+    public internal(set) var packedUniformBytes: Data
     
     // MARK: - Viewport Zoom, Pan & Hit-Testing
     public var zoomScale: Float = 1.0
@@ -87,6 +58,33 @@ public final class MetalRenderer: NSObject, MTKViewDelegate {
         guard let queue = device.makeCommandQueue() else { return nil }
         self.commandQueue = queue
         self.textureLoader = MTKTextureLoader(device: device)
+        let initialEdits = defaultEditSettings()
+        let initialParams = UniformPackParamsRecord(
+            imageAspect: 1.5,
+            isLinearRaw: false,
+            isOriginal: false,
+            isCropToolActive: false,
+            isIntermediate: false,
+            lensCoefficients: nil,
+            lutSize: 0.0,
+            baselineSharpness: 1.0,
+            edrHeadroom: 1.0,
+            edrEnabled: false,
+            hasGainMap: false,
+            gainMapMin: 0.0,
+            gainMapMax: 0.0,
+            gainMapGamma: 1.0,
+            gainMapCapacityMax: 0.0,
+            asShotTemperature: 5500.0,
+            asShotTint: 0.0,
+            clippingOverlayActive: false,
+            softProofEnabled: false,
+            gamutWarningEnabled: false,
+            proofIntent: .relativeColorimetric
+        )
+        self.lastEdits = initialEdits
+        self.lastPackParams = initialParams
+        self.packedUniformBytes = packEditUniformsBytes(edits: initialEdits, params: initialParams)
         super.init()
         
         setupPipeline()
@@ -195,7 +193,7 @@ public final class MetalRenderer: NSObject, MTKViewDelegate {
         )
         
         self.uniformsBuffer = device.makeBuffer(
-            length: MemoryLayout<ShaderUniforms>.size,
+            length: packedUniformBytes.count,
             options: .storageModeShared
         )
     }
@@ -233,9 +231,9 @@ public final class MetalRenderer: NSObject, MTKViewDelegate {
         let origH = CGFloat(texture.height)
         guard origW > 0, origH > 0 else { return }
         
-        let isCroppedInViewport = (uniforms.cropModeActive == 0)
-        let cropWFrac = isCroppedInViewport ? max(CGFloat(uniforms.cropRight - uniforms.cropLeft), 0.01) : 1.0
-        let cropHFrac = isCroppedInViewport ? max(CGFloat(uniforms.cropBottom - uniforms.cropTop), 0.01) : 1.0
+        let isCroppedInViewport = !lastPackParams.isCropToolActive
+        let cropWFrac = isCroppedInViewport ? max(CGFloat(lastEdits.cropRight - lastEdits.cropLeft), 0.01) : 1.0
+        let cropHFrac = isCroppedInViewport ? max(CGFloat(lastEdits.cropBottom - lastEdits.cropTop), 0.01) : 1.0
         let effectiveOrigW = origW * cropWFrac
         let effectiveOrigH = origH * cropHFrac
         
@@ -311,8 +309,11 @@ public final class MetalRenderer: NSObject, MTKViewDelegate {
             return
         }
         
-        let uPtr = uniformsBuffer.contents().bindMemory(to: ShaderUniforms.self, capacity: 1)
-        uPtr.pointee = self.uniforms
+        packedUniformBytes.withUnsafeBytes { raw in
+            if let base = raw.baseAddress {
+                memcpy(uniformsBuffer.contents(), base, packedUniformBytes.count)
+            }
+        }
         
         guard let commandBuffer = commandQueue.makeCommandBuffer(),
               let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPassDesc) else {

@@ -235,7 +235,7 @@ public struct MetalCanvasView: NSViewRepresentable {
             let dims = vm.currentImageDimensions
             let imageAspect = Float(dims.width / max(dims.height, 1.0))
             
-            let savedUniforms = renderer.uniforms
+            let savedUniforms = renderer.captureUniformState()
             renderer.updateUniforms(
                 from: vm.currentEdits,
                 imageAspect: imageAspect,
@@ -250,7 +250,7 @@ public struct MetalCanvasView: NSViewRepresentable {
                 asShotTint: vm.asShotTint
             )
             let snapshot = renderer.renderThumbnailSnapshot(maxDimension: 320)
-            renderer.uniforms = savedUniforms
+            renderer.restoreUniformState(savedUniforms)
             return snapshot
         }
         
@@ -263,7 +263,7 @@ public struct MetalCanvasView: NSViewRepresentable {
             let dims = vm.currentImageDimensions
             let imageAspect = Float(dims.width / max(dims.height, 1.0))
             
-            let savedUniforms = renderer.uniforms
+            let savedUniforms = renderer.captureUniformState()
             renderer.updateUniforms(
                 from: vm.currentEdits,
                 imageAspect: imageAspect,
@@ -278,7 +278,7 @@ public struct MetalCanvasView: NSViewRepresentable {
                 asShotTint: vm.asShotTint
             )
             let snapshot = renderer.renderThumbnailSnapshot(maxDimension: 2560)
-            renderer.uniforms = savedUniforms
+            renderer.restoreUniformState(savedUniforms)
             return snapshot
         }
     }

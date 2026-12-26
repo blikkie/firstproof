@@ -178,7 +178,8 @@ extension MetalRenderer {
     public func updateLutTexture(with lutRecord: CubeLutRecord?) {
         guard let lut = lutRecord, lut.size >= 2 else {
             self.lutTexture = nil
-            self.uniforms.lutEnabled = 0
+            self.lastPackParams.lutSize = 0.0
+            self.repackUniforms()
             return
         }
         
@@ -204,8 +205,8 @@ extension MetalRenderer {
             )
         }
         self.lutTexture = tex
-        self.uniforms.lutEnabled = 1
-        self.uniforms.lutSize = Float(size)
+        self.lastPackParams.lutSize = Float(size)
+        self.repackUniforms()
     }
     
     public func updateProofLutTexture(with lutRecord: CubeLutRecord?) {
@@ -243,7 +244,8 @@ extension MetalRenderer {
               let imageSource = CGImageSourceCreateWithData(record.jpegBytes as CFData, nil),
               let cgImage = CGImageSourceCreateImageAtIndex(imageSource, 0, nil) else {
             self.gainMapTexture = nil
-            self.uniforms.hasGainMap = 0
+            self.lastPackParams.hasGainMap = false
+            self.repackUniforms()
             return
         }
         
@@ -283,17 +285,19 @@ extension MetalRenderer {
                     bytesPerRow: bytesPerRow
                 )
                 self.gainMapTexture = texture
-                self.uniforms.hasGainMap = 1
-                self.uniforms.gainMapMin = record.metadata.minGain
-                self.uniforms.gainMapMax = record.metadata.maxGain
-                self.uniforms.gainMapGamma = record.metadata.gamma
-                self.uniforms.gainMapCapacityMax = record.metadata.hdrCapacityMax
+                self.lastPackParams.hasGainMap = true
+                self.lastPackParams.gainMapMin = record.metadata.minGain
+                self.lastPackParams.gainMapMax = record.metadata.maxGain
+                self.lastPackParams.gainMapGamma = record.metadata.gamma
+                self.lastPackParams.gainMapCapacityMax = record.metadata.hdrCapacityMax
+                self.repackUniforms()
                 return
             }
         }
         
         self.gainMapTexture = nil
-        self.uniforms.hasGainMap = 0
+        self.lastPackParams.hasGainMap = false
+        self.repackUniforms()
     }
 
     public func updateTexture(with image: NSImage) {
@@ -338,8 +342,9 @@ extension MetalRenderer {
                     bytesPerRow: bytesPerRow
                 )
                 self.currentTexture = texture
-                self.uniforms.aspectRatio = Float(width) / Float(height)
-                self.uniforms.isLinearRaw = 0
+                self.lastPackParams.imageAspect = Float(width) / Float(height)
+                self.lastPackParams.isLinearRaw = false
+                self.repackUniforms()
                 return
             }
         }
@@ -347,8 +352,9 @@ extension MetalRenderer {
         // Fallback to MTKTextureLoader if context fails
         do {
             self.currentTexture = try textureLoader.newTexture(cgImage: cgImage, options: [.SRGB: false])
-            self.uniforms.aspectRatio = Float(width) / Float(height)
-            self.uniforms.isLinearRaw = 0
+            self.lastPackParams.imageAspect = Float(width) / Float(height)
+            self.lastPackParams.isLinearRaw = false
+            self.repackUniforms()
         } catch {
             print("Failed to load Metal texture: \(error)")
         }
@@ -376,8 +382,9 @@ extension MetalRenderer {
                 }
             }
             self.currentTexture = texture
-            self.uniforms.aspectRatio = Float(width) / Float(height)
-            self.uniforms.isLinearRaw = 1
+            self.lastPackParams.imageAspect = Float(width) / Float(height)
+            self.lastPackParams.isLinearRaw = true
+            self.repackUniforms()
         }
     }
 }

@@ -62,10 +62,10 @@ public struct OpticsGeometryWorkspaceView: View {
                 }
                 
                 SliderRow(
-                    slider: .straighten,
+                    slider: .cropAngle,
                     value: $viewModel.straightenAngle,
-                    onReset: { viewModel.resetSlider(.straighten) },
-                    onEditingChanged: { viewModel.handleSliderEditing($0, slider: .straighten) },
+                    onReset: { viewModel.resetSlider(.cropAngle) },
+                    onEditingChanged: { viewModel.handleSliderEditing($0, slider: .cropAngle) },
                     onCancel: { viewModel.cancelSliderScrub() }
                 )
                 
@@ -228,10 +228,8 @@ public struct OpticsGeometryWorkspaceView: View {
                 }
                 
                 SliderRow(
-                    label: "Defringe",
+                    slider: .defringeAmount,
                     value: $viewModel.defringeAmount,
-                    range: 0.0...100.0,
-                    format: "%.0f",
                     onReset: { viewModel.resetSlider(.defringeAmount) },
                     onEditingChanged: { viewModel.handleSliderEditing($0, slider: .defringeAmount) },
                     onCancel: { viewModel.cancelSliderScrub() }

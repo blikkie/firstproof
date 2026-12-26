@@ -102,78 +102,51 @@ extension AppViewModel {
         }
     }
     
-    public func handleSliderEditing(_ isEditing: Bool, slider: EditSliderType) {
+    private func currentValue(for slider: AdjustmentId) -> Float {
+        switch slider {
+        case .exposure: return edits.exposure
+        case .contrast: return edits.contrast
+        case .highlights: return edits.highlights
+        case .shadows: return edits.shadows
+        case .whites: return edits.whites
+        case .blacks: return edits.blacks
+        case .temperature: return edits.temperature
+        case .tint: return edits.tint
+        case .vibrance: return edits.vibrance
+        case .saturation: return edits.saturation
+        case .deepBlue: return edits.deepBlue
+        case .foliage: return edits.foliage
+        case .cropAngle: return straightenAngle
+        case .perspectiveVertical: return edits.perspectiveVertical
+        case .perspectiveHorizontal: return edits.perspectiveHorizontal
+        case .lutIntensity: return edits.lutIntensity
+        case .sharpeningAmount: return edits.sharpeningAmount
+        case .sharpeningRadius: return edits.sharpeningRadius
+        case .sharpeningMasking: return edits.sharpeningMasking
+        case .noiseReduction: return edits.noiseReduction
+        case .grainScale: return edits.grainScale
+        case .grainSize: return edits.grainSize
+        case .grainAmount: return edits.grainAmount
+        case .emulsionExposure: return edits.emulsionExposure
+        case .splitToningShadowHue: return edits.splitToningShadowHue
+        case .splitToningShadowSat: return edits.splitToningShadowSat
+        case .splitToningHighlightHue: return edits.splitToningHighlightHue
+        case .splitToningHighlightSat: return edits.splitToningHighlightSat
+        case .splitToningBalance: return edits.splitToningBalance
+        case .printPaperGrade: return edits.printPaperGrade
+        case .printBaseWarmth: return edits.printBaseWarmth
+        case .printProcessDepth: return edits.printProcessDepth
+        case .defringeAmount: return edits.defringeAmount
+        }
+    }
+
+    public func handleSliderEditing(_ isEditing: Bool, slider: AdjustmentId) {
         if isEditing {
             beginSliderScrub()
         } else {
-            let title: String
-            switch slider {
-            case .exposure:
-                title = "Exposure (\(String(format: "%.2f EV", edits.exposure)))"
-            case .contrast:
-                title = "Contrast (\(edits.contrast >= 0 ? "+" : "")\(Int(edits.contrast)))"
-            case .highlights:
-                title = "Highlights (\(edits.highlights >= 0 ? "+" : "")\(Int(edits.highlights)))"
-            case .shadows:
-                title = "Shadows (\(edits.shadows >= 0 ? "+" : "")\(Int(edits.shadows)))"
-            case .whites:
-                title = "Whites (\(edits.whites >= 0 ? "+" : "")\(Int(edits.whites)))"
-            case .blacks:
-                title = "Blacks (\(edits.blacks >= 0 ? "+" : "")\(Int(edits.blacks)))"
-            case .vibrance:
-                title = "Vibrance (\(edits.vibrance >= 0 ? "+" : "")\(Int(edits.vibrance)))"
-            case .saturation:
-                title = "Saturation (\(edits.saturation >= 0 ? "+" : "")\(Int(edits.saturation)))"
-            case .deepBlue:
-                title = "Deep Blue (\(edits.deepBlue >= 0 ? "+" : "")\(Int(edits.deepBlue)))"
-            case .foliage:
-                title = "Foliage (\(edits.foliage >= 0 ? "+" : "")\(Int(edits.foliage)))"
-            case .temperature:
-                title = "Temperature (\(Int(edits.temperature)) K)"
-            case .tint:
-                title = "Tint (\(edits.tint >= 0 ? "+" : "")\(Int(edits.tint)))"
-            case .straighten:
-                title = "Straighten (\(String(format: "%.1f°", straightenAngle)))"
-            case .perspectiveVertical:
-                title = "Perspective V (\(Int(edits.perspectiveVertical)))"
-            case .perspectiveHorizontal:
-                title = "Perspective H (\(Int(edits.perspectiveHorizontal)))"
-            case .sharpeningAmount:
-                title = "Sharpening (\(Int(edits.sharpeningAmount)))"
-            case .sharpeningRadius:
-                title = "Sharpening Radius (\(String(format: "%.1f px", edits.sharpeningRadius)))"
-            case .sharpeningMasking:
-                title = "Sharpening Masking (\(Int(edits.sharpeningMasking)))"
-            case .noiseReduction:
-                title = "Noise Reduction (\(Int(edits.noiseReduction)))"
-            case .grainScale:
-                title = "Grain Scale (\(String(format: "%.1fx", edits.grainScale)))"
-            case .grainSize:
-                title = "Grain Size (\(String(format: "%.2fx", edits.grainSize)))"
-            case .grainAmount:
-                title = "Grain Amount (\(String(format: "%.2fx", edits.grainAmount)))"
-            case .lutIntensity:
-                title = "LUT Intensity (\(Int(edits.lutIntensity * 100))%)"
-            case .splitToningShadowHue:
-                title = "Shadow Hue (\(Int(edits.splitToningShadowHue))°)"
-            case .splitToningShadowSat:
-                title = "Shadow Saturation (\(Int(edits.splitToningShadowSat)))"
-            case .splitToningHighlightHue:
-                title = "Highlight Hue (\(Int(edits.splitToningHighlightHue))°)"
-            case .splitToningHighlightSat:
-                title = "Highlight Saturation (\(Int(edits.splitToningHighlightSat)))"
-            case .splitToningBalance:
-                title = "Split Balance (\(edits.splitToningBalance >= 0 ? "+" : "")\(Int(edits.splitToningBalance)))"
-            case .printPaperGrade:
-                title = "Paper Grade (\(String(format: "%+.1f", edits.printPaperGrade)))"
-            case .printProcessDepth:
-                title = "Process Depth (\(Int(edits.printProcessDepth))%)"
-            case .defringeAmount:
-                title = "Defringe (\(Int(edits.defringeAmount)))"
-            case .emulsionExposure:
-                title = "Push / Pull EV (\(edits.emulsionExposure >= 0 ? "+" : "")\(String(format: "%.2f", edits.emulsionExposure)) EV)"
-            }
-            endSliderScrub(actionName: title)
+            let spec = getSliderSpec(id: slider)
+            let formatted = sliderFormatValue(id: slider, value: Double(currentValue(for: slider)))
+            endSliderScrub(actionName: "\(spec.name) (\(formatted))")
         }
     }
     
@@ -620,9 +593,9 @@ extension AppViewModel {
     }
     
     // MARK: - Slider Reset Helpers
-    public func resetSlider(_ type: EditSliderType) {
+    public func resetSlider(_ id: AdjustmentId) {
         let before = currentEdits
-        switch type {
+        switch id {
         case .exposure:
             edits.exposure = 0.0
         case .contrast:
@@ -661,7 +634,7 @@ extension AppViewModel {
             edits.temperature = asShotTemperature
         case .tint:
             edits.tint = asShotTint
-        case .straighten:
+        case .cropAngle:
             straightenAngle = 0.0
         case .perspectiveVertical:
             edits.perspectiveVertical = 0.0
@@ -682,6 +655,8 @@ extension AppViewModel {
             selectedSplitToningPresetId = nil
         case .printPaperGrade:
             edits.printPaperGrade = 0.0
+        case .printBaseWarmth:
+            edits.printBaseWarmth = 0.0
         case .printProcessDepth:
             edits.printProcessDepth = 100.0
         case .defringeAmount:
@@ -689,7 +664,7 @@ extension AppViewModel {
         case .emulsionExposure:
             edits.emulsionExposure = 0.0
         }
-        registerDiscreteEdit(title: "Reset \(type.displayName)", before: before)
+        registerDiscreteEdit(title: "Reset \(getSliderSpec(id: id).name)", before: before)
     }
     
     public func resetSplitToningShadows() {
