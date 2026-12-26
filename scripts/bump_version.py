@@ -153,10 +153,10 @@ def bump_all(next_version: str):
         return txt.replace(f"-{current}-", f"-{next_version}-")
     update_file(readme_path, readme_fn)
 
-    # 8. Sync Cargo.lock
+    # 9. Sync Cargo.lock
     print("  Syncing Cargo.lock...")
     subprocess.run(
-        ["cargo", "check", "--quiet", "--workspace"],
+        ["cargo", "check", "--quiet"],
         cwd=ROOT_DIR,
         check=True
     )
