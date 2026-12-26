@@ -847,7 +847,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_func_evaluate_curve_lut(
     ): Int
+    external fun uniffi_firstproof_core_checksum_func_compute_print_fit_rect(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_ensure_pdf_extension(
+    ): Int
     external fun uniffi_firstproof_core_checksum_func_get_builtin_smart_albums(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_is_landscape_after_edits(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_suggest_print_pdf_basename(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_compute_camera_counts(
     ): Int
@@ -1454,7 +1462,15 @@ internal object UniffiLib {
     ): RustBufferAllCurvesLutRecord.ByValue
     external fun uniffi_firstproof_core_fn_func_evaluate_curve_lut(`points`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_compute_print_fit_rect(`pageW`: Double,`pageH`: Double,`imgW`: Int,`imgH`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_ensure_pdf_extension(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_get_builtin_smart_albums(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_is_landscape_after_edits(`width`: Int,`height`: Int,`edits`: RustBufferEditSettings.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_firstproof_core_fn_func_suggest_print_pdf_basename(`paths`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_compute_camera_counts(`photos`: RustBuffer.ByValue,`rawOnly`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1733,7 +1749,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_firstproof_core_checksum_func_evaluate_curve_lut() and 0xFFFF) != 29254) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_firstproof_core_checksum_func_compute_print_fit_rect() and 0xFFFF) != 14562) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_ensure_pdf_extension() and 0xFFFF) != 63366) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_firstproof_core_checksum_func_get_builtin_smart_albums() and 0xFFFF) != 27776) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_is_landscape_after_edits() and 0xFFFF) != 24744) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_suggest_print_pdf_basename() and 0xFFFF) != 18149) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_compute_camera_counts() and 0xFFFF) != 1472) {
@@ -6907,6 +6935,54 @@ public object FfiConverterTypePlannedTrashTarget: FfiConverterRustBuffer<Planned
 
 
 
+data class PrintFitRect (
+    var `x`: kotlin.Double
+    , 
+    var `y`: kotlin.Double
+    , 
+    var `width`: kotlin.Double
+    , 
+    var `height`: kotlin.Double
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePrintFitRect: FfiConverterRustBuffer<PrintFitRect> {
+    override fun read(buf: ByteBuffer): PrintFitRect {
+        return PrintFitRect(
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PrintFitRect) = (
+            FfiConverterDouble.allocationSize(value.`x`) +
+            FfiConverterDouble.allocationSize(value.`y`) +
+            FfiConverterDouble.allocationSize(value.`width`) +
+            FfiConverterDouble.allocationSize(value.`height`)
+    )
+
+    override fun write(value: PrintFitRect, buf: ByteBuffer) {
+            FfiConverterDouble.write(value.`x`, buf)
+            FfiConverterDouble.write(value.`y`, buf)
+            FfiConverterDouble.write(value.`width`, buf)
+            FfiConverterDouble.write(value.`height`, buf)
+    }
+}
+
+
+
 data class RawPreviewRecord (
     var `width`: kotlin.UInt
     , 
@@ -9682,12 +9758,61 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
     )
     }
     
+ fun `computePrintFitRect`(`pageW`: kotlin.Double, `pageH`: kotlin.Double, `imgW`: kotlin.UInt, `imgH`: kotlin.UInt): PrintFitRect {
+            return FfiConverterTypePrintFitRect.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_compute_print_fit_rect(
+    
+        
+        FfiConverterDouble.lower(`pageW`),
+        FfiConverterDouble.lower(`pageH`),
+        FfiConverterUInt.lower(`imgW`),
+        FfiConverterUInt.lower(`imgH`),_status)
+}
+    )
+    }
+    
+ fun `ensurePdfExtension`(`path`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_ensure_pdf_extension(
+    
+        
+        FfiConverterString.lower(`path`),_status)
+}
+    )
+    }
+    
  fun `getBuiltinSmartAlbums`(): List<SmartAlbumRecord> {
             return FfiConverterSequenceTypeSmartAlbumRecord.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_firstproof_core_fn_func_get_builtin_smart_albums(
     
         _status)
+}
+    )
+    }
+    
+ fun `isLandscapeAfterEdits`(`width`: kotlin.UInt, `height`: kotlin.UInt, `edits`: EditSettings): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_is_landscape_after_edits(
+    
+        
+        FfiConverterUInt.lower(`width`),
+        FfiConverterUInt.lower(`height`),
+        FfiConverterTypeEditSettings.lower(`edits`),_status)
+}
+    )
+    }
+    
+ fun `suggestPrintPdfBasename`(`paths`: List<kotlin.String>): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_suggest_print_pdf_basename(
+    
+        
+        FfiConverterSequenceString.lower(`paths`),_status)
 }
     )
     }

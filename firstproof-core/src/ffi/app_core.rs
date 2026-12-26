@@ -465,3 +465,41 @@ impl LibrarySessionHandle {
         self.inner.lock().unwrap().clear_catalog_undo();
     }
 }
+
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct PrintFitRect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[uniffi::export]
+pub fn compute_print_fit_rect(page_w: f64, page_h: f64, img_w: u32, img_h: u32) -> PrintFitRect {
+    let (x, y, width, height) =
+        firstproof_app_core::compute_print_fit_rect(page_w, page_h, img_w, img_h);
+    PrintFitRect {
+        x,
+        y,
+        width,
+        height,
+    }
+}
+
+#[uniffi::export]
+pub fn is_landscape_after_edits(width: u32, height: u32, edits: EditSettings) -> bool {
+    firstproof_app_core::is_landscape_after_edits(width, height, &edits)
+}
+
+#[uniffi::export]
+pub fn suggest_print_pdf_basename(paths: Vec<String>) -> String {
+    let path_bufs: Vec<std::path::PathBuf> = paths.into_iter().map(std::path::PathBuf::from).collect();
+    firstproof_app_core::suggest_print_pdf_basename(&path_bufs)
+}
+
+#[uniffi::export]
+pub fn ensure_pdf_extension(path: String) -> String {
+    firstproof_app_core::ensure_pdf_extension(std::path::PathBuf::from(path))
+        .to_string_lossy()
+        .into_owned()
+}

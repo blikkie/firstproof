@@ -860,10 +860,30 @@ RustBuffer uniffi_firstproof_core_fn_func_evaluate_all_curves_lut(RustBuffer cur
 RustBuffer uniffi_firstproof_core_fn_func_evaluate_curve_lut(RustBuffer points, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_COMPUTE_PRINT_FIT_RECT
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_COMPUTE_PRINT_FIT_RECT
+RustBuffer uniffi_firstproof_core_fn_func_compute_print_fit_rect(double page_w, double page_h, uint32_t img_w, uint32_t img_h, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_ENSURE_PDF_EXTENSION
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_ENSURE_PDF_EXTENSION
+RustBuffer uniffi_firstproof_core_fn_func_ensure_pdf_extension(RustBuffer path, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_BUILTIN_SMART_ALBUMS
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_GET_BUILTIN_SMART_ALBUMS
 RustBuffer uniffi_firstproof_core_fn_func_get_builtin_smart_albums(RustCallStatus *_Nonnull out_status
     
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_IS_LANDSCAPE_AFTER_EDITS
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_IS_LANDSCAPE_AFTER_EDITS
+int8_t uniffi_firstproof_core_fn_func_is_landscape_after_edits(uint32_t width, uint32_t height, RustBuffer edits, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_SUGGEST_PRINT_PDF_BASENAME
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_SUGGEST_PRINT_PDF_BASENAME
+RustBuffer uniffi_firstproof_core_fn_func_suggest_print_pdf_basename(RustBuffer paths, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_COMPUTE_CAMERA_COUNTS
@@ -1527,9 +1547,33 @@ uint16_t uniffi_firstproof_core_checksum_func_evaluate_curve_lut(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_COMPUTE_PRINT_FIT_RECT
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_COMPUTE_PRINT_FIT_RECT
+uint16_t uniffi_firstproof_core_checksum_func_compute_print_fit_rect(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_ENSURE_PDF_EXTENSION
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_ENSURE_PDF_EXTENSION
+uint16_t uniffi_firstproof_core_checksum_func_ensure_pdf_extension(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_BUILTIN_SMART_ALBUMS
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_GET_BUILTIN_SMART_ALBUMS
 uint16_t uniffi_firstproof_core_checksum_func_get_builtin_smart_albums(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_IS_LANDSCAPE_AFTER_EDITS
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_IS_LANDSCAPE_AFTER_EDITS
+uint16_t uniffi_firstproof_core_checksum_func_is_landscape_after_edits(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_SUGGEST_PRINT_PDF_BASENAME
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_SUGGEST_PRINT_PDF_BASENAME
+uint16_t uniffi_firstproof_core_checksum_func_suggest_print_pdf_basename(void
     
 );
 #endif

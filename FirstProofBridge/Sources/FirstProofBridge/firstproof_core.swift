@@ -4065,6 +4065,68 @@ public func FfiConverterTypePlannedTrashTarget_lower(_ value: PlannedTrashTarget
 }
 
 
+public struct PrintFitRect: Equatable, Hashable {
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(x: Double, y: Double, width: Double, height: Double) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PrintFitRect: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePrintFitRect: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PrintFitRect {
+        return
+            try PrintFitRect(
+                x: FfiConverterDouble.read(from: &buf), 
+                y: FfiConverterDouble.read(from: &buf), 
+                width: FfiConverterDouble.read(from: &buf), 
+                height: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PrintFitRect, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.x, into: &buf)
+        FfiConverterDouble.write(value.y, into: &buf)
+        FfiConverterDouble.write(value.width, into: &buf)
+        FfiConverterDouble.write(value.height, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePrintFitRect_lift(_ buf: RustBuffer) throws -> PrintFitRect {
+    return try FfiConverterTypePrintFitRect.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePrintFitRect_lower(_ value: PrintFitRect) -> RustBuffer {
+    return FfiConverterTypePrintFitRect.lower(value)
+}
+
+
 public struct RawPreviewRecord: Equatable, Hashable {
     public var width: UInt32
     public var height: UInt32
@@ -6778,10 +6840,47 @@ public func evaluateCurveLut(points: [CurvePointRecord]) -> [Float]  {
     )
 })
 }
+public func computePrintFitRect(pageW: Double, pageH: Double, imgW: UInt32, imgH: UInt32) -> PrintFitRect  {
+    return try!  FfiConverterTypePrintFitRect_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_compute_print_fit_rect(
+        FfiConverterDouble.lower(pageW),
+        FfiConverterDouble.lower(pageH),
+        FfiConverterUInt32.lower(imgW),
+        FfiConverterUInt32.lower(imgH),uniffiCallStatus
+    )
+})
+}
+public func ensurePdfExtension(path: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_ensure_pdf_extension(
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
 public func getBuiltinSmartAlbums() -> [SmartAlbumRecord]  {
     return try!  FfiConverterSequenceTypeSmartAlbumRecord.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_firstproof_core_fn_func_get_builtin_smart_albums(uniffiCallStatus
+    )
+})
+}
+public func isLandscapeAfterEdits(width: UInt32, height: UInt32, edits: EditSettings) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_is_landscape_after_edits(
+        FfiConverterUInt32.lower(width),
+        FfiConverterUInt32.lower(height),
+        FfiConverterTypeEditSettings_lower(edits),uniffiCallStatus
+    )
+})
+}
+public func suggestPrintPdfBasename(paths: [String]) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_suggest_print_pdf_basename(
+        FfiConverterSequenceString.lower(paths),uniffiCallStatus
     )
 })
 }
@@ -7539,7 +7638,19 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_evaluate_curve_lut() != 29254) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_func_compute_print_fit_rect() != 14562) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_ensure_pdf_extension() != 63366) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_func_get_builtin_smart_albums() != 27776) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_is_landscape_after_edits() != 24744) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_suggest_print_pdf_basename() != 18149) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_compute_camera_counts() != 1472) {

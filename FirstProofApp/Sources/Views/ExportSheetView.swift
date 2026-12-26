@@ -270,26 +270,36 @@ public struct ExportSheetView: View {
         let cs: ExportColorSpace = (colorSpaceChoice == "DisplayP3") ? .displayP3 : .srgb
         let ri: ExportRenderingIntent = (renderingIntentChoice == "Perceptual") ? .perceptual : .relativeColorimetric
         
-        // Single photo export: can perform and wait or dock
+        let activePhotoPath = viewModel.currentlyLoadedPhotoPath ?? viewModel.selectedPhoto?.filePath
+        let activeEdits = viewModel.currentEdits
+        let activeLensCoeffs = viewModel.lensCoefficients
+        let lensfun = viewModel.lensfun
+        let defaults = BatchExportController.DevelopDefaultsSnapshot(preferences: viewModel.preferences)
+        let dq: DemosaicQuality = (demosaicQualityChoice == "Archival") ? .archival : .standard
+        let exportQuality = UInt32(quality)
+        let isUltraHdr = (exportFormat == "JPEG") && isUltraHdrEnabled
+
+        // Single photo export: resolve edits & Lensfun off-main, then render and report status
         if photos.count == 1, let photo = photos.first {
             let baseName = URL(fileURLWithPath: photo.filePath).deletingPathExtension().lastPathComponent
             let outputPath = URL(fileURLWithPath: destination)
                 .appendingPathComponent("\(baseName)_FirstProof.\(ext)")
                 .path
-            
-            let edits = (photo.filePath == viewModel.selectedPhoto?.filePath) ? viewModel.currentEdits : (readXmp(path: photo.filePath)?.edits ?? .defaultIdentity)
-            let lensCoeffs = resolvedLensCoefficients(for: photo)
-            
-            let dq: DemosaicQuality = (demosaicQualityChoice == "Archival") ? .archival : .standard
-            let exportQuality = UInt32(quality)
-            let isUltraHdr = (exportFormat == "JPEG") && isUltraHdrEnabled
-            
+
             DispatchQueue.global(qos: .userInitiated).async {
+                let resolved = BatchExportController.resolvePhotoExportParams(
+                    photo: photo,
+                    activePhotoPath: activePhotoPath,
+                    activeEdits: activeEdits,
+                    activeLensCoeffs: activeLensCoeffs,
+                    lensfun: lensfun,
+                    defaults: defaults
+                )
                 let success = exportPhoto(
                     inputPath: photo.filePath,
                     outputPath: outputPath,
-                    edits: edits,
-                    lensCoeffs: lensCoeffs,
+                    edits: resolved.edits,
+                    lensCoeffs: resolved.lensCoeffs,
                     quality: exportQuality,
                     maxDimension: maxDim,
                     colorSpace: cs,
@@ -298,7 +308,7 @@ public struct ExportSheetView: View {
                     demosaicQuality: dq,
                     renderTier: .archivalExport
                 )
-                
+
                 DispatchQueue.main.async {
                     self.isExporting = false
                     if success {
@@ -313,56 +323,42 @@ public struct ExportSheetView: View {
                 }
             }
         } else {
-            // Batch export (Story 17.2 & 17.3): Dismiss sheet immediately and run in background queue with docked progress bar!
-            let dq: DemosaicQuality = (demosaicQualityChoice == "Archival") ? .archival : .standard
-            var items: [BatchExportItemRecord] = []
-            for photo in photos {
-                let baseName = URL(fileURLWithPath: photo.filePath).deletingPathExtension().lastPathComponent
-                let outputPath = URL(fileURLWithPath: destination)
-                    .appendingPathComponent("\(baseName)_FirstProof.\(ext)")
-                    .path
-                let edits = (photo.filePath == viewModel.selectedPhoto?.filePath) ? viewModel.currentEdits : (readXmp(path: photo.filePath)?.edits ?? .defaultIdentity)
-                let lensCoeffs = resolvedLensCoefficients(for: photo)
-                
-                items.append(BatchExportItemRecord(
-                    inputPath: photo.filePath,
-                    outputPath: outputPath,
-                    edits: edits,
-                    lensCoeffs: lensCoeffs,
-                    quality: UInt32(quality),
-                    maxDimension: maxDim,
-                    colorSpace: cs,
-                    renderingIntent: ri,
-                    ultraHdr: (exportFormat == "JPEG") && isUltraHdrEnabled,
-                    demosaicQuality: dq,
-                    renderTier: .archivalExport
-                ))
+            // Batch export: resolve per-photo XMP, As-Shot WB, EXIF, and Lensfun off the main thread
+            let exportWorkflow = viewModel.exportWorkflow
+            DispatchQueue.global(qos: .userInitiated).async {
+                let items: [BatchExportItemRecord] = photos.map { photo in
+                    let baseName = URL(fileURLWithPath: photo.filePath).deletingPathExtension().lastPathComponent
+                    let outputPath = URL(fileURLWithPath: destination)
+                        .appendingPathComponent("\(baseName)_FirstProof.\(ext)")
+                        .path
+                    let resolved = BatchExportController.resolvePhotoExportParams(
+                        photo: photo,
+                        activePhotoPath: activePhotoPath,
+                        activeEdits: activeEdits,
+                        activeLensCoeffs: activeLensCoeffs,
+                        lensfun: lensfun,
+                        defaults: defaults
+                    )
+                    return BatchExportItemRecord(
+                        inputPath: photo.filePath,
+                        outputPath: outputPath,
+                        edits: resolved.edits,
+                        lensCoeffs: resolved.lensCoeffs,
+                        quality: exportQuality,
+                        maxDimension: maxDim,
+                        colorSpace: cs,
+                        renderingIntent: ri,
+                        ultraHdr: isUltraHdr,
+                        demosaicQuality: dq,
+                        renderTier: .archivalExport
+                    )
+                }
+
+                DispatchQueue.main.async {
+                    exportWorkflow.startBatchExport(items: items, destination: destination)
+                    self.dismiss()
+                }
             }
-            
-            viewModel.exportWorkflow.startBatchExport(items: items, destination: destination)
-            dismiss()
         }
-    }
-    
-    private func resolvedLensCoefficients(for photo: PhotoRecord) -> LensCorrectionCoefficientsRecord? {
-        guard photo.filePath == viewModel.selectedPhoto?.filePath,
-              let c = viewModel.lensCoefficients else {
-            return nil
-        }
-        let distOn = viewModel.lensCorrectionEnabled && c.hasDistortion
-        let tcaOn = viewModel.tcaCorrectionEnabled && c.hasTca
-        if distOn || tcaOn {
-            return LensCorrectionCoefficientsRecord(
-                matchedModel: c.matchedModel,
-                distortion: c.distortion,
-                tca: c.tca,
-                vignetting: c.vignetting,
-                distortionModel: c.distortionModel,
-                hasDistortion: distOn,
-                hasTca: tcaOn,
-                hasVignetting: c.hasVignetting
-            )
-        }
-        return nil
     }
 }

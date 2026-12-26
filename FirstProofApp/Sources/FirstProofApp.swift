@@ -93,6 +93,20 @@ struct FirstProofApp: App {
                 .keyboardShortcut("e", modifiers: [.command, .shift])
                 .disabled(viewModel.selectedPhoto == nil && viewModel.selectedPhotoPaths.isEmpty)
             }
+
+            CommandGroup(replacing: .printItem) {
+                Button("Print...") {
+                    viewModel.printSelectedPhotos()
+                }
+                .keyboardShortcut("p", modifiers: [.command])
+                .disabled(viewModel.selectedPhoto == nil && viewModel.selectedPhotoPaths.isEmpty)
+
+                Button("Save as PDF...") {
+                    viewModel.saveSelectedPhotosAsPdf()
+                }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+                .disabled(viewModel.selectedPhoto == nil && viewModel.selectedPhotoPaths.isEmpty)
+            }
             
             CommandGroup(replacing: .undoRedo) {
                 Button(viewModel.undoActionTitle) {
