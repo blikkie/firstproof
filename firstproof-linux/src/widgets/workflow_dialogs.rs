@@ -3,11 +3,15 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use firstproof_core::db::{Database, DngBatchReport, DuplicateCluster};
+use firstproof_core::trash::TrashTargetSpec;
 use firstproof_engine::catalog::is_raw_file_path;
 use gtk4::gio;
 use gtk4::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
+
+use crate::thumb_disk_cache::{migrate_disk_cached_thumbnails, snapshot_disk_cached_thumbnails};
+use crate::trash_flow::{dng_transferred_records, trash_masters_and_sidecars};
 
 /// Disentangled DNG conversion telemetry mirroring `DngConversionTelemetryTests.swift`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,6 +69,8 @@ pub fn present_dng_convert_dialog(
     window: &adw::ApplicationWindow,
     catalog_folder: PathBuf,
     target_paths: Vec<String>,
+    thumb_cache_dir: Option<PathBuf>,
+    thumb_max_dim: u32,
     on_status: Rc<dyn Fn(String)>,
     on_completed: Rc<dyn Fn()>,
 ) {
@@ -175,6 +181,7 @@ pub fn present_dng_convert_dialog(
 
             let folder = catalog_folder.clone();
             let paths = candidates.clone();
+            let worker_cache_dir = thumb_cache_dir.clone();
             let pb_ev = pb_weak.clone();
             let dlg_ev = dlg_weak.clone();
             let btn_ev = btn_weak.clone();
@@ -187,6 +194,9 @@ pub fn present_dng_convert_dialog(
             crate::dialogs::spawn_cancellable_stream(
                 || true,
                 move |tx| {
+                    let thumb_snapshots = worker_cache_dir.as_deref().map(|cache_dir| {
+                        snapshot_disk_cached_thumbnails(cache_dir, &paths, thumb_max_dim)
+                    });
                     let cb = |completed: u32, total: u32, name: &str| {
                         let _ = tx.send(DngEvent::Progress {
                             completed,
@@ -200,6 +210,14 @@ pub fn present_dng_convert_dialog(
                         delete_original,
                         Some(&cb),
                     );
+                    if let (Ok(ref report), Some(cache_dir), Some(snapshots)) = (
+                        &res,
+                        worker_cache_dir.as_deref(),
+                        thumb_snapshots.as_ref(),
+                    ) {
+                        let pairs = dng_transferred_records(report);
+                        migrate_disk_cached_thumbnails(cache_dir, &pairs, snapshots, thumb_max_dim);
+                    }
                     let _ = tx.send(DngEvent::Finished(res));
                 },
                 move |ev| match ev {
@@ -338,8 +356,8 @@ pub struct CullDuplicatesOutcome {
     pub first_error: Option<String>,
 }
 
-/// Moves duplicate captures (and lower/uppercase adjacent XMP sidecars) via `trash_fn`
-/// and deletes their corresponding rows from the SQLite catalog.
+/// Moves duplicate captures and companion sidecars planned by `firstproof_core::trash::plan_trash_targets`
+/// via `trash_fn`, then deletes their corresponding rows from the SQLite catalog.
 pub fn execute_cull_duplicates<F>(
     catalog_path: &Path,
     duplicate_paths: &[String],
@@ -349,48 +367,30 @@ where
     F: Fn(&Path) -> Result<(), String>,
 {
     let db = Database::open(catalog_path).map_err(|e| format!("Failed opening catalog: {e}"))?;
+    let specs: Vec<TrashTargetSpec> = duplicate_paths
+        .iter()
+        .map(|master_path| TrashTargetSpec {
+            master_path: master_path.clone(),
+            extra_sidecar_paths: Vec::new(),
+        })
+        .collect();
+    let batch = trash_masters_and_sidecars(&specs, trash_fn);
     let mut trashed = 0usize;
-    let mut failed = 0usize;
-    let mut first_error: Option<String> = None;
-    for path_str in duplicate_paths {
-        let file_path = Path::new(path_str);
-        match trash_fn(file_path) {
-            Ok(()) => {
-                // Move adjacent XMP sidecars (lower and uppercase) if present.
-                for sidecar in [
-                    file_path.with_extension("xmp"),
-                    file_path.with_extension("XMP"),
-                    PathBuf::from(format!("{path_str}.xmp")),
-                    PathBuf::from(format!("{path_str}.XMP")),
-                ] {
-                    if sidecar.is_file() {
-                        if let Err(err) = trash_fn(&sidecar) {
-                            eprintln!(
-                                "firstproof-linux: failed trashing sidecar '{}': {err}",
-                                sidecar.display()
-                            );
-                        }
-                    }
-                }
-                if let Err(err) = db.delete_photo(path_str) {
-                    failed += 1;
-                    let msg = format!("Trashed file but failed removing catalog row: {err}");
-                    eprintln!("firstproof-linux: {msg} ({path_str})");
-                    if first_error.is_none() {
-                        first_error = Some(msg);
-                    }
-                }
-                trashed += 1;
-            }
-            Err(err) => {
-                failed += 1;
-                eprintln!("firstproof-linux: failed trashing '{path_str}': {err}");
-                if first_error.is_none() {
-                    first_error = Some(err);
-                }
+    let mut failed = batch.failed_paths.len();
+    let mut first_error = batch.error_messages.into_iter().next();
+
+    for path_str in &batch.trashed_master_paths {
+        if let Err(err) = db.delete_photo(path_str) {
+            failed += 1;
+            let msg = format!("Trashed file but failed removing catalog row: {err}");
+            eprintln!("firstproof-linux: {msg} ({path_str})");
+            if first_error.is_none() {
+                first_error = Some(msg);
             }
         }
+        trashed += 1;
     }
+
     Ok(CullDuplicatesOutcome {
         trashed,
         failed,
@@ -538,115 +538,5 @@ fn show_duplicate_clusters_modal(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use firstproof_core::dng::DngConvertReport;
-
-    fn make_item_report(
-        source: &str,
-        dng: &str,
-        already_existed: bool,
-        deleted_original: bool,
-    ) -> DngConvertReport {
-        DngConvertReport {
-            source_path: PathBuf::from(source),
-            dng_path: PathBuf::from(dng),
-            source_size_bytes: 20_000_000,
-            dng_size_bytes: 16_000_000,
-            compression_ratio: 20.0,
-            source_cfa_sha256: String::new(),
-            disk_cfa_sha256: String::new(),
-            verification_passed: true,
-            deleted_original,
-            already_existed,
-            elapsed_ms: 250.0,
-            sidecars_migrated: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn pure_transcoding_batch_classifies_all_as_newly_transcoded() {
-        let report = DngBatchReport {
-            total_requested: 3,
-            converted_count: 3,
-            reconciled_existing_count: 0,
-            skipped_count: 0,
-            failed_count: 0,
-            total_source_bytes: 60_000_000,
-            total_dng_bytes: 48_000_000,
-            space_reclaimed_bytes: 0,
-            reports: vec![
-                make_item_report("/tmp/raw1.cr2", "/tmp/raw1.dng", false, false),
-                make_item_report("/tmp/raw2.cr2", "/tmp/raw2.dng", false, false),
-                make_item_report("/tmp/raw3.cr2", "/tmp/raw3.dng", false, false),
-            ],
-            error_messages: Vec::new(),
-        };
-        let t = summarize_dng_batch(&report);
-        assert_eq!(t.newly_transcoded, 3);
-        assert_eq!(t.reconciled_existing, 0);
-        assert_eq!(t.deleted_originals, 0);
-    }
-
-    #[test]
-    fn reconciled_existing_dngs_are_never_reported_as_newly_transcoded() {
-        let report = DngBatchReport {
-            total_requested: 2,
-            converted_count: 2,
-            reconciled_existing_count: 2,
-            skipped_count: 0,
-            failed_count: 0,
-            total_source_bytes: 40_000_000,
-            total_dng_bytes: 32_000_000,
-            space_reclaimed_bytes: 40_000_000,
-            reports: vec![
-                make_item_report("/tmp/raw1.cr2", "/tmp/raw1.dng", true, true),
-                make_item_report("/tmp/raw2.cr2", "/tmp/raw2.dng", true, true),
-            ],
-            error_messages: Vec::new(),
-        };
-        let t = summarize_dng_batch(&report);
-        assert_eq!(t.newly_transcoded, 0);
-        assert_eq!(t.reconciled_existing, 2);
-        assert_eq!(t.deleted_originals, 2);
-    }
-
-    #[test]
-    fn mixed_batch_calculates_independent_tallies() {
-        let report = DngBatchReport {
-            total_requested: 3,
-            converted_count: 3,
-            reconciled_existing_count: 1,
-            skipped_count: 0,
-            failed_count: 0,
-            total_source_bytes: 60_000_000,
-            total_dng_bytes: 48_000_000,
-            space_reclaimed_bytes: 40_000_000,
-            reports: vec![
-                make_item_report("/tmp/raw1.cr2", "/tmp/raw1.dng", false, true),
-                make_item_report("/tmp/raw2.cr2", "/tmp/raw2.dng", false, false),
-                make_item_report("/tmp/raw3.cr2", "/tmp/raw3.dng", true, true),
-            ],
-            error_messages: Vec::new(),
-        };
-        let t = summarize_dng_batch(&report);
-        assert_eq!(t.newly_transcoded, 2);
-        assert_eq!(t.reconciled_existing, 1);
-        assert_eq!(t.deleted_originals, 2);
-    }
-
-    #[test]
-    fn filters_proprietary_raws_excluding_dng_and_rasters() {
-        let inputs = vec![
-            "/a/photo1.CR2".to_string(),
-            "/a/photo2.dng".to_string(),
-            "/a/photo3.DNG".to_string(),
-            "/a/photo4.arw".to_string(),
-            "/a/photo5.jpg".to_string(),
-        ];
-        assert_eq!(
-            filter_convertible_raw_paths(&inputs),
-            vec!["/a/photo1.CR2".to_string(), "/a/photo4.arw".to_string()]
-        );
-    }
-}
+#[path = "workflow_dialogs_tests.rs"]
+mod tests;

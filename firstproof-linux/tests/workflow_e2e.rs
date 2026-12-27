@@ -3,9 +3,18 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 
-use firstproof_core::db::Database;
+use firstproof_core::db::{Database, ImportOptions};
+use firstproof_core::trash::{
+    evaluate_folder_for_trash_after_consolidation, DrainedFolderEvaluation, TrashTargetSpec,
+};
 use firstproof_core::{DemosaicQuality, ExportColorSpace, ExportRenderingIntent};
 use firstproof_linux::export_dialog::{execute_export_batch, ExportFormat, ExportRequest};
+use firstproof_linux::thumb_disk_cache::{
+    migrate_disk_cached_thumbnails, snapshot_disk_cached_thumbnails, thumbnail_cache_file_path,
+};
+use firstproof_linux::trash_flow::{
+    collect_supported_photo_paths_recursive, trash_masters_and_sidecars,
+};
 use firstproof_linux::widgets::workflow_dialogs::execute_cull_duplicates;
 
 #[test]
@@ -147,7 +156,10 @@ fn cull_duplicates_trashes_duplicates_and_sidecars_and_updates_db() {
 
     assert_eq!(out.trashed, 1);
     assert_eq!(out.failed, 1);
-    assert_eq!(out.first_error.as_deref(), Some("permission denied"));
+    assert_eq!(
+        out.first_error.as_deref(),
+        Some("IMG_001_locked.jpg: permission denied")
+    );
 
     let trashed = trashed_paths.into_inner();
     assert!(trashed.contains(&dup));
@@ -245,4 +257,124 @@ fn blueprint_and_dialogs_have_no_unescaped_pango_ampersands() {
         "unescaped Pango markup ampersands found:\n{}",
         violations.join("\n")
     );
+}
+
+#[test]
+fn consolidation_import_migrates_thumbnails_trashes_duplicates_and_evaluates_folder() {
+    let base = std::env::temp_dir().join(format!(
+        "firstproof_linux_e2e_consolidation_{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&base);
+    let main_lib = base.join("main_lib");
+    let session = base.join("session");
+    let cache_dir = base.join("cache");
+    fs::create_dir_all(&main_lib).unwrap();
+    fs::create_dir_all(&session).unwrap();
+    fs::create_dir_all(&cache_dir).unwrap();
+
+    // Create distinct synthetic JPEGs so IMG_DUP is identical across folders and IMG_UNIQUE is new.
+    let dup_img = image::RgbImage::from_pixel(64, 48, image::Rgb([120, 120, 120]));
+    let unique_img = image::RgbImage::from_pixel(80, 60, image::Rgb([40, 180, 90]));
+
+    let main_dup = main_lib.join("IMG_DUP.jpg");
+    dup_img.save(&main_dup).unwrap();
+
+    let session_dup = session.join("IMG_DUP.jpg");
+    fs::copy(&main_dup, &session_dup).unwrap();
+    let dup_xmp = session.join("IMG_DUP.xmp");
+    fs::write(&dup_xmp, b"<x:xmpmeta/>").unwrap();
+
+    let session_unique = session.join("IMG_UNIQUE.jpg");
+    unique_img.save(&session_unique).unwrap();
+    let unique_xmp = session.join("IMG_UNIQUE.xmp");
+    fs::write(&unique_xmp, b"<x:xmpmeta rating='4'/>").unwrap();
+
+    // Index Main Library (non-portable) and source Session (portable).
+    let main_cat = Database::resolve_catalog_path(&main_lib, false);
+    let main_db = Database::open(&main_cat).unwrap();
+    main_db.index_folder(&main_lib).unwrap();
+    drop(main_db);
+
+    let src_cat = Database::resolve_catalog_path(&session, true);
+    let src_db = Database::open(&src_cat).unwrap();
+    src_db.index_folder(&session).unwrap();
+
+    // Seed disk-cached thumbnail for IMG_UNIQUE before import moves it.
+    let sentinel_thumb = vec![0xFF, 0xD8, 0xFF, 0xE0, 0x55, 0x66];
+    fs::write(
+        thumbnail_cache_file_path(&cache_dir, &session_unique, 360),
+        &sentinel_thumb,
+    )
+    .unwrap();
+
+    // Execute exact Linux Import Sheet consolidation sequence.
+    let candidates = collect_supported_photo_paths_recursive(&session);
+    let thumb_snapshots = snapshot_disk_cached_thumbnails(&cache_dir, &candidates, 360);
+
+    let options = ImportOptions {
+        move_files: true,
+        consolidate_sidecars: true,
+        deduplicate_raw_over_jpeg: true,
+        skip_duplicates: true,
+        verify_checksum: true,
+        subfolder_name: None,
+        convert_to_dng: false,
+        consolidate_duplicates: true,
+    };
+    let report = src_db
+        .import_to_library(&[session.to_string_lossy().to_string()], &main_lib, &options, None)
+        .expect("consolidating import succeeds");
+
+    assert_eq!(report.imported_count, 1, "report: {report:?}");
+    assert_eq!(report.skipped_duplicates, 1, "report: {report:?}");
+    assert_eq!(report.error_count, 0, "report: {report:?}");
+
+    let migrated = migrate_disk_cached_thumbnails(
+        &cache_dir,
+        &report.transferred_photos,
+        &thumb_snapshots,
+        360,
+    );
+    assert_eq!(migrated, 1);
+
+    let specs: Vec<TrashTargetSpec> = report
+        .verified_duplicate_targets
+        .iter()
+        .map(|t| TrashTargetSpec {
+            master_path: t.master_path.clone(),
+            extra_sidecar_paths: t.extra_sidecar_paths.clone(),
+        })
+        .collect();
+    let trash_out = trash_masters_and_sidecars(&specs, |p| {
+        fs::remove_file(p).map_err(|e| e.to_string())
+    });
+    assert_eq!(trash_out.failed_paths, Vec::<String>::new());
+    assert_eq!(trash_out.trashed_master_paths.len(), 1);
+    assert!(!session_dup.exists());
+    assert!(!dup_xmp.exists());
+
+    let dest_unique = main_lib.join("IMG_UNIQUE.jpg");
+    assert!(dest_unique.is_file());
+    assert_eq!(
+        fs::read(thumbnail_cache_file_path(&cache_dir, &dest_unique, 360)).unwrap(),
+        sentinel_thumb
+    );
+
+    assert_eq!(
+        evaluate_folder_for_trash_after_consolidation(&session, &main_lib),
+        DrainedFolderEvaluation::SafeToTrash
+    );
+
+    // Adding a remaining non-photo file must block drained-folder trashing.
+    fs::write(session.join("clip.mov"), b"video").unwrap();
+    assert_eq!(
+        evaluate_folder_for_trash_after_consolidation(&session, &main_lib),
+        DrainedFolderEvaluation::HasRemainingFiles {
+            count: 1,
+            sample_names: vec!["clip.mov".to_string()],
+        }
+    );
+
+    let _ = fs::remove_dir_all(&base);
 }

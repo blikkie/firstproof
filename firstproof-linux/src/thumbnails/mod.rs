@@ -148,6 +148,10 @@ impl ThumbnailManager {
         self.cache_dir.as_deref()
     }
 
+    pub fn max_dim(&self) -> u32 {
+        self.max_dim
+    }
+
     pub fn cached_count(&self) -> usize {
         self.textures.len()
     }

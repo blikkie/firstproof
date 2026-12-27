@@ -39,6 +39,7 @@ pub(crate) struct UiHandles {
     pub inspector_stack: gtk4::Stack,
     pub gl_area: gtk4::GLArea,
     pub grid_status_label: gtk4::Label,
+    pub trash_rejects_btn: gtk4::Button,
     pub undo_btn: gtk4::Button,
     pub redo_btn: gtk4::Button,
     pub prev_photo_btn: gtk4::Button,
@@ -692,9 +693,8 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
 
     handles.status_meta_label.set_text(&backend_label);
     handles.status_rating_label.set_text(&rating_text);
-    handles
-        .original_banner
-        .set_visible(is_detail && showing_original);
+    handles.original_banner.set_visible(is_detail && showing_original);
     handles.crop_hud.sync_from_state();
     handles.inspector.sync_wb_eyedropper();
+    super::reclamation::sync_trash_rejects_button(handles, state);
 }

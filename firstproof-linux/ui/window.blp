@@ -303,6 +303,15 @@ Adw.ApplicationWindow main_window {
                   css-classes: ["slider-readout"];
                 }
 
+                Gtk.Button trash_rejects_btn {
+                  label: "Move to Trash";
+                  visible: false;
+                  sensitive: false;
+                  focus-on-click: false;
+                  tooltip-text: "Select rejected photos to move to Trash";
+                  css-classes: ["destructive-action"];
+                }
+
                 Gtk.Scale tile_size_scale {
                   width-request: 120;
                   draw-value: false;

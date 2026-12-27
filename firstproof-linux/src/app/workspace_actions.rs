@@ -319,7 +319,9 @@ fn apply_indexed_catalog(
         st.albums = cat.albums;
         st.smart_albums = cat.smart_albums;
         st.library.set_photos(cat.items);
-        if reset_view_and_thumbs || st.library.active_path().is_none() {
+        if (reset_view_and_thumbs || st.library.active_path().is_none())
+            && !st.library.is_in_rejects_filter()
+        {
             if let Some(ref p) = first_path {
                 st.library.select_single(p);
             }

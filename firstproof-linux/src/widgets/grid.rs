@@ -11,8 +11,9 @@ use gtk4::gio;
 use gtk4::glib;
 use gtk4::prelude::*;
 
+use super::grid_menu::attach_tile_context_menu;
 use super::grid_viewport::{
-    apply_tile_state, attach_external_file_drop, attach_tile_context_menu,
+    apply_tile_state, attach_external_file_drop,
     center_horizontal_list_on_index, collect_tile_samples, find_top_visible_path,
     measure_grid_columns, radiating_paths_around_active, rank_viewport_tiles,
     resolve_anchor_index, wire_filmstrip_scroll_throttle, wire_scroll_dirty, ScrollPauseThrottle,
@@ -29,6 +30,7 @@ pub struct GridCallbacks {
     pub on_album_reordered: Rc<dyn Fn(String, Vec<AlbumPositionEntry>)>,
     pub on_set_status: Rc<dyn Fn(String, &'static str)>,
     pub on_remove_from_album: Rc<dyn Fn(String)>,
+    pub on_trash_selected_rejects: Rc<dyn Fn()>,
     pub on_drop_external: Rc<dyn Fn(PathBuf)>,
 }
 
@@ -367,6 +369,7 @@ impl GridAndFilmstripWidget {
         let cb_reorder = Rc::clone(&callbacks.on_album_reordered);
         let cb_status = Rc::clone(&callbacks.on_set_status);
         let cb_remove = Rc::clone(&callbacks.on_remove_from_album);
+        let cb_trash_rejects = Rc::clone(&callbacks.on_trash_selected_rejects);
 
         factory.connect_setup(move |_f, obj| {
             let Some(item) = obj.downcast_ref::<gtk4::ListItem>() else {
@@ -506,6 +509,7 @@ impl GridAndFilmstripWidget {
                 &cb_activate,
                 &cb_status,
                 &cb_remove,
+                &cb_trash_rejects,
             );
 
             let tile_refs = TileRefs {

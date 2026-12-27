@@ -23,7 +23,7 @@ use crate::devices::DetectedDevice;
 use crate::state::DarkroomAppState;
 use crate::widgets::{
     present_about_dialog, present_cull_duplicates_dialog, present_dng_convert_dialog,
-    present_import_sheet, present_preferences_dialog, PreferencesCallbacks,
+    present_preferences_dialog, PreferencesCallbacks,
 };
 use crate::workspace::save_workspace_preferences;
 
@@ -256,6 +256,7 @@ pub(crate) fn wire_window_lifecycle(
             }),
         );
     }
+    super::reclamation::wire_reclamation_controls(handles, state);
 
     let hw_close = Rc::downgrade(handles);
     let st_close = Rc::clone(state);
@@ -433,40 +434,11 @@ pub(crate) fn open_import_sheet(
     handles: &Rc<UiHandles>,
     state: &Rc<RefCell<DarkroomAppState>>,
 ) {
-    let main_lib = {
-        let mut st = state.borrow_mut();
-        if st.import_in_progress {
-            drop(st);
-            report_status(handles, state, "An import is already running.");
-            return;
-        }
-        st.import_in_progress = true;
-        st.main_library_path.clone()
-    };
-    let (hw_s, st_s, hw_p) = (Rc::downgrade(handles), Rc::clone(state), Rc::downgrade(handles));
-    let (hw_d, st_d, hw_c, st_closed) = (Rc::downgrade(handles), Rc::clone(state), Rc::downgrade(handles), Rc::clone(state));
-    present_import_sheet(
-        &handles.window,
-        initial_source,
-        main_lib,
-        Rc::new(move |msg| { if let Some(h) = hw_s.upgrade() { report_status(&h, &st_s, &msg); } }),
-        Rc::new(move |task| { if let Some(h) = hw_p.upgrade() { h.sidebar.set_import_progress(task); } }),
-        Rc::new(move |_report| {
-            if let Some(h) = hw_d.upgrade() {
-                if matches!(st_d.borrow().workspace_scope, WorkspaceScope::MainLibrary) {
-                    select_workspace_scope(WorkspaceScope::MainLibrary, &h, &st_d);
-                }
-            }
-        }),
-        Rc::new(move || {
-            st_closed.borrow_mut().import_in_progress = false;
-            if let Some(h) = hw_c.upgrade() { h.sidebar.set_import_progress(None); }
-        }),
-    );
+    super::reclamation::open_import_sheet(initial_source, handles, state);
 }
 
 fn prompt_convert_dng(handles: &Rc<UiHandles>, state: &Rc<RefCell<DarkroomAppState>>) {
-    let (catalog_folder, target_paths) = {
+    let (catalog_folder, target_paths, thumb_cache_dir, thumb_max_dim) = {
         let st = state.borrow();
         let Some(folder) = st.folder_root.clone() else {
             drop(st);
@@ -481,7 +453,12 @@ fn prompt_convert_dng(handles: &Rc<UiHandles>, state: &Rc<RefCell<DarkroomAppSta
                 targets.push(photo.path.to_string_lossy().to_string());
             }
         }
-        (folder, targets)
+        (
+            folder,
+            targets,
+            st.thumbnails.cache_dir().map(|p| p.to_path_buf()),
+            st.thumbnails.max_dim(),
+        )
     };
     let hw_s = Rc::downgrade(handles);
     let st_s = Rc::clone(state);
@@ -491,6 +468,8 @@ fn prompt_convert_dng(handles: &Rc<UiHandles>, state: &Rc<RefCell<DarkroomAppSta
         &handles.window,
         catalog_folder,
         target_paths,
+        thumb_cache_dir,
+        thumb_max_dim,
         Rc::new(move |msg| {
             if let Some(h) = hw_s.upgrade() {
                 report_status(&h, &st_s, &msg);
@@ -543,7 +522,7 @@ pub(crate) fn prompt_export_portable_package(
     handles: &Rc<UiHandles>,
     state: &Rc<RefCell<DarkroomAppState>>,
 ) {
-    let (paths, source_catalog_path) = {
+    let (paths, source_catalog_path, thumb_cache_dir, thumb_max_dim) = {
         let st = state.borrow();
         let mut targets: Vec<String> = st.library.selected_paths();
         if targets.is_empty() {
@@ -558,7 +537,12 @@ pub(crate) fn prompt_export_portable_package(
             .folder_root
             .as_ref()
             .map(|root| Database::resolve_catalog_path(root, is_portable));
-        (targets, catalog_path)
+        (
+            targets,
+            catalog_path,
+            st.thumbnails.cache_dir().map(|p| p.to_path_buf()),
+            st.thumbnails.max_dim(),
+        )
     };
 
     if paths.is_empty() {
@@ -625,16 +609,35 @@ pub(crate) fn prompt_export_portable_package(
                 }
                 let hw_done = hw.clone();
                 let st_done = Rc::clone(&st_cb);
+                let cache_dir_opt = thumb_cache_dir.clone();
                 crate::dialogs::spawn_cancellable_worker(
                     || true,
                     move || {
+                        let thumb_snapshots = cache_dir_opt.as_deref().map(|cache_dir| {
+                            crate::thumb_disk_cache::snapshot_disk_cached_thumbnails(
+                                cache_dir,
+                                &paths,
+                                thumb_max_dim,
+                            )
+                        });
                         let db = match source_catalog_path {
                             Some(ref p) if p.is_file() => Database::open(p)
                                 .map_err(|e| format!("Failed opening source catalog: {e}"))?,
                             _ => Database::open_in_memory()
                                 .map_err(|e| format!("Failed initializing package catalog: {e}"))?,
                         };
-                        db.export_portable_package(&paths, &dest_dir, false)
+                        let stats = db.export_portable_package(&paths, &dest_dir, false)?;
+                        if let (Some(cache_dir), Some(snapshots)) =
+                            (cache_dir_opt.as_deref(), thumb_snapshots.as_ref())
+                        {
+                            crate::thumb_disk_cache::migrate_disk_cached_thumbnails(
+                                cache_dir,
+                                &stats.transferred_photos,
+                                snapshots,
+                                thumb_max_dim,
+                            );
+                        }
+                        Ok(stats)
                     },
                     move |result| {
                         let Some(h) = hw_done.upgrade() else {

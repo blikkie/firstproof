@@ -3,10 +3,35 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use firstproof_core::db::{Database, ImportOptions, ImportReport};
+use firstproof_core::trash::TrashTargetSpec;
 use gtk4::gio;
 use gtk4::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
+
+use crate::devices::DetectedDevice;
+use crate::thumb_disk_cache::{migrate_disk_cached_thumbnails, snapshot_disk_cached_thumbnails};
+use crate::trash_flow::{
+    can_consolidate_source, collect_supported_photo_paths_recursive, format_reclaimed_bytes,
+    gio_trash_path, trash_masters_and_sidecars, TrashBatchOutcome,
+};
+
+/// Parameters controlling an Import Sheet session.
+pub struct ImportSheetParams {
+    pub initial_source: Option<PathBuf>,
+    pub main_library_dir: PathBuf,
+    pub devices: Vec<DetectedDevice>,
+    pub thumb_cache_dir: Option<PathBuf>,
+    pub thumb_max_dim: u32,
+}
+
+/// Completed import result returned to the host window lifecycle handler.
+pub struct ImportCompletion {
+    pub source_dir: PathBuf,
+    pub options: ImportOptions,
+    pub report: ImportReport,
+    pub duplicate_trash: Option<TrashBatchOutcome>,
+}
 
 enum ImportSheetEvent {
     Progress {
@@ -14,7 +39,7 @@ enum ImportSheetEvent {
         total: u32,
         message: String,
     },
-    Finished(Result<ImportReport, String>),
+    Finished(Box<Result<ImportCompletion, String>>),
 }
 
 /// Validates an optional import subfolder as a single relative path segment (rejecting `/`, `\`, `.`, and `..`).
@@ -37,13 +62,19 @@ pub fn validate_subfolder_name(raw: &str) -> Result<Option<String>, String> {
 /// and live streaming progress from `Database::import_to_library`.
 pub fn present_import_sheet(
     window: &adw::ApplicationWindow,
-    initial_source: Option<PathBuf>,
-    main_library_dir: PathBuf,
+    params: ImportSheetParams,
     on_status: Rc<dyn Fn(String)>,
     on_progress: Rc<dyn Fn(Option<super::ProgressTask>)>,
-    on_finished: Rc<dyn Fn(ImportReport)>,
+    on_finished: Rc<dyn Fn(ImportCompletion)>,
     on_closed: Rc<dyn Fn()>,
 ) {
+    let ImportSheetParams {
+        initial_source,
+        main_library_dir,
+        devices,
+        thumb_cache_dir,
+        thumb_max_dim,
+    } = params;
     let dialog = adw::Window::builder()
         .title("Import Photos to Library")
         .transient_for(window)
@@ -122,6 +153,66 @@ pub fn present_import_sheet(
         .title("Convert proprietary RAW to Archival DNG")
         .active(defaults.convert_to_dng)
         .build();
+    let consolidate_row = adw::SwitchRow::builder()
+        .title("Consolidate duplicates into Main Library")
+        .subtitle("Move unique originals after SHA-256 verification and move verified duplicates to Trash")
+        .use_markup(false)
+        .sensitive(false)
+        .active(false)
+        .build();
+
+    let elig_gen = Rc::new(std::cell::Cell::new(0u64));
+    let sync_consolidate_eligibility = {
+        let cons_w = consolidate_row.downgrade();
+        let lib_dir = main_library_dir.clone();
+        let devs = devices.clone();
+        let gen_slot = Rc::clone(&elig_gen);
+        Rc::new(move |src: Option<&std::path::Path>| {
+            let gen = gen_slot.get().wrapping_add(1);
+            gen_slot.set(gen);
+            if let Some(row) = cons_w.upgrade() {
+                row.set_sensitive(false);
+                row.set_active(false);
+            }
+            let Some(src_path) = src.map(PathBuf::from) else {
+                return;
+            };
+            let lib_bg = lib_dir.clone();
+            let devs_bg = devs.clone();
+            let cons_done = cons_w.clone();
+            let gen_chk = Rc::clone(&gen_slot);
+            crate::dialogs::spawn_cancellable_worker(
+                move || gen_chk.get() == gen,
+                move || Ok(can_consolidate_source(Some(&src_path), &lib_bg, &devs_bg)),
+                move |res| {
+                    if let (Ok(eligible), Some(row)) = (res, cons_done.upgrade()) {
+                        row.set_sensitive(eligible);
+                        if !eligible {
+                            row.set_active(false);
+                        }
+                    }
+                },
+            );
+        })
+    };
+    sync_consolidate_eligibility(initial_source.as_deref());
+
+    {
+        let move_w = move_row.downgrade();
+        let skip_w = skip_dup_row.downgrade();
+        let check_w = checksum_row.downgrade();
+        consolidate_row.connect_active_notify(move |row| {
+            let active = row.is_active();
+            for weak in [&move_w, &skip_w, &check_w] {
+                if let Some(r) = weak.upgrade() {
+                    if active {
+                        r.set_active(true);
+                    }
+                    r.set_sensitive(!active);
+                }
+            }
+        });
+    }
 
     for row in [
         &move_row,
@@ -130,6 +221,7 @@ pub fn present_import_sheet(
         &skip_dup_row,
         &checksum_row,
         &dng_row,
+        &consolidate_row,
     ] {
         options_group.add(row);
     }
@@ -172,6 +264,7 @@ pub fn present_import_sheet(
         let src_slot = Rc::clone(&source_state);
         let row_weak = src_row.downgrade();
         let imp_weak = import_btn.downgrade();
+        let elig_cb = Rc::clone(&sync_consolidate_eligibility);
         let status_cb = Rc::clone(&on_status);
         choose_btn.connect_clicked(move |_| {
             let chooser = gtk4::FileDialog::builder()
@@ -183,6 +276,7 @@ pub fn present_import_sheet(
             let src_inner = Rc::clone(&src_slot);
             let row_inner = row_weak.clone();
             let imp_inner = imp_weak.clone();
+            let elig_inner = Rc::clone(&elig_cb);
             let status_inner = Rc::clone(&status_cb);
             chooser.select_folder(parent.as_ref(), gio::Cancellable::NONE, move |res| {
                 match res {
@@ -194,6 +288,7 @@ pub fn present_import_sheet(
                             if let Some(b) = imp_inner.upgrade() {
                                 b.set_sensitive(path.is_dir());
                             }
+                            elig_inner(Some(&path));
                             *src_inner.borrow_mut() = Some(path);
                         } else {
                             status_inner(
@@ -234,6 +329,7 @@ pub fn present_import_sheet(
         let status_cb = Rc::clone(&on_status);
         let prog_cb = Rc::clone(&on_progress);
         let done_cb = Rc::clone(&on_finished);
+        let cache_dir_opt = thumb_cache_dir.clone();
         import_btn.connect_clicked(move |_| {
             if imp_flag.get() {
                 return;
@@ -255,15 +351,16 @@ pub fn present_import_sheet(
                     return;
                 }
             };
+            let consolidate_active = consolidate_row.is_active() && consolidate_row.is_sensitive();
             let options = ImportOptions {
-                move_files: move_row.is_active(),
+                move_files: move_row.is_active() || consolidate_active,
                 consolidate_sidecars: sidecars_row.is_active(),
                 deduplicate_raw_over_jpeg: raw_over_jpeg_row.is_active(),
-                skip_duplicates: skip_dup_row.is_active(),
-                verify_checksum: checksum_row.is_active(),
+                skip_duplicates: skip_dup_row.is_active() || consolidate_active,
+                verify_checksum: checksum_row.is_active() || consolidate_active,
                 subfolder_name,
                 convert_to_dng: dng_row.is_active(),
-                consolidate_duplicates: false,
+                consolidate_duplicates: consolidate_active,
             };
 
             imp_flag.set(true);
@@ -307,10 +404,17 @@ pub fn present_import_sheet(
             let prog_ev = Rc::clone(&prog_cb);
             let done_ev = Rc::clone(&done_cb);
 
+            let worker_cache_dir = cache_dir_opt.clone();
+            let worker_source_dir = source_dir.clone();
+            let worker_options = options.clone();
             crate::dialogs::spawn_cancellable_stream(
                 || true,
                 move |tx| {
-                    let src_catalog_path = Database::resolve_catalog_path(&source_dir, true);
+                    let thumb_snapshots = worker_cache_dir.as_deref().map(|cache_dir| {
+                        let candidates = collect_supported_photo_paths_recursive(&worker_source_dir);
+                        snapshot_disk_cached_thumbnails(cache_dir, &candidates, thumb_max_dim)
+                    });
+                    let src_catalog_path = Database::resolve_catalog_path(&worker_source_dir, true);
                     let src_db_res = if src_catalog_path.is_file() {
                         Database::open(&src_catalog_path)
                     } else {
@@ -319,7 +423,7 @@ pub fn present_import_sheet(
                     let res = src_db_res
                         .map_err(|e| format!("Failed opening source catalog: {e}"))
                         .and_then(|src_db| {
-                            let src = source_dir.to_string_lossy().to_string();
+                            let src = worker_source_dir.to_string_lossy().to_string();
                             let cb = |completed: u32, total: u32, msg: &str| {
                                 let _ = tx.send(ImportSheetEvent::Progress {
                                     completed,
@@ -327,9 +431,38 @@ pub fn present_import_sheet(
                                     message: msg.to_string(),
                                 });
                             };
-                            src_db.import_to_library(&[src], &dest_dir, &options, Some(&cb))
+                            src_db.import_to_library(&[src], &dest_dir, &worker_options, Some(&cb))
+                        })
+                        .map(|report| {
+                            if let (Some(cache_dir), Some(snapshots)) =
+                                (worker_cache_dir.as_deref(), thumb_snapshots.as_ref())
+                            {
+                                migrate_disk_cached_thumbnails(
+                                    cache_dir,
+                                    &report.transferred_photos,
+                                    snapshots,
+                                    thumb_max_dim,
+                                );
+                            }
+                            let duplicate_trash = worker_options.consolidate_duplicates.then(|| {
+                                let specs: Vec<TrashTargetSpec> = report
+                                    .verified_duplicate_targets
+                                    .iter()
+                                    .map(|t| TrashTargetSpec {
+                                        master_path: t.master_path.clone(),
+                                        extra_sidecar_paths: t.extra_sidecar_paths.clone(),
+                                    })
+                                    .collect();
+                                trash_masters_and_sidecars(&specs, gio_trash_path)
+                            });
+                            ImportCompletion {
+                                source_dir: worker_source_dir,
+                                options: worker_options,
+                                report,
+                                duplicate_trash,
+                            }
                         });
-                    let _ = tx.send(ImportSheetEvent::Finished(res));
+                    let _ = tx.send(ImportSheetEvent::Finished(Box::new(res)));
                 },
                 move |ev| match ev {
                     ImportSheetEvent::Progress {
@@ -354,10 +487,11 @@ pub fn present_import_sheet(
                             detail: (!message.is_empty()).then_some(message),
                         }));
                     }
-                    ImportSheetEvent::Finished(res) => {
+                    ImportSheetEvent::Finished(boxed_res) => {
                         imp_ev.set(false);
-                        match res {
-                            Ok(report) => {
+                        match *boxed_res {
+                            Ok(completion) => {
+                                let report = &completion.report;
                                 for msg in &report.error_messages {
                                     eprintln!("firstproof-linux: import error: {msg}");
                                 }
@@ -370,6 +504,21 @@ pub fn present_import_sheet(
                                         ", {} converted to DNG",
                                         report.dng_converted_count
                                     ));
+                                }
+                                if let Some(ref trash) = completion.duplicate_trash {
+                                    if !trash.trashed_master_paths.is_empty() {
+                                        summary.push_str(&format!(
+                                            ", {} duplicate(s) trashed ({} reclaimed)",
+                                            trash.trashed_master_paths.len(),
+                                            format_reclaimed_bytes(trash.reclaimed_bytes)
+                                        ));
+                                    }
+                                    if !trash.failed_paths.is_empty() {
+                                        summary.push_str(&format!(
+                                            ", {} duplicate trash failed",
+                                            trash.failed_paths.len()
+                                        ));
+                                    }
                                 }
                                 if report.error_count > 0 {
                                     let first = report
@@ -387,7 +536,7 @@ pub fn present_import_sheet(
                                     d.close();
                                 }
                                 status_ev(summary);
-                                done_ev(report);
+                                done_ev(completion);
                             }
                             Err(err) => {
                                 eprintln!("firstproof-linux: import failed: {err}");

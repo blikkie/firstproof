@@ -1,6 +1,7 @@
 mod actions;
 mod grid_callbacks;
 mod lifecycle;
+mod reclamation;
 mod shortcut_dispatch;
 mod stage2b;
 mod workspace_actions;
@@ -155,6 +156,7 @@ fn ensure_window(
     let contact_grid_view: gtk4::GridView = b.object("contact_grid_view").expect("contact_grid_view");
     let filmstrip_list_view: gtk4::ListView = b.object("filmstrip_list_view").expect("filmstrip_list_view");
     let grid_status_label: gtk4::Label = b.object("grid_status_label").expect("grid_status_label");
+    let trash_rejects_btn: gtk4::Button = b.object("trash_rejects_btn").expect("trash_rejects_btn");
     let tile_size_scale: gtk4::Scale = b.object("tile_size_scale").expect("tile_size_scale");
     let gl_area: gtk4::GLArea = b.object("gl_area").expect("gl_area");
     let crop_overlay: gtk4::DrawingArea = b.object("crop_overlay").expect("crop_overlay");
@@ -439,6 +441,7 @@ fn ensure_window(
         inspector_stack,
         gl_area,
         grid_status_label,
+        trash_rejects_btn,
         undo_btn,
         redo_btn,
         prev_photo_btn,

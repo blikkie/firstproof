@@ -105,6 +105,8 @@ pub(crate) fn build_grid_callbacks(
     let st_st = Rc::clone(state);
     let weak_rm = Rc::downgrade(slot);
     let st_rm = Rc::clone(state);
+    let weak_trash = Rc::downgrade(slot);
+    let st_trash = Rc::clone(state);
     let weak_drop = Rc::downgrade(slot);
     let st_drop = Rc::clone(state);
 
@@ -157,6 +159,13 @@ pub(crate) fn build_grid_callbacks(
             if let Some(cell) = weak_rm.upgrade() {
                 if let Some(h) = cell.borrow().as_ref() {
                     remove_from_active_album(&path, h, &st_rm);
+                }
+            }
+        }),
+        on_trash_selected_rejects: Rc::new(move || {
+            if let Some(cell) = weak_trash.upgrade() {
+                if let Some(h) = cell.borrow().as_ref() {
+                    super::reclamation::prompt_trash_selected_rejects(h, &st_trash);
                 }
             }
         }),

@@ -14,5 +14,6 @@ pub mod shortcuts;
 pub mod state;
 pub mod thumb_disk_cache;
 pub mod thumbnails;
+pub mod trash_flow;
 pub mod widgets;
 pub mod workspace;
