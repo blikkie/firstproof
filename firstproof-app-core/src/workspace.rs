@@ -294,6 +294,84 @@ impl WorkspacePreferences {
     }
 }
 
+/// Returns `true` when a saved LUT reference (file path, title, or id) matches the target record.
+pub fn lut_matches_reference(
+    reference: Option<&str>,
+    id: &str,
+    title: &str,
+    file_path: &str,
+) -> bool {
+    let Some(r) = reference.map(str::trim).filter(|s| !s.is_empty()) else {
+        return false;
+    };
+    r == file_path || r == title || r == id
+}
+
+/// Computes `(clear_active, clear_default)` when a custom global LUT is deleted.
+pub fn cascade_lut_deletion(
+    active_lut: Option<&str>,
+    default_lut: Option<&str>,
+    deleted_id: &str,
+    deleted_title: &str,
+    deleted_path: &str,
+) -> (bool, bool) {
+    (
+        lut_matches_reference(active_lut, deleted_id, deleted_title, deleted_path),
+        lut_matches_reference(default_lut, deleted_id, deleted_title, deleted_path),
+    )
+}
+
+/// Computes `(next_active_if_changed, next_default_if_changed)` when a custom global LUT is renamed.
+pub fn cascade_lut_rename(
+    active_lut: Option<&str>,
+    default_lut: Option<&str>,
+    old_id: &str,
+    old_title: &str,
+    old_path: &str,
+    new_ref: &str,
+) -> (Option<String>, Option<String>) {
+    let next_active = lut_matches_reference(active_lut, old_id, old_title, old_path)
+        .then(|| new_ref.to_string());
+    let next_default = lut_matches_reference(default_lut, old_id, old_title, old_path)
+        .then(|| new_ref.to_string());
+    (next_active, next_default)
+}
+
+/// Formats `(badge_text, tooltip_text)` for the display color-management / HDR status surface,
+/// keeping SDR calibrated as the default.
+pub fn format_display_color_status(
+    backend_label: &str,
+    info: &crate::DisplayColorInfo,
+    is_hdr_enabled: bool,
+) -> (String, String) {
+    if info.is_hdr_capable && info.edr_headroom > 1.001 {
+        if is_hdr_enabled {
+            (
+                format!("{backend_label} · HDR {:.1}×", info.edr_headroom),
+                format!(
+                    "Display: {backend_label} (HDR headroom {:.1}× active).",
+                    info.edr_headroom
+                ),
+            )
+        } else {
+            (
+                format!("{backend_label} · SDR (HDR {:.1}× ready)", info.edr_headroom),
+                format!(
+                    "Display: {backend_label} (SDR calibrated; {:.1}× HDR headroom available).",
+                    info.edr_headroom
+                ),
+            )
+        }
+    } else {
+        (
+            format!("{backend_label} · SDR (1.0×)"),
+            format!(
+                "Display: {backend_label} — Standard Dynamic Range (1.0× headroom). Calibrated for SDR print and web proofing."
+            ),
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -407,5 +485,51 @@ mod tests {
         let json = prefs.to_json_pretty().expect("serialize");
         let rt = WorkspacePreferences::from_json(&json).expect("deserialize");
         assert_eq!(rt, prefs);
+    }
+
+    #[test]
+    fn test_lut_cascade_and_display_color_status_helpers() {
+        assert!(lut_matches_reference(Some("global:film.cube"), "global:film.cube", "Film", "/luts/film.cube"));
+        assert!(lut_matches_reference(Some(" Film "), "global:film.cube", "Film", "/luts/film.cube"));
+        assert!(lut_matches_reference(Some("/luts/film.cube"), "global:film.cube", "Film", "/luts/film.cube"));
+        assert!(!lut_matches_reference(Some("Other"), "global:film.cube", "Film", "/luts/film.cube"));
+        assert!(!lut_matches_reference(Some("   "), "global:film.cube", "Film", "/luts/film.cube"));
+        assert!(!lut_matches_reference(None, "global:film.cube", "Film", "/luts/film.cube"));
+
+        assert_eq!(
+            cascade_lut_deletion(Some("Film"), Some("/other.cube"), "global:film.cube", "Film", "/luts/film.cube"),
+            (true, false)
+        );
+        assert_eq!(
+            cascade_lut_deletion(Some("/luts/film.cube"), Some("global:film.cube"), "global:film.cube", "Film", "/luts/film.cube"),
+            (true, true)
+        );
+
+        assert_eq!(
+            cascade_lut_rename(Some("Film"), Some("global:film.cube"), "global:film.cube", "Film", "/luts/film.cube", "/luts/portra.cube"),
+            (Some("/luts/portra.cube".to_string()), Some("/luts/portra.cube".to_string()))
+        );
+        assert_eq!(
+            cascade_lut_rename(Some("Other"), None, "global:film.cube", "Film", "/luts/film.cube", "/luts/portra.cube"),
+            (None, None)
+        );
+
+        let sdr = crate::DisplayColorInfo::default();
+        let (badge, tip) = format_display_color_status("Wayland sRGB", &sdr, false);
+        assert_eq!(badge, "Wayland sRGB · SDR (1.0×)");
+        assert!(tip.contains("Standard Dynamic Range"));
+
+        let hdr = crate::DisplayColorInfo {
+            is_hdr_capable: true,
+            edr_headroom: 2.5,
+            icc_profile_path: None,
+        };
+        let (ready_badge, ready_tip) = format_display_color_status("Display P3", &hdr, false);
+        assert_eq!(ready_badge, "Display P3 · SDR (HDR 2.5× ready)");
+        assert!(ready_tip.contains("SDR calibrated"));
+
+        let (active_badge, active_tip) = format_display_color_status("Display P3", &hdr, true);
+        assert_eq!(active_badge, "Display P3 · HDR 2.5×");
+        assert!(active_tip.contains("HDR headroom 2.5× active"));
     }
 }

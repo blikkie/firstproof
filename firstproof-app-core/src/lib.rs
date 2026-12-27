@@ -33,6 +33,7 @@ pub use viewport::{
     ViewportCameraState, ViewportController, ViewportCursorHint, ViewportTool,
 };
 pub use workspace::{
+    cascade_lut_deletion, cascade_lut_rename, format_display_color_status, lut_matches_reference,
     WorkspacePreferences, WorkspaceScope, GRID_TILE_SIZE_DEFAULT, GRID_TILE_SIZE_MAX,
     GRID_TILE_SIZE_MIN,
 };

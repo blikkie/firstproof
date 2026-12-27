@@ -570,7 +570,7 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
         zoom,
         showing_original,
         crop_active,
-        backend_label,
+        color_status,
         rating_text,
     ) = {
         let st = state.borrow();
@@ -612,7 +612,7 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
             st.viewport.camera.zoom_scale,
             st.session.is_showing_original,
             st.viewport.tool == ViewportTool::Crop,
-            st.color_state.backend_label.clone(),
+            st.color_state.status_summary(),
             rating_text,
         )
     };
@@ -689,7 +689,8 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
         handles.zoom_toggle.set_label(&text);
     }
 
-    handles.status_meta_label.set_text(&backend_label);
+    handles.status_meta_label.set_text(&color_status.0);
+    handles.status_meta_label.set_tooltip_text(Some(&color_status.1));
     handles.status_rating_label.set_text(&rating_text);
     handles.original_banner.set_visible(is_detail && showing_original);
     handles.crop_hud.sync_from_state();

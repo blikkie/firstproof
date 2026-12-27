@@ -14,6 +14,17 @@ pub struct LinuxColorProfileState {
     pub display_icc_lut: Option<CubeLutRecord>,
 }
 
+impl LinuxColorProfileState {
+    /// Returns `(badge_text, tooltip_text)` summarizing the active display profile and SDR/HDR headroom.
+    pub fn status_summary(&self) -> (String, String) {
+        firstproof_app_core::format_display_color_status(
+            &self.backend_label,
+            &self.display_color_info,
+            false,
+        )
+    }
+}
+
 impl Default for LinuxColorProfileState {
     fn default() -> Self {
         Self {
@@ -147,5 +158,42 @@ mod tests {
     fn rejects_short_or_missing_xprop_payload() {
         assert!(parse_xprop_icc_bytes("_ICC_PROFILE:  not found.").is_none());
         assert!(parse_xprop_icc_bytes("_ICC_PROFILE = 1, 2, 3").is_none());
+    }
+
+    #[test]
+    fn status_summary_surfaces_sdr_default_and_hdr_headroom() {
+        let def = LinuxColorProfileState::default();
+        let (badge, tip) = def.status_summary();
+        assert_eq!(badge, "sRGB · SDR (1.0×)");
+        assert!(tip.contains("Standard Dynamic Range"));
+
+        let wayland = LinuxColorProfileState {
+            backend_label: "Wayland sRGB".to_string(),
+            display_color_info: DisplayColorInfo::default(),
+            display_icc_lut: None,
+        };
+        assert_eq!(wayland.status_summary().0, "Wayland sRGB · SDR (1.0×)");
+
+        let x11 = LinuxColorProfileState {
+            backend_label: "X11 ICC: Studio Display".to_string(),
+            display_color_info: DisplayColorInfo {
+                is_hdr_capable: false,
+                edr_headroom: 1.0,
+                icc_profile_path: Some("x11:_ICC_PROFILE".to_string()),
+            },
+            display_icc_lut: None,
+        };
+        assert_eq!(x11.status_summary().0, "X11 ICC: Studio Display · SDR (1.0×)");
+
+        let hdr_ready = LinuxColorProfileState {
+            backend_label: "Wayland P3".to_string(),
+            display_color_info: DisplayColorInfo {
+                is_hdr_capable: true,
+                edr_headroom: 2.0,
+                icc_profile_path: None,
+            },
+            display_icc_lut: None,
+        };
+        assert_eq!(hdr_ready.status_summary().0, "Wayland P3 · SDR (HDR 2.0× ready)");
     }
 }

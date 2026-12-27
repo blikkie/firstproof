@@ -19,7 +19,7 @@ fn build_photo_filters() -> gio::ListStore {
     filters
 }
 
-fn handle_dialog_result(
+pub(crate) fn handle_dialog_result(
     res: Result<gio::File, gtk4::glib::Error>,
     on_selected: impl FnOnce(PathBuf),
     on_error: impl FnOnce(String),

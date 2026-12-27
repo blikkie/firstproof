@@ -2,19 +2,30 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use firstproof_core::proof::{
-    discover_icc_profiles, generate_soft_proof_lut, IccProfileRecord, ProofIntent,
+    discover_icc_profiles, generate_soft_proof_lut, import_icc_profile, IccProfileRecord,
+    ProofIntent,
 };
+use gtk4::gio;
 use gtk4::prelude::*;
 
 use super::inspector::controls::append_section_heading;
 use super::inspector::InspectorCallbacks;
 use crate::state::DarkroomAppState;
+use crate::workspace::save_workspace_preferences;
 
 const PROOF_INTENTS: [(ProofIntent, &str); 3] = [
     (ProofIntent::RelativeColorimetric, "Relative Colorimetric"),
     (ProofIntent::Perceptual, "Perceptual"),
     (ProofIntent::AbsoluteColorimetric, "Absolute Colorimetric"),
 ];
+
+pub fn proof_intent_to_pref_str(intent: ProofIntent) -> &'static str {
+    match intent {
+        ProofIntent::Perceptual => "perceptual",
+        ProofIntent::AbsoluteColorimetric => "absolute_colorimetric",
+        ProofIntent::RelativeColorimetric => "relative_colorimetric",
+    }
+}
 
 /// Cascading toggle state rule matching macOS `SoftProofTests.swift`:
 /// disabling soft proof clears gamut warning; enabling gamut warning enables soft proof.
@@ -40,7 +51,7 @@ pub struct SoftProofPanel {
     intent_dd: gtk4::DropDown,
     controls_box: gtk4::Box,
     status_label: gtk4::Label,
-    profiles: Vec<IccProfileRecord>,
+    profiles: RefCell<Vec<IccProfileRecord>>,
     is_syncing: Rc<Cell<bool>>,
     state: Rc<RefCell<DarkroomAppState>>,
     callbacks: InspectorCallbacks,
@@ -69,14 +80,20 @@ impl SoftProofPanel {
         container.append(&proof_row);
 
         let controls_box = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+        let prof_hdr = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
         let prof_lbl = gtk4::Label::new(Some("Output Profile"));
         prof_lbl.set_xalign(0.0);
+        prof_lbl.set_hexpand(true);
         prof_lbl.add_css_class("slider-readout");
-        let profile_names: Vec<String> = profiles.iter().map(|p| p.name.clone()).collect();
-        let profile_refs: Vec<&str> = profile_names.iter().map(String::as_str).collect();
-        let profile_dd = gtk4::DropDown::from_strings(&profile_refs);
+        let import_profile_btn = gtk4::Button::from_icon_name("list-add-symbolic");
+        import_profile_btn.add_css_class("flat");
+        import_profile_btn.set_tooltip_text(Some("Import an ICC/ICM output profile…"));
+        prof_hdr.append(&prof_lbl);
+        prof_hdr.append(&import_profile_btn);
+        let profile_list = build_profile_string_list(&profiles);
+        let profile_dd = gtk4::DropDown::new(Some(profile_list), None::<gtk4::Expression>);
         profile_dd.set_hexpand(true);
-        controls_box.append(&prof_lbl);
+        controls_box.append(&prof_hdr);
         controls_box.append(&profile_dd);
 
         let intent_lbl = gtk4::Label::new(Some("Rendering Intent"));
@@ -116,7 +133,7 @@ impl SoftProofPanel {
             intent_dd: intent_dd.clone(),
             controls_box,
             status_label,
-            profiles,
+            profiles: RefCell::new(profiles),
             is_syncing,
             state,
             callbacks: InspectorCallbacks {
@@ -150,11 +167,88 @@ impl SoftProofPanel {
         profile_dd.connect_selected_notify(move |dd| {
             if let Some(p) = pw_prof.upgrade() {
                 if !p.is_syncing.get() {
-                    if let Some(rec) = p.profiles.get(dd.selected() as usize) {
-                        p.select_profile(rec.id.clone());
+                    let next_id = p
+                        .profiles
+                        .borrow()
+                        .get(dd.selected() as usize)
+                        .map(|rec| rec.id.clone());
+                    if let Some(id) = next_id {
+                        p.select_profile(id);
                     }
                 }
             }
+        });
+
+        let pw_imp = Rc::downgrade(&panel);
+        import_profile_btn.connect_clicked(move |btn| {
+            let Some(parent) = btn.root().and_then(|r| r.downcast::<gtk4::Window>().ok()) else {
+                return;
+            };
+            let filter = gtk4::FileFilter::new();
+            filter.set_name(Some("ICC Color Profiles (*.icc, *.icm)"));
+            filter.add_pattern("*.icc");
+            filter.add_pattern("*.icm");
+            filter.add_pattern("*.ICC");
+            filter.add_pattern("*.ICM");
+            let filters = gio::ListStore::new::<gtk4::FileFilter>();
+            filters.append(&filter);
+
+            let dialog = gtk4::FileDialog::builder()
+                .title("Import ICC Profile")
+                .modal(true)
+                .filters(&filters)
+                .default_filter(&filter)
+                .build();
+            let pw_res = pw_imp.clone();
+            let btn_busy = btn.downgrade();
+            dialog.open(Some(&parent), None::<&gio::Cancellable>, move |res| {
+                let pw_err = pw_res.clone();
+                crate::dialogs::handle_dialog_result(
+                    res,
+                    move |path| {
+                        let Some(panel) = pw_res.upgrade() else { return };
+                        if let Some(b) = btn_busy.upgrade() {
+                            b.set_sensitive(false);
+                        }
+                        panel.status_label.set_text("Importing ICC profile…");
+                        panel.status_label.set_visible(true);
+                        let path_str = path.to_string_lossy().to_string();
+                        let pw_done = Rc::downgrade(&panel);
+                        let btn_done = btn_busy.clone();
+                        crate::dialogs::spawn_cancellable_worker(
+                            || true,
+                            move || {
+                                let record = import_icc_profile(&path_str)?;
+                                let profiles = discover_icc_profiles();
+                                Ok((record, profiles))
+                            },
+                            move |result| {
+                                if let Some(b) = btn_done.upgrade() {
+                                    b.set_sensitive(true);
+                                }
+                                let Some(p) = pw_done.upgrade() else { return };
+                                match result {
+                                    Ok((record, profiles)) => {
+                                        p.status_label.set_visible(false);
+                                        p.apply_profiles(profiles);
+                                        p.select_profile(record.id);
+                                    }
+                                    Err(err) => {
+                                        p.status_label.set_text(&err);
+                                        p.status_label.set_visible(true);
+                                    }
+                                }
+                            },
+                        );
+                    },
+                    move |err| {
+                        if let Some(p) = pw_err.upgrade() {
+                            p.status_label.set_text(&err);
+                            p.status_label.set_visible(true);
+                        }
+                    },
+                );
+            });
         });
 
         let pw_int = Rc::downgrade(&panel);
@@ -204,12 +298,35 @@ impl SoftProofPanel {
         }
     }
 
+    pub fn apply_profiles(&self, next: Vec<IccProfileRecord>) {
+        let list = build_profile_string_list(&next);
+        self.is_syncing.set(true);
+        *self.profiles.borrow_mut() = next;
+        self.profile_dd.set_model(Some(&list));
+        self.is_syncing.set(false);
+    }
+
+    fn persist_default_proof(&self) {
+        let mut st = self.state.borrow_mut();
+        let profile_id = st.soft_proof_profile_id.clone();
+        let intent_str = proof_intent_to_pref_str(st.soft_proof_intent).to_string();
+        st.workspace_prefs.set_default_proof(profile_id, intent_str);
+        if let Err(err) = save_workspace_preferences(&st.host, &st.workspace_prefs) {
+            eprintln!("firstproof-linux: failed to save default proof preferences: {err}");
+        }
+    }
+
     fn select_profile(self: &Rc<Self>, profile_id: String) {
-        {
+        let proof_on = {
             let mut st = self.state.borrow_mut();
             st.soft_proof_profile_id = profile_id;
+            st.soft_proof_enabled
+        };
+        self.persist_default_proof();
+        self.sync_from_state();
+        if proof_on {
+            self.ensure_lut_compiled();
         }
-        self.ensure_lut_compiled();
     }
 
     fn select_intent(self: &Rc<Self>, intent: ProofIntent) {
@@ -217,6 +334,7 @@ impl SoftProofPanel {
             let mut st = self.state.borrow_mut();
             st.soft_proof_intent = intent;
         }
+        self.persist_default_proof();
         self.ensure_lut_compiled();
     }
 
@@ -298,18 +416,29 @@ impl SoftProofPanel {
                 st.soft_proof_intent,
             )
         };
+        let found_idx = self.profiles.borrow().iter().position(|p| p.id == prof_id);
+        let profile_idx = match found_idx {
+            Some(idx) => idx as u32,
+            None => {
+                self.state.borrow_mut().soft_proof_profile_id = "builtin:srgb".to_string();
+                0
+            }
+        };
         self.is_syncing.set(true);
         self.proof_switch.set_active(proof_on);
         self.gamut_switch.set_active(gamut_on);
         self.controls_box.set_visible(proof_on);
-        if let Some(idx) = self.profiles.iter().position(|p| p.id == prof_id) {
-            self.profile_dd.set_selected(idx as u32);
-        }
+        self.profile_dd.set_selected(profile_idx);
         if let Some(idx) = PROOF_INTENTS.iter().position(|(i, _)| *i == intent) {
             self.intent_dd.set_selected(idx as u32);
         }
         self.is_syncing.set(false);
     }
+}
+
+fn build_profile_string_list(profiles: &[IccProfileRecord]) -> gtk4::StringList {
+    let names: Vec<&str> = profiles.iter().map(|p| p.name.as_str()).collect();
+    gtk4::StringList::new(&names)
 }
 
 #[cfg(test)]
@@ -338,5 +467,21 @@ mod tests {
             .expect("33^3 proof LUT compiles");
         assert_eq!(lut.size, 33);
         assert_eq!(lut.data_rgba32f.len(), 33 * 33 * 33 * 4 * std::mem::size_of::<f32>());
+    }
+
+    #[test]
+    fn proof_intent_pref_strings_roundtrip() {
+        assert_eq!(proof_intent_to_pref_str(ProofIntent::RelativeColorimetric), "relative_colorimetric");
+        assert_eq!(proof_intent_to_pref_str(ProofIntent::Perceptual), "perceptual");
+        assert_eq!(proof_intent_to_pref_str(ProofIntent::AbsoluteColorimetric), "absolute_colorimetric");
+    }
+
+    #[test]
+    fn import_icc_profile_rejects_invalid_file() {
+        let tmp = std::env::temp_dir().join(format!("fp_bad_icc_{}.icc", std::process::id()));
+        std::fs::write(&tmp, b"not an icc profile").expect("write temp file");
+        let res = import_icc_profile(&tmp.to_string_lossy());
+        let _ = std::fs::remove_file(&tmp);
+        assert!(res.is_err());
     }
 }
