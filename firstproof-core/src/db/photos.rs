@@ -214,6 +214,22 @@ impl Database {
         Ok(updated > 0)
     }
 
+    /// Persists updated or cleared WGS-84 GPS coordinates for a catalog photo row.
+    pub fn update_photo_gps(
+        &self,
+        file_path: &str,
+        latitude: Option<f64>,
+        longitude: Option<f64>,
+    ) -> Result<bool> {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let now = current_timestamp();
+        let updated = conn.execute(
+            "UPDATE photos SET latitude = ?1, longitude = ?2, updated_at = ?3 WHERE file_path = ?4",
+            params![latitude, longitude, now, file_path],
+        )?;
+        Ok(updated > 0)
+    }
+
     pub fn update_rating_status(
         &self,
         file_path: &str,

@@ -1,7 +1,12 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
+use firstproof_app_core::{
+    DuplicateCandidate, DuplicateClusterSelection, DuplicateSelectionState,
+};
 use firstproof_core::db::{Database, DngBatchReport, DuplicateCluster};
 use firstproof_core::trash::TrashTargetSpec;
 use firstproof_engine::catalog::is_raw_file_path;
@@ -61,7 +66,10 @@ enum DngEvent {
         total: u32,
         file_name: String,
     },
-    Finished(Result<DngBatchReport, String>),
+    Finished {
+        result: Result<DngBatchReport, String>,
+        cancelled: bool,
+    },
 }
 
 /// Presents the Batch Convert to Archival DNG modal and runs conversion off the UI thread.
@@ -128,12 +136,28 @@ pub fn present_dng_convert_dialog(
     dialog.set_content(Some(&outer));
 
     let running = Rc::new(Cell::new(false));
+    let cancel_flag = Arc::new(AtomicBool::new(false));
+    {
+        let flag_destroy = Arc::clone(&cancel_flag);
+        dialog.connect_destroy(move |_| {
+            flag_destroy.store(true, Ordering::Relaxed);
+        });
+    }
     {
         let run_close = Rc::clone(&running);
-        let status_close = Rc::clone(&on_status);
+        let flag_close = Arc::clone(&cancel_flag);
+        let cancel_w = cancel_btn.downgrade();
+        let pb_w = progress_bar.downgrade();
         dialog.connect_close_request(move |_| {
             if run_close.get() {
-                status_close("DNG conversion is still running; wait for completion.".to_string());
+                flag_close.store(true, Ordering::Relaxed);
+                if let Some(b) = cancel_w.upgrade() {
+                    b.set_sensitive(false);
+                    b.set_label("Cancelling…");
+                }
+                if let Some(pb) = pb_w.upgrade() {
+                    pb.set_text(Some("Cancelling after current file…"));
+                }
                 gtk4::glib::Propagation::Stop
             } else {
                 gtk4::glib::Propagation::Proceed
@@ -142,8 +166,18 @@ pub fn present_dng_convert_dialog(
     }
     {
         let dlg_weak = dialog.downgrade();
-        cancel_btn.connect_clicked(move |_| {
-            if let Some(d) = dlg_weak.upgrade() {
+        let run_c = Rc::clone(&running);
+        let flag_c = Arc::clone(&cancel_flag);
+        let pb_c = progress_bar.downgrade();
+        cancel_btn.connect_clicked(move |btn| {
+            if run_c.get() {
+                flag_c.store(true, Ordering::Relaxed);
+                btn.set_sensitive(false);
+                btn.set_label("Cancelling…");
+                if let Some(pb) = pb_c.upgrade() {
+                    pb.set_text(Some("Cancelling after current file…"));
+                }
+            } else if let Some(d) = dlg_weak.upgrade() {
                 d.close();
             }
         });
@@ -156,6 +190,7 @@ pub fn present_dng_convert_dialog(
         let cancel_weak = cancel_btn.downgrade();
         let group_weak = group.downgrade();
         let run_flag = Rc::clone(&running);
+        let cancel_worker = Arc::clone(&cancel_flag);
         let status_cb = Rc::clone(&on_status);
         let done_cb = Rc::clone(&on_completed);
         convert_btn.connect_clicked(move |_| {
@@ -163,11 +198,9 @@ pub fn present_dng_convert_dialog(
                 return;
             }
             run_flag.set(true);
+            cancel_worker.store(false, Ordering::Relaxed);
             let delete_original = delete_row.is_active();
             if let Some(b) = btn_weak.upgrade() {
-                b.set_sensitive(false);
-            }
-            if let Some(b) = cancel_weak.upgrade() {
                 b.set_sensitive(false);
             }
             if let Some(g) = group_weak.upgrade() {
@@ -182,6 +215,7 @@ pub fn present_dng_convert_dialog(
             let folder = catalog_folder.clone();
             let paths = candidates.clone();
             let worker_cache_dir = thumb_cache_dir.clone();
+            let cancel_bg = Arc::clone(&cancel_worker);
             let pb_ev = pb_weak.clone();
             let dlg_ev = dlg_weak.clone();
             let btn_ev = btn_weak.clone();
@@ -204,11 +238,12 @@ pub fn present_dng_convert_dialog(
                             file_name: name.to_string(),
                         });
                     };
-                    let res = Database::batch_convert_catalog_to_dng(
+                    let res = Database::batch_convert_catalog_to_dng_cancellable(
                         &folder,
                         &paths,
                         delete_original,
                         Some(&cb),
+                        Some(&cancel_bg),
                     );
                     if let (Ok(ref report), Some(cache_dir), Some(snapshots)) = (
                         &res,
@@ -218,7 +253,11 @@ pub fn present_dng_convert_dialog(
                         let pairs = dng_transferred_records(report);
                         migrate_disk_cached_thumbnails(cache_dir, &pairs, snapshots, thumb_max_dim);
                     }
-                    let _ = tx.send(DngEvent::Finished(res));
+                    let cancelled = cancel_bg.load(Ordering::Relaxed);
+                    let _ = tx.send(DngEvent::Finished {
+                        result: res,
+                        cancelled,
+                    });
                 },
                 move |ev| match ev {
                     DngEvent::Progress {
@@ -232,7 +271,7 @@ pub fn present_dng_convert_dialog(
                             pb.set_text(Some(&format!("({completed}/{total}) {file_name}")));
                         }
                     }
-                    DngEvent::Finished(res) => {
+                    DngEvent::Finished { result: res, cancelled } => {
                         run_ev.set(false);
                         match res {
                             Ok(report) => {
@@ -240,15 +279,13 @@ pub fn present_dng_convert_dialog(
                                     eprintln!("firstproof-linux: DNG conversion error: {msg}");
                                 }
                                 let t = summarize_dng_batch(&report);
-                                let mut summary = format!(
-                                    "DNG complete: {} transcoded",
-                                    t.newly_transcoded
-                                );
+                                let mut summary = if cancelled {
+                                    format!("DNG cancelled: {} transcoded", t.newly_transcoded)
+                                } else {
+                                    format!("DNG complete: {} transcoded", t.newly_transcoded)
+                                };
                                 if t.reconciled_existing > 0 {
-                                    summary.push_str(&format!(
-                                        ", {} reconciled",
-                                        t.reconciled_existing
-                                    ));
+                                    summary.push_str(&format!(", {} reconciled", t.reconciled_existing));
                                 }
                                 if t.deleted_originals > 0 {
                                     summary.push_str(&format!(
@@ -258,37 +295,27 @@ pub fn present_dng_convert_dialog(
                                     ));
                                 }
                                 if report.failed_count > 0 {
-                                    let first = report
-                                        .error_messages
-                                        .first()
-                                        .map(|m| format!(": {m}"))
-                                        .unwrap_or_default();
-                                    summary.push_str(&format!(
-                                        ", {} failed{first}",
-                                        report.failed_count
-                                    ));
+                                    let first = report.error_messages.first().map(|m| format!(": {m}")).unwrap_or_default();
+                                    summary.push_str(&format!(", {} failed{first}", report.failed_count));
                                 }
                                 summary.push('.');
                                 if let Some(d) = dlg_ev.upgrade() {
                                     d.close();
                                 }
                                 status_ev(summary);
-                                done_ev();
+                                if report.converted_count > 0 {
+                                    done_ev();
+                                }
                             }
                             Err(err) => {
                                 eprintln!("firstproof-linux: DNG batch failed: {err}");
-                                if let Some(b) = btn_ev.upgrade() {
-                                    b.set_sensitive(true);
-                                }
+                                if let Some(b) = btn_ev.upgrade() { b.set_sensitive(true); }
                                 if let Some(b) = cancel_ev.upgrade() {
                                     b.set_sensitive(true);
+                                    b.set_label("Cancel");
                                 }
-                                if let Some(g) = group_ev.upgrade() {
-                                    g.set_sensitive(true);
-                                }
-                                if let Some(pb) = pb_ev.upgrade() {
-                                    pb.set_text(Some("DNG conversion failed"));
-                                }
+                                if let Some(g) = group_ev.upgrade() { g.set_sensitive(true); }
+                                if let Some(pb) = pb_ev.upgrade() { pb.set_text(Some("DNG conversion failed")); }
                                 status_ev(format!("DNG conversion failed: {err}"));
                             }
                         }
@@ -405,22 +432,33 @@ fn show_duplicate_clusters_modal(
     on_status: Rc<dyn Fn(String)>,
     on_completed: Rc<dyn Fn()>,
 ) {
-    let dup_paths: Vec<String> = clusters
-        .iter()
-        .flat_map(|c| c.duplicates.iter().map(|d| d.file_path.clone()))
-        .collect();
-    let total_bytes: u64 = clusters
-        .iter()
-        .flat_map(|c| c.duplicates.iter())
-        .map(|d| d.file_size.max(0) as u64)
-        .sum();
+    let sel_state = Rc::new(RefCell::new(DuplicateSelectionState::new(
+        clusters
+            .iter()
+            .map(|c| DuplicateClusterSelection {
+                original_path: c.original.file_path.clone(),
+                keep_all: false,
+                duplicates: c
+                    .duplicates
+                    .iter()
+                    .map(|d| DuplicateCandidate {
+                        path: d.file_path.clone(),
+                        size_bytes: d.file_size.max(0) as u64,
+                        keep: false,
+                    })
+                    .collect(),
+            })
+            .collect(),
+    )));
+    let cluster_count = clusters.len();
+    let is_syncing = Rc::new(Cell::new(false));
 
     let dialog = adw::Window::builder()
         .title("Cull Duplicate Captures")
         .transient_for(window)
         .modal(true)
-        .default_width(520)
-        .default_height(420)
+        .default_width(560)
+        .default_height(460)
         .build();
 
     let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
@@ -429,15 +467,48 @@ fn show_duplicate_clusters_modal(
     outer.set_margin_top(16);
     outer.set_margin_bottom(16);
 
-    let summary_lbl = gtk4::Label::new(Some(&format!(
-        "Found {} cluster(s) with {} duplicate file(s) ({} reclaimable). Master originals are kept.",
-        clusters.len(),
-        dup_paths.len(),
-        format_bytes_mb(total_bytes)
-    )));
+    let summary_lbl = gtk4::Label::new(None);
     summary_lbl.set_xalign(0.0);
     summary_lbl.set_wrap(true);
     outer.append(&summary_lbl);
+
+    let btn_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    btn_row.set_halign(gtk4::Align::End);
+    let cancel_btn = gtk4::Button::with_label("Cancel");
+    let trash_btn = gtk4::Button::new();
+    trash_btn.add_css_class("destructive-action");
+    btn_row.append(&cancel_btn);
+    btn_row.append(&trash_btn);
+
+    let refresh_summary: Rc<dyn Fn()> = {
+        let sel_r = Rc::clone(&sel_state);
+        let lbl_w = summary_lbl.downgrade();
+        let btn_w = trash_btn.downgrade();
+        Rc::new(move || {
+            let (queued, bytes) = {
+                let s = sel_r.borrow();
+                (s.queued_count(), s.reclaimable_bytes())
+            };
+            if let Some(l) = lbl_w.upgrade() {
+                if queued > 0 {
+                    l.set_text(&format!(
+                        "{cluster_count} cluster(s): {queued} duplicate file(s) queued for Trash ({} reclaimable). Check Keep to exempt.",
+                        format_bytes_mb(bytes)
+                    ));
+                } else {
+                    l.set_text("All duplicate files are marked Keep (nothing queued for Trash).");
+                }
+            }
+            if let Some(b) = btn_w.upgrade() {
+                b.set_sensitive(queued > 0);
+                b.set_label(&if queued > 0 {
+                    format!("Move {queued} to Trash")
+                } else {
+                    "Move to Trash".to_string()
+                });
+            }
+        })
+    };
 
     let scroll = gtk4::ScrolledWindow::builder()
         .vexpand(true)
@@ -447,31 +518,79 @@ fn show_duplicate_clusters_modal(
         .selection_mode(gtk4::SelectionMode::None)
         .css_classes(["boxed-list"])
         .build();
-    for cluster in &clusters {
-        let trash_names: Vec<&str> = cluster
-            .duplicates
-            .iter()
-            .map(|d| d.file_name.as_str())
-            .collect();
-        let row = adw::ActionRow::builder()
-            .title(format!("Keep: {}", cluster.original.file_name))
-            .subtitle(format!("Trash: {}", trash_names.join(", ")))
+
+    for (c_idx, cluster) in clusters.iter().enumerate() {
+        let keep_all_cb = gtk4::CheckButton::with_label("Keep all");
+        keep_all_cb.set_valign(gtk4::Align::Center);
+        let header_row = adw::ActionRow::builder()
+            .title(format!("Original: {}", cluster.original.file_name))
+            .subtitle(format!("{} duplicate(s)", cluster.duplicates.len()))
             .use_markup(false)
+            .activatable_widget(&keep_all_cb)
             .build();
-        list.append(&row);
+        header_row.add_suffix(&keep_all_cb);
+        list.append(&header_row);
+
+        let child_cbs: Rc<RefCell<Vec<gtk4::CheckButton>>> = Rc::new(RefCell::new(Vec::new()));
+        for (d_idx, dup) in cluster.duplicates.iter().enumerate() {
+            let dup_cb = gtk4::CheckButton::with_label("Keep");
+            dup_cb.set_valign(gtk4::Align::Center);
+            let dup_row = adw::ActionRow::builder()
+                .title(format!("  {}", dup.file_name))
+                .subtitle(format_bytes_mb(dup.file_size.max(0) as u64))
+                .use_markup(false)
+                .activatable_widget(&dup_cb)
+                .build();
+            dup_row.add_prefix(&dup_cb);
+            list.append(&dup_row);
+            child_cbs.borrow_mut().push(dup_cb.clone());
+
+            let sel_d = Rc::clone(&sel_state);
+            let sync_d = Rc::clone(&is_syncing);
+            let parent_w = keep_all_cb.downgrade();
+            let refresh_d = Rc::clone(&refresh_summary);
+            dup_cb.connect_toggled(move |cb| {
+                if sync_d.get() {
+                    return;
+                }
+                let parent_kept = {
+                    let mut s = sel_d.borrow_mut();
+                    s.set_duplicate_kept(c_idx, d_idx, cb.is_active());
+                    s.clusters[c_idx].keep_all
+                };
+                if let Some(pcb) = parent_w.upgrade() {
+                    sync_d.set(true);
+                    pcb.set_active(parent_kept);
+                    sync_d.set(false);
+                }
+                refresh_d();
+            });
+        }
+
+        let sel_c = Rc::clone(&sel_state);
+        let sync_c = Rc::clone(&is_syncing);
+        let children_c = Rc::clone(&child_cbs);
+        let refresh_c = Rc::clone(&refresh_summary);
+        keep_all_cb.connect_toggled(move |cb| {
+            if sync_c.get() {
+                return;
+            }
+            let kept = cb.is_active();
+            sel_c.borrow_mut().set_cluster_kept(c_idx, kept);
+            let targets: Vec<gtk4::CheckButton> = children_c.borrow().clone();
+            sync_c.set(true);
+            for child in targets {
+                child.set_active(kept);
+            }
+            sync_c.set(false);
+            refresh_c();
+        });
     }
+
+    refresh_summary();
     scroll.set_child(Some(&list));
     outer.append(&scroll);
-
-    let btn_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-    btn_row.set_halign(gtk4::Align::End);
-    let cancel_btn = gtk4::Button::with_label("Cancel");
-    let trash_btn = gtk4::Button::with_label("Move Duplicates to Trash");
-    trash_btn.add_css_class("destructive-action");
-    btn_row.append(&cancel_btn);
-    btn_row.append(&trash_btn);
     outer.append(&btn_row);
-
     dialog.set_content(Some(&outer));
 
     {
@@ -486,14 +605,18 @@ fn show_duplicate_clusters_modal(
     {
         let dlg_weak = dialog.downgrade();
         let btn_weak = trash_btn.downgrade();
+        let sel_go = Rc::clone(&sel_state);
         let status_cb = Rc::clone(&on_status);
         let done_cb = Rc::clone(&on_completed);
         trash_btn.connect_clicked(move |_| {
+            let paths = sel_go.borrow().trash_paths();
+            if paths.is_empty() {
+                return;
+            }
             if let Some(b) = btn_weak.upgrade() {
                 b.set_sensitive(false);
                 b.set_label("Moving to Trash…");
             }
-            let paths = dup_paths.clone();
             let cat_path = catalog_path.clone();
             let dlg_done = dlg_weak.clone();
             let status_done = Rc::clone(&status_cb);

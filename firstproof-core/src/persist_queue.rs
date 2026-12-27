@@ -38,6 +38,10 @@ enum BgPersistJob {
         path: String,
         payload: IptcUpdatePayload,
     },
+    GpsEdit {
+        path: String,
+        gps: Option<(f64, f64)>,
+    },
     EditXmpSave {
         path: PathBuf,
         edits: Box<EditSettings>,
@@ -102,6 +106,14 @@ fn enqueue_bg_persist(job: BgPersistJob) {
                             eprintln!("firstproof-core: XMP metadata save failed for '{path}': {err}");
                         }
                     }
+                    BgPersistJob::GpsEdit { path, gps } => {
+                        if let Err(err) = mutate_xmp_sidecar(Path::new(&path), |data| {
+                            data.latitude = gps.map(|(lat, _)| lat);
+                            data.longitude = gps.map(|(_, lon)| lon);
+                        }) {
+                            eprintln!("firstproof-core: XMP GPS save failed for '{path}': {err}");
+                        }
+                    }
                     BgPersistJob::EditXmpSave {
                         path,
                         edits,
@@ -145,6 +157,11 @@ pub fn flush_persist_queue(timeout: Duration) -> bool {
 /// Enqueues an ordered IPTC metadata update to the adjacent `.xmp` sidecar.
 pub fn enqueue_metadata_edit_xmp(path: String, payload: IptcUpdatePayload) {
     enqueue_bg_persist(BgPersistJob::MetadataEdit { path, payload });
+}
+
+/// Enqueues an ordered GPS coordinate update (or removal when `None`) to the adjacent `.xmp` sidecar.
+pub fn enqueue_gps_edit_xmp(path: String, gps: Option<(f64, f64)>) {
+    enqueue_bg_persist(BgPersistJob::GpsEdit { path, gps });
 }
 
 /// Persists develop edits to the photo's `.xmp` sidecar off-thread on the ordered FIFO queue.

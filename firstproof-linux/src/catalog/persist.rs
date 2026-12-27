@@ -4,8 +4,8 @@ use firstproof_app_core::AlbumPositionEntry;
 pub use firstproof_core::persist_queue::{
     enqueue_album_sequence_db, enqueue_batch_rating_xmp as spawn_batch_rating_xmp_writes,
     enqueue_batch_status_xmp as spawn_batch_status_xmp_writes,
-    enqueue_xmp_edits_save as spawn_xmp_edits_save, persist_batch_rating, persist_batch_rating_db,
-    persist_batch_status, persist_batch_status_db,
+    enqueue_gps_edit_xmp as spawn_gps_edit_xmp, enqueue_xmp_edits_save as spawn_xmp_edits_save,
+    persist_batch_rating, persist_batch_rating_db, persist_batch_status, persist_batch_status_db,
 };
 use firstproof_core::persist_queue::IptcUpdatePayload;
 use firstproof_engine::catalog::AlbumRecord;

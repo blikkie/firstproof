@@ -8,8 +8,9 @@ use firstproof_core::export::export_photo_file_advanced;
 use firstproof_core::{
     DemosaicQuality, EditSettings, ExportColorSpace, ExportRenderingIntent, RenderTier,
 };
-use gtk4::{gio, prelude::*};
+use gtk4::{gio, glib, prelude::*};
 use libadwaita as adw;
+use libadwaita::prelude::*;
 
 static PRINT_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
@@ -180,10 +181,89 @@ fn run_print_operation(
     }
 
     let finished = Rc::new(Cell::new(false));
+    let user_cancelled = Rc::new(Cell::new(false));
+    let pulse_src: Rc<RefCell<Option<glib::SourceId>>> = Rc::new(RefCell::new(None));
     let active_op: Rc<RefCell<Option<gtk4::PrintOperation>>> =
         Rc::new(RefCell::new(Some(op.clone())));
+
+    let is_pdf = export_pdf_path.is_some();
+    let prep_win = adw::Window::builder()
+        .title(if is_pdf { "Saving Archival PDF" } else { "Preparing Archival Print" })
+        .transient_for(window)
+        .modal(true)
+        .default_width(380)
+        .resizable(false)
+        .build();
+    let prep_box = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+    prep_box.set_margin_start(18);
+    prep_box.set_margin_end(18);
+    prep_box.set_margin_top(16);
+    prep_box.set_margin_bottom(16);
+    let prep_status = gtk4::Label::new(Some(if page_count <= 1 {
+        "Preparing archival image…"
+    } else {
+        "Preparing archival pages…"
+    }));
+    prep_status.set_xalign(0.0);
+    prep_status.set_wrap(true);
+    let prep_progress = gtk4::ProgressBar::new();
+    prep_progress.set_show_text(page_count > 1);
+    let prep_cancel = gtk4::Button::with_label("Cancel");
+    prep_cancel.set_halign(gtk4::Align::End);
+    prep_box.append(&prep_status);
+    prep_box.append(&prep_progress);
+    prep_box.append(&prep_cancel);
+    prep_win.set_content(Some(&prep_box));
+
+    {
+        let uc = Rc::clone(&user_cancelled);
+        let op_slot = Rc::clone(&active_op);
+        let fin = Rc::clone(&finished);
+        let ps_w = prep_status.downgrade();
+        let pc_w = prep_cancel.downgrade();
+        prep_win.connect_close_request(move |_| {
+            if fin.get() {
+                glib::Propagation::Proceed
+            } else {
+                uc.set(true);
+                if let Some(b) = pc_w.upgrade() {
+                    b.set_sensitive(false);
+                    b.set_label("Cancelling…");
+                }
+                if let Some(l) = ps_w.upgrade() {
+                    l.set_text("Cancelling…");
+                }
+                let active = op_slot.borrow().clone();
+                if let Some(active) = active {
+                    active.cancel();
+                }
+                glib::Propagation::Stop
+            }
+        });
+    }
+    {
+        let uc = Rc::clone(&user_cancelled);
+        let op_slot = Rc::clone(&active_op);
+        let ps_w = prep_status.downgrade();
+        prep_cancel.connect_clicked(move |btn| {
+            uc.set(true);
+            btn.set_sensitive(false);
+            btn.set_label("Cancelling…");
+            if let Some(l) = ps_w.upgrade() {
+                l.set_text("Cancelling…");
+            }
+            let active = op_slot.borrow().clone();
+            if let Some(active) = active {
+                active.cancel();
+            }
+        });
+    }
+
     let complete_once: Rc<dyn Fn(Result<gtk4::PrintOperationResult, String>)> = {
         let finished = Rc::clone(&finished);
+        let uc = Rc::clone(&user_cancelled);
+        let pulse = Rc::clone(&pulse_src);
+        let prep = prep_win.clone();
         let active_op = Rc::clone(&active_op);
         let on_finished = Rc::clone(&on_finished);
         let job_name = pdf_basename.clone();
@@ -192,25 +272,58 @@ fn run_print_operation(
         let on_status = Rc::clone(&on_status);
         Rc::new(move |outcome| {
             *active_op.borrow_mut() = None;
+            if let Some(src) = pulse.borrow_mut().take() {
+                src.remove();
+            }
             if finished.replace(true) {
                 return;
             }
-            match outcome {
-                Ok(res) => {
-                    report_print_result(
-                        res,
-                        &job_name,
-                        page_count,
-                        pdf_opt.as_deref(),
-                        &win_ref,
-                        &on_status,
-                    );
+            prep.close();
+            if uc.get() {
+                on_status(if pdf_opt.is_some() {
+                    "Save PDF cancelled.".to_string()
+                } else {
+                    "Print cancelled.".to_string()
+                });
+            } else {
+                match outcome {
+                    Ok(res) => report_print_result(res, &job_name, page_count, pdf_opt.as_deref(), &win_ref, &on_status),
+                    Err(err) => on_status(err),
                 }
-                Err(err) => on_status(err),
             }
             on_finished();
         })
     };
+
+    {
+        let prep = prep_win.clone();
+        let progress = prep_progress.downgrade();
+        let pulse = Rc::clone(&pulse_src);
+        let uc = Rc::clone(&user_cancelled);
+        let fin = Rc::clone(&finished);
+        op.connect_begin_print(move |_op, _ctx| {
+            if uc.get() || fin.get() {
+                return;
+            }
+            prep.present();
+            if page_count <= 1 && pulse.borrow().is_none() {
+                let pb_w = progress.clone();
+                let fin_p = Rc::clone(&fin);
+                let src = glib::timeout_add_local(std::time::Duration::from_millis(80), move || {
+                    if fin_p.get() {
+                        return glib::ControlFlow::Break;
+                    }
+                    if let Some(pb) = pb_w.upgrade() {
+                        pb.pulse();
+                        glib::ControlFlow::Continue
+                    } else {
+                        glib::ControlFlow::Break
+                    }
+                });
+                *pulse.borrow_mut() = Some(src);
+            }
+        });
+    }
 
     let cached_pages: Rc<RefCell<HashMap<i32, (u32, u32, gtk4::cairo::ImageSurface)>>> =
         Rc::new(RefCell::new(HashMap::new()));
@@ -219,7 +332,14 @@ fn run_print_operation(
     let cache_draw = Rc::clone(&cached_pages);
     let targets_draw = Rc::clone(&targets_rc);
     let status_draw = Rc::clone(&on_status);
+    let prep_status_draw = prep_status.downgrade();
+    let prep_prog_draw = prep_progress.downgrade();
+    let uc_draw = Rc::clone(&user_cancelled);
     op.connect_draw_page(move |op_ref, ctx, page_nr| {
+        if uc_draw.get() {
+            op_ref.cancel();
+            return;
+        }
         if let Some((img_w, img_h, ref surf)) = cache_draw.borrow().get(&page_nr) {
             paint_print_surface(ctx, surf, *img_w, *img_h);
             return;
@@ -238,27 +358,36 @@ fn run_print_operation(
             .unwrap_or("photo")
             .to_string();
         op_ref.set_defer_drawing();
-        if page_count <= 1 {
-            status_draw(format!("Rendering archival print for '{file_name}'..."));
+        let label = if page_count <= 1 {
+            format!("Rendering archival print for '{file_name}'…")
         } else {
-            status_draw(format!(
-                "Rendering archival print ({}/{}) — {file_name}...",
-                page_idx + 1,
-                page_count
-            ));
+            format!("Rendering archival print ({}/{}) — {file_name}…", page_idx + 1, page_count)
+        };
+        if let Some(l) = prep_status_draw.upgrade() {
+            l.set_text(&label);
         }
+        if page_count > 1 {
+            if let Some(pb) = prep_prog_draw.upgrade() {
+                let frac = (page_idx as f64) / (page_count.max(1) as f64);
+                pb.set_fraction(frac.clamp(0.0, 1.0));
+                pb.set_text(Some(&format!("Page {} of {page_count}", page_idx + 1)));
+            }
+        }
+        status_draw(label);
 
         let op_chk = op_ref.clone();
         let op_done = op_ref.clone();
         let ctx_done = ctx.clone();
         let cache_done = Rc::clone(&cache_draw);
         let status_done = Rc::clone(&status_draw);
+        let uc_chk = Rc::clone(&uc_draw);
+        let uc_done = Rc::clone(&uc_draw);
 
         crate::dialogs::spawn_cancellable_worker(
-            move || op_chk.status() != gtk4::PrintStatus::FinishedAborted,
+            move || !uc_chk.get() && op_chk.status() != gtk4::PrintStatus::FinishedAborted,
             move || render_archival_print_image(&target.path, &target.edits),
             move |res| {
-                if op_done.status() == gtk4::PrintStatus::FinishedAborted {
+                if uc_done.get() || op_done.status() == gtk4::PrintStatus::FinishedAborted {
                     return;
                 }
                 match res {

@@ -28,7 +28,8 @@ use shortcut_dispatch::{
 use workspace_actions::{
     activate_workspace_scope, open_session_folder, persist_filter_prefs, prompt_add_session,
     prompt_choose_main_library, prompt_export_selected, prompt_print_active,
-    prompt_print_pdf_active, remove_session_folder, restore_startup_workspace, save_iptc_metadata,
+    prompt_print_pdf_active, remove_session_folder, restore_startup_workspace, save_gps_metadata,
+    save_iptc_metadata,
 };
 use crate::devices::watch_removable_devices;
 use crate::state::{DarkroomAppState, ViewMode};
@@ -414,18 +415,11 @@ fn ensure_window(
         }
     });
 
-    let st_meta_save = Rc::clone(state);
-    let weak_slot_meta = Rc::downgrade(slot);
+    let (st_ms, ws_ms, st_gs, ws_gs) = (Rc::clone(state), Rc::downgrade(slot), Rc::clone(state), Rc::downgrade(slot));
     let metadata_sidebar = MetadataSidebarPanel::build(
-        &metadata_sidebar_box,
-        Rc::clone(state),
-        Rc::new(move |path, payload| {
-            if let Some(cell) = weak_slot_meta.upgrade() {
-                if let Some(h) = cell.borrow().as_ref() {
-                    save_iptc_metadata(path, payload, h, &st_meta_save);
-                }
-            }
-        }),
+        &metadata_sidebar_box, Rc::clone(state),
+        Rc::new(move |p, pl| { if let Some(c) = ws_ms.upgrade() { if let Some(h) = c.borrow().as_ref() { save_iptc_metadata(p, pl, h, &st_ms); } } }),
+        Rc::new(move |p, gps| { if let Some(c) = ws_gs.upgrade() { if let Some(h) = c.borrow().as_ref() { save_gps_metadata(p, gps, h, &st_gs); } } }),
     );
 
     let handles = Rc::new(UiHandles {

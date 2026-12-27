@@ -7,6 +7,7 @@ pub mod library;
 pub mod platform;
 pub mod storage;
 pub mod viewport;
+pub mod workflows;
 pub mod workspace;
 
 #[cfg(test)]
@@ -31,6 +32,10 @@ pub use storage::{portable_catalog_path, resolve_storage_paths, StorageEnv, Stor
 pub use viewport::{
     effective_display_dimensions, CanvasPoint, CanvasRect, CropHandle, OverlayPrimitives,
     ViewportCameraState, ViewportController, ViewportCursorHint, ViewportTool,
+};
+pub use workflows::{
+    format_gps_coordinates, parse_gps_coordinates, DuplicateCandidate, DuplicateClusterSelection,
+    DuplicateSelectionState,
 };
 pub use workspace::{
     cascade_lut_deletion, cascade_lut_rename, format_display_color_status, lut_matches_reference,

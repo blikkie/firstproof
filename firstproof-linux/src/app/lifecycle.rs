@@ -407,13 +407,12 @@ fn prompt_cull_duplicates(handles: &Rc<UiHandles>, state: &Rc<RefCell<DarkroomAp
     );
 }
 
-/// Exports selected (or active / visible) photos plus sidecars and a dedicated catalog DB
-/// into a self-contained portable package folder off the GTK main thread.
+/// Opens the Copy-vs-Move Portable Package Export modal with live progress and Cancel.
 pub(crate) fn prompt_export_portable_package(
     handles: &Rc<UiHandles>,
     state: &Rc<RefCell<DarkroomAppState>>,
 ) {
-    let (paths, source_catalog_path, thumb_cache_dir, thumb_max_dim) = {
+    let params = {
         let st = state.borrow();
         let mut targets: Vec<String> = st.library.selected_paths();
         if targets.is_empty() {
@@ -424,157 +423,35 @@ pub(crate) fn prompt_export_portable_package(
             }
         }
         let is_portable = matches!(st.workspace_scope, WorkspaceScope::Session { .. });
-        let catalog_path = st
+        let source_catalog_path = st
             .folder_root
             .as_ref()
             .map(|root| Database::resolve_catalog_path(root, is_portable));
-        (
-            targets,
-            catalog_path,
-            st.thumbnails.cache_dir().map(|p| p.to_path_buf()),
-            st.thumbnails.max_dim(),
-        )
+        crate::widgets::PortablePackageParams {
+            paths: targets,
+            source_catalog_path,
+            thumb_cache_dir: st.thumbnails.cache_dir().map(|p| p.to_path_buf()),
+            thumb_max_dim: st.thumbnails.max_dim(),
+        }
     };
 
-    if paths.is_empty() {
-        report_status(
-            handles,
-            state,
-            "Select one or more photos to export as a portable package.",
-        );
-        return;
-    }
-
-    let dialog = gtk4::FileDialog::builder()
-        .title("Export Portable Package")
-        .modal(true)
-        .accept_label("Export")
-        .build();
-
-    let hw = Rc::downgrade(handles);
-    let st_cb = Rc::clone(state);
-    let hw_err = Rc::downgrade(handles);
-    let st_err = Rc::clone(state);
-    dialog.select_folder(Some(&handles.window), gio::Cancellable::NONE, move |res| {
-        match res {
-            Ok(file) => {
-                let Some(dest_dir) = file.path() else {
-                    if let Some(h) = hw_err.upgrade() {
-                        report_status(
-                            &h,
-                            &st_err,
-                            "Selected export destination is not a local filesystem path.",
-                        );
-                    }
-                    return;
-                };
-                // Guard against exporting directly onto any source photo's parent directory.
-                let dest_canon = std::fs::canonicalize(&dest_dir).unwrap_or_else(|_| dest_dir.clone());
-                let collides_with_source = paths.iter().any(|src| {
-                    std::path::Path::new(src).parent().is_some_and(|parent| {
-                        let parent_canon =
-                            std::fs::canonicalize(parent).unwrap_or_else(|_| parent.to_path_buf());
-                        parent_canon == dest_canon
-                    })
-                });
-                if collides_with_source {
-                    if let Some(h) = hw_err.upgrade() {
-                        report_status(
-                            &h,
-                            &st_err,
-                            "Choose a separate destination folder so source files are not overwritten.",
-                        );
-                    }
-                    return;
-                }
-                if let Some(h) = hw.upgrade() {
-                    let count = paths.len();
-                    report_status(
-                        &h,
-                        &st_cb,
-                        &format!(
-                            "Exporting {count} photo(s) to portable package '{}'…",
-                            dest_dir.display()
-                        ),
-                    );
-                }
-                let hw_done = hw.clone();
-                let st_done = Rc::clone(&st_cb);
-                let cache_dir_opt = thumb_cache_dir.clone();
-                crate::dialogs::spawn_cancellable_worker(
-                    || true,
-                    move || {
-                        let thumb_snapshots = cache_dir_opt.as_deref().map(|cache_dir| {
-                            crate::thumb_disk_cache::snapshot_disk_cached_thumbnails(
-                                cache_dir,
-                                &paths,
-                                thumb_max_dim,
-                            )
-                        });
-                        let db = match source_catalog_path {
-                            Some(ref p) if p.is_file() => Database::open(p)
-                                .map_err(|e| format!("Failed opening source catalog: {e}"))?,
-                            _ => Database::open_in_memory()
-                                .map_err(|e| format!("Failed initializing package catalog: {e}"))?,
-                        };
-                        let stats = db.export_portable_package(&paths, &dest_dir, false)?;
-                        if let (Some(cache_dir), Some(snapshots)) =
-                            (cache_dir_opt.as_deref(), thumb_snapshots.as_ref())
-                        {
-                            crate::thumb_disk_cache::migrate_disk_cached_thumbnails(
-                                cache_dir,
-                                &stats.transferred_photos,
-                                snapshots,
-                                thumb_max_dim,
-                            );
-                        }
-                        Ok(stats)
-                    },
-                    move |result| {
-                        let Some(h) = hw_done.upgrade() else {
-                            return;
-                        };
-                        match result {
-                            Ok(stats) => {
-                                let msg = if stats.error_count == 0 {
-                                    format!(
-                                        "Exported {} photo(s) to portable package.",
-                                        stats.exported_count
-                                    )
-                                } else {
-                                    for msg in &stats.error_messages {
-                                        eprintln!("firstproof-linux: portable export error: {msg}");
-                                    }
-                                    let first = stats
-                                        .error_messages
-                                        .first()
-                                        .map(|m| format!(": {m}"))
-                                        .unwrap_or_default();
-                                    format!(
-                                        "Exported {} photo(s) ({} failed{first}).",
-                                        stats.exported_count, stats.error_count
-                                    )
-                                };
-                                report_status(&h, &st_done, &msg);
-                            }
-                            Err(err) => {
-                                report_status(
-                                    &h,
-                                    &st_done,
-                                    &format!("Portable package export failed: {err}"),
-                                );
-                            }
-                        }
-                    },
-                );
+    let hw_s = Rc::downgrade(handles);
+    let st_s = Rc::clone(state);
+    let hw_m = Rc::downgrade(handles);
+    let st_m = Rc::clone(state);
+    crate::widgets::present_portable_package_dialog(
+        &handles.window,
+        params,
+        Rc::new(move |msg| {
+            if let Some(h) = hw_s.upgrade() {
+                report_status(&h, &st_s, &msg);
             }
-            Err(err) => {
-                if !err.matches(gtk4::DialogError::Dismissed) {
-                    if let Some(h) = hw_err.upgrade() {
-                        report_status(&h, &st_err, &format!("Export folder chooser failed: {err}"));
-                    }
-                }
+        }),
+        Rc::new(move || {
+            if let Some(h) = hw_m.upgrade() {
+                let scope = st_m.borrow().workspace_scope.clone();
+                select_workspace_scope(scope, &h, &st_m);
             }
-        }
-    });
+        }),
+    );
 }

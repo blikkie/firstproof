@@ -27,6 +27,7 @@ mod manifest;
 mod photos;
 mod schema;
 mod smart_albums;
+mod workflow_ops;
 mod workflows;
 #[cfg(test)]
 mod tests;

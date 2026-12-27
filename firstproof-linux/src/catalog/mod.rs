@@ -17,8 +17,8 @@ use firstproof_engine::XmpData;
 use crate::io::scan_supported_photos_in_dir;
 pub use persist::{
     persist_batch_rating, persist_batch_rating_db, persist_batch_status, persist_batch_status_db,
-    spawn_batch_rating_xmp_writes, spawn_batch_status_xmp_writes, spawn_metadata_edit_xmp,
-    spawn_persist_album_sequence, spawn_xmp_edits_save,
+    spawn_batch_rating_xmp_writes, spawn_batch_status_xmp_writes, spawn_gps_edit_xmp,
+    spawn_metadata_edit_xmp, spawn_persist_album_sequence, spawn_xmp_edits_save,
 };
 
 /// Catalog snapshot returned when indexing a folder or removable volume.

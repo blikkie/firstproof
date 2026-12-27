@@ -14,6 +14,7 @@ pub mod library_sidebar;
 pub mod lut_picker;
 pub mod metadata_sidebar;
 pub mod photo_header_card;
+pub mod portable_package_dialog;
 pub mod preferences_dialog;
 pub mod soft_proof_panel;
 pub mod tone_curve;
@@ -33,6 +34,7 @@ pub use library_sidebar::{LibrarySidebarWidget, ProgressTask};
 pub use lut_picker::LutPickerWidget;
 pub use metadata_sidebar::MetadataSidebarPanel;
 pub use photo_header_card::{PhotoHeaderCard, PhotoHeaderData};
+pub use portable_package_dialog::{present_portable_package_dialog, PortablePackageParams};
 pub use preferences_dialog::{
     present_about_dialog, present_preferences_dialog, CacheClearSummary, PreferencesCallbacks,
 };

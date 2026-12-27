@@ -251,6 +251,41 @@ pub(crate) fn save_iptc_metadata(
     report_status(handles, state, "Saved IPTC metadata.");
 }
 
+/// Persists edited or cleared WGS-84 GPS coordinates to SQLite, `active_photo.exif`, and XMP queue.
+pub(crate) fn save_gps_metadata(
+    path: String,
+    gps: Option<(f64, f64)>,
+    handles: &Rc<UiHandles>,
+    state: &Rc<RefCell<DarkroomAppState>>,
+) {
+    {
+        let mut st = state.borrow_mut();
+        let (lat, lon) = match gps {
+            Some((la, lo)) => (Some(la), Some(lo)),
+            None => (None, None),
+        };
+        if let Some(ref db) = st.db {
+            if let Err(err) = db.update_photo_gps(&path, lat, lon) {
+                eprintln!("firstproof-linux: SQLite GPS update failed: {err}");
+            }
+        }
+        if let Some(ref mut photo) = st.active_photo {
+            if photo.path.to_string_lossy() == path {
+                photo.exif.latitude = lat;
+                photo.exif.longitude = lon;
+            }
+        }
+    }
+    crate::catalog::spawn_gps_edit_xmp(path, gps);
+    handles.culling_inspector.refresh_forced();
+    let msg = if gps.is_some() {
+        "Saved GPS coordinates."
+    } else {
+        "Cleared GPS coordinates."
+    };
+    report_status(handles, state, msg);
+}
+
 pub(crate) fn open_folder_async(
     dir: PathBuf,
     portable: bool,

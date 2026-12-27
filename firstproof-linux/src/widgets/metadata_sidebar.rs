@@ -1,6 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use firstproof_app_core::{format_gps_coordinates, parse_gps_coordinates};
 use gtk4::glib;
 use gtk4::prelude::*;
 
@@ -9,11 +10,16 @@ use super::photo_header_card::{PhotoHeaderCard, PhotoHeaderData};
 use crate::state::DarkroomAppState;
 
 /// Detail-mode left sidebar mirroring macOS `MetadataSidebarView`: read-only EXIF/capture
-/// card, GPS map launch, XMP sidecar size, and editable IPTC metadata with 400ms debounced
-/// auto-save and flush on photo switch / view change.
+/// card, editable/removable GPS coordinates with map launch, XMP sidecar size, and editable
+/// IPTC metadata with 400ms debounced auto-save and flush on photo switch / view change.
 pub struct MetadataSidebarPanel {
     header_card: Rc<PhotoHeaderCard>,
     capture_box: gtk4::Box,
+    gps_entry: gtk4::Entry,
+    gps_clear_btn: gtk4::Button,
+    gps_map_btn: gtk4::Button,
+    gps_status_lbl: gtk4::Label,
+    saved_gps: RefCell<Option<(f64, f64)>>,
     title_entry: gtk4::Entry,
     desc_buffer: gtk4::TextBuffer,
     keywords_entry: gtk4::Entry,
@@ -27,6 +33,7 @@ pub struct MetadataSidebarPanel {
     is_flushing: Cell<bool>,
     state: Rc<RefCell<DarkroomAppState>>,
     on_save_metadata: Rc<dyn Fn(String, MetadataEditPayload)>,
+    on_save_gps: Rc<dyn Fn(String, Option<(f64, f64)>)>,
 }
 
 impl MetadataSidebarPanel {
@@ -34,11 +41,35 @@ impl MetadataSidebarPanel {
         container: &gtk4::Box,
         state: Rc<RefCell<DarkroomAppState>>,
         on_save_metadata: Rc<dyn Fn(String, MetadataEditPayload)>,
+        on_save_gps: Rc<dyn Fn(String, Option<(f64, f64)>)>,
     ) -> Rc<Self> {
         let header_card = PhotoHeaderCard::build(container);
         header_card.update(None);
 
         let capture_box = build_collapsible_section(container, "CAPTURE & FILE");
+        let gps_box = build_collapsible_section(container, "LOCATION & GPS");
+        let gps_entry =
+            add_labeled_entry(&gps_box, "Coordinates", "lat, lon (e.g. 37.7749, -122.4194)");
+        let gps_btns = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+        let gps_apply_btn = gtk4::Button::with_label("Apply");
+        gps_apply_btn.add_css_class("flat");
+        let gps_clear_btn = gtk4::Button::with_label("Clear");
+        gps_clear_btn.add_css_class("flat");
+        gps_clear_btn.set_sensitive(false);
+        let gps_map_btn = gtk4::Button::with_label("Open in Maps");
+        gps_map_btn.add_css_class("flat");
+        gps_map_btn.set_sensitive(false);
+        gps_btns.append(&gps_apply_btn);
+        gps_btns.append(&gps_clear_btn);
+        gps_btns.append(&gps_map_btn);
+        gps_box.append(&gps_btns);
+        let gps_status_lbl = gtk4::Label::new(None);
+        gps_status_lbl.set_xalign(0.0);
+        gps_status_lbl.set_wrap(true);
+        gps_status_lbl.add_css_class("slider-readout");
+        gps_status_lbl.set_visible(false);
+        gps_box.append(&gps_status_lbl);
+
         let iptc_box = build_collapsible_section(container, "IPTC METADATA");
 
         let title_entry = add_labeled_entry(&iptc_box, "Title", "Add title...");
@@ -84,6 +115,11 @@ impl MetadataSidebarPanel {
         let panel = Rc::new(Self {
             header_card,
             capture_box,
+            gps_entry: gps_entry.clone(),
+            gps_clear_btn: gps_clear_btn.clone(),
+            gps_map_btn: gps_map_btn.clone(),
+            gps_status_lbl,
+            saved_gps: RefCell::new(None),
             title_entry: title_entry.clone(),
             desc_buffer: desc_buffer.clone(),
             keywords_entry: keywords_entry.clone(),
@@ -97,6 +133,38 @@ impl MetadataSidebarPanel {
             is_flushing: Cell::new(false),
             state,
             on_save_metadata,
+            on_save_gps,
+        });
+
+        let pw_gps_apply = Rc::downgrade(&panel);
+        gps_apply_btn.connect_clicked(move |_| {
+            if let Some(p) = pw_gps_apply.upgrade() {
+                p.commit_gps_from_entry();
+            }
+        });
+        let pw_gps_enter = Rc::downgrade(&panel);
+        gps_entry.connect_activate(move |_| {
+            if let Some(p) = pw_gps_enter.upgrade() {
+                p.commit_gps_from_entry();
+            }
+        });
+        let pw_gps_clear = Rc::downgrade(&panel);
+        gps_clear_btn.connect_clicked(move |_| {
+            if let Some(p) = pw_gps_clear.upgrade() {
+                p.apply_gps_value(None);
+            }
+        });
+        let pw_gps_map = Rc::downgrade(&panel);
+        gps_map_btn.connect_clicked(move |btn| {
+            let Some(p) = pw_gps_map.upgrade() else { return };
+            let Some((lat, lon)) = *p.saved_gps.borrow() else { return };
+            let url = format!("https://www.openstreetmap.org/?mlat={lat:.6}&mlon={lon:.6}#map=15/{lat:.6}/{lon:.6}");
+            let win = btn.root().and_downcast::<gtk4::Window>();
+            gtk4::UriLauncher::new(&url).launch(win.as_ref(), None::<&gtk4::gio::Cancellable>, |res| {
+                if let Err(err) = res {
+                    eprintln!("firstproof-linux: open map failed: {err}");
+                }
+            });
         });
 
         for entry in [&title_entry, &keywords_entry, &creator_entry, &copyright_entry] {
@@ -132,33 +200,42 @@ impl MetadataSidebarPanel {
             let exif = photo.exif.clone();
             let dims = (photo.width, photo.height);
             let xmp_bytes = photo.xmp_byte_size;
-            let iptc = if let Some(ov) = st.iptc_overrides.get(&path) {
-                ov.clone()
-            } else if let Some(rec) = st
+            let (iptc, gps) = if let Some(rec) = st
                 .db
                 .as_ref()
                 .and_then(|db| db.get_photo(&path).ok().flatten())
             {
-                MetadataEditPayload {
-                    title: rec.title,
-                    description: rec.description,
-                    keywords: rec.keywords,
-                    creator: rec.creator,
-                    copyright: rec.copyright,
-                }
+                let payload = if let Some(ov) = st.iptc_overrides.get(&path) {
+                    ov.clone()
+                } else {
+                    MetadataEditPayload {
+                        title: rec.title,
+                        description: rec.description,
+                        keywords: rec.keywords,
+                        creator: rec.creator,
+                        copyright: rec.copyright,
+                    }
+                };
+                let coords = rec.latitude.zip(rec.longitude);
+                (payload, coords)
             } else {
-                MetadataEditPayload {
-                    title: None,
-                    description: photo.exif.description.clone(),
-                    keywords: item.and_then(|i| i.keywords.clone()),
-                    creator: photo.exif.creator.clone(),
-                    copyright: photo.exif.copyright.clone(),
-                }
+                let payload = if let Some(ov) = st.iptc_overrides.get(&path) {
+                    ov.clone()
+                } else {
+                    MetadataEditPayload {
+                        title: None,
+                        description: photo.exif.description.clone(),
+                        keywords: item.and_then(|i| i.keywords.clone()),
+                        creator: photo.exif.creator.clone(),
+                        copyright: photo.exif.copyright.clone(),
+                    }
+                };
+                (payload, photo.exif.latitude.zip(photo.exif.longitude))
             };
-            (path, header, exif, dims, xmp_bytes, iptc)
+            (path, header, exif, dims, xmp_bytes, iptc, gps)
         };
 
-        let (path, header, exif, (w, h), xmp_bytes, iptc) = data;
+        let (path, header, exif, (w, h), xmp_bytes, iptc, gps) = data;
         let same_photo = self.active_path.borrow().as_deref() == Some(path.as_str());
         if same_photo {
             return;
@@ -200,28 +277,16 @@ impl MetadataSidebarPanel {
         if let Some(bytes) = xmp_bytes {
             add_kv_row(&self.capture_box, "XMP Sidecar", &format_byte_size(bytes));
         }
-        if let (Some(lat), Some(lon)) = (exif.latitude, exif.longitude) {
-            add_kv_row(&self.capture_box, "GPS", &format!("{lat:.5}, {lon:.5}"));
-            let map_btn = gtk4::Button::with_label("Open in Maps");
-            map_btn.add_css_class("flat");
-            map_btn.set_halign(gtk4::Align::Start);
-            let url = format!("https://www.openstreetmap.org/?mlat={lat:.6}&mlon={lon:.6}#map=15/{lat:.6}/{lon:.6}");
-            map_btn.connect_clicked(move |btn| {
-                let win = btn.root().and_downcast::<gtk4::Window>();
-                gtk4::UriLauncher::new(&url).launch(
-                    win.as_ref(),
-                    None::<&gtk4::gio::Cancellable>,
-                    |res| {
-                        if let Err(err) = res {
-                            eprintln!("firstproof-linux: open map failed: {err}");
-                        }
-                    },
-                );
-            });
-            self.capture_box.append(&map_btn);
-        }
 
         self.is_syncing.set(true);
+        *self.saved_gps.borrow_mut() = gps;
+        let gps_text = gps
+            .map(|(lat, lon)| format_gps_coordinates(lat, lon))
+            .unwrap_or_default();
+        self.gps_entry.set_text(&gps_text);
+        self.gps_clear_btn.set_sensitive(gps.is_some());
+        self.gps_map_btn.set_sensitive(gps.is_some());
+        self.gps_status_lbl.set_visible(false);
         self.title_entry.set_text(iptc.title.as_deref().unwrap_or(""));
         self.desc_buffer
             .set_text(iptc.description.as_deref().unwrap_or(""));
@@ -233,6 +298,36 @@ impl MetadataSidebarPanel {
             .set_text(iptc.copyright.as_deref().unwrap_or(""));
         self.save_status_lbl.set_visible(false);
         self.is_syncing.set(false);
+    }
+
+    fn commit_gps_from_entry(&self) {
+        let raw = self.gps_entry.text().to_string();
+        match parse_gps_coordinates(&raw) {
+            Ok(parsed) => self.apply_gps_value(parsed),
+            Err(err) => {
+                self.gps_status_lbl.set_text(&err);
+                self.gps_status_lbl.set_visible(true);
+            }
+        }
+    }
+
+    fn apply_gps_value(&self, gps: Option<(f64, f64)>) {
+        let Some(path) = self.active_path.borrow().clone() else {
+            return;
+        };
+        *self.saved_gps.borrow_mut() = gps;
+        let text = gps
+            .map(|(lat, lon)| format_gps_coordinates(lat, lon))
+            .unwrap_or_default();
+        self.is_syncing.set(true);
+        self.gps_entry.set_text(&text);
+        self.gps_clear_btn.set_sensitive(gps.is_some());
+        self.gps_map_btn.set_sensitive(gps.is_some());
+        self.gps_status_lbl
+            .set_text(if gps.is_some() { "Saved" } else { "Cleared" });
+        self.gps_status_lbl.set_visible(true);
+        self.is_syncing.set(false);
+        (self.on_save_gps)(path, gps);
     }
 
     fn current_payload(&self) -> MetadataEditPayload {
