@@ -1,7 +1,8 @@
 use crate::platform::AppEffect;
 use firstproof_engine::catalog::{
-    evaluate_smart_album_query, format_camera_display_name, is_raw_file_path, CameraCountRecord,
-    CatalogSortOrder, CollectionMembership, SmartAlbumPhotoView, SmartAlbumQuery,
+    aggregate_camera_counts, evaluate_smart_album_query, format_camera_display_name,
+    is_raw_file_path, normalize_catalog_status, CameraCountRecord, CatalogSortOrder,
+    CollectionMembership, SmartAlbumPhotoView, SmartAlbumQuery,
 };
 use serde::{Deserialize, Serialize};
 
@@ -68,6 +69,8 @@ pub struct LibraryFilter {
     pub min_rating: i32,
     #[serde(default)]
     pub exact_rating: Option<i32>,
+    #[serde(default)]
+    pub camera_filter: Option<String>,
     pub status_filter: Option<String>,
     pub raw_only: bool,
     pub search_query: String,
@@ -79,6 +82,7 @@ impl Default for LibraryFilter {
         Self {
             min_rating: 0,
             exact_rating: None,
+            camera_filter: None,
             status_filter: None,
             raw_only: false,
             search_query: String::new(),
@@ -96,6 +100,31 @@ pub struct SidebarCounts {
     pub rejects: u32,
     pub rating_1_to_5: Vec<u32>,
     pub cameras: Vec<CameraCountRecord>,
+}
+
+/// Computes aggregate sidebar counts (total, raw, picks, rejects, exact 1..5 stars, cameras).
+pub fn compute_sidebar_counts(items: &[LibraryPhotoItem]) -> SidebarCounts {
+    let mut counts = SidebarCounts::default();
+    counts.total = items.len() as u32;
+    for item in items {
+        if item.is_raw {
+            counts.raw_count += 1;
+        }
+        match normalize_catalog_status(&item.status) {
+            "pick" => counts.picks += 1,
+            "reject" => counts.rejects += 1,
+            _ => {}
+        }
+        if (1..=5).contains(&item.rating) {
+            counts.rating_1_to_5[(item.rating - 1) as usize] += 1;
+        }
+    }
+    counts.cameras = aggregate_camera_counts(
+        items
+            .iter()
+            .map(|i| (i.camera_make.as_deref(), i.camera_model.as_deref())),
+    );
+    counts
 }
 
 impl Default for SidebarCounts {
@@ -173,7 +202,7 @@ pub(crate) fn matches_scope(scope: &LibraryScope, item: &LibraryPhotoItem) -> bo
         LibraryScope::Camera { camera_name } => {
             format_camera_display_name(item.camera_make.as_deref(), item.camera_model.as_deref())
                 .as_deref()
-                == Some(camera_name.as_str())
+                .is_some_and(|f| f.eq_ignore_ascii_case(camera_name.as_str()))
         }
         LibraryScope::SmartAlbum { query, .. } => {
             let album_names: Vec<String> = item
@@ -245,5 +274,74 @@ pub(crate) fn sort_items(
                 items.sort_by(|a, b| a.file_name.cmp(&b.file_name));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{compute_sidebar_counts, LibraryFilter, LibraryPhotoItem, LibraryScope};
+    use crate::library::LibrarySession;
+
+    #[test]
+    fn camera_filter_and_sidebar_counts_edge_cases() {
+        let mut a = LibraryPhotoItem::from_path("/a.dng");
+        a.rating = 5;
+        a.status = "reject".to_string();
+        a.camera_make = Some("Canon".to_string());
+        a.camera_model = Some("EOS R5".to_string());
+
+        let mut b = LibraryPhotoItem::from_path("/b.dng");
+        b.rating = 3;
+        b.status = "pick".to_string();
+        b.camera_make = Some("Leica".to_string());
+        b.camera_model = Some("M11".to_string());
+
+        let mut c = LibraryPhotoItem::from_path("/c.dng");
+        c.rating = 1;
+        c.status = "unflagged".to_string();
+        let items = vec![a, b, c];
+
+        let counts = compute_sidebar_counts(&items);
+        assert_eq!(counts.total, 3);
+        assert_eq!(counts.picks, 1);
+        assert_eq!(counts.rejects, 1);
+        assert_eq!(counts.rating_1_to_5, vec![1, 0, 1, 0, 1]);
+
+        let mut lib = LibrarySession::new();
+        lib.set_photos(items);
+
+        // Case-insensitive match and trimming.
+        lib.set_filter(LibraryFilter {
+            camera_filter: Some("  canon eos r5  ".to_string()),
+            ..LibraryFilter::default()
+        });
+        assert_eq!(lib.visible_paths(), &["/a.dng"]);
+
+        // Empty and whitespace-only camera_filter behave as unset.
+        lib.set_filter(LibraryFilter {
+            camera_filter: Some("".to_string()),
+            ..LibraryFilter::default()
+        });
+        assert_eq!(lib.visible_paths().len(), 3);
+
+        lib.set_filter(LibraryFilter {
+            camera_filter: Some("   ".to_string()),
+            ..LibraryFilter::default()
+        });
+        assert_eq!(lib.visible_paths().len(), 3);
+
+        // Non-matching filter excludes items including those with missing camera metadata.
+        lib.set_filter(LibraryFilter {
+            camera_filter: Some("Nikon Z8".to_string()),
+            ..LibraryFilter::default()
+        });
+        assert!(lib.visible_paths().is_empty());
+
+        // LibraryScope::Camera matches case-insensitively like camera_filter.
+        lib.set_filter(LibraryFilter::default());
+        lib.set_scope(LibraryScope::Camera {
+            camera_name: "leica m11".to_string(),
+        });
+        assert_eq!(lib.visible_paths(), &["/b.dng"]);
     }
 }

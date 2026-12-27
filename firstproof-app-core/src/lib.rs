@@ -20,9 +20,10 @@ pub use darkroom_math::{
     suggest_print_pdf_path, wheel_xy_to_hue_sat, SplitToningPreset, SPLIT_TONING_PRESETS,
 };
 pub use library::{
-    BatchCullOutcome, CatalogUndoEntry, CatalogUndoOutcome, CatalogUndoPayload, GridDiff,
-    GridDirection, LibraryFilter, LibraryPhotoItem, LibraryScope, LibrarySession,
-    RatingTransition, SequenceBlock, SidebarCounts, StatusTransition, MAX_CATALOG_HISTORY,
+    compute_sidebar_counts, BatchCullOutcome, CatalogUndoEntry, CatalogUndoOutcome,
+    CatalogUndoPayload, GridDiff, GridDirection, LibraryFilter, LibraryPhotoItem, LibraryScope,
+    LibrarySession, RatingTransition, SequenceBlock, SidebarCounts, StatusTransition,
+    MAX_CATALOG_HISTORY,
 };
 pub use platform::{AlbumPositionEntry, AppEffect, DisplayColorInfo, PlatformHost};
 pub use storage::{portable_catalog_path, resolve_storage_paths, StorageEnv, StoragePaths, TargetOs};

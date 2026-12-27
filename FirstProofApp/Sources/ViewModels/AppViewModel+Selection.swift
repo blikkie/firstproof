@@ -100,9 +100,7 @@ extension AppViewModel {
         let start = min(anchorIndex, targetIndex)
         let end = max(anchorIndex, targetIndex)
         
-        for i in start...end {
-            selectedPhotoPaths.insert(currentList[i].filePath)
-        }
+        selectedPhotoPaths.formUnion(currentList[start...end].map(\.filePath))
         self.selectedPhoto = photo
         loadPreview(for: photo)
     }

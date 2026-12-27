@@ -377,6 +377,10 @@ impl LibrarySessionHandle {
         self.inner.lock().unwrap().clear_selection();
     }
 
+    pub fn sync_selected_paths(&self, paths: Vec<String>) {
+        self.inner.lock().unwrap().sync_selected_paths(&paths);
+    }
+
     pub fn handle_spacebar_in_grid(&self) -> bool {
         self.inner.lock().unwrap().handle_spacebar_in_grid()
     }
@@ -604,6 +608,11 @@ pub fn resolve_initial_edits_with_defaults(
         exif_flip_v,
         &defaults.into(),
     )
+}
+
+#[uniffi::export]
+pub fn compute_sidebar_counts(items: Vec<LibraryPhotoItem>) -> SidebarCounts {
+    firstproof_app_core::compute_sidebar_counts(&items)
 }
 
 #[uniffi::export]

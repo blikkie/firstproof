@@ -42,20 +42,16 @@ extension AppViewModel {
             filter: LibraryFilter(
                 minRating: 0,
                 exactRating: ratingFilter.map(Int32.init),
+                cameraFilter: cameraFilter,
                 statusFilter: statusFilter,
                 rawOnly: rawOnlyFilter,
                 searchQuery: searchQuery,
                 hideDerivatives: false
             )
         )
+        librarySession.syncSelectedPaths(paths: Array(selectedPhotoPaths))
 
         var matched = librarySession.visiblePaths().compactMap { byPath[$0] }
-        if let cam = cameraFilter, !cam.isEmpty {
-            matched = matched.filter { record in
-                let formatted = formatCameraDisplayName(make: record.cameraMake, model: record.cameraModel)
-                return formatted?.caseInsensitiveCompare(cam) == .orderedSame
-            }
-        }
         if sortOrder == .customSequence {
             matched = sortCatalogPhotos(
                 photos: matched,
@@ -64,6 +60,10 @@ extension AppViewModel {
             )
         }
         return matched
+    }
+
+    func syncSelectionToLibrarySession() {
+        librarySession.syncSelectedPaths(paths: Array(selectedPhotoPaths))
     }
 
     func applyCatalogUndoOutcome(

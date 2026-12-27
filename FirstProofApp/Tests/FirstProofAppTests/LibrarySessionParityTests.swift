@@ -70,13 +70,13 @@ struct LibrarySessionParityTests {
             makeItem("/tmp/harbor_02.cr2", cameraMake: "Canon", cameraModel: "R5", lens: "RF 35mm", keywords: "coast,fog"),
         ])
 
-        _ = session.setFilter(filter: LibraryFilter(minRating: 0, exactRating: nil, statusFilter: nil, rawOnly: false, searchQuery: "summilux", hideDerivatives: false))
+        _ = session.setFilter(filter: LibraryFilter(minRating: 0, exactRating: nil, cameraFilter: nil, statusFilter: nil, rawOnly: false, searchQuery: "summilux", hideDerivatives: false))
         #expect(session.visiblePaths() == ["/tmp/alpine_01.dng"])
 
-        _ = session.setFilter(filter: LibraryFilter(minRating: 0, exactRating: nil, statusFilter: nil, rawOnly: false, searchQuery: "coast", hideDerivatives: false))
+        _ = session.setFilter(filter: LibraryFilter(minRating: 0, exactRating: nil, cameraFilter: nil, statusFilter: nil, rawOnly: false, searchQuery: "coast", hideDerivatives: false))
         #expect(session.visiblePaths() == ["/tmp/harbor_02.cr2"])
 
-        _ = session.setFilter(filter: LibraryFilter(minRating: 0, exactRating: nil, statusFilter: nil, rawOnly: false, searchQuery: "harbor_02", hideDerivatives: false))
+        _ = session.setFilter(filter: LibraryFilter(minRating: 0, exactRating: nil, cameraFilter: nil, statusFilter: nil, rawOnly: false, searchQuery: "harbor_02", hideDerivatives: false))
         #expect(session.visiblePaths() == ["/tmp/harbor_02.cr2"])
     }
 
@@ -116,7 +116,7 @@ struct LibrarySessionParityTests {
         #expect(!session.isInRejectsFilter())
         #expect(!session.canTrashSelectedRejects())
 
-        _ = session.setFilter(filter: LibraryFilter(minRating: 0, exactRating: nil, statusFilter: "reject", rawOnly: false, searchQuery: "", hideDerivatives: false))
+        _ = session.setFilter(filter: LibraryFilter(minRating: 0, exactRating: nil, cameraFilter: nil, statusFilter: "reject", rawOnly: false, searchQuery: "", hideDerivatives: false))
         #expect(session.isInRejectsFilter())
         #expect(session.selectedPaths().isEmpty)
         #expect(!session.canTrashSelectedRejects())

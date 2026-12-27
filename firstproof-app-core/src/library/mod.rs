@@ -4,15 +4,15 @@ pub mod undo;
 
 use crate::platform::{AlbumPositionEntry, AppEffect};
 use firstproof_engine::catalog::{
-    aggregate_camera_counts, normalize_catalog_status, normalize_stem, reorder_sequence_paths,
-    CatalogSortOrder, CollectionMembership,
+    normalize_catalog_status, normalize_stem, reorder_sequence_paths, CatalogSortOrder,
+    CollectionMembership,
 };
 use query::{file_stem, matches_scope, matches_search, parent_folder, sort_items};
 use std::collections::{HashMap, HashSet};
 
 pub use query::{
-    BatchCullOutcome, GridDiff, GridDirection, LibraryFilter, LibraryPhotoItem, LibraryScope,
-    SequenceBlock, SidebarCounts,
+    compute_sidebar_counts, BatchCullOutcome, GridDiff, GridDirection, LibraryFilter,
+    LibraryPhotoItem, LibraryScope, SequenceBlock, SidebarCounts,
 };
 pub use undo::{
     format_rating_action_title, format_status_action_title, CatalogUndoEntry, CatalogUndoHistory,
@@ -560,27 +560,7 @@ impl LibrarySession {
     }
 
     fn recompute_sidebar_counts(&mut self) {
-        let mut counts = SidebarCounts::default();
-        counts.total = self.all_items.len() as u32;
-        for item in &self.all_items {
-            if item.is_raw {
-                counts.raw_count += 1;
-            }
-            match normalize_catalog_status(&item.status) {
-                "pick" => counts.picks += 1,
-                "reject" => counts.rejects += 1,
-                _ => {}
-            }
-            if (1..=5).contains(&item.rating) {
-                counts.rating_1_to_5[(item.rating - 1) as usize] += 1;
-            }
-        }
-        counts.cameras = aggregate_camera_counts(
-            self.all_items
-                .iter()
-                .map(|i| (i.camera_make.as_deref(), i.camera_model.as_deref())),
-        );
-        self.sidebar_counts = counts;
+        self.sidebar_counts = compute_sidebar_counts(&self.all_items);
     }
 
     fn rebuild_visible_paths(&mut self, full_reset: bool) -> GridDiff {
@@ -635,6 +615,24 @@ impl LibrarySession {
                 }
                 if let Some(req) = status_req {
                     if normalize_catalog_status(&item.status) != req {
+                        return false;
+                    }
+                }
+                if let Some(cam) = self
+                    .filter
+                    .camera_filter
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    let formatted = firstproof_engine::format_camera_display_name(
+                        item.camera_make.as_deref(),
+                        item.camera_model.as_deref(),
+                    );
+                    if !formatted
+                        .as_deref()
+                        .is_some_and(|f| f.eq_ignore_ascii_case(cam))
+                    {
                         return false;
                     }
                 }

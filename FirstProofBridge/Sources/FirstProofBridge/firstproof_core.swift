@@ -1710,6 +1710,8 @@ public protocol LibrarySessionHandleProtocol: AnyObject, Sendable {
     
     func sidebarCounts()  -> SidebarCounts
     
+    func syncSelectedPaths(paths: [String]) 
+    
     func toggleBulkSelectionFor(path: String)  -> Bool
     
     func toggleSelect(path: String)  -> Bool
@@ -2040,6 +2042,15 @@ open func sidebarCounts() -> SidebarCounts  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+open func syncSelectedPaths(paths: [String])  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_sync_selected_paths(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(paths),uniffiCallStatus
+    )
+}
 }
     
 open func toggleBulkSelectionFor(path: String) -> Bool  {
@@ -6876,6 +6887,14 @@ public func computePrintFitRect(pageW: Double, pageH: Double, imgW: UInt32, imgH
     )
 })
 }
+public func computeSidebarCounts(items: [LibraryPhotoItem]) -> SidebarCounts  {
+    return try!  FfiConverterTypeSidebarCounts_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_compute_sidebar_counts(
+        FfiConverterSequenceTypeLibraryPhotoItem.lower(items),uniffiCallStatus
+    )
+})
+}
 public func ensurePdfExtension(path: String) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
@@ -7625,6 +7644,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_compute_print_fit_rect() != 14562) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_func_compute_sidebar_counts() != 6462) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_func_ensure_pdf_extension() != 63366) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -7989,6 +8011,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_librarysessionhandle_sidebar_counts() != 13901) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_sync_selected_paths() != 27444) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_librarysessionhandle_toggle_bulk_selection_for() != 6627) {

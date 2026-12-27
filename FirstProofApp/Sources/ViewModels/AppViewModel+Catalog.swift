@@ -428,7 +428,9 @@ extension AppViewModel {
     
     // MARK: - Filtered Photo List & Cache Management
     public func rebuildOriginalPhotosCache() {
-        self.sidebarFilterCounts = SidebarFilterCounts.compute(from: photos)
+        self.sidebarFilterCounts = SidebarFilterCounts.from(
+            computeSidebarCounts(items: photos.map(makeLibraryPhotoItem))
+        )
         if hideDerivativeClones {
             self.cachedOriginalPhotos = filterDerivativeClones(photos: photos)
         } else {
@@ -452,7 +454,9 @@ extension AppViewModel {
             mutate(&nextOriginals[i])
         }
         self.cachedOriginalPhotos = nextOriginals
-        self.sidebarFilterCounts = SidebarFilterCounts.compute(from: nextPhotos)
+        self.sidebarFilterCounts = SidebarFilterCounts.from(
+            computeSidebarCounts(items: nextPhotos.map(makeLibraryPhotoItem))
+        )
         applyDisplayFilters()
     }
 

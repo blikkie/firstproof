@@ -13,6 +13,26 @@ impl LibrarySession {
             == Some("reject")
     }
 
+    pub fn sync_selected_paths(&mut self, paths: &[String]) {
+        let visible_set: HashSet<&str> =
+            self.visible_paths.iter().map(String::as_str).collect();
+        self.selected_paths.clear();
+        for p in paths {
+            if visible_set.contains(p.as_str()) {
+                self.selected_paths.insert(p.clone());
+            }
+        }
+        if let Some(first) = self
+            .visible_paths
+            .iter()
+            .find(|p| self.selected_paths.contains(p.as_str()))
+        {
+            self.active_path = Some(first.clone());
+        } else {
+            self.active_path = None;
+        }
+    }
+
     /// Returns visible selected photo paths that are explicitly flagged as rejects,
     /// strictly when the active status filter is `Rejects`.
     pub fn selected_reject_paths(&self) -> Vec<String> {
@@ -249,6 +269,43 @@ mod tests {
         lib.remove_trashed_paths(&["/tmp/b.dng".to_string()]);
         assert_eq!(lib.sidebar_counts().rejects, 0);
         assert!(lib.visible_paths().is_empty());
+        assert_eq!(lib.active_path(), None);
+        assert!(!lib.can_trash_selected_rejects());
+    }
+
+    #[test]
+    fn sync_selected_paths_filters_visible_updates_active_and_rejects() {
+        let mut a = LibraryPhotoItem::from_path("/a.dng");
+        a.status = "reject".to_string();
+        let mut b = LibraryPhotoItem::from_path("/b.dng");
+        b.status = "pick".to_string();
+
+        let mut lib = LibrarySession::new();
+        lib.set_photos(vec![a, b]);
+        lib.set_filter(super::super::LibraryFilter {
+            status_filter: Some("reject".to_string()),
+            ..super::super::LibraryFilter::default()
+        });
+        assert_eq!(lib.visible_paths(), &["/a.dng"]);
+        assert!(lib.is_in_rejects_filter());
+        assert!(!lib.can_trash_selected_rejects());
+
+        lib.sync_selected_paths(&["/a.dng".to_string(), "/b.dng".to_string()]);
+        assert_eq!(lib.selected_reject_paths(), vec!["/a.dng".to_string()]);
+        assert_eq!(lib.active_path(), Some("/a.dng"));
+        assert!(lib.can_trash_selected_rejects());
+
+        // Non-visible paths clear selection and active_path.
+        lib.sync_selected_paths(&["/missing.dng".to_string(), "/b.dng".to_string()]);
+        assert!(lib.selected_paths().is_empty());
+        assert_eq!(lib.active_path(), None);
+        assert!(!lib.can_trash_selected_rejects());
+
+        // Restore selection, then verify empty sync clears active_path.
+        lib.sync_selected_paths(&["/a.dng".to_string()]);
+        assert_eq!(lib.active_path(), Some("/a.dng"));
+        lib.sync_selected_paths(&[]);
+        assert!(lib.selected_paths().is_empty());
         assert_eq!(lib.active_path(), None);
         assert!(!lib.can_trash_selected_rejects());
     }

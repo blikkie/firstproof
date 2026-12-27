@@ -21,19 +21,17 @@ extension AppViewModel {
     }
 
     public var isInRejectsFilter: Bool {
-        statusFilter == "reject"
+        librarySession.isInRejectsFilter()
     }
 
     public var selectedRejectsForTrash: [PhotoRecord] {
         guard isInRejectsFilter else { return [] }
-        return filteredPhotos.filter { photo in
-            selectedPhotoPaths.contains(photo.filePath)
-                && photo.status.lowercased() == "reject"
-        }
+        let byPath = Dictionary(uniqueKeysWithValues: filteredPhotos.map { ($0.filePath, $0) })
+        return librarySession.selectedRejectPaths().compactMap { byPath[$0] }
     }
 
     public var canTrashSelectedRejects: Bool {
-        !selectedRejectsForTrash.isEmpty
+        librarySession.canTrashSelectedRejects()
     }
 
     public var selectedRejectsTotalBytes: UInt64 {

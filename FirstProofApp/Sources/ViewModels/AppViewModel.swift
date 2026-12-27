@@ -144,24 +144,20 @@ public struct SidebarFilterCounts: Equatable, Sendable {
 
     public init() {}
 
-    public static func compute(from photos: [PhotoRecord]) -> SidebarFilterCounts {
-        var counts = SidebarFilterCounts()
-        for photo in photos {
-            switch photo.rating {
-            case 1: counts.star1 += 1
-            case 2: counts.star2 += 1
-            case 3: counts.star3 += 1
-            case 4: counts.star4 += 1
-            case 5: counts.star5 += 1
-            default: break
-            }
-            if photo.status == "pick" {
-                counts.picks += 1
-            } else if photo.status == "reject" {
-                counts.rejects += 1
-            }
-        }
-        return counts
+    public static func from(_ counts: SidebarCounts) -> SidebarFilterCounts {
+        precondition(
+            counts.rating1To5.count == 5,
+            "SidebarCounts.rating1To5 must contain exactly 5 elements"
+        )
+        var out = SidebarFilterCounts()
+        out.star1 = Int(counts.rating1To5[0])
+        out.star2 = Int(counts.rating1To5[1])
+        out.star3 = Int(counts.rating1To5[2])
+        out.star4 = Int(counts.rating1To5[3])
+        out.star5 = Int(counts.rating1To5[4])
+        out.picks = Int(counts.picks)
+        out.rejects = Int(counts.rejects)
+        return out
     }
 
     public func ratingCount(_ star: Int) -> Int {
@@ -217,7 +213,11 @@ public final class AppViewModel {
     public internal(set) var filteredPhotos: [PhotoRecord] = []
     public internal(set) var cachedOriginalPhotos: [PhotoRecord] = []
     public var selectedPhoto: PhotoRecord? = nil
-    public var selectedPhotoPaths: Set<String> = []
+    public var selectedPhotoPaths: Set<String> = [] {
+        didSet {
+            syncSelectionToLibrarySession()
+        }
+    }
     public var isBulkSelectionMode: Bool = false
     public var previewImage: NSImage? = nil
     public var rawPreviewRecord: RawPreviewRecord? = nil

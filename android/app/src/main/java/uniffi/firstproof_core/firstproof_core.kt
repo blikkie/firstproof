@@ -846,6 +846,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_func_compute_print_fit_rect(
     ): Int
+    external fun uniffi_firstproof_core_checksum_func_compute_sidebar_counts(
+    ): Int
     external fun uniffi_firstproof_core_checksum_func_ensure_pdf_extension(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_gate_lens_coefficients(
@@ -1090,6 +1092,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_sidebar_counts(
     ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_sync_selected_paths(
+    ): Int
     external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_toggle_bulk_selection_for(
     ): Int
     external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_toggle_select(
@@ -1329,6 +1333,8 @@ internal object UniffiLib {
     ): RustBufferGridDiff.ByValue
     external fun uniffi_firstproof_core_fn_method_librarysessionhandle_sidebar_counts(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBufferSidebarCounts.ByValue
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_sync_selected_paths(`ptr`: Long,`paths`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     external fun uniffi_firstproof_core_fn_method_librarysessionhandle_toggle_bulk_selection_for(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     external fun uniffi_firstproof_core_fn_method_librarysessionhandle_toggle_select(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1453,6 +1459,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_compute_print_fit_rect(`pageW`: Double,`pageH`: Double,`imgW`: Int,`imgH`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_compute_sidebar_counts(`items`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferSidebarCounts.ByValue
     external fun uniffi_firstproof_core_fn_func_ensure_pdf_extension(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_gate_lens_coefficients(`coeffs`: RustBuffer.ByValue,`edits`: RustBufferEditSettings.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1731,6 +1739,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_compute_print_fit_rect() and 0xFFFF) != 14562) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_compute_sidebar_counts() and 0xFFFF) != 6462) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_ensure_pdf_extension() and 0xFFFF) != 63366) {
@@ -2097,6 +2108,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_sidebar_counts() and 0xFFFF) != 13901) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_sync_selected_paths() and 0xFFFF) != 27444) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_toggle_bulk_selection_for() and 0xFFFF) != 6627) {
@@ -4467,6 +4481,8 @@ public interface LibrarySessionHandleInterface {
     
     fun `sidebarCounts`(): SidebarCounts
     
+    fun `syncSelectedPaths`(`paths`: List<kotlin.String>)
+    
     fun `toggleBulkSelectionFor`(`path`: kotlin.String): kotlin.Boolean
     
     fun `toggleSelect`(`path`: kotlin.String): kotlin.Boolean
@@ -4959,6 +4975,19 @@ open class LibrarySessionHandle: Disposable, AutoCloseable, LibrarySessionHandle
     }
     )
     }
+    
+
+    override fun `syncSelectedPaths`(`paths`: List<kotlin.String>)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_sync_selected_paths(
+        it,
+        
+        FfiConverterSequenceString.lower(`paths`),_status)
+}
+    }
+    
     
 
     override fun `toggleBulkSelectionFor`(`path`: kotlin.String): kotlin.Boolean {
@@ -9738,6 +9767,17 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
         FfiConverterDouble.lower(`pageH`),
         FfiConverterUInt.lower(`imgW`),
         FfiConverterUInt.lower(`imgH`),_status)
+}
+    )
+    }
+    
+ fun `computeSidebarCounts`(`items`: List<LibraryPhotoItem>): SidebarCounts {
+            return FfiConverterTypeSidebarCounts.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_compute_sidebar_counts(
+    
+        
+        FfiConverterSequenceTypeLibraryPhotoItem.lower(`items`),_status)
 }
     )
     }
