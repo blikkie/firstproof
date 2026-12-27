@@ -1,4 +1,5 @@
 pub mod query;
+pub mod scroll;
 mod selection;
 pub mod undo;
 
@@ -14,6 +15,10 @@ pub use query::{
     compute_sidebar_counts, BatchCullOutcome, GridDiff, GridDirection, LibraryFilter,
     LibraryPhotoItem, LibraryScope, SequenceBlock, SidebarCounts,
 };
+pub use scroll::{
+    align_tile_top_scroll_y, grid_scroll_scope_key, resolve_restored_scroll_y, GridScrollMemory,
+    SavedGridScroll,
+};
 pub use undo::{
     format_rating_action_title, format_status_action_title, CatalogUndoEntry, CatalogUndoHistory,
     CatalogUndoOutcome, CatalogUndoPayload, RatingTransition, StatusTransition,
@@ -28,6 +33,7 @@ pub struct LibrarySession {
     scope: LibraryScope,
     filter: LibraryFilter,
     sort_order: CatalogSortOrder,
+    non_album_sort_order: CatalogSortOrder,
     visible_paths: Vec<String>,
     active_path: Option<String>,
     anchor_path: Option<String>,
@@ -50,7 +56,8 @@ impl LibrarySession {
             path_to_index: HashMap::new(),
             scope: LibraryScope::AllPhotos,
             filter: LibraryFilter::default(),
-            sort_order: CatalogSortOrder::DateNewest,
+            sort_order: CatalogSortOrder::DateOldest,
+            non_album_sort_order: CatalogSortOrder::DateOldest,
             visible_paths: Vec::new(),
             active_path: None,
             anchor_path: None,
@@ -72,6 +79,16 @@ impl LibrarySession {
     }
 
     pub fn set_scope(&mut self, scope: LibraryScope) -> GridDiff {
+        let was_manual = matches!(self.scope, LibraryScope::ManualAlbum { .. });
+        let is_manual = matches!(scope, LibraryScope::ManualAlbum { .. });
+        if !was_manual && is_manual {
+            if self.sort_order != CatalogSortOrder::CustomSequence {
+                self.non_album_sort_order = self.sort_order;
+            }
+            self.sort_order = CatalogSortOrder::CustomSequence;
+        } else if was_manual && !is_manual && self.sort_order == CatalogSortOrder::CustomSequence {
+            self.sort_order = self.non_album_sort_order;
+        }
         self.scope = scope;
         self.rebuild_visible_paths(true)
     }
@@ -89,6 +106,11 @@ impl LibrarySession {
 
     pub fn set_sort_order(&mut self, sort_order: CatalogSortOrder) -> GridDiff {
         self.sort_order = sort_order;
+        if !matches!(self.scope, LibraryScope::ManualAlbum { .. })
+            && sort_order != CatalogSortOrder::CustomSequence
+        {
+            self.non_album_sort_order = sort_order;
+        }
         self.rebuild_visible_paths(true)
     }
 
@@ -106,6 +128,16 @@ impl LibrarySession {
 
     pub fn visible_paths(&self) -> &[String] {
         &self.visible_paths
+    }
+
+    pub fn all_items(&self) -> &[LibraryPhotoItem] {
+        &self.all_items
+    }
+
+    /// Counts catalog items matching a smart album query regardless of active display filters.
+    pub fn count_smart_album_matches(&self, query: &firstproof_engine::catalog::SmartAlbumQuery) -> u32 {
+        let scope = LibraryScope::SmartAlbum { id: 0, name: String::new(), query: query.clone() };
+        self.all_items.iter().filter(|item| matches_scope(&scope, item)).count() as u32
     }
 
     pub fn visible_items(&self) -> Vec<LibraryPhotoItem> {

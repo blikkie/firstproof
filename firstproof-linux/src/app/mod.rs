@@ -1,4 +1,5 @@
 mod actions;
+mod debug_ipc_pump;
 mod grid_callbacks;
 mod lifecycle;
 mod reclamation;
@@ -25,9 +26,9 @@ use shortcut_dispatch::{
     apply_redo, apply_undo, attach_window_key_controller, start_background_pump,
 };
 use workspace_actions::{
-    open_session_folder, persist_filter_prefs, prompt_add_session, prompt_choose_main_library,
-    prompt_export_selected, prompt_print_active, prompt_print_pdf_active, remove_session_folder,
-    restore_startup_workspace, save_iptc_metadata, select_workspace_scope,
+    activate_workspace_scope, open_session_folder, persist_filter_prefs, prompt_add_session,
+    prompt_choose_main_library, prompt_export_selected, prompt_print_active,
+    prompt_print_pdf_active, remove_session_folder, restore_startup_workspace, save_iptc_metadata,
 };
 use crate::devices::watch_removable_devices;
 use crate::state::{DarkroomAppState, ViewMode};
@@ -349,7 +350,7 @@ fn ensure_window(
             on_select_workspace: Rc::new(move |ws_scope| {
                 if let Some(cell) = weak_slot_ws.upgrade() {
                     if let Some(h) = cell.borrow().as_ref() {
-                        select_workspace_scope(ws_scope, h, &st_ws);
+                        activate_workspace_scope(ws_scope, h, &st_ws);
                     }
                 }
             }),

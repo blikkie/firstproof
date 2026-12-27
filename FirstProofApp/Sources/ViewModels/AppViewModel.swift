@@ -360,7 +360,7 @@ public final class AppViewModel {
             preferences.gridTileSize = clamped
         }
     }
-    public var sortOrder: CatalogSortOrder = .dateNewest {
+    public var sortOrder: CatalogSortOrder = .dateOldest {
         didSet {
             if activeAlbumId == nil && sortOrder != .customSequence {
                 nonAlbumSortOrder = sortOrder
@@ -368,7 +368,7 @@ public final class AppViewModel {
             applyDisplayFilters()
         }
     }
-    @ObservationIgnored var nonAlbumSortOrder: CatalogSortOrder = .dateNewest
+    @ObservationIgnored var nonAlbumSortOrder: CatalogSortOrder = .dateOldest
     @ObservationIgnored var albumPersistenceTask: Task<Void, Never>? = nil
     @ObservationIgnored var albumPersistenceGeneration: UInt64 = 0
     @ObservationIgnored var suppressFilterDidSet: Bool = false

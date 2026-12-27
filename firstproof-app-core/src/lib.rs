@@ -20,10 +20,11 @@ pub use darkroom_math::{
     suggest_print_pdf_path, wheel_xy_to_hue_sat, SplitToningPreset, SPLIT_TONING_PRESETS,
 };
 pub use library::{
-    compute_sidebar_counts, BatchCullOutcome, CatalogUndoEntry, CatalogUndoOutcome,
-    CatalogUndoPayload, GridDiff, GridDirection, LibraryFilter, LibraryPhotoItem, LibraryScope,
-    LibrarySession, RatingTransition, SequenceBlock, SidebarCounts, StatusTransition,
-    MAX_CATALOG_HISTORY,
+    align_tile_top_scroll_y, compute_sidebar_counts, grid_scroll_scope_key,
+    resolve_restored_scroll_y, BatchCullOutcome, CatalogUndoEntry, CatalogUndoOutcome,
+    CatalogUndoPayload, GridDiff, GridDirection, GridScrollMemory, LibraryFilter, LibraryPhotoItem,
+    LibraryScope, LibrarySession, RatingTransition, SavedGridScroll, SequenceBlock, SidebarCounts,
+    StatusTransition, MAX_CATALOG_HISTORY,
 };
 pub use platform::{AlbumPositionEntry, AppEffect, DisplayColorInfo, PlatformHost};
 pub use storage::{portable_catalog_path, resolve_storage_paths, StorageEnv, StoragePaths, TargetOs};
@@ -31,4 +32,7 @@ pub use viewport::{
     effective_display_dimensions, CanvasPoint, CanvasRect, CropHandle, OverlayPrimitives,
     ViewportCameraState, ViewportController, ViewportCursorHint, ViewportTool,
 };
-pub use workspace::{WorkspacePreferences, WorkspaceScope};
+pub use workspace::{
+    WorkspacePreferences, WorkspaceScope, GRID_TILE_SIZE_DEFAULT, GRID_TILE_SIZE_MAX,
+    GRID_TILE_SIZE_MIN,
+};

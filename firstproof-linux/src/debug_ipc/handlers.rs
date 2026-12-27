@@ -21,6 +21,12 @@ pub enum IpcCommandOutcome {
     RefreshDevelop(Vec<AppEffect>),
     SwitchMode(ViewMode),
     OpenPhoto(PathBuf),
+    InspectGridScroll,
+    SetGridScope(LibraryScope),
+    ScrollGridTo {
+        index: Option<u32>,
+        y: Option<f64>,
+    },
     CaptureCanvasBg {
         photo: LoadedPhoto,
         edits: EditSettings,
@@ -403,6 +409,62 @@ pub fn handle_ipc_command(state: &mut DarkroomAppState, payload: &Value) -> (Str
             )
         }
         "get_histogram" => (histogram_json(state), IpcCommandOutcome::None),
+        "get_grid_scroll" => (Value::Null, IpcCommandOutcome::InspectGridScroll),
+        "set_grid_scope" => match params.get("scope").and_then(Value::as_str) {
+            Some("all") => (
+                json!({ "status": "ok", "scope": "all" }),
+                IpcCommandOutcome::SetGridScope(LibraryScope::AllPhotos),
+            ),
+            Some(s) if s.starts_with("album:") => {
+                let name = s["album:".len()..].to_string();
+                (
+                    json!({ "status": "ok", "scope": s }),
+                    IpcCommandOutcome::SetGridScope(LibraryScope::ManualAlbum { name }),
+                )
+            }
+            Some(s) if s.starts_with("smart:") => {
+                let id_str = &s["smart:".len()..];
+                match id_str.parse::<i64>().ok().and_then(|id| {
+                    crate::catalog::builtin_smart_albums()
+                        .into_iter()
+                        .chain(state.smart_albums.iter().cloned())
+                        .find(|a| a.id == id)
+                }) {
+                    Some(sa) => (
+                        json!({ "status": "ok", "scope": s }),
+                        IpcCommandOutcome::SetGridScope(LibraryScope::SmartAlbum {
+                            id: sa.id,
+                            name: sa.name,
+                            query: sa.query,
+                        }),
+                    ),
+                    None => (
+                        json!({ "status": "error", "message": format!("Unknown smart album scope: {s}") }),
+                        IpcCommandOutcome::None,
+                    ),
+                }
+            }
+            Some(other) => (
+                json!({ "status": "error", "message": format!("Invalid grid scope: {other}") }),
+                IpcCommandOutcome::None,
+            ),
+            None => (
+                json!({ "status": "error", "message": "Missing 'scope'" }),
+                IpcCommandOutcome::None,
+            ),
+        },
+        "scroll_grid_to" => {
+            let index = params.get("index").and_then(Value::as_u64).map(|i| i as u32);
+            let y = params.get("y").and_then(Value::as_f64).filter(|v| v.is_finite());
+            if index.is_none() && y.is_none() {
+                (
+                    json!({ "status": "error", "message": "Missing 'index' or 'y'" }),
+                    IpcCommandOutcome::None,
+                )
+            } else {
+                (Value::Null, IpcCommandOutcome::ScrollGridTo { index, y })
+            }
+        }
         _ => (
             json!({ "status": "error", "message": format!("Unknown command or method: {method}") }),
             IpcCommandOutcome::None,

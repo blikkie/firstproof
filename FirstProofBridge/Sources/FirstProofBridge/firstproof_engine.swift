@@ -847,6 +847,63 @@ public func FfiConverterTypeAllCurvesLutRecord_lower(_ value: AllCurvesLutRecord
 }
 
 
+/**
+ * Shared autocomplete candidate with an optional secondary detail badge (e.g., usage count).
+ */
+public struct AutocompleteOption: Equatable, Hashable {
+    public var value: String
+    public var detail: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(value: String, detail: String?) {
+        self.value = value
+        self.detail = detail
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AutocompleteOption: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAutocompleteOption: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AutocompleteOption {
+        return
+            try AutocompleteOption(
+                value: FfiConverterString.read(from: &buf), 
+                detail: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AutocompleteOption, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.value, into: &buf)
+        FfiConverterOptionString.write(value.detail, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAutocompleteOption_lift(_ buf: RustBuffer) throws -> AutocompleteOption {
+    return try FfiConverterTypeAutocompleteOption.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAutocompleteOption_lower(_ value: AutocompleteOption) -> RustBuffer {
+    return FfiConverterTypeAutocompleteOption.lower(value)
+}
+
+
 public struct CameraCountRecord: Equatable, Hashable {
     public var cameraName: String
     public var count: UInt32
@@ -1518,6 +1575,63 @@ public func FfiConverterTypeImageMetadataRecord_lift(_ buf: RustBuffer) throws -
 #endif
 public func FfiConverterTypeImageMetadataRecord_lower(_ value: ImageMetadataRecord) -> RustBuffer {
     return FfiConverterTypeImageMetadataRecord.lower(value)
+}
+
+
+/**
+ * Aggregated keyword frequency entry for Smart Album autocomplete menus.
+ */
+public struct KeywordCount: Equatable, Hashable {
+    public var keyword: String
+    public var count: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(keyword: String, count: UInt32) {
+        self.keyword = keyword
+        self.count = count
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension KeywordCount: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeKeywordCount: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> KeywordCount {
+        return
+            try KeywordCount(
+                keyword: FfiConverterString.read(from: &buf), 
+                count: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: KeywordCount, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.keyword, into: &buf)
+        FfiConverterUInt32.write(value.count, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKeywordCount_lift(_ buf: RustBuffer) throws -> KeywordCount {
+    return try FfiConverterTypeKeywordCount.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKeywordCount_lower(_ value: KeywordCount) -> RustBuffer {
+    return FfiConverterTypeKeywordCount.lower(value)
 }
 
 

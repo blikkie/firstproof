@@ -23,12 +23,13 @@ pub use command::{CommandResponse, DarkroomCommand, EditDelta};
 
 pub use calibration::{CameraCalibration, CameraCalibrationRegistry};
 pub use catalog::{
-    aggregate_camera_counts, evaluate_predicate_rule, evaluate_smart_album_query,
-    format_camera_display_name, is_raw_file_path, normalize_catalog_status, normalize_stem,
-    parse_collections, reorder_sequence_paths, serialize_collections, AlbumRecord,
-    CameraCountRecord, CatalogSortOrder, CollectionMembership, EqualityOp, MatchMode, NumericOp,
-    PredicateRule, SmartAlbumPhotoView, SmartAlbumQuery, SmartAlbumRecord, StringMatchOp,
-    RAW_SENSOR_EXTENSIONS,
+    aggregate_camera_counts, aggregate_keyword_counts, evaluate_predicate_rule,
+    evaluate_smart_album_query, format_camera_display_name, is_raw_file_path,
+    normalize_catalog_status, normalize_stem, parse_collections, rank_autocomplete_options,
+    reorder_sequence_paths, serialize_collections, split_keyword_tokens, AlbumRecord,
+    AutocompleteOption, CameraCountRecord, CatalogSortOrder, CollectionMembership, EqualityOp,
+    KeywordCount, MatchMode, NumericOp, PredicateRule, SmartAlbumPhotoView, SmartAlbumQuery,
+    SmartAlbumRecord, StringMatchOp, RAW_SENSOR_EXTENSIONS,
 };
 pub use lensfun::{
     Camera, DistortionCalib, Lens, LensCorrectionCoefficients, LensfunDatabase, TcaCalib,

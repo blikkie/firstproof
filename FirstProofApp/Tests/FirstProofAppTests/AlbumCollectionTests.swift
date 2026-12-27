@@ -110,7 +110,7 @@ struct AlbumCollectionTests {
             // Clearing album restores previous non-album sort order
             vm.selectAlbum(nil)
             #expect(vm.activeAlbumId == nil)
-            #expect(vm.sortOrder == .dateNewest)
+            #expect(vm.sortOrder == .dateOldest)
         }
     }
 

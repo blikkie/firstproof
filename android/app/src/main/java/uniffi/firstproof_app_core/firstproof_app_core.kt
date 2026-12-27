@@ -32,16 +32,19 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.ConcurrentHashMap
 import uniffi.firstproof_engine.AdjustmentId
 import uniffi.firstproof_engine.CameraCountRecord
+import uniffi.firstproof_engine.CatalogSortOrder
 import uniffi.firstproof_engine.CollectionMembership
 import uniffi.firstproof_engine.EditSettings
 import uniffi.firstproof_engine.FfiConverterTypeAdjustmentId
 import uniffi.firstproof_engine.FfiConverterTypeCameraCountRecord
+import uniffi.firstproof_engine.FfiConverterTypeCatalogSortOrder
 import uniffi.firstproof_engine.FfiConverterTypeCollectionMembership
 import uniffi.firstproof_engine.FfiConverterTypeEditSettings
 import uniffi.firstproof_engine.FfiConverterTypeSmartAlbumQuery
 import uniffi.firstproof_engine.SmartAlbumQuery
 import uniffi.firstproof_engine.RustBuffer as RustBufferAdjustmentId
 import uniffi.firstproof_engine.RustBuffer as RustBufferCameraCountRecord
+import uniffi.firstproof_engine.RustBuffer as RustBufferCatalogSortOrder
 import uniffi.firstproof_engine.RustBuffer as RustBufferCollectionMembership
 import uniffi.firstproof_engine.RustBuffer as RustBufferEditSettings
 import uniffi.firstproof_engine.RustBuffer as RustBufferSmartAlbumQuery
@@ -1914,6 +1917,28 @@ data class WorkspacePreferences (
     var `windowHeight`: kotlin.Int?
     , 
     var `windowMaximized`: kotlin.Boolean
+    , 
+    var `gridTileSize`: kotlin.Double
+    , 
+    var `defaultAutoDistortion`: kotlin.Boolean
+    , 
+    var `defaultAutoTca`: kotlin.Boolean
+    , 
+    var `defaultAutoVignetting`: kotlin.Boolean
+    , 
+    var `defaultLookLutName`: kotlin.String?
+    , 
+    var `defaultLookLutIntensity`: kotlin.Float
+    , 
+    var `defaultProofProfileId`: kotlin.String
+    , 
+    var `defaultProofIntent`: kotlin.String
+    , 
+    var `lastActivePhotoPerScope`: Map<kotlin.String, kotlin.String>
+    , 
+    var `lastScrollAnchorPerScope`: Map<kotlin.String, kotlin.String>
+    , 
+    var `sortOrder`: CatalogSortOrder
     
 ){
     
@@ -1938,6 +1963,17 @@ public object FfiConverterTypeWorkspacePreferences: FfiConverterRustBuffer<Works
             FfiConverterOptionalInt.read(buf),
             FfiConverterOptionalInt.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterMapStringString.read(buf),
+            FfiConverterMapStringString.read(buf),
+            FfiConverterTypeCatalogSortOrder.read(buf),
         )
     }
 
@@ -1949,7 +1985,18 @@ public object FfiConverterTypeWorkspacePreferences: FfiConverterRustBuffer<Works
             FfiConverterBoolean.allocationSize(value.`hideDerivatives`) +
             FfiConverterOptionalInt.allocationSize(value.`windowWidth`) +
             FfiConverterOptionalInt.allocationSize(value.`windowHeight`) +
-            FfiConverterBoolean.allocationSize(value.`windowMaximized`)
+            FfiConverterBoolean.allocationSize(value.`windowMaximized`) +
+            FfiConverterDouble.allocationSize(value.`gridTileSize`) +
+            FfiConverterBoolean.allocationSize(value.`defaultAutoDistortion`) +
+            FfiConverterBoolean.allocationSize(value.`defaultAutoTca`) +
+            FfiConverterBoolean.allocationSize(value.`defaultAutoVignetting`) +
+            FfiConverterOptionalString.allocationSize(value.`defaultLookLutName`) +
+            FfiConverterFloat.allocationSize(value.`defaultLookLutIntensity`) +
+            FfiConverterString.allocationSize(value.`defaultProofProfileId`) +
+            FfiConverterString.allocationSize(value.`defaultProofIntent`) +
+            FfiConverterMapStringString.allocationSize(value.`lastActivePhotoPerScope`) +
+            FfiConverterMapStringString.allocationSize(value.`lastScrollAnchorPerScope`) +
+            FfiConverterTypeCatalogSortOrder.allocationSize(value.`sortOrder`)
     )
 
     override fun write(value: WorkspacePreferences, buf: ByteBuffer) {
@@ -1961,6 +2008,17 @@ public object FfiConverterTypeWorkspacePreferences: FfiConverterRustBuffer<Works
             FfiConverterOptionalInt.write(value.`windowWidth`, buf)
             FfiConverterOptionalInt.write(value.`windowHeight`, buf)
             FfiConverterBoolean.write(value.`windowMaximized`, buf)
+            FfiConverterDouble.write(value.`gridTileSize`, buf)
+            FfiConverterBoolean.write(value.`defaultAutoDistortion`, buf)
+            FfiConverterBoolean.write(value.`defaultAutoTca`, buf)
+            FfiConverterBoolean.write(value.`defaultAutoVignetting`, buf)
+            FfiConverterOptionalString.write(value.`defaultLookLutName`, buf)
+            FfiConverterFloat.write(value.`defaultLookLutIntensity`, buf)
+            FfiConverterString.write(value.`defaultProofProfileId`, buf)
+            FfiConverterString.write(value.`defaultProofIntent`, buf)
+            FfiConverterMapStringString.write(value.`lastActivePhotoPerScope`, buf)
+            FfiConverterMapStringString.write(value.`lastScrollAnchorPerScope`, buf)
+            FfiConverterTypeCatalogSortOrder.write(value.`sortOrder`, buf)
     }
 }
 
@@ -3081,6 +3139,47 @@ public object FfiConverterSequenceTypeAppEffect: FfiConverterRustBuffer<List<App
         }
     }
 }
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.String, kotlin.String>> {
+    override fun read(buf: ByteBuffer): Map<kotlin.String, kotlin.String> {
+        val len = buf.getInt()
+        return buildMap<kotlin.String, kotlin.String>(len) {
+            repeat(len) {
+                val k = FfiConverterString.read(buf)
+                val v = FfiConverterString.read(buf)
+                this[k] = v
+            }
+        }
+    }
+
+    override fun allocationSize(value: Map<kotlin.String, kotlin.String>): ULong {
+        val spaceForMapSize = 4UL
+        val spaceForChildren = value.map { (k, v) ->
+            FfiConverterString.allocationSize(k) +
+            FfiConverterString.allocationSize(v)
+        }.sum()
+        return spaceForMapSize + spaceForChildren
+    }
+
+    override fun write(value: Map<kotlin.String, kotlin.String>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        // The parens on `(k, v)` here ensure we're calling the right method,
+        // which is important for compatibility with older android devices.
+        // Ref https://blog.danlew.net/2017/03/16/kotlin-puzzler-whose-line-is-it-anyways/
+        value.forEach { (k, v) ->
+            FfiConverterString.write(k, buf)
+            FfiConverterString.write(v, buf)
+        }
+    }
+}
+
+
 
 
 

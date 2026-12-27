@@ -12,8 +12,36 @@ use crate::state::{DarkroomAppState, ViewMode};
 use crate::widgets::MetadataEditPayload;
 use crate::workspace::{resolve_main_library_dir, save_workspace_preferences};
 
+/// Fast-path for sidebar clicks on the already-loaded workspace: returns to `AllPhotos`
+/// without wiping thumbnails or re-indexing from disk, preserving per-scope grid scroll memory.
+pub(crate) fn activate_workspace_scope(
+    scope: WorkspaceScope,
+    handles: &Rc<UiHandles>,
+    state: &Rc<RefCell<DarkroomAppState>>,
+) {
+    let already_loaded = {
+        let mut st = state.borrow_mut();
+        if st.workspace_scope == scope && st.folder_root.is_some() {
+            st.library.set_scope(LibraryScope::AllPhotos);
+            let mut filter = st.library.filter().clone();
+            filter.status_filter = None;
+            st.library.set_filter(filter);
+            true
+        } else {
+            false
+        }
+    };
+    if already_loaded {
+        handles.grid.sync_from_library();
+        handles.sidebar.refresh();
+        refresh_chrome(handles, state);
+        return;
+    }
+    select_workspace_scope(scope, handles, state);
+}
+
 /// Switches between the Main (Home) Library and a pinned Project Session folder,
-/// persisting the choice to `$XDG_CONFIG_HOME/firstproof/workspace.json`.
+/// persisting the choice to `$XDG_CONFIG_HOME/firstproof/workspace.json` and reloading from disk.
 pub(crate) fn select_workspace_scope(
     scope: WorkspaceScope,
     handles: &Rc<UiHandles>,
@@ -322,7 +350,17 @@ fn apply_indexed_catalog(
         if (reset_view_and_thumbs || st.library.active_path().is_none())
             && !st.library.is_in_rejects_filter()
         {
-            if let Some(ref p) = first_path {
+            let scope_key = crate::widgets::grid_viewport::grid_scroll_scope_key(
+                st.folder_root.as_deref(),
+                st.library.scope(),
+            );
+            let preferred = st
+                .workspace_prefs
+                .last_active_photo(&scope_key)
+                .filter(|saved| st.library.get_item(saved).is_some())
+                .map(str::to_string)
+                .or_else(|| first_path.clone());
+            if let Some(ref p) = preferred {
                 st.library.select_single(p);
             }
         }

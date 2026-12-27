@@ -9,15 +9,10 @@ use gtk4::glib;
 use gtk4::prelude::*;
 use libadwaita as adw;
 
-use super::actions::{
-    open_photo_async, process_effects, refresh_chrome, report_status, switch_view_mode, UiHandles,
-};
+use super::actions::{refresh_chrome, report_status, UiHandles};
+pub(crate) use super::debug_ipc_pump::start_debug_ipc_pump;
 use super::workspace_actions::{
     prompt_choose_main_library, select_workspace_scope,
-};
-use crate::debug_ipc::handlers::{capture_canvas_from_photo, sample_viewport_from_photo};
-use crate::debug_ipc::{
-    handle_ipc_command, resolve_socket_path, start_server_at, DebugIpcServer, IpcCommandOutcome,
 };
 use crate::devices::DetectedDevice;
 use crate::state::DarkroomAppState;
@@ -26,112 +21,6 @@ use crate::widgets::{
     present_preferences_dialog, PreferencesCallbacks,
 };
 use crate::workspace::save_workspace_preferences;
-
-/// Starts the Unix domain socket Debug IPC server and polls incoming requests on the GTK main loop.
-pub(crate) fn start_debug_ipc_pump(
-    handles_slot: &Rc<RefCell<Option<Rc<UiHandles>>>>,
-    state: &Rc<RefCell<DarkroomAppState>>,
-    server_slot: &Rc<RefCell<Option<DebugIpcServer>>>,
-) {
-    let sock_path = resolve_socket_path();
-    let (server, rx) = match start_server_at(sock_path.clone()) {
-        Ok(pair) => pair,
-        Err(err) => {
-            eprintln!(
-                "firstproof-linux: failed binding Debug IPC socket '{}': {err}",
-                sock_path.display()
-            );
-            return;
-        }
-    };
-    eprintln!(
-        "firstproof-linux: Debug IPC listening on '{}'",
-        server.socket_path().display()
-    );
-    *server_slot.borrow_mut() = Some(server);
-
-    let weak_slot = Rc::downgrade(handles_slot);
-    let st_ipc = Rc::clone(state);
-    let srv_drop = Rc::clone(server_slot);
-    if let Some(h) = handles_slot.borrow().as_ref() {
-        h.window.connect_close_request(move |_| {
-            let _ = srv_drop.borrow_mut().take();
-            glib::Propagation::Proceed
-        });
-    }
-    glib::timeout_add_local(std::time::Duration::from_millis(16), move || {
-        let Some(slot) = weak_slot.upgrade() else {
-            return glib::ControlFlow::Break;
-        };
-        loop {
-            match rx.try_recv() {
-                Ok(req) => {
-                    let (reply, outcome) = match req.payload {
-                        Ok(json) => {
-                            let mut st = st_ipc.borrow_mut();
-                            handle_ipc_command(&mut st, &json)
-                        }
-                        Err(msg) => (
-                            serde_json::json!({ "status": "error", "message": msg }).to_string() + "\n",
-                            IpcCommandOutcome::None,
-                        ),
-                    };
-                    match outcome {
-                        IpcCommandOutcome::CaptureCanvasBg { photo, edits, out_path } => {
-                            let reply_tx = req.reply;
-                            std::thread::spawn(move || {
-                                let json = capture_canvas_from_photo(&photo, &edits, &out_path);
-                                let _ = reply_tx.send(format!("{json}\n"));
-                            });
-                            continue;
-                        }
-                        IpcCommandOutcome::SampleViewportBg { photo, edits, points } => {
-                            let reply_tx = req.reply;
-                            std::thread::spawn(move || {
-                                let json = sample_viewport_from_photo(&photo, &edits, &points);
-                                let _ = reply_tx.send(format!("{json}\n"));
-                            });
-                            continue;
-                        }
-                        IpcCommandOutcome::RefreshDevelop(effects) => {
-                            let thumb_path = if effects.is_empty() {
-                                None
-                            } else {
-                                process_effects(&st_ipc, &effects)
-                            };
-                            if let Some(h) = slot.borrow().as_ref() {
-                                h.inspector.sync_from_current();
-                                h.inspector.refresh_histogram();
-                                if let Some(p) = thumb_path {
-                                    h.grid.refresh_tile_for_path(&p);
-                                }
-                                h.viewport.queue_redraw();
-                                refresh_chrome(h, &st_ipc);
-                            }
-                        }
-                        IpcCommandOutcome::SwitchMode(mode) => {
-                            if let Some(h) = slot.borrow().as_ref() {
-                                switch_view_mode(mode, h, &st_ipc);
-                            }
-                        }
-                        IpcCommandOutcome::OpenPhoto(path) => {
-                            if let Some(h) = slot.borrow().as_ref() {
-                                open_photo_async(path, false, crate::state::ViewMode::Detail, h, &st_ipc);
-                            }
-                        }
-                        IpcCommandOutcome::None => {}
-                    }
-                    let _ = req.reply.send(reply);
-                }
-                Err(std::sync::mpsc::TryRecvError::Empty) => break,
-                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    return glib::ControlFlow::Break;
-                }
-            }
-        }
-        glib::ControlFlow::Continue
-    });
-}
 
 /// Applies persisted window dimensions and maximized state before the window is presented.
 pub(crate) fn restore_window_geometry(
@@ -261,9 +150,10 @@ pub(crate) fn wire_window_lifecycle(
     let hw_close = Rc::downgrade(handles);
     let st_close = Rc::clone(state);
     handles.window.connect_close_request(move |win| {
-        if let Some(h) = hw_close.upgrade() {
+        let anchors = hw_close.upgrade().map(|h| {
             h.metadata_sidebar.flush_pending_save();
-        }
+            h.grid.snapshot_scroll_anchors()
+        });
         if !firstproof_core::persist_queue::flush_persist_queue(std::time::Duration::from_secs(2)) {
             eprintln!("firstproof-linux: background persistence queue did not flush before exit");
         }
@@ -277,6 +167,7 @@ pub(crate) fn wire_window_lifecycle(
         let db = {
             let mut st = st_close.borrow_mut();
             st.workspace_prefs.set_window_geometry(w, h, maximized);
+            if let Some(map) = anchors { st.workspace_prefs.last_scroll_anchor_per_scope = map; }
             if let Err(err) = save_workspace_preferences(&st.host, &st.workspace_prefs) {
                 eprintln!("firstproof-linux: failed to save window geometry: {err}");
             }

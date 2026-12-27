@@ -344,4 +344,41 @@ mod tests {
         });
         assert_eq!(lib.visible_paths(), &["/b.dng"]);
     }
+
+    #[test]
+    fn count_smart_album_matches_ignores_active_display_filters() {
+        use firstproof_engine::catalog::{MatchMode, NumericOp, PredicateRule, SmartAlbumQuery};
+
+        let mut a = LibraryPhotoItem::from_path("/a.dng");
+        a.rating = 5;
+        a.status = "pick".to_string();
+        let mut b = LibraryPhotoItem::from_path("/b.jpg");
+        b.rating = 5;
+        b.has_edits = true;
+        let mut c = LibraryPhotoItem::from_path("/c.dng");
+        c.rating = 2;
+
+        let mut lib = LibrarySession::new();
+        lib.set_photos(vec![a, b, c]);
+        lib.set_filter(LibraryFilter {
+            raw_only: true,
+            status_filter: Some("reject".to_string()),
+            ..LibraryFilter::default()
+        });
+        assert!(lib.visible_paths().is_empty());
+
+        let five_star = SmartAlbumQuery {
+            match_mode: MatchMode::All,
+            rules: vec![PredicateRule::Rating {
+                op: NumericOp::Eq,
+                value: 5,
+            }],
+        };
+        assert_eq!(lib.count_smart_album_matches(&five_star), 2);
+        let edited = SmartAlbumQuery {
+            match_mode: MatchMode::All,
+            rules: vec![PredicateRule::HasEdits { value: true }],
+        };
+        assert_eq!(lib.count_smart_album_matches(&edited), 1);
+    }
 }

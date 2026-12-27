@@ -1,7 +1,33 @@
+use std::collections::HashMap;
+use firstproof_engine::catalog::CatalogSortOrder;
 use serde::{Deserialize, Serialize};
+
+pub const GRID_TILE_SIZE_MIN: f64 = 100.0;
+pub const GRID_TILE_SIZE_MAX: f64 = 320.0;
+pub const GRID_TILE_SIZE_DEFAULT: f64 = 180.0;
 
 fn default_true() -> bool {
     true
+}
+
+fn default_grid_tile_size() -> f64 {
+    GRID_TILE_SIZE_DEFAULT
+}
+
+fn default_unit_intensity() -> f32 {
+    1.0
+}
+
+fn default_proof_profile_id() -> String {
+    "builtin:srgb".to_string()
+}
+
+fn default_proof_intent() -> String {
+    "relative_colorimetric".to_string()
+}
+
+fn default_sort_order() -> CatalogSortOrder {
+    CatalogSortOrder::DateOldest
 }
 
 /// Active top-level workspace source matching macOS `MAIN LIBRARY` vs `PROJECT SESSIONS`.
@@ -15,7 +41,7 @@ pub enum WorkspaceScope {
 /// Persisted workspace preferences stored in `$XDG_CONFIG_HOME/firstproof/workspace.json`
 /// (or platform equivalent). Pure data & transitions without filesystem I/O.
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorkspacePreferences {
     #[serde(default)]
     pub custom_main_library_path: Option<String>,
@@ -33,6 +59,28 @@ pub struct WorkspacePreferences {
     pub window_height: Option<i32>,
     #[serde(default)]
     pub window_maximized: bool,
+    #[serde(default = "default_grid_tile_size")]
+    pub grid_tile_size: f64,
+    #[serde(default)]
+    pub default_auto_distortion: bool,
+    #[serde(default = "default_true")]
+    pub default_auto_tca: bool,
+    #[serde(default)]
+    pub default_auto_vignetting: bool,
+    #[serde(default)]
+    pub default_look_lut_name: Option<String>,
+    #[serde(default = "default_unit_intensity")]
+    pub default_look_lut_intensity: f32,
+    #[serde(default = "default_proof_profile_id")]
+    pub default_proof_profile_id: String,
+    #[serde(default = "default_proof_intent")]
+    pub default_proof_intent: String,
+    #[serde(default)]
+    pub last_active_photo_per_scope: HashMap<String, String>,
+    #[serde(default)]
+    pub last_scroll_anchor_per_scope: HashMap<String, String>,
+    #[serde(default = "default_sort_order")]
+    pub sort_order: CatalogSortOrder,
 }
 
 impl Default for WorkspacePreferences {
@@ -46,11 +94,98 @@ impl Default for WorkspacePreferences {
             window_width: None,
             window_height: None,
             window_maximized: false,
+            grid_tile_size: GRID_TILE_SIZE_DEFAULT,
+            default_auto_distortion: false,
+            default_auto_tca: true,
+            default_auto_vignetting: false,
+            default_look_lut_name: None,
+            default_look_lut_intensity: 1.0,
+            default_proof_profile_id: default_proof_profile_id(),
+            default_proof_intent: default_proof_intent(),
+            last_active_photo_per_scope: HashMap::new(),
+            last_scroll_anchor_per_scope: HashMap::new(),
+            sort_order: default_sort_order(),
         }
     }
 }
 
 impl WorkspacePreferences {
+    /// Persists the preferred non-album sort order; `CustomSequence` is album-local and ignored.
+    pub fn set_sort_order(&mut self, order: CatalogSortOrder) {
+        if order != CatalogSortOrder::CustomSequence {
+            self.sort_order = order;
+        }
+    }
+    /// Returns the grid thumbnail tile width clamped to the canonical `100..=320` range.
+    pub fn clamped_grid_tile_size(&self) -> f64 {
+        if self.grid_tile_size.is_finite() {
+            self.grid_tile_size.clamp(GRID_TILE_SIZE_MIN, GRID_TILE_SIZE_MAX)
+        } else {
+            GRID_TILE_SIZE_DEFAULT
+        }
+    }
+
+    pub fn set_grid_tile_size(&mut self, size: f64) {
+        self.grid_tile_size = if size.is_finite() {
+            size.clamp(GRID_TILE_SIZE_MIN, GRID_TILE_SIZE_MAX)
+        } else {
+            GRID_TILE_SIZE_DEFAULT
+        };
+    }
+
+    pub fn set_default_look_lut(&mut self, name: Option<String>, intensity: f32) {
+        self.default_look_lut_name = name
+            .map(|n| n.trim().to_string())
+            .filter(|n| !n.is_empty());
+        self.default_look_lut_intensity = if intensity.is_finite() {
+            intensity.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+    }
+
+    pub fn set_default_proof(&mut self, profile_id: String, intent: String) {
+        let pid = profile_id.trim();
+        self.default_proof_profile_id = if pid.is_empty() {
+            default_proof_profile_id()
+        } else {
+            pid.to_string()
+        };
+        let norm_intent = intent.trim().to_ascii_lowercase();
+        self.default_proof_intent = match norm_intent.as_str() {
+            "perceptual" => "perceptual".to_string(),
+            "absolute_colorimetric" | "absolutecolorimetric" => "absolute_colorimetric".to_string(),
+            _ => default_proof_intent(),
+        };
+    }
+
+    pub fn set_last_active_photo(&mut self, scope_key: String, path: String) {
+        if !scope_key.is_empty() && !path.is_empty() {
+            self.last_active_photo_per_scope.insert(scope_key, path);
+        }
+    }
+
+    pub fn last_active_photo(&self, scope_key: &str) -> Option<&str> {
+        self.last_active_photo_per_scope.get(scope_key).map(String::as_str)
+    }
+
+    pub fn set_scroll_anchor(&mut self, scope_key: String, anchor_path: Option<String>) {
+        if scope_key.is_empty() {
+            return;
+        }
+        match anchor_path.filter(|p| !p.is_empty()) {
+            Some(path) => {
+                self.last_scroll_anchor_per_scope.insert(scope_key, path);
+            }
+            None => {
+                self.last_scroll_anchor_per_scope.remove(&scope_key);
+            }
+        }
+    }
+
+    pub fn scroll_anchor(&self, scope_key: &str) -> Option<&str> {
+        self.last_scroll_anchor_per_scope.get(scope_key).map(String::as_str)
+    }
     /// Updates persisted window geometry. Maximizing preserves the last non-maximized size.
     pub fn set_window_geometry(&mut self, width: i32, height: i32, maximized: bool) {
         self.window_maximized = maximized;
@@ -228,5 +363,49 @@ mod tests {
         prefs.window_width = Some(200);
         prefs.window_height = Some(9999);
         assert_eq!(prefs.restored_window_size(), Some((640, 4320)));
+    }
+
+    #[test]
+    fn test_extended_workspace_preferences_defaults_clamping_and_pointers() {
+        let legacy = r#"{"raw_only":false,"opened_sessions":[]}"#;
+        let mut prefs = WorkspacePreferences::from_json(legacy).expect("legacy json parses");
+        assert_eq!(prefs.clamped_grid_tile_size(), GRID_TILE_SIZE_DEFAULT);
+        assert!(!prefs.default_auto_distortion);
+        assert!(prefs.default_auto_tca);
+        assert!(!prefs.default_auto_vignetting);
+        assert_eq!(prefs.default_look_lut_name, None);
+        assert_eq!(prefs.default_look_lut_intensity, 1.0);
+        assert_eq!(prefs.default_proof_profile_id, "builtin:srgb");
+        assert_eq!(prefs.default_proof_intent, "relative_colorimetric");
+        assert_eq!(prefs.sort_order, CatalogSortOrder::DateOldest);
+        assert!(prefs.last_active_photo_per_scope.is_empty());
+        assert!(prefs.last_scroll_anchor_per_scope.is_empty());
+
+        prefs.set_sort_order(CatalogSortOrder::CustomSequence);
+        assert_eq!(prefs.sort_order, CatalogSortOrder::DateOldest);
+        prefs.set_sort_order(CatalogSortOrder::DateNewest);
+        assert_eq!(prefs.sort_order, CatalogSortOrder::DateNewest);
+
+        prefs.set_grid_tile_size(999.0);
+        assert_eq!(prefs.clamped_grid_tile_size(), GRID_TILE_SIZE_MAX);
+        prefs.set_grid_tile_size(40.0);
+        assert_eq!(prefs.clamped_grid_tile_size(), GRID_TILE_SIZE_MIN);
+        prefs.set_grid_tile_size(f64::NAN);
+        assert_eq!(prefs.clamped_grid_tile_size(), GRID_TILE_SIZE_DEFAULT);
+
+        prefs.set_default_look_lut(Some(" Portra 400 ".to_string()), 0.75);
+        prefs.set_default_proof("user:paper.icc".to_string(), "perceptual".to_string());
+        prefs.set_last_active_photo("main|all".to_string(), "/lib/a.dng".to_string());
+        assert_eq!(prefs.last_active_photo("main|all"), Some("/lib/a.dng"));
+
+        prefs.set_scroll_anchor("main|all".to_string(), Some("/lib/top.dng".to_string()));
+        assert_eq!(prefs.scroll_anchor("main|all"), Some("/lib/top.dng"));
+        prefs.set_scroll_anchor("main|album:Print".to_string(), Some("/lib/p.dng".to_string()));
+        prefs.set_scroll_anchor("main|album:Print".to_string(), None);
+        assert_eq!(prefs.scroll_anchor("main|album:Print"), None);
+
+        let json = prefs.to_json_pretty().expect("serialize");
+        let rt = WorkspacePreferences::from_json(&json).expect("deserialize");
+        assert_eq!(rt, prefs);
     }
 }

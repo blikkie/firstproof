@@ -1305,6 +1305,47 @@ public object FfiConverterTypeAllCurvesLutRecord: FfiConverterRustBuffer<AllCurv
 
 
 
+/**
+ * Shared autocomplete candidate with an optional secondary detail badge (e.g., usage count).
+ */
+data class AutocompleteOption (
+    var `value`: kotlin.String
+    , 
+    var `detail`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAutocompleteOption: FfiConverterRustBuffer<AutocompleteOption> {
+    override fun read(buf: ByteBuffer): AutocompleteOption {
+        return AutocompleteOption(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AutocompleteOption) = (
+            FfiConverterString.allocationSize(value.`value`) +
+            FfiConverterOptionalString.allocationSize(value.`detail`)
+    )
+
+    override fun write(value: AutocompleteOption, buf: ByteBuffer) {
+            FfiConverterString.write(value.`value`, buf)
+            FfiConverterOptionalString.write(value.`detail`, buf)
+    }
+}
+
+
+
 data class CameraCountRecord (
     var `cameraName`: kotlin.String
     , 
@@ -1936,6 +1977,47 @@ public object FfiConverterTypeImageMetadataRecord: FfiConverterRustBuffer<ImageM
             FfiConverterOptionalUInt.write(value.`rawWidth`, buf)
             FfiConverterOptionalUInt.write(value.`rawHeight`, buf)
             FfiConverterOptionalFloat.write(value.`baselineSharpness`, buf)
+    }
+}
+
+
+
+/**
+ * Aggregated keyword frequency entry for Smart Album autocomplete menus.
+ */
+data class KeywordCount (
+    var `keyword`: kotlin.String
+    , 
+    var `count`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeKeywordCount: FfiConverterRustBuffer<KeywordCount> {
+    override fun read(buf: ByteBuffer): KeywordCount {
+        return KeywordCount(
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: KeywordCount) = (
+            FfiConverterString.allocationSize(value.`keyword`) +
+            FfiConverterUInt.allocationSize(value.`count`)
+    )
+
+    override fun write(value: KeywordCount, buf: ByteBuffer) {
+            FfiConverterString.write(value.`keyword`, buf)
+            FfiConverterUInt.write(value.`count`, buf)
     }
 }
 

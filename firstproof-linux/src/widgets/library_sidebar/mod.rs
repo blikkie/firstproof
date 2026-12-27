@@ -1,5 +1,6 @@
 mod dialogs;
 mod footer;
+mod sections;
 mod smart_album_autocomplete;
 mod smart_album_dialog;
 
@@ -18,10 +19,9 @@ use libadwaita as adw;
 
 use dialogs::{
     append_muted_note, append_section_box, attach_album_drop_target, attach_manual_album_menu,
-    attach_smart_album_menu, clear_box, clear_status_filter, make_sidebar_btn, prompt_new_album,
+    clear_box, clear_status_filter, make_sidebar_btn, prompt_new_album,
 };
 use smart_album_dialog::prompt_smart_album_editor;
-use crate::catalog::builtin_smart_albums;
 use crate::state::DarkroomAppState;
 
 /// Callbacks emitted when library filters, workspace sessions, scopes, albums, or devices change.
@@ -48,6 +48,8 @@ pub struct LibrarySidebarWidget {
     main_library_box: gtk4::Box,
     sessions_box: gtk4::Box,
     library_box: gtk4::Box,
+    ratings_box: gtk4::Box,
+    clear_ratings_btn: gtk4::Button,
     cameras_box: gtk4::Box,
     albums_box: gtk4::Box,
     smart_albums_box: gtk4::Box,
@@ -107,6 +109,10 @@ impl LibrarySidebarWidget {
             append_section_box(container, "PROJECT SESSIONS", Some(&add_session_btn));
 
         let library_box = append_section_box(container, "LIBRARY", None);
+        let clear_ratings_btn = gtk4::Button::with_label("Clear");
+        clear_ratings_btn.add_css_class("flat");
+        clear_ratings_btn.set_visible(false);
+        let ratings_box = append_section_box(container, "RATINGS", Some(&clear_ratings_btn));
         let cameras_box = append_section_box(container, "CAMERAS", None);
 
         let new_album_btn = gtk4::Button::from_icon_name("list-add-symbolic");
@@ -131,6 +137,8 @@ impl LibrarySidebarWidget {
             main_library_box,
             sessions_box,
             library_box,
+            ratings_box,
+            clear_ratings_btn: clear_ratings_btn.clone(),
             cameras_box,
             albums_box,
             smart_albums_box,
@@ -208,6 +216,15 @@ impl LibrarySidebarWidget {
             (w.callbacks.on_library_changed)();
         });
 
+        let w_clr = Rc::downgrade(&widget);
+        clear_ratings_btn.connect_clicked(move |_| {
+            let Some(w) = w_clr.upgrade() else { return };
+            let mut filter = w.state.borrow().library.filter().clone();
+            filter.exact_rating = None;
+            w.state.borrow_mut().library.set_filter(filter);
+            (w.callbacks.on_library_changed)();
+        });
+
         let w_rat = Rc::downgrade(&widget);
         min_rating_dropdown.connect_selected_notify(move |dd| {
             let Some(w) = w_rat.upgrade() else {
@@ -216,8 +233,12 @@ impl LibrarySidebarWidget {
             if w.syncing.get() {
                 return;
             }
+            let min_rating = dd.selected() as i32;
             let mut filter = w.state.borrow().library.filter().clone();
-            filter.min_rating = dd.selected() as i32;
+            filter.min_rating = min_rating;
+            if min_rating > 0 {
+                filter.exact_rating = None;
+            }
             w.state.borrow_mut().library.set_filter(filter);
             (w.callbacks.on_library_changed)();
         });
@@ -237,7 +258,20 @@ impl LibrarySidebarWidget {
                 4 => CatalogSortOrder::CustomSequence,
                 _ => CatalogSortOrder::DateNewest,
             };
-            w.state.borrow_mut().library.set_sort_order(order);
+            {
+                let mut st = w.state.borrow_mut();
+                st.library.set_sort_order(order);
+                if !matches!(st.library.scope(), LibraryScope::ManualAlbum { .. })
+                    && order != CatalogSortOrder::CustomSequence
+                {
+                    st.workspace_prefs.set_sort_order(order);
+                    if let Err(err) =
+                        crate::workspace::save_workspace_preferences(&st.host, &st.workspace_prefs)
+                    {
+                        eprintln!("firstproof-linux: failed to save sort order: {err}");
+                    }
+                }
+            }
             (w.callbacks.on_library_changed)();
         });
 
@@ -475,6 +509,16 @@ impl LibrarySidebarWidget {
             }),
         );
 
+        // 1b. Exact 1..5 star ratings
+        sections::render_exact_ratings_section(
+            &self.ratings_box,
+            &self.clear_ratings_btn,
+            &counts,
+            filter.exact_rating,
+            &self.state,
+            &self.callbacks.on_library_changed,
+        );
+
         // 2. CAMERAS (top 5, expandable to all)
         clear_box(&self.cameras_box);
         if counts.cameras.is_empty() {
@@ -536,7 +580,6 @@ impl LibrarySidebarWidget {
                             st.library.set_scope(LibraryScope::ManualAlbum {
                                 name: name_cl.clone(),
                             });
-                            st.library.set_sort_order(CatalogSortOrder::CustomSequence);
                         }
                         (w.callbacks.on_library_changed)();
                     }
@@ -591,57 +634,15 @@ impl LibrarySidebarWidget {
             }
         }
 
-        // 4. SMART ALBUMS (built-in + custom)
-        clear_box(&self.smart_albums_box);
-        for rec in builtin_smart_albums().into_iter().chain(smart_albums) {
-            let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 2);
-            let active = matches!(&scope, LibraryScope::SmartAlbum { id, .. } if *id == rec.id);
-            let badge = (rec.id > 0).then_some(rec.match_count);
-            let btn = make_sidebar_btn(&rec.name, badge, active);
-            btn.set_hexpand(true);
-            let w_click = Rc::downgrade(self);
-            let rec_cl = rec.clone();
-            btn.connect_clicked(move |_| {
-                if let Some(w) = w_click.upgrade() {
-                    {
-                        let mut st = w.state.borrow_mut();
-                        clear_status_filter(&mut st);
-                        st.library.set_scope(LibraryScope::SmartAlbum {
-                            id: rec_cl.id,
-                            name: rec_cl.name.clone(),
-                            query: rec_cl.query.clone(),
-                        });
-                    }
-                    (w.callbacks.on_library_changed)();
-                }
-            });
-            row.append(&btn);
-
-            if rec.id > 0 {
-                let del_btn = gtk4::Button::from_icon_name("user-trash-symbolic");
-                del_btn.add_css_class("flat");
-                let w_del = Rc::downgrade(self);
-                let sid = rec.id;
-                del_btn.connect_clicked(move |_| {
-                    if let Some(w) = w_del.upgrade() {
-                        dialogs::delete_smart_album_row(
-                            &w.state,
-                            sid,
-                            &w.callbacks.on_library_changed,
-                        );
-                    }
-                });
-                row.append(&del_btn);
-                attach_smart_album_menu(
-                    &row,
-                    &self.parent_window,
-                    &self.state,
-                    &rec,
-                    &self.callbacks.on_library_changed,
-                );
-            }
-            self.smart_albums_box.append(&row);
-        }
+        // 4. SMART ALBUMS (built-in + custom, live match-count badges)
+        sections::render_smart_albums_section(
+            &self.smart_albums_box,
+            &self.parent_window,
+            &scope,
+            smart_albums,
+            &self.state,
+            &self.callbacks.on_library_changed,
+        );
 
         // 5. REMOVABLE DEVICES (udisks2 / GIO VolumeMonitor)
         clear_box(&self.devices_box);

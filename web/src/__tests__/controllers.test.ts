@@ -1268,23 +1268,23 @@ describe('Controller & First-Responder Architecture', () => {
       expect(counts.rejects).toBe(1);
 
       expect(session.visible_paths()).toEqual([
-        '/roll/003.JPG',
-        '/roll/002.RAF',
         '/roll/001.RAF',
+        '/roll/002.RAF',
+        '/roll/003.JPG',
       ]);
 
-      expect(session.select_single('/roll/003.JPG')).toBe(true);
+      expect(session.select_single('/roll/001.RAF')).toBe(true);
       expect(session.move_selection('right', 4, false)).toBe('/roll/002.RAF');
-      expect(session.move_selection('right', 4, true)).toBe('/roll/001.RAF');
+      expect(session.move_selection('right', 4, true)).toBe('/roll/003.JPG');
       expect(session.selected_paths()).toEqual([
         '/roll/002.RAF',
-        '/roll/001.RAF',
+        '/roll/003.JPG',
       ]);
 
       const batchOutcome = session.apply_batch_rating(4);
       expect(batchOutcome.affected_paths).toEqual([
         '/roll/002.RAF',
-        '/roll/001.RAF',
+        '/roll/003.JPG',
       ]);
       expect(batchOutcome.effects.length).toBeGreaterThanOrEqual(3);
 
@@ -1298,8 +1298,8 @@ describe('Controller & First-Responder Architecture', () => {
         hide_derivatives: true,
       });
       expect(session.visible_paths()).toEqual([
-        '/roll/002.RAF',
         '/roll/001.RAF',
+        '/roll/002.RAF',
       ]);
 
       const reordered = session.reorder_manual_album_selection(

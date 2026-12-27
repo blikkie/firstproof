@@ -4,6 +4,7 @@ pub mod culling_inspector;
 pub mod emulsion_panel;
 pub mod grid;
 mod grid_menu;
+pub mod grid_scroll;
 pub mod grid_viewport;
 pub mod histogram;
 pub mod history_panel;

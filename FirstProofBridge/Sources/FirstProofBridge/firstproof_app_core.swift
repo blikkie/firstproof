@@ -1604,10 +1604,21 @@ public struct WorkspacePreferences: Equatable, Hashable {
     public var windowWidth: Int32?
     public var windowHeight: Int32?
     public var windowMaximized: Bool
+    public var gridTileSize: Double
+    public var defaultAutoDistortion: Bool
+    public var defaultAutoTca: Bool
+    public var defaultAutoVignetting: Bool
+    public var defaultLookLutName: String?
+    public var defaultLookLutIntensity: Float
+    public var defaultProofProfileId: String
+    public var defaultProofIntent: String
+    public var lastActivePhotoPerScope: [String: String]
+    public var lastScrollAnchorPerScope: [String: String]
+    public var sortOrder: CatalogSortOrder
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(customMainLibraryPath: String?, openedSessions: [String], lastSelectedScope: String?, rawOnly: Bool, hideDerivatives: Bool, windowWidth: Int32?, windowHeight: Int32?, windowMaximized: Bool) {
+    public init(customMainLibraryPath: String?, openedSessions: [String], lastSelectedScope: String?, rawOnly: Bool, hideDerivatives: Bool, windowWidth: Int32?, windowHeight: Int32?, windowMaximized: Bool, gridTileSize: Double, defaultAutoDistortion: Bool, defaultAutoTca: Bool, defaultAutoVignetting: Bool, defaultLookLutName: String?, defaultLookLutIntensity: Float, defaultProofProfileId: String, defaultProofIntent: String, lastActivePhotoPerScope: [String: String], lastScrollAnchorPerScope: [String: String], sortOrder: CatalogSortOrder) {
         self.customMainLibraryPath = customMainLibraryPath
         self.openedSessions = openedSessions
         self.lastSelectedScope = lastSelectedScope
@@ -1616,6 +1627,17 @@ public struct WorkspacePreferences: Equatable, Hashable {
         self.windowWidth = windowWidth
         self.windowHeight = windowHeight
         self.windowMaximized = windowMaximized
+        self.gridTileSize = gridTileSize
+        self.defaultAutoDistortion = defaultAutoDistortion
+        self.defaultAutoTca = defaultAutoTca
+        self.defaultAutoVignetting = defaultAutoVignetting
+        self.defaultLookLutName = defaultLookLutName
+        self.defaultLookLutIntensity = defaultLookLutIntensity
+        self.defaultProofProfileId = defaultProofProfileId
+        self.defaultProofIntent = defaultProofIntent
+        self.lastActivePhotoPerScope = lastActivePhotoPerScope
+        self.lastScrollAnchorPerScope = lastScrollAnchorPerScope
+        self.sortOrder = sortOrder
     }
 
     
@@ -1641,7 +1663,18 @@ public struct FfiConverterTypeWorkspacePreferences: FfiConverterRustBuffer {
                 hideDerivatives: FfiConverterBool.read(from: &buf), 
                 windowWidth: FfiConverterOptionInt32.read(from: &buf), 
                 windowHeight: FfiConverterOptionInt32.read(from: &buf), 
-                windowMaximized: FfiConverterBool.read(from: &buf)
+                windowMaximized: FfiConverterBool.read(from: &buf), 
+                gridTileSize: FfiConverterDouble.read(from: &buf), 
+                defaultAutoDistortion: FfiConverterBool.read(from: &buf), 
+                defaultAutoTca: FfiConverterBool.read(from: &buf), 
+                defaultAutoVignetting: FfiConverterBool.read(from: &buf), 
+                defaultLookLutName: FfiConverterOptionString.read(from: &buf), 
+                defaultLookLutIntensity: FfiConverterFloat.read(from: &buf), 
+                defaultProofProfileId: FfiConverterString.read(from: &buf), 
+                defaultProofIntent: FfiConverterString.read(from: &buf), 
+                lastActivePhotoPerScope: FfiConverterDictionaryStringString.read(from: &buf), 
+                lastScrollAnchorPerScope: FfiConverterDictionaryStringString.read(from: &buf), 
+                sortOrder: FfiConverterTypeCatalogSortOrder.read(from: &buf)
         )
     }
 
@@ -1654,6 +1687,17 @@ public struct FfiConverterTypeWorkspacePreferences: FfiConverterRustBuffer {
         FfiConverterOptionInt32.write(value.windowWidth, into: &buf)
         FfiConverterOptionInt32.write(value.windowHeight, into: &buf)
         FfiConverterBool.write(value.windowMaximized, into: &buf)
+        FfiConverterDouble.write(value.gridTileSize, into: &buf)
+        FfiConverterBool.write(value.defaultAutoDistortion, into: &buf)
+        FfiConverterBool.write(value.defaultAutoTca, into: &buf)
+        FfiConverterBool.write(value.defaultAutoVignetting, into: &buf)
+        FfiConverterOptionString.write(value.defaultLookLutName, into: &buf)
+        FfiConverterFloat.write(value.defaultLookLutIntensity, into: &buf)
+        FfiConverterString.write(value.defaultProofProfileId, into: &buf)
+        FfiConverterString.write(value.defaultProofIntent, into: &buf)
+        FfiConverterDictionaryStringString.write(value.lastActivePhotoPerScope, into: &buf)
+        FfiConverterDictionaryStringString.write(value.lastScrollAnchorPerScope, into: &buf)
+        FfiConverterTypeCatalogSortOrder.write(value.sortOrder, into: &buf)
     }
 }
 
@@ -2816,6 +2860,32 @@ fileprivate struct FfiConverterSequenceTypeAppEffect: FfiConverterRustBuffer {
             seq.append(try FfiConverterTypeAppEffect.read(from: &buf))
         }
         return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterDictionaryStringString: FfiConverterRustBuffer {
+    public static func write(_ value: [String: String], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for (key, value) in value {
+            FfiConverterString.write(key, into: &buf)
+            FfiConverterString.write(value, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String: String] {
+        let len: Int32 = try readInt(&buf)
+        var dict = [String: String]()
+        dict.reserveCapacity(Int(len))
+        for _ in 0..<len {
+            let key = try FfiConverterString.read(from: &buf)
+            let value = try FfiConverterString.read(from: &buf)
+            dict[key] = value
+        }
+        return dict
     }
 }
 

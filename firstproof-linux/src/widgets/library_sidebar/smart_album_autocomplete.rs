@@ -1,6 +1,9 @@
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
+use firstproof_engine::catalog::{
+    aggregate_keyword_counts, rank_autocomplete_options, AutocompleteOption,
+};
 use gtk4::prelude::*;
 
 use crate::state::DarkroomAppState;
@@ -9,23 +12,23 @@ use crate::state::DarkroomAppState;
 /// the Smart Album editor (Camera, Lens, Keyword).
 #[derive(Clone, Default)]
 pub(super) struct AutocompletePool {
-    cameras: Vec<String>,
-    lenses: Vec<String>,
-    keywords: Vec<String>,
+    cameras: Vec<AutocompleteOption>,
+    lenses: Vec<AutocompleteOption>,
+    keywords: Vec<AutocompleteOption>,
 }
 
 impl AutocompletePool {
     pub(super) fn from_state(state: &DarkroomAppState) -> Self {
         let mut cams = BTreeSet::new();
         let mut lenses = BTreeSet::new();
-        let mut kws = BTreeSet::new();
+        let mut raw_keywords: Vec<&str> = Vec::new();
         for c in &state.library.sidebar_counts().cameras {
             let trimmed = c.camera_name.trim();
             if !trimmed.is_empty() {
                 cams.insert(trimmed.to_string());
             }
         }
-        for it in state.library.visible_items() {
+        for it in state.library.all_items() {
             if let Some(ref l) = it.lens_model {
                 let t = l.trim();
                 if !t.is_empty() {
@@ -33,45 +36,46 @@ impl AutocompletePool {
                 }
             }
             if let Some(ref k) = it.keywords {
-                for part in k.split([',', ';']) {
-                    let t = part.trim();
-                    if !t.is_empty() {
-                        kws.insert(t.to_string());
-                    }
+                if !k.trim().is_empty() {
+                    raw_keywords.push(k.as_str());
                 }
             }
         }
+        let keywords = aggregate_keyword_counts(raw_keywords)
+            .into_iter()
+            .map(|kc| AutocompleteOption {
+                value: kc.keyword,
+                detail: Some(kc.count.to_string()),
+            })
+            .collect();
+        let mut cameras: Vec<AutocompleteOption> = cams
+            .into_iter()
+            .map(|value| AutocompleteOption { value, detail: None })
+            .collect();
+        cameras.sort_by_key(|a| a.value.to_lowercase());
+        let mut lenses: Vec<AutocompleteOption> = lenses
+            .into_iter()
+            .map(|value| AutocompleteOption { value, detail: None })
+            .collect();
+        lenses.sort_by_key(|a| a.value.to_lowercase());
         Self {
-            cameras: cams.into_iter().collect(),
-            lenses: lenses.into_iter().collect(),
-            keywords: kws.into_iter().collect(),
+            cameras,
+            lenses,
+            keywords,
         }
     }
 
-    pub(super) fn suggestions(&self, field_idx: u32, query: &str) -> Vec<String> {
+    pub(super) fn suggestions(&self, field_idx: u32, query: &str) -> Vec<AutocompleteOption> {
         let pool = match field_idx {
             4 => &self.cameras,
             5 => &self.lenses,
             8 => &self.keywords,
             _ => return Vec::new(),
         };
-        let q = query.trim().to_lowercase();
-        if q.is_empty() {
+        if query.trim().is_empty() {
             return Vec::new();
         }
-        let mut matches: Vec<(bool, String)> = pool
-            .iter()
-            .filter_map(|s| {
-                let low = s.to_lowercase();
-                if low.contains(&q) && low != q {
-                    Some((!low.starts_with(&q), s.clone()))
-                } else {
-                    None
-                }
-            })
-            .collect();
-        matches.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase())));
-        matches.into_iter().take(6).map(|(_, s)| s).collect()
+        rank_autocomplete_options(pool, query, 6, true)
     }
 }
 
@@ -120,16 +124,21 @@ pub(super) fn attach_autocomplete_popover(
             return;
         }
         for suggestion in matches {
-            let btn = gtk4::Button::with_label(&suggestion);
+            let label = match suggestion.detail {
+                Some(ref detail) => format!("{} ({detail})", suggestion.value),
+                None => suggestion.value.clone(),
+            };
+            let btn = gtk4::Button::with_label(&label);
             btn.add_css_class("flat");
             if let Some(lbl) = btn.child().and_downcast::<gtk4::Label>() {
                 lbl.set_xalign(0.0);
             }
             let e_w = e.downgrade();
             let p_c = p.downgrade();
+            let insert_val = suggestion.value;
             btn.connect_clicked(move |_| {
                 if let Some(ent) = e_w.upgrade() {
-                    ent.set_text(&suggestion);
+                    ent.set_text(&insert_val);
                     ent.set_position(-1);
                 }
                 if let Some(pp) = p_c.upgrade() {
@@ -157,37 +166,61 @@ pub(super) fn attach_autocomplete_popover(
 mod tests {
     use super::*;
 
+    fn opt(value: &str, detail: Option<&str>) -> AutocompleteOption {
+        AutocompleteOption {
+            value: value.into(),
+            detail: detail.map(str::to_string),
+        }
+    }
+
     #[test]
     fn autocomplete_filters_case_insensitively_excludes_exact_and_caps_at_six() {
         let pool = AutocompletePool {
             cameras: vec![
-                "Canon EOS R5".into(),
-                "Leica Q3".into(),
-                "Leica M11".into(),
-                "Leica SL3".into(),
-                "Leica Q2".into(),
-                "Leica M10".into(),
-                "Leica M6".into(),
-                "Leica CL".into(),
+                opt("Canon EOS R5", None),
+                opt("Leica Q3", None),
+                opt("Leica M11", None),
+                opt("Leica SL3", None),
+                opt("Leica Q2", None),
+                opt("Leica M10", None),
+                opt("Leica M6", None),
+                opt("Leica CL", None),
             ],
-            lenses: vec!["EF 28mm f/2.8 IS USM".into()],
-            keywords: vec!["street".into(), "night-street".into()],
+            lenses: vec![opt("EF 28mm f/2.8 IS USM", None)],
+            keywords: vec![opt("street", Some("5")), opt("night-street", Some("2"))],
         };
 
         let cams = pool.suggestions(4, "leica");
         assert_eq!(cams.len(), 6);
-        assert!(cams.iter().all(|c| c.starts_with("Leica")));
+        assert!(cams.iter().all(|c| c.value.starts_with("Leica")));
 
-        assert_eq!(pool.suggestions(5, "28MM"), vec!["EF 28mm f/2.8 IS USM"]);
-        assert_eq!(pool.suggestions(8, "street"), vec!["night-street"]);
+        assert_eq!(
+            pool.suggestions(5, "28MM")
+                .iter()
+                .map(|o| o.value.as_str())
+                .collect::<Vec<_>>(),
+            vec!["EF 28mm f/2.8 IS USM"]
+        );
+        assert_eq!(
+            pool.suggestions(8, "street"),
+            vec![opt("night-street", Some("2"))]
+        );
         // Prefix matches rank ahead of substring matches.
         let prefix_pool = AutocompletePool {
-            cameras: vec!["Apple Leica".into(), "Leica M11".into(), "Old Leica Q".into()],
+            cameras: vec![
+                opt("Apple Leica", None),
+                opt("Leica M11", None),
+                opt("Old Leica Q", None),
+            ],
             lenses: Vec::new(),
             keywords: Vec::new(),
         };
         assert_eq!(
-            prefix_pool.suggestions(4, "leica"),
+            prefix_pool
+                .suggestions(4, "leica")
+                .iter()
+                .map(|o| o.value.as_str())
+                .collect::<Vec<_>>(),
             vec!["Leica M11", "Apple Leica", "Old Leica Q"]
         );
         assert!(pool.suggestions(4, "   ").is_empty());

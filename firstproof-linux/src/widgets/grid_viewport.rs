@@ -6,6 +6,9 @@ use firstproof_engine::normalize_catalog_status;
 use gtk4::gdk;
 use gtk4::prelude::*;
 
+pub use super::grid_scroll::{
+    grid_scroll_scope_key, resolve_restored_scroll_y, GridScrollMemory,
+};
 use crate::state::DarkroomAppState;
 
 #[derive(Clone, Copy)]
@@ -344,13 +347,19 @@ pub fn measure_grid_columns(coords: &[(f32, f32)]) -> Option<usize> {
         .map(|c| c.clamp(1, 12))
 }
 
-/// Collects allocated widget rectangles for bound tiles matching `match_kind`.
+/// Returns `true` only when a virtualized `GtkGridView`/`GtkListView` tile is actively mapped
+/// and child-visible. Unmapped pooled tiles retain stale allocations from `compute_bounds`.
+pub(super) fn tile_is_mapped(root: &impl IsA<gtk4::Widget>) -> bool {
+    root.is_mapped() && root.parent().is_none_or(|p| p.is_child_visible())
+}
+
+/// Collects allocated widget rectangles for actively mapped bound tiles matching `match_kind`.
 pub(super) fn collect_tile_samples(
     bound_tiles: &RefCell<std::collections::HashMap<String, TileRefs>>,
     match_kind: TileKind,
     scroll: &gtk4::Widget,
 ) -> Vec<TileBoundsSample> {
-    bound_tiles.borrow().values().filter(|t| matches!((t.kind, match_kind), (TileKind::Grid, TileKind::Grid) | (TileKind::Filmstrip, TileKind::Filmstrip)) && !t.path.is_empty()).filter_map(|t| {
+    bound_tiles.borrow().values().filter(|t| matches!((t.kind, match_kind), (TileKind::Grid, TileKind::Grid) | (TileKind::Filmstrip, TileKind::Filmstrip)) && !t.path.is_empty() && tile_is_mapped(&t.root)).filter_map(|t| {
         t.root.compute_bounds(scroll).map(|r| TileBoundsSample {
             path: t.path.clone(), x: r.x(), y: r.y(), w: r.width(), h: r.height(),
         })
@@ -358,12 +367,21 @@ pub(super) fn collect_tile_samples(
 }
 
 /// Returns the top-left visible tile path for scroll anchoring, or `None` when near the top.
+/// Prefers tiles with at least half their height below the top edge so mostly-clipped rows
+/// don't shift the anchor upward on repeated scope switches.
 pub fn find_top_visible_path(samples: &[TileBoundsSample], vp_w: f32, vp_h: f32, scroll_y: f64) -> Option<String> {
     if scroll_y <= 24.0 || vp_w <= 1.0 || vp_h <= 1.0 { return None; }
+    let on_screen = |s: &&TileBoundsSample| {
+        !s.path.is_empty() && s.w > 0.0 && s.h > 0.0 && s.x + s.w > 0.0 && s.x < vp_w && s.y + s.h > 0.0 && s.y < vp_h
+    };
+    let cmp_top_left = |a: &&TileBoundsSample, b: &&TileBoundsSample| {
+        a.y.total_cmp(&b.y).then_with(|| a.x.total_cmp(&b.x))
+    };
     samples
         .iter()
-        .filter(|s| !s.path.is_empty() && s.w > 0.0 && s.h > 0.0 && s.x + s.w > 0.0 && s.x < vp_w && s.y + s.h > 0.0 && s.y < vp_h)
-        .min_by(|a, b| a.y.max(0.0).total_cmp(&b.y.max(0.0)).then_with(|| a.x.max(0.0).total_cmp(&b.x.max(0.0))))
+        .filter(|s| on_screen(s) && s.y + s.h * 0.5 >= 0.0)
+        .min_by(cmp_top_left)
+        .or_else(|| samples.iter().filter(on_screen).min_by(cmp_top_left))
         .map(|s| s.path.clone())
 }
 
@@ -566,9 +584,13 @@ mod tests {
     #[test]
     fn find_top_visible_path_returns_top_left_tile_and_skips_near_top() {
         let tile = |path: &str, x: f32, y: f32| TileBoundsSample { path: path.into(), x, y, w: 120.0, h: 100.0 };
-        let samples = vec![tile("off.dng", 0.0, -140.0), tile("top_right.dng", 200.0, 12.0), tile("top_left.dng", 20.0, 12.0), tile("row2.dng", 20.0, 140.0)];
+        let samples = vec![tile("off.dng", 0.0, -140.0), tile("clipped.dng", 20.0, -80.0), tile("top_right.dng", 200.0, 24.0), tile("top_left.dng", 20.0, 24.0), tile("row2.dng", 20.0, 140.0)];
         assert_eq!(find_top_visible_path(&samples, 600.0, 400.0, 10.0), None);
         assert_eq!(find_top_visible_path(&samples, 600.0, 400.0, 180.0), Some("top_left.dng".into()));
+
+        // Mostly-visible row slightly above top edge beats tiles at y=0 without column scrambling.
+        let half_vis = vec![tile("row_above_r.dng", 200.0, -10.0), tile("row_above_l.dng", 20.0, -10.0), tile("zero_col.dng", 0.0, 0.0)];
+        assert_eq!(find_top_visible_path(&half_vis, 600.0, 400.0, 180.0), Some("row_above_l.dng".into()));
     }
 
     #[test]

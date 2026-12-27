@@ -356,6 +356,18 @@ fn test_library_session_grid_selection_culling_prefetch_and_sequencing() {
     assert_eq!(lib.sidebar_counts().rating_1_to_5[4], 1);
     assert_eq!(lib.sidebar_counts().cameras.len(), 2);
 
+    // Default sort order is DateOldest (chronological left-to-right).
+    assert_eq!(lib.sort_order(), CatalogSortOrder::DateOldest);
+    assert_eq!(
+        lib.visible_paths(),
+        &[
+            "/photos/IMG_0001.RAF",
+            "/photos/IMG_0002.RAF",
+            "/photos/IMG_0003.ARW"
+        ]
+    );
+
+    lib.set_sort_order(CatalogSortOrder::DateNewest);
     // DateNewest order: 0003, 0002, 0001
     assert_eq!(
         lib.visible_paths(),
@@ -403,11 +415,11 @@ fn test_library_session_grid_selection_culling_prefetch_and_sequencing() {
     });
     assert_eq!(d_smart.visible_count, 3);
 
-    // Manual Album 1000-step custom drag-reorder
+    // Manual Album switches automatically to CustomSequence and restores DateNewest on exit.
     lib.set_scope(LibraryScope::ManualAlbum {
         name: "Kyoto".into(),
     });
-    lib.set_sort_order(CatalogSortOrder::CustomSequence);
+    assert_eq!(lib.sort_order(), CatalogSortOrder::CustomSequence);
     assert_eq!(
         lib.visible_paths(),
         &["/photos/IMG_0001.RAF", "/photos/IMG_0002.RAF"]
@@ -422,6 +434,8 @@ fn test_library_session_grid_selection_culling_prefetch_and_sequencing() {
         lib.visible_paths(),
         &["/photos/IMG_0002.RAF", "/photos/IMG_0001.RAF"]
     );
+    lib.set_scope(LibraryScope::AllPhotos);
+    assert_eq!(lib.sort_order(), CatalogSortOrder::DateNewest);
 
     // Story 5.8 interleaved essay blocks
     let blocks = vec![

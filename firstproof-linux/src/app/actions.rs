@@ -78,9 +78,8 @@ pub(crate) fn switch_view_mode(
     handles: &Rc<UiHandles>,
     state: &Rc<RefCell<DarkroomAppState>>,
 ) {
-    if target != ViewMode::Detail {
-        handles.metadata_sidebar.flush_pending_save();
-    }
+    if target != ViewMode::Detail { handles.metadata_sidebar.flush_pending_save(); }
+    if target != ViewMode::Grid { handles.grid.capture_current_grid_scroll(); }
     let (load_path, subtitle_update): (Option<PathBuf>, Option<String>) = {
         let mut st = state.borrow_mut();
         if st.library.visible_paths().is_empty() && st.active_photo.is_none() {
@@ -139,7 +138,7 @@ pub(crate) fn switch_view_mode(
         refresh_chrome(handles, state);
         match target {
             ViewMode::Grid => {
-                handles.grid.scroll_grid_to_active_deferred();
+                handles.grid.sync_or_scroll_to_active();
                 if !crate::shortcuts::is_text_input_focused(&handles.window) {
                     handles.grid.focus_grid();
                 }
@@ -518,20 +517,19 @@ fn apply_loaded_photo(
         let _ = st.viewport.commit_crop_mode();
         st.viewport.zoom_to_fit();
         st.library.select_single(&path_str);
+        let sk = crate::widgets::grid_viewport::grid_scroll_scope_key(st.folder_root.as_deref(), st.library.scope());
+        st.workspace_prefs.set_last_active_photo(sk, path_str.clone());
         st.view_mode = target_view;
         st.photo_cache.put(photo.clone());
         st.active_photo = Some(photo);
         st.stage2b_request_id = st.stage2b_request_id.wrapping_add(1);
         st.stage2b_active_key = already_stage2b.then(|| path_str.clone());
-
         let mut neighbors = Vec::new();
         if let Some(idx) = st.library.active_visible_index() {
             let vis = st.library.visible_paths();
             for offset in [1isize, -1, 2, -2] {
                 let target = idx as isize + offset;
-                if target >= 0 && (target as usize) < vis.len() {
-                    neighbors.push(vis[target as usize].clone());
-                }
+                if target >= 0 && (target as usize) < vis.len() { neighbors.push(vis[target as usize].clone()); }
             }
         }
         st.photo_cache.prefetch_paths(&neighbors);

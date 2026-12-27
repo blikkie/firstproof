@@ -81,12 +81,23 @@ impl DarkroomAppState {
         let main_library_path = resolve_main_library_dir(&workspace_prefs);
         let workspace_scope = workspace_prefs.startup_scope();
         let mut library = LibrarySession::new();
+        library.set_sort_order(workspace_prefs.sort_order);
         library.set_filter(LibraryFilter {
             raw_only: workspace_prefs.raw_only,
             hide_derivatives: workspace_prefs.hide_derivatives,
             ..LibraryFilter::default()
         });
         let thumb_cache_dir = PathBuf::from(&host.storage_paths().cache_dir).join("thumbnails");
+        let default_proof_profile_id = if workspace_prefs.default_proof_profile_id.trim().is_empty() {
+            "builtin:srgb".to_string()
+        } else {
+            workspace_prefs.default_proof_profile_id.clone()
+        };
+        let default_proof_intent = match workspace_prefs.default_proof_intent.as_str() {
+            "perceptual" => ProofIntent::Perceptual,
+            "absolute_colorimetric" => ProofIntent::AbsoluteColorimetric,
+            _ => ProofIntent::RelativeColorimetric,
+        };
         Self {
             session: DarkroomSession::new(),
             viewport: ViewportController::new(),
@@ -108,8 +119,8 @@ impl DarkroomAppState {
             last_uploaded_proof_key: None,
             soft_proof_enabled: false,
             gamut_warning_enabled: false,
-            soft_proof_profile_id: "builtin:srgb".to_string(),
-            soft_proof_intent: ProofIntent::RelativeColorimetric,
+            soft_proof_profile_id: default_proof_profile_id,
+            soft_proof_intent: default_proof_intent,
             soft_proof_lut: None,
             soft_proof_request_id: 0,
             stage2b_request_id: 0,

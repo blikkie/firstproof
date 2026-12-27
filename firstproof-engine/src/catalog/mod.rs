@@ -41,9 +41,11 @@ pub enum CatalogSortOrder {
 }
 
 
+pub mod autocomplete;
 pub mod smart_albums;
 pub mod stem;
 
+pub use autocomplete::*;
 pub use smart_albums::*;
 pub use stem::*;
 

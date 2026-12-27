@@ -119,6 +119,8 @@ The subagent must verify cross-platform completeness:
 
 **Rule**: If a feature is implemented on one platform but left as a stub or hardcoded constant in another without documented justification, the review **FAILS**.
 
+**Thin-Shell Centralization Check**: Flag any newly added OS-agnostic state machine, sort/filter transition, scroll-memory policy, or pure calculation placed inside `firstproof-linux/` or `FirstProofApp/` that belongs in `firstproof-app-core` or `firstproof-engine`.
+
 **The Harness Extension Invariant**: Whenever a new platform, subsystem, sensor, or architectural boundary is added to the repository, the engineer or agent **MUST update `scripts/check.sh` and `scripts/anti_slop_sensor.py` in the same change**. Leaving new platforms out of the verification harness is strictly prohibited.
 
 ---

@@ -75,6 +75,7 @@
   2. *Zero blocking I/O or RAW decode on the GTK main thread*: disk cache I/O, SQLite queries, EXIF reads, and RAW/JPEG decodes run on background worker threads and deliver results back to the main context.
   3. *Generation/epoch stamping on async loads*: thumbnail, filmstrip, and photo pre-cache responses carry a folder/selection generation ID so stale results from rapid scrolling or switching are discarded silently.
   4. *GL teardown & `Editable` focus shielding*: release all `GtkGLArea` GL resources in `unrealize` after `area.make_current()`, and shield single-key shortcuts whenever focus is inside a `gtk4::Editable` / `TextView`.
+  5. *Stale `GtkGridView` `vadjustment().upper()` after `splice` & unmapped pool allocations*: on the first idle tick after `ListStore::splice`, `vadjustment().upper()` still reflects the outgoing scope; scroll restoration must anchor via `scroll_to(idx)` immediately and refine pixel offsets only after the frame-clock layout pass settles. Furthermore, `GtkGridView`/`GtkListView` keeps hundreds of off-screen recycled tiles bound whose `compute_bounds()` retains stale screen coordinates; always gate `compute_bounds()` with `is_mapped() && parent.is_child_visible()`.
 
 ---
 

@@ -273,3 +273,79 @@ fn state_snapshot_reports_album_filters_and_reorder_blockers() {
     assert!(reasons.contains(&"status_filter_active:Pick"));
     assert!(reasons.contains(&"raw_only_filter_active"));
 }
+
+#[test]
+fn grid_scroll_ipc_commands_validate_params_and_return_expected_outcomes() {
+    use firstproof_engine::catalog::{MatchMode, SmartAlbumQuery, SmartAlbumRecord};
+
+    let mut st = DarkroomAppState::new();
+    st.smart_albums = vec![SmartAlbumRecord {
+        id: 3,
+        name: "Picks".into(),
+        query: SmartAlbumQuery {
+            match_mode: MatchMode::All,
+            rules: Vec::new(),
+        },
+        match_count: 2,
+        created_at: 0,
+        updated_at: 0,
+    }];
+
+    let (_, o_get) = handle_ipc_command(&mut st, &json!({ "command": "get_grid_scroll" }));
+    assert!(matches!(o_get, IpcCommandOutcome::InspectGridScroll));
+
+    let (r_all, o_all) =
+        handle_ipc_command(&mut st, &json!({ "command": "set_grid_scope", "scope": "all" }));
+    assert_eq!(serde_json::from_str::<Value>(&r_all).unwrap()["status"], "ok");
+    assert!(matches!(o_all, IpcCommandOutcome::SetGridScope(LibraryScope::AllPhotos)));
+
+    let (r_alb, o_alb) = handle_ipc_command(
+        &mut st,
+        &json!({ "command": "set_grid_scope", "scope": "album:Banana" }),
+    );
+    assert_eq!(serde_json::from_str::<Value>(&r_alb).unwrap()["status"], "ok");
+    assert!(matches!(
+        o_alb,
+        IpcCommandOutcome::SetGridScope(LibraryScope::ManualAlbum { name }) if name == "Banana"
+    ));
+
+    let (r_sm, o_sm) =
+        handle_ipc_command(&mut st, &json!({ "command": "set_grid_scope", "scope": "smart:3" }));
+    assert_eq!(serde_json::from_str::<Value>(&r_sm).unwrap()["status"], "ok");
+    assert!(matches!(
+        o_sm,
+        IpcCommandOutcome::SetGridScope(LibraryScope::SmartAlbum { id: 3, .. })
+    ));
+
+    let (r_builtin_sm, o_builtin_sm) =
+        handle_ipc_command(&mut st, &json!({ "command": "set_grid_scope", "scope": "smart:-1" }));
+    assert_eq!(serde_json::from_str::<Value>(&r_builtin_sm).unwrap()["status"], "ok");
+    assert!(matches!(
+        o_builtin_sm,
+        IpcCommandOutcome::SetGridScope(LibraryScope::SmartAlbum { id: -1, .. })
+    ));
+
+    let (r_bad_sm, o_bad_sm) =
+        handle_ipc_command(&mut st, &json!({ "command": "set_grid_scope", "scope": "smart:99" }));
+    assert_eq!(serde_json::from_str::<Value>(&r_bad_sm).unwrap()["status"], "error");
+    assert!(matches!(o_bad_sm, IpcCommandOutcome::None));
+
+    let (r_bad_sc, _) =
+        handle_ipc_command(&mut st, &json!({ "command": "set_grid_scope", "scope": "bogus" }));
+    assert_eq!(serde_json::from_str::<Value>(&r_bad_sc).unwrap()["status"], "error");
+
+    let (_, o_idx) =
+        handle_ipc_command(&mut st, &json!({ "command": "scroll_grid_to", "index": 42 }));
+    assert!(matches!(o_idx, IpcCommandOutcome::ScrollGridTo { index: Some(42), y: None }));
+
+    let (_, o_y) =
+        handle_ipc_command(&mut st, &json!({ "command": "scroll_grid_to", "y": 1200.5 }));
+    assert!(matches!(
+        o_y,
+        IpcCommandOutcome::ScrollGridTo { index: None, y: Some(v) } if (v - 1200.5).abs() < 1e-6
+    ));
+
+    let (r_miss, o_miss) = handle_ipc_command(&mut st, &json!({ "command": "scroll_grid_to" }));
+    assert_eq!(serde_json::from_str::<Value>(&r_miss).unwrap()["status"], "error");
+    assert!(matches!(o_miss, IpcCommandOutcome::None));
+}

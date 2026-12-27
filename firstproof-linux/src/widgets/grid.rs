@@ -5,19 +5,23 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
-use firstproof_app_core::{AlbumPositionEntry, LibraryScope};
+use firstproof_app_core::{AlbumPositionEntry, LibraryScope, GRID_TILE_SIZE_MIN};
 use gtk4::gdk;
 use gtk4::gio;
 use gtk4::glib;
 use gtk4::prelude::*;
 
 use super::grid_menu::attach_tile_context_menu;
+use super::grid_scroll::{
+    capture_active_grid_scroll, current_top_visible_anchor, grid_scroll_scope_key,
+    inspect_grid_scroll_json, schedule_grid_scroll_restore, snapshot_grid_scroll_anchors,
+    wire_tile_size_scale, GridScrollMemory, SavedGridScroll,
+};
 use super::grid_viewport::{
-    apply_tile_state, attach_external_file_drop,
-    center_horizontal_list_on_index, collect_tile_samples, find_top_visible_path,
-    measure_grid_columns, radiating_paths_around_active, rank_viewport_tiles,
-    resolve_anchor_index, wire_filmstrip_scroll_throttle, wire_scroll_dirty, ScrollPauseThrottle,
-    TileKind, TileRefs,
+    apply_tile_state, attach_external_file_drop, center_horizontal_list_on_index,
+    collect_tile_samples, measure_grid_columns, radiating_paths_around_active, rank_viewport_tiles,
+    resolve_anchor_index, tile_is_mapped, wire_filmstrip_scroll_throttle, wire_scroll_dirty,
+    ScrollPauseThrottle, TileKind, TileRefs,
 };
 use crate::state::{DarkroomAppState, ViewMode};
 
@@ -45,6 +49,7 @@ pub struct GridAndFilmstripWidget {
     scroll_epoch: Instant,
     filmstrip_throttle: Rc<RefCell<ScrollPauseThrottle>>,
     bound_tiles: Rc<RefCell<HashMap<String, TileRefs>>>,
+    scroll_memory: RefCell<GridScrollMemory>,
     last_synced_paths: RefCell<Vec<String>>,
     state: Rc<RefCell<DarkroomAppState>>,
 }
@@ -57,8 +62,9 @@ impl GridAndFilmstripWidget {
         state: Rc<RefCell<DarkroomAppState>>,
         callbacks: GridCallbacks,
     ) -> Rc<Self> {
+        let initial_tile = state.borrow().workspace_prefs.clamped_grid_tile_size().round() as i32;
         let model = gio::ListStore::new::<gtk4::StringObject>();
-        let tile_size = Rc::new(Cell::new(176));
+        let tile_size = Rc::new(Cell::new(initial_tile));
         let viewport_dirty = Rc::new(Cell::new(true));
         let bound_tiles: Rc<RefCell<HashMap<String, TileRefs>>> =
             Rc::new(RefCell::new(HashMap::new()));
@@ -93,64 +99,46 @@ impl GridAndFilmstripWidget {
         wire_filmstrip_scroll_throttle(&filmstrip_list_view, &viewport_dirty, &filmstrip_throttle, scroll_epoch);
         attach_external_file_drop(&contact_grid_view, Rc::clone(&callbacks.on_drop_external));
 
-        let adj = gtk4::Adjustment::new(176.0, 120.0, 260.0, 8.0, 24.0, 0.0);
-        tile_size_scale.set_adjustment(&adj);
-        let ts_cell = Rc::clone(&tile_size);
-        let bt_resize = Rc::clone(&bound_tiles);
-        let vd_resize = Rc::clone(&viewport_dirty);
-        let gv_resize = contact_grid_view.downgrade();
-        let model_resize = model.clone();
-        let resize_anchor: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
-        let resize_gen = Rc::new(Cell::new(0u64));
-        let resize_timer: Rc<RefCell<Option<glib::SourceId>>> = Rc::new(RefCell::new(None));
-        tile_size_scale.connect_value_changed(move |sc| {
-            let w = sc.value().round() as i32;
-            ts_cell.set(w);
-            if resize_anchor.borrow().is_none() {
-                if let Some(gv) = gv_resize.upgrade() {
-                    if let (Some(scroll), Some(vadj)) = (gv.parent(), gv.vadjustment()) {
-                        let samples = collect_tile_samples(&bt_resize, TileKind::Grid, &scroll);
-                        *resize_anchor.borrow_mut() = find_top_visible_path(&samples, scroll.width() as f32, scroll.height() as f32, vadj.value());
-                    }
-                }
-            }
-            let h = (w * 3) / 4;
-            let targets: Vec<(gtk4::Box, gtk4::Picture)> = bt_resize.borrow().values().filter(|t| matches!(t.kind, TileKind::Grid)).map(|t| (t.root.clone(), t.picture.clone())).collect();
-            for (root, pic) in targets {
-                root.set_width_request(w);
-                pic.set_size_request(w - 12, h);
-            }
-            vd_resize.set(true);
-            let gen = resize_gen.get().wrapping_add(1);
-            resize_gen.set(gen);
-            if let Some(anchor) = resize_anchor.borrow().clone() {
-                let (gv_w, m_r, g_r, g_c) = (gv_resize.clone(), model_resize.clone(), Rc::clone(&resize_gen), Rc::clone(&vd_resize));
-                glib::idle_add_local_once(move || {
-                    if g_r.get() != gen { return; }
-                    let Some(gv) = gv_w.upgrade() else { return; };
-                    if let Some(idx) = (0..m_r.n_items()).find(|&i| m_r.item(i).and_downcast::<gtk4::StringObject>().is_some_and(|s| s.string() == anchor)) {
-                        gv.scroll_to(idx, gtk4::ListScrollFlags::NONE, None);
-                        g_c.set(true);
-                    }
-                });
-                if let Some(old) = resize_timer.borrow_mut().take() { old.remove(); }
-                let (ra_c, rg_c, rt_c) = (Rc::clone(&resize_anchor), Rc::clone(&resize_gen), Rc::clone(&resize_timer));
-                *resize_timer.borrow_mut() = Some(glib::timeout_add_local_once(std::time::Duration::from_millis(200), move || {
-                    rt_c.borrow_mut().take();
-                    if rg_c.get() == gen { *ra_c.borrow_mut() = None; }
-                }));
-            }
-        });
+        wire_tile_size_scale(
+            &tile_size_scale,
+            initial_tile,
+            &tile_size,
+            &bound_tiles,
+            &viewport_dirty,
+            &contact_grid_view,
+            &model,
+            &state,
+        );
 
+        let initial_scroll_memory = GridScrollMemory::from_saved_anchors(
+            &state.borrow().workspace_prefs.last_scroll_anchor_per_scope,
+        );
         Rc::new(Self {
             model, contact_grid_view, filmstrip_list_view, tile_size, viewport_dirty,
             filter_scroll_gen: Rc::new(Cell::new(0)), scroll_epoch, filmstrip_throttle,
-            bound_tiles, last_synced_paths: RefCell::new(Vec::new()), state,
+            bound_tiles, scroll_memory: RefCell::new(initial_scroll_memory),
+            last_synced_paths: RefCell::new(Vec::new()), state,
         })
     }
 
+    pub fn capture_current_grid_scroll(&self) {
+        capture_active_grid_scroll(&self.contact_grid_view, &self.bound_tiles, &self.scroll_memory, &self.state);
+    }
+    pub fn snapshot_scroll_anchors(&self) -> HashMap<String, String> {
+        snapshot_grid_scroll_anchors(&self.contact_grid_view, &self.bound_tiles, &self.scroll_memory, &self.state)
+    }
+    pub fn inspect_grid_scroll_json(&self) -> serde_json::Value {
+        inspect_grid_scroll_json(&self.contact_grid_view, &self.bound_tiles, &self.scroll_memory, &self.state)
+    }
+    pub fn scroll_grid_to_y(&self, y: f64) {
+        if let Some(vadj) = self.contact_grid_view.vadjustment() {
+            vadj.set_value(y.clamp(0.0, (vadj.upper() - vadj.page_size()).max(0.0)));
+            self.viewport_dirty.set(true);
+        }
+    }
+
     pub fn grid_tile_width(&self) -> i32 {
-        self.tile_size.get().max(120)
+        self.tile_size.get().max(GRID_TILE_SIZE_MIN as i32)
     }
 
     pub fn focus_grid(&self) {
@@ -160,46 +148,51 @@ impl GridAndFilmstripWidget {
 
     /// Measures actual rendered column count in `contact_grid_view` for exact `Up`/`Down` navigation.
     pub fn estimated_columns(&self) -> usize {
-        let coords: Vec<(f32, f32)> = self.bound_tiles.borrow().values().filter(|t| matches!(t.kind, TileKind::Grid) && !t.path.is_empty()).filter_map(|t| t.root.compute_bounds(&self.contact_grid_view).filter(|r| r.width() > 10.0 && r.height() > 10.0).map(|r| (r.x(), r.y()))).collect();
+        let coords: Vec<(f32, f32)> = self.bound_tiles.borrow().values().filter(|t| matches!(t.kind, TileKind::Grid) && !t.path.is_empty() && tile_is_mapped(&t.root)).filter_map(|t| t.root.compute_bounds(&self.contact_grid_view).filter(|r| r.width() > 10.0 && r.height() > 10.0).map(|r| (r.x(), r.y()))).collect();
         if let Some(cols) = measure_grid_columns(&coords) { return cols; }
         let width = self.contact_grid_view.width().max(1);
-        (width / (self.tile_size.get() + 18).max(120)).clamp(1, 12) as usize
+        (width / (self.tile_size.get() + 18).max(GRID_TILE_SIZE_MIN as i32)).clamp(1, 12) as usize
     }
 
     /// Rebuilds the virtualized `gio::ListStore` from `LibrarySession::visible_paths()`
     /// when the path list changed and marks the viewport dirty for visible-first thumbnail ranking.
     pub fn sync_from_library(&self) {
-        let (visible, mode) = {
+        let (visible, mode, scope_key) = {
             let st = self.state.borrow();
-            (st.library.visible_paths().to_vec(), st.view_mode)
+            let sk = grid_scroll_scope_key(st.folder_root.as_deref(), st.library.scope());
+            (st.library.visible_paths().to_vec(), st.view_mode, sk)
         };
-
+        let in_grid = mode == ViewMode::Grid;
+        let current_top_anchor = in_grid.then(|| current_top_visible_anchor(&self.contact_grid_view, &self.bound_tiles)).flatten();
+        let outgoing_scroll = in_grid.then(|| self.contact_grid_view.vadjustment().map(|a| SavedGridScroll { y: a.value(), anchor_path: current_top_anchor.clone() })).flatten();
+        let (scope_changed, saved_scroll) = self.scroll_memory.borrow_mut().switch_scope(scope_key, outgoing_scroll, in_grid);
+        if scope_changed && in_grid {
+            let map = self.scroll_memory.borrow().saved_anchors_map();
+            self.state.borrow_mut().workspace_prefs.last_scroll_anchor_per_scope = map;
+        }
         let (needs_splice, old_paths) = {
             let mut last = self.last_synced_paths.borrow_mut();
             if *last == visible { (false, Vec::new()) } else { (true, std::mem::replace(&mut *last, visible.clone())) }
         };
-        let filter_anchor = (needs_splice && mode == ViewMode::Grid).then(|| {
-            let scroll = self.contact_grid_view.parent()?;
-            let vadj = self.contact_grid_view.vadjustment()?;
-            let samples = collect_tile_samples(&self.bound_tiles, TileKind::Grid, &scroll);
-            find_top_visible_path(&samples, scroll.width() as f32, scroll.height() as f32, vadj.value())
-        }).flatten();
+        let filter_anchor = (!scope_changed && needs_splice && in_grid).then_some(current_top_anchor).flatten();
         if needs_splice {
             let objs: Vec<glib::Object> = visible.iter().map(|p| gtk4::StringObject::new(p).upcast::<glib::Object>()).collect();
             self.model.splice(0, self.model.n_items(), &objs);
         }
         self.refresh_all_bound();
         self.viewport_dirty.set(true);
-        let fgen = self.filter_scroll_gen.get().wrapping_add(1);
-        self.filter_scroll_gen.set(fgen);
-        if let Some(target_idx) = filter_anchor.as_deref().and_then(|a| resolve_anchor_index(a, &old_paths, &visible)) {
+        if scope_changed && in_grid {
+            let fgen = self.filter_scroll_gen.get().wrapping_add(1);
+            self.filter_scroll_gen.set(fgen);
+            let anchor_idx = saved_scroll.as_ref().and_then(|s| s.anchor_path.as_deref()).and_then(|p| visible.iter().position(|v| v == p)).map(|i| i as u32);
+            schedule_grid_scroll_restore(&self.contact_grid_view, &self.bound_tiles, &self.viewport_dirty, &self.filter_scroll_gen, fgen, saved_scroll, anchor_idx);
+        } else if let Some(target_idx) = filter_anchor.as_deref().and_then(|a| resolve_anchor_index(a, &old_paths, &visible)) {
+            let fgen = self.filter_scroll_gen.get().wrapping_add(1);
+            self.filter_scroll_gen.set(fgen);
             let (gv_w, vd_w, m_w, fg_w) = (self.contact_grid_view.downgrade(), Rc::clone(&self.viewport_dirty), self.model.clone(), Rc::clone(&self.filter_scroll_gen));
             glib::idle_add_local_once(move || {
                 if fg_w.get() != fgen || target_idx >= m_w.n_items() as usize { return; }
-                if let Some(gv) = gv_w.upgrade() {
-                    gv.scroll_to(target_idx as u32, gtk4::ListScrollFlags::NONE, None);
-                    vd_w.set(true);
-                }
+                if let Some(gv) = gv_w.upgrade() { gv.scroll_to(target_idx as u32, gtk4::ListScrollFlags::NONE, None); vd_w.set(true); }
             });
         }
         self.reconcile_viewport_thumbnails(mode, true);
@@ -227,6 +220,16 @@ impl GridAndFilmstripWidget {
         }
     }
 
+    /// Restores a deferred scope-change scroll position when returning from Detail view,
+    /// otherwise scrolls to reveal the active tile.
+    pub fn sync_or_scroll_to_active(self: &Rc<Self>) {
+        if self.scroll_memory.borrow().has_pending_restore() {
+            self.sync_from_library();
+        } else {
+            self.scroll_grid_to_active_deferred();
+        }
+    }
+
     /// Scrolls the contact sheet grid smoothly to reveal item `idx`.
     pub fn scroll_grid_to_index(&self, idx: u32) {
         if idx < self.model.n_items() {
@@ -247,7 +250,7 @@ impl GridAndFilmstripWidget {
         let bound_span = self.filmstrip_list_view.parent().and_then(|scroll| {
             let p = target_path.as_ref()?;
             self.bound_tiles.borrow().values().find_map(|tile| {
-                (matches!(tile.kind, TileKind::Filmstrip) && tile.path == *p)
+                (matches!(tile.kind, TileKind::Filmstrip) && tile.path == *p && tile_is_mapped(&tile.root))
                     .then(|| tile.root.compute_bounds(&scroll).map(|r| (r.x(), r.width())))?
             })
         });
@@ -398,7 +401,7 @@ impl GridAndFilmstripWidget {
             let raw_badge = match kind {
                 TileKind::Grid => {
                     root.add_css_class("grid-tile");
-                    let w = ts_setup.get().max(120);
+                    let w = ts_setup.get().max(GRID_TILE_SIZE_MIN as i32);
                     root.set_width_request(w);
                     picture.set_size_request(w - 12, (w * 3) / 4);
                     let badge = gtk4::Label::new(Some("RAW"));
@@ -530,23 +533,16 @@ impl GridAndFilmstripWidget {
         let st_bind = Rc::clone(state);
         let vd_bind = Rc::clone(viewport_dirty);
         factory.connect_bind(move |_f, obj| {
-            let Some(item) = obj.downcast_ref::<gtk4::ListItem>() else {
-                return;
-            };
-            let Some(str_obj) = item.item().and_downcast::<gtk4::StringObject>() else {
-                return;
-            };
-            let Some(child) = item.child() else {
-                return;
-            };
+            let Some(item) = obj.downcast_ref::<gtk4::ListItem>() else { return; };
+            let Some(str_obj) = item.item().and_downcast::<gtk4::StringObject>() else { return; };
+            let Some(child) = item.child() else { return; };
             let tile_id = child.widget_name().to_string();
             let path = str_obj.string().to_string();
-
             {
                 let st = st_bind.borrow();
                 let mut bt = bt_bind.borrow_mut();
                 if let Some(tile) = bt.get_mut(&tile_id) {
-                    tile.path = path.clone();
+                    tile.path = path;
                     apply_tile_state(tile, &st);
                 }
             }
@@ -556,12 +552,8 @@ impl GridAndFilmstripWidget {
         let bt_unbind = Rc::clone(bound_tiles);
         let vd_unbind = Rc::clone(viewport_dirty);
         factory.connect_unbind(move |_f, obj| {
-            let Some(item) = obj.downcast_ref::<gtk4::ListItem>() else {
-                return;
-            };
-            let Some(child) = item.child() else {
-                return;
-            };
+            let Some(item) = obj.downcast_ref::<gtk4::ListItem>() else { return; };
+            let Some(child) = item.child() else { return; };
             let tile_id = child.widget_name().to_string();
             if let Some(tile) = bt_unbind.borrow_mut().get_mut(&tile_id) {
                 tile.path.clear();
@@ -572,9 +564,7 @@ impl GridAndFilmstripWidget {
 
         let bt_teardown = Rc::clone(bound_tiles);
         factory.connect_teardown(move |_f, obj| {
-            let Some(item) = obj.downcast_ref::<gtk4::ListItem>() else {
-                return;
-            };
+            let Some(item) = obj.downcast_ref::<gtk4::ListItem>() else { return; };
             if let Some(child) = item.child() {
                 bt_teardown.borrow_mut().remove(child.widget_name().as_str());
             }
@@ -617,13 +607,9 @@ impl GridAndFilmstripWidget {
                 w.remove_css_class("drop-insert-after");
                 return gdk::DragAction::empty();
             }
-            if x < w.width().max(1) as f64 * 0.5 {
-                w.add_css_class("drop-insert-before");
-                w.remove_css_class("drop-insert-after");
-            } else {
-                w.add_css_class("drop-insert-after");
-                w.remove_css_class("drop-insert-before");
-            }
+            let (add, rem) = if x < w.width().max(1) as f64 * 0.5 { ("drop-insert-before", "drop-insert-after") } else { ("drop-insert-after", "drop-insert-before") };
+            w.add_css_class(add);
+            w.remove_css_class(rem);
             gdk::DragAction::MOVE
         });
         let root_l = root.downgrade();
