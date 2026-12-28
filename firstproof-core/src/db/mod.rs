@@ -40,7 +40,7 @@ pub use workflows::{
     DngBatchReport, ExportPackageStats, ImportOptions, ImportReport, VerifiedDuplicateTarget,
 };
 
-use duplicates::{are_same_capture, score_candidate};
+use duplicates::are_same_capture_cached;
 use indexer::{is_raw_format, is_supported_image, resolve_sidecar_xmp};
 
 #[derive(uniffi::Record, Debug, Clone, PartialEq)]

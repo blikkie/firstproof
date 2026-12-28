@@ -176,6 +176,58 @@ impl DuplicateSelectionState {
     }
 }
 
+/// Formats a quiet throughput and ETA estimate for active batch imports.
+/// Returns `None` during initial warm-up so noisy early estimates are suppressed.
+pub fn format_import_eta(completed: u32, total: u32, elapsed_secs: f64) -> Option<String> {
+    if completed < 5 || total <= completed || !elapsed_secs.is_finite() || elapsed_secs < 1.5 {
+        return None;
+    }
+    let rate = completed as f64 / elapsed_secs;
+    if rate <= 0.0 {
+        return None;
+    }
+    let remaining_secs = ((total - completed) as f64 / rate).round() as u64;
+    let rate_text = if rate >= 10.0 {
+        format!("{rate:.0} files/s")
+    } else {
+        format!("{rate:.1} files/s")
+    };
+    let eta = if remaining_secs >= 3600 {
+        let h = remaining_secs / 3600;
+        let m = (remaining_secs % 3600) / 60;
+        format!("~{h}h {m}m remaining")
+    } else if remaining_secs >= 60 {
+        let m = remaining_secs / 60;
+        let s = remaining_secs % 60;
+        format!("~{m}m {s}s remaining")
+    } else {
+        format!("~{remaining_secs}s remaining")
+    };
+    Some(format!("{rate_text} · {eta}"))
+}
+
+/// Parses a structured import phase prefix (`"scan:"`, `"exif:"`, `"masters:"`, `"select:"`,
+/// `"dups:"`, `"verify:"`, `"import:"`, `"catalog:"`, `"thumbs:"`) into `(phase_label, detail_text)`.
+pub fn classify_import_phase(message: &str) -> (&'static str, String) {
+    let prefixes = [
+        ("thumbs:", "Preparing thumbnail cache"),
+        ("scan:", "Scanning source folder"),
+        ("exif:", "Reading timestamps"),
+        ("masters:", "Resolving masters"),
+        ("select:", "Selecting masters"),
+        ("dups:", "Checking duplicates"),
+        ("verify:", "Verifying duplicates"),
+        ("import:", "Importing photos"),
+        ("catalog:", "Updating catalog"),
+    ];
+    for (prefix, label) in prefixes {
+        if let Some(rest) = message.strip_prefix(prefix) {
+            return (label, rest.trim().to_string());
+        }
+    }
+    ("Importing", message.trim().to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -249,5 +301,49 @@ mod tests {
         assert_eq!(state.queued_count(), 0);
         assert_eq!(state.reclaimable_bytes(), 0);
         assert!(state.trash_paths().is_empty());
+    }
+
+    #[test]
+    fn format_import_eta_and_phase_classification() {
+        assert_eq!(format_import_eta(4, 100, 10.0), None);
+        assert_eq!(format_import_eta(20, 100, 1.0), None);
+        assert_eq!(format_import_eta(100, 100, 10.0), None);
+        assert_eq!(
+            format_import_eta(100, 500, 10.0),
+            Some("10 files/s · ~40s remaining".to_string())
+        );
+        assert_eq!(
+            format_import_eta(50, 4050, 5.0),
+            Some("10 files/s · ~6m 40s remaining".to_string())
+        );
+        assert_eq!(
+            format_import_eta(10, 100, 4.0),
+            Some("2.5 files/s · ~36s remaining".to_string())
+        );
+
+        assert_eq!(
+            classify_import_phase("exif:Reading timestamps…"),
+            ("Reading timestamps", "Reading timestamps…".to_string())
+        );
+        assert_eq!(
+            classify_import_phase("masters:Resolving masters…"),
+            ("Resolving masters", "Resolving masters…".to_string())
+        );
+        assert_eq!(
+            classify_import_phase("select:Selecting masters…"),
+            ("Selecting masters", "Selecting masters…".to_string())
+        );
+        assert_eq!(
+            classify_import_phase("import:IMG_001.CR3"),
+            ("Importing photos", "IMG_001.CR3".to_string())
+        );
+        assert_eq!(
+            classify_import_phase("thumbs:Checking cache"),
+            ("Preparing thumbnail cache", "Checking cache".to_string())
+        );
+        assert_eq!(
+            classify_import_phase("Legacy message"),
+            ("Importing", "Legacy message".to_string())
+        );
     }
 }

@@ -546,3 +546,257 @@ fn test_consolidate_cfa_verifies_raw_and_dng_pairs_bidirectionally() {
     assert!(rep_d.verified_duplicate_targets.is_empty());
     assert!(dst_d.join("_MG_2651.dng").exists());
 }
+
+#[test]
+fn test_step1_filename_collision_with_different_content_imports_uniquely() {
+    let root = TempDirGuard::new("step1_collision_unique");
+    let src_dir = root.path().join("Src");
+    let dst_dir = root.path().join("MainLibrary");
+    fs::create_dir_all(&src_dir).unwrap();
+    fs::create_dir_all(&dst_dir).unwrap();
+
+    let dst_jpg = dst_dir.join("IMG_1726.jpg");
+    fs::write(&dst_jpg, b"EXISTING-LIBRARY-JPEG-DATA").unwrap();
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let fixture_dng = manifest_dir.join("tests/fixtures/_MG_2651.dng");
+    let has_dng_fixture = fixture_dng.exists();
+    if has_dng_fixture {
+        fs::copy(&fixture_dng, dst_dir.join("_MG_2651.dng")).unwrap();
+    }
+
+    let dst_db = Database::open(Database::resolve_catalog_path(&dst_dir, false)).unwrap();
+    dst_db.index_folder(&dst_dir).unwrap();
+    drop(dst_db);
+
+    let src_jpg = src_dir.join("IMG_1726.jpg");
+    fs::write(&src_jpg, b"NEW-ROLLOVER-JPEG-DIFFERENT-LENGTH-PAYLOAD").unwrap();
+    if has_dng_fixture {
+        fs::write(src_dir.join("_MG_2651.dng"), b"DIFFERENT-DNG-COUNTER-ROLLOVER").unwrap();
+    }
+
+    let src_db = Database::open_in_memory().unwrap();
+    let rep = src_db
+        .import_to_library(
+            &[src_dir.to_string_lossy().to_string()],
+            &dst_dir,
+            &consolidate_options(None),
+            None,
+        )
+        .unwrap();
+
+    let expected_count = if has_dng_fixture { 2 } else { 1 };
+    assert_eq!(rep.error_count, 0, "errors: {:?}", rep.error_messages);
+    assert_eq!(rep.skipped_duplicates, 0);
+    assert_eq!(rep.imported_count, expected_count);
+    assert_eq!(fs::read(&dst_jpg).unwrap(), b"EXISTING-LIBRARY-JPEG-DATA");
+    assert!(dst_dir.join("IMG_1726_1.jpg").exists());
+    assert_eq!(
+        fs::read(dst_dir.join("IMG_1726_1.jpg")).unwrap(),
+        b"NEW-ROLLOVER-JPEG-DIFFERENT-LENGTH-PAYLOAD"
+    );
+    if has_dng_fixture {
+        assert!(dst_dir.join("_MG_2651_1.dng").exists());
+        assert_eq!(
+            fs::read(dst_dir.join("_MG_2651_1.dng")).unwrap(),
+            b"DIFFERENT-DNG-COUNTER-ROLLOVER"
+        );
+    }
+}
+
+#[test]
+fn test_consolidate_dng_to_dng_cfa_and_xmp_edit_guard() {
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let fixture_cr2 = manifest_dir.join("tests/fixtures/_MG_2651.CR2");
+    let fixture_dng = manifest_dir.join("tests/fixtures/_MG_2651.dng");
+    if !fixture_cr2.exists() || !fixture_dng.exists() {
+        return;
+    }
+
+    let root = TempDirGuard::new("cfa_dng_to_dng_xmp");
+    let fp_dng_dir = root.path().join("FpDng");
+    fs::create_dir_all(&fp_dng_dir).unwrap();
+    let fp_dng = fp_dng_dir.join("_MG_2651.dng");
+    let dng_opts = firstproof_core::dng::DngConvertOptions {
+        output_path: Some(fp_dng.clone()),
+        delete_original: false,
+        verify: true,
+        quiet: true,
+    };
+    firstproof_core::dng::convert_raw_to_dng(&fixture_cr2, &dng_opts)
+        .expect("Convert fixture CR2 to First Proof DNG");
+
+    // Confirm our two DNGs truly differ in container byte size (First Proof vs Adobe DNG writer)
+    assert_ne!(
+        fs::metadata(&fp_dng).unwrap().len(),
+        fs::metadata(&fixture_dng).unwrap().len(),
+        "Test requires two DNGs of the same capture with different byte sizes"
+    );
+
+    let src_db = Database::open_in_memory().unwrap();
+
+    // Case A1: Unedited DNG <-> DNG (flat Step 1 match)
+    let src_a1 = root.path().join("SrcA1");
+    let dst_a1 = root.path().join("MainLibA1");
+    fs::create_dir_all(&src_a1).unwrap();
+    fs::create_dir_all(&dst_a1).unwrap();
+    fs::copy(&fp_dng, dst_a1.join("_MG_2651.dng")).unwrap();
+    let dst_db_a1 = Database::open(Database::resolve_catalog_path(&dst_a1, false)).unwrap();
+    dst_db_a1.index_folder(&dst_a1).unwrap();
+    drop(dst_db_a1);
+
+    let src_dng_a1 = src_a1.join("_MG_2651.dng");
+    fs::copy(&fixture_dng, &src_dng_a1).unwrap();
+    let rep_a1 = src_db
+        .import_to_library(
+            &[src_a1.to_string_lossy().to_string()],
+            &dst_a1,
+            &consolidate_options(None),
+            None,
+        )
+        .unwrap();
+    assert_eq!(rep_a1.error_count, 0, "errors: {:?}", rep_a1.error_messages);
+    assert_eq!(rep_a1.skipped_duplicates, 1);
+    assert_eq!(rep_a1.reclaimed_duplicate_count, 1);
+    assert_eq!(rep_a1.verified_duplicate_targets.len(), 1);
+    assert_eq!(
+        rep_a1.verified_duplicate_targets[0].master_path,
+        src_dng_a1.to_string_lossy()
+    );
+
+    // Case A2: Unedited DNG <-> DNG (cross-subfolder Step 3 match)
+    let src_a2 = root.path().join("SrcA2");
+    let dst_a2 = root.path().join("MainLibA2");
+    let dst_a2_sub = dst_a2.join("2014-11-22");
+    fs::create_dir_all(&src_a2).unwrap();
+    fs::create_dir_all(&dst_a2_sub).unwrap();
+    fs::copy(&fp_dng, dst_a2_sub.join("_MG_2651.dng")).unwrap();
+    let dst_db_a2 = Database::open(Database::resolve_catalog_path(&dst_a2, false)).unwrap();
+    dst_db_a2.index_folder(&dst_a2).unwrap();
+    drop(dst_db_a2);
+
+    let src_dng_a2 = src_a2.join("_MG_2651.dng");
+    fs::copy(&fixture_dng, &src_dng_a2).unwrap();
+    let rep_a2 = src_db
+        .import_to_library(
+            &[src_a2.to_string_lossy().to_string()],
+            &dst_a2,
+            &consolidate_options(Some("2026-12-28")),
+            None,
+        )
+        .unwrap();
+    assert_eq!(rep_a2.error_count, 0, "errors: {:?}", rep_a2.error_messages);
+    assert_eq!(rep_a2.skipped_duplicates, 1);
+    assert_eq!(rep_a2.reclaimed_duplicate_count, 1);
+    assert_eq!(rep_a2.verified_duplicate_targets.len(), 1);
+    assert_eq!(
+        rep_a2.verified_duplicate_targets[0].master_path,
+        src_dng_a2.to_string_lossy()
+    );
+
+    // Case B: Source DNG carries custom XMP edits, library DNG is unedited -> source preserved
+    let mut edited_xmp = firstproof_core::xmp::XmpData::default();
+    edited_xmp.edits.exposure = -1.65;
+    edited_xmp.rating = Some(4);
+    firstproof_core::xmp::write_xmp_file(&src_dng_a1, &edited_xmp).unwrap();
+
+    let rep_b = src_db
+        .import_to_library(
+            &[src_a1.to_string_lossy().to_string()],
+            &dst_a1,
+            &consolidate_options(None),
+            None,
+        )
+        .unwrap();
+    assert_eq!(rep_b.skipped_duplicates, 1);
+    assert_eq!(rep_b.reclaimed_duplicate_count, 0);
+    assert!(rep_b.verified_duplicate_targets.is_empty());
+    assert_eq!(rep_b.error_count, 1);
+    assert!(
+        rep_b.error_messages[0]
+            .contains("carries custom XMP edits/metadata that the library copy lacks"),
+        "unexpected error message: {}",
+        rep_b.error_messages[0]
+    );
+    assert!(src_dng_a1.exists());
+
+    // Case C: Both source and library DNG carry identical custom XMP edits -> reclaimed cleanly
+    firstproof_core::xmp::write_xmp_file(dst_a1.join("_MG_2651.dng"), &edited_xmp).unwrap();
+    let rep_c = src_db
+        .import_to_library(
+            &[src_a1.to_string_lossy().to_string()],
+            &dst_a1,
+            &consolidate_options(None),
+            None,
+        )
+        .unwrap();
+    assert_eq!(rep_c.error_count, 0, "errors: {:?}", rep_c.error_messages);
+    assert_eq!(rep_c.skipped_duplicates, 1);
+    assert_eq!(rep_c.reclaimed_duplicate_count, 1);
+    assert_eq!(rep_c.verified_duplicate_targets.len(), 1);
+
+    // Case D: Source and library DNG carry conflicting custom XMP edits -> source preserved
+    let mut conflicting_xmp = edited_xmp.clone();
+    conflicting_xmp.rating = Some(2);
+    conflicting_xmp.edits.exposure = 0.5;
+    firstproof_core::xmp::write_xmp_file(dst_a1.join("_MG_2651.dng"), &conflicting_xmp).unwrap();
+    let rep_d = src_db
+        .import_to_library(
+            &[src_a1.to_string_lossy().to_string()],
+            &dst_a1,
+            &consolidate_options(None),
+            None,
+        )
+        .unwrap();
+    assert_eq!(rep_d.skipped_duplicates, 1);
+    assert_eq!(rep_d.reclaimed_duplicate_count, 0);
+    assert!(rep_d.verified_duplicate_targets.is_empty());
+    assert_eq!(rep_d.error_count, 1);
+    assert!(
+        rep_d.error_messages[0]
+            .contains("carry different XMP edits/metadata"),
+        "unexpected error message: {}",
+        rep_d.error_messages[0]
+    );
+    assert!(src_dng_a1.exists());
+
+    // Case E: Source DNG has corrupt/unreadable XMP sidecar -> source preserved
+    fs::write(src_dng_a1.with_extension("xmp"), [0xFF, 0xFE, 0x00]).unwrap();
+    let rep_e_utf8 = src_db
+        .import_to_library(
+            &[src_a1.to_string_lossy().to_string()],
+            &dst_a1,
+            &consolidate_options(None),
+            None,
+        )
+        .unwrap();
+    assert_eq!(rep_e_utf8.skipped_duplicates, 1);
+    assert_eq!(rep_e_utf8.reclaimed_duplicate_count, 0);
+    assert!(rep_e_utf8.verified_duplicate_targets.is_empty());
+    assert_eq!(rep_e_utf8.error_count, 1);
+    assert!(
+        rep_e_utf8.error_messages[0].contains("could not be read or parsed"),
+        "unexpected error message: {}",
+        rep_e_utf8.error_messages[0]
+    );
+    assert!(src_dng_a1.exists());
+
+    fs::write(src_dng_a1.with_extension("xmp"), b"<x:xmpmeta><unclosed>").unwrap();
+    let rep_e_xml = src_db
+        .import_to_library(
+            &[src_a1.to_string_lossy().to_string()],
+            &dst_a1,
+            &consolidate_options(None),
+            None,
+        )
+        .unwrap();
+    assert_eq!(rep_e_xml.skipped_duplicates, 1);
+    assert_eq!(rep_e_xml.reclaimed_duplicate_count, 0);
+    assert!(rep_e_xml.verified_duplicate_targets.is_empty());
+    assert_eq!(rep_e_xml.error_count, 1);
+    assert!(
+        rep_e_xml.error_messages[0].contains("could not be read or parsed"),
+        "unexpected error message: {}",
+        rep_e_xml.error_messages[0]
+    );
+    assert!(src_dng_a1.exists());
+}

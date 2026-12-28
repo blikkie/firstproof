@@ -11,7 +11,7 @@ pub struct TransferredPhotoRecord {
 pub(super) enum DuplicateMatchKind {
     ExactCopy,
     DestinationOutranksSource,
-    CfaEquivalentRawDng,
+    CfaEquivalent,
 }
 
 #[derive(Debug, Clone)]
@@ -126,31 +126,182 @@ pub(super) fn verify_duplicate_for_reclamation(
                 ))
             }
         }
-        DuplicateMatchKind::CfaEquivalentRawDng => {
-            if matched.cfa_verified {
-                return Ok(());
+        DuplicateMatchKind::CfaEquivalent => {
+            if !matched.cfa_verified {
+                let raw_ok = if is_raw_format(src_path) && is_raw_format(&matched.dest_path) {
+                    if is_proprietary_raw(&matched.dest_path) && is_dng(src_path) {
+                        crate::dng::verify_dng_file(&matched.dest_path, src_path)
+                    } else {
+                        crate::dng::verify_dng_file(src_path, &matched.dest_path)
+                    }
+                } else {
+                    return Err("not a RAW/DNG pair".to_string());
+                };
+                match raw_ok {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        return Err(format!(
+                            "RAW CFA sensor data differs from {}",
+                            matched.dest_path.display()
+                        ));
+                    }
+                    Err(e) => return Err(format!("CFA verification error: {}", e)),
+                }
             }
-            let raw_dng_ok = if is_proprietary_raw(src_path) && is_dng(&matched.dest_path) {
-                crate::dng::verify_dng_file(src_path, &matched.dest_path)
-            } else if is_proprietary_raw(&matched.dest_path) && is_dng(src_path) {
-                crate::dng::verify_dng_file(&matched.dest_path, src_path)
-            } else {
-                return Err("not a proprietary RAW / DNG pair".to_string());
-            };
-            match raw_dng_ok {
-                Ok(true) => Ok(()),
-                Ok(false) => Err(format!(
-                    "RAW CFA sensor data differs from {}",
-                    matched.dest_path.display()
-                )),
-                Err(e) => Err(format!("CFA verification error: {}", e)),
-            }
+            check_source_xmp_preserved(src_path, &matched.dest_path)
         }
     }
 }
 
+fn opt_str_eq_trimmed(a: &Option<String>, b: &Option<String>) -> bool {
+    match (a, b) {
+        (Some(sa), Some(sb)) => {
+            sa.trim_end_matches('\0').trim() == sb.trim_end_matches('\0').trim()
+        }
+        _ => false,
+    }
+}
+
+fn opt_f64_near(a: Option<f64>, b: Option<f64>) -> bool {
+    match (a, b) {
+        (Some(fa), Some(fb)) => (fa - fb).abs() <= 1e-5,
+        _ => false,
+    }
+}
+
+fn check_source_xmp_preserved(src_path: &Path, dest_path: &Path) -> std::result::Result<(), String> {
+    for sidecar in [
+        PathBuf::from(format!("{}.xmp", src_path.to_string_lossy())),
+        src_path.with_extension("xmp"),
+    ] {
+        if sidecar != src_path && sidecar.exists() {
+            let content = fs::read_to_string(&sidecar).map_err(|e| {
+                format!(
+                    "source XMP sidecar {} could not be read or parsed: {}",
+                    sidecar.display(),
+                    e
+                )
+            })?;
+            firstproof_engine::xmp::parse_xmp(&content).map_err(|e| {
+                format!(
+                    "source XMP sidecar {} could not be read or parsed: {}",
+                    sidecar.display(),
+                    e
+                )
+            })?;
+        }
+    }
+
+    let Ok(src_xmp) = xmp::io::read_xmp_file(src_path) else {
+        return Ok(());
+    };
+    if !xmp::io::has_custom_adjustments(&src_xmp) {
+        return Ok(());
+    }
+
+    let dest_xmp_opt = xmp::io::read_xmp_file(dest_path).ok();
+    let dest_has_custom_xmp = dest_xmp_opt
+        .as_ref()
+        .is_some_and(xmp::io::has_custom_adjustments);
+    let mut dest_effective = dest_xmp_opt.unwrap_or_default();
+
+    let needs_exif_fallback = (src_xmp.creator.is_some() && dest_effective.creator.is_none())
+        || (src_xmp.copyright.is_some() && dest_effective.copyright.is_none())
+        || (src_xmp.description.is_some() && dest_effective.description.is_none())
+        || (src_xmp.latitude.is_some() && dest_effective.latitude.is_none())
+        || (src_xmp.longitude.is_some() && dest_effective.longitude.is_none());
+
+    if needs_exif_fallback {
+        if let Ok(exif) = crate::raw::extract_metadata(dest_path) {
+            if dest_effective.creator.is_none() {
+                dest_effective.creator = exif.creator;
+            }
+            if dest_effective.copyright.is_none() {
+                dest_effective.copyright = exif.copyright;
+            }
+            if dest_effective.description.is_none() {
+                dest_effective.description = exif.description;
+            }
+            if dest_effective.latitude.is_none() {
+                dest_effective.latitude = exif.latitude;
+            }
+            if dest_effective.longitude.is_none() {
+                dest_effective.longitude = exif.longitude;
+            }
+        }
+    }
+
+    let default_5500 = firstproof_engine::settings::EditSettings::default();
+    let mut default_5000 = default_5500.clone();
+    default_5000.temperature = 5000.0;
+    let src_has_custom_edits = src_xmp.edits != default_5500 && src_xmp.edits != default_5000;
+
+    let edits_ok = !src_has_custom_edits || src_xmp.edits == dest_effective.edits;
+    let rating_ok = src_xmp.rating.is_none() || src_xmp.rating == dest_effective.rating;
+    let status_ok = src_xmp.status == "None"
+        || src_xmp.status.is_empty()
+        || src_xmp.status == dest_effective.status;
+    let title_ok = src_xmp.title.is_none() || opt_str_eq_trimmed(&src_xmp.title, &dest_effective.title);
+    let description_ok = src_xmp.description.is_none()
+        || opt_str_eq_trimmed(&src_xmp.description, &dest_effective.description);
+    let creator_ok =
+        src_xmp.creator.is_none() || opt_str_eq_trimmed(&src_xmp.creator, &dest_effective.creator);
+    let copyright_ok = src_xmp.copyright.is_none()
+        || opt_str_eq_trimmed(&src_xmp.copyright, &dest_effective.copyright);
+    let keywords_ok = src_xmp.keywords.iter().all(|k| dest_effective.keywords.contains(k));
+    let lat_ok = src_xmp.latitude.is_none() || opt_f64_near(src_xmp.latitude, dest_effective.latitude);
+    let lon_ok =
+        src_xmp.longitude.is_none() || opt_f64_near(src_xmp.longitude, dest_effective.longitude);
+    let collections_ok = src_xmp.collections.iter().all(|c| {
+        dest_effective
+            .collections
+            .iter()
+            .any(|dc| dc.album_name == c.album_name)
+    });
+
+    if edits_ok
+        && rating_ok
+        && status_ok
+        && title_ok
+        && description_ok
+        && creator_ok
+        && copyright_ok
+        && keywords_ok
+        && lat_ok
+        && lon_ok
+        && collections_ok
+    {
+        Ok(())
+    } else if dest_has_custom_xmp {
+        Err(format!(
+            "matched library file {} has identical sensor data, but source and library copy carry different XMP edits/metadata",
+            dest_path.display()
+        ))
+    } else {
+        Err(format!(
+            "matched library file {} has identical sensor data, but source carries custom XMP edits/metadata that the library copy lacks",
+            dest_path.display()
+        ))
+    }
+}
+
+fn same_exif_capture_time(
+    dest_path: &Path,
+    src_path: &Path,
+    taken_times: &mut HashMap<PathBuf, Option<i64>>,
+) -> bool {
+    let t_dest = *taken_times
+        .entry(dest_path.to_path_buf())
+        .or_insert_with(|| crate::raw::extract_metadata(dest_path).ok().and_then(|m| m.taken_time));
+    let t_src = *taken_times
+        .entry(src_path.to_path_buf())
+        .or_insert_with(|| crate::raw::extract_metadata(src_path).ok().and_then(|m| m.taken_time));
+    matches!((t_dest, t_src), (Some(t1), Some(t2)) if (t1 - t2).abs() <= 5)
+}
+
 pub(super) fn find_duplicate_match(
-    src_db: &Database,
+    src_records: &HashMap<String, PhotoRecord>,
+    taken_times: &mut HashMap<PathBuf, Option<i64>>,
     src_path: &Path,
     src_size: i64,
     src_stem_norm: &str,
@@ -168,20 +319,24 @@ pub(super) fn find_duplicate_match(
     if dest_file_path.exists() {
         if let Ok(dst_meta) = fs::metadata(dest_file_path) {
             let dst_size = dst_meta.len() as i64;
-            if destination_outranks_source(dest_file_path, dst_size, src_path, src_size, src_stem_norm)
-            {
-                let dest_ext_lower = dest_file_path
-                    .extension()
-                    .map(|e| e.to_string_lossy().to_lowercase())
-                    .unwrap_or_default();
-                let kind = if dst_size == src_size && src_size > 0 && dest_ext_lower == src_ext_lower {
-                    DuplicateMatchKind::ExactCopy
-                } else {
-                    DuplicateMatchKind::DestinationOutranksSource
-                };
+            if dst_size == src_size && src_size > 0 {
                 return Some(DuplicateMatch {
                     dest_path: dest_file_path.to_path_buf(),
-                    kind,
+                    kind: DuplicateMatchKind::ExactCopy,
+                    cfa_verified: false,
+                });
+            } else if is_raw_format(src_path) && is_raw_format(dest_file_path) {
+                if crate::dng::verify_dng_file(src_path, dest_file_path).unwrap_or(false) {
+                    return Some(DuplicateMatch {
+                        dest_path: dest_file_path.to_path_buf(),
+                        kind: DuplicateMatchKind::CfaEquivalent,
+                        cfa_verified: true,
+                    });
+                }
+            } else if same_exif_capture_time(dest_file_path, src_path, taken_times) {
+                return Some(DuplicateMatch {
+                    dest_path: dest_file_path.to_path_buf(),
+                    kind: DuplicateMatchKind::DestinationOutranksSource,
                     cfa_verified: false,
                 });
             }
@@ -197,7 +352,7 @@ pub(super) fn find_duplicate_match(
         {
             return Some(DuplicateMatch {
                 dest_path: sibling_dng,
-                kind: DuplicateMatchKind::CfaEquivalentRawDng,
+                kind: DuplicateMatchKind::CfaEquivalent,
                 cfa_verified: true,
             });
         }
@@ -219,16 +374,19 @@ pub(super) fn find_duplicate_match(
     // 3. Capture match in destination library across all folders
     if let Some(existing_records) = dest_by_stem.get(src_stem_norm) {
         let src_path_str = src_path.to_string_lossy().to_string();
-        let src_record = src_db.get_photo(&src_path_str).ok().flatten();
+        let src_record = src_records.get(&src_path_str);
         for dest_r in existing_records {
             let dest_p = Path::new(&dest_r.file_path);
+            if dest_file_path.exists() && dest_p == dest_file_path {
+                continue;
+            }
 
             // RAW <-> clean Archival DNG pairs require live CFA SHA-256 identity rather than filename heuristics.
             if is_dng(dest_p) && is_proprietary_raw(src_path) && is_clean_stem(dest_p, src_stem_norm) {
                 if dest_p.exists() && crate::dng::verify_dng_file(src_path, dest_p).unwrap_or(false) {
                     return Some(DuplicateMatch {
                         dest_path: dest_p.to_path_buf(),
-                        kind: DuplicateMatchKind::CfaEquivalentRawDng,
+                        kind: DuplicateMatchKind::CfaEquivalent,
                         cfa_verified: true,
                     });
                 }
@@ -238,7 +396,23 @@ pub(super) fn find_duplicate_match(
                 if dest_p.exists() && crate::dng::verify_dng_file(dest_p, src_path).unwrap_or(false) {
                     return Some(DuplicateMatch {
                         dest_path: dest_p.to_path_buf(),
-                        kind: DuplicateMatchKind::CfaEquivalentRawDng,
+                        kind: DuplicateMatchKind::CfaEquivalent,
+                        cfa_verified: true,
+                    });
+                }
+                continue;
+            }
+            if is_raw_format(dest_p)
+                && is_raw_format(src_path)
+                && format_tier(dest_p) == format_tier(src_path)
+                && is_clean_stem(dest_p, src_stem_norm)
+                && is_clean_stem(src_path, src_stem_norm)
+                && dest_r.file_size != src_size
+            {
+                if dest_p.exists() && crate::dng::verify_dng_file(src_path, dest_p).unwrap_or(false) {
+                    return Some(DuplicateMatch {
+                        dest_path: dest_p.to_path_buf(),
+                        kind: DuplicateMatchKind::CfaEquivalent,
                         cfa_verified: true,
                     });
                 }
@@ -249,11 +423,11 @@ pub(super) fn find_duplicate_match(
                 true
             } else if let (Some(t_dest), Some(t_src)) = (
                 dest_r.taken_time,
-                src_record.as_ref().and_then(|r| r.taken_time),
+                src_record.and_then(|r| r.taken_time),
             ) {
                 (t_dest - t_src).abs() <= 5
             } else {
-                are_same_capture(dest_p, src_path)
+                are_same_capture_cached(dest_p, src_path, taken_times)
             };
 
             if is_same_capture

@@ -8,6 +8,7 @@ pub mod grid_scroll;
 pub mod grid_viewport;
 pub mod histogram;
 pub mod history_panel;
+mod import_progress;
 pub mod import_sheet;
 pub mod inspector;
 pub mod library_sidebar;

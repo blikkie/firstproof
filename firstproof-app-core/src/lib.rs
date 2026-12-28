@@ -34,8 +34,8 @@ pub use viewport::{
     ViewportCameraState, ViewportController, ViewportCursorHint, ViewportTool,
 };
 pub use workflows::{
-    format_gps_coordinates, parse_gps_coordinates, DuplicateCandidate, DuplicateClusterSelection,
-    DuplicateSelectionState,
+    classify_import_phase, format_gps_coordinates, format_import_eta, parse_gps_coordinates,
+    DuplicateCandidate, DuplicateClusterSelection, DuplicateSelectionState,
 };
 pub use workspace::{
     cascade_lut_deletion, cascade_lut_rename, format_display_color_status, lut_matches_reference,

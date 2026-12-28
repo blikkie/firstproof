@@ -1,19 +1,25 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Instant;
 
+use firstproof_app_core::{classify_import_phase, format_import_eta};
 use firstproof_core::db::{Database, ImportOptions, ImportReport};
 use firstproof_core::trash::TrashTargetSpec;
 use gtk4::gio;
+use gtk4::glib;
 use gtk4::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
+use super::import_progress::{format_import_summary, ImportProgressViews};
 use crate::devices::DetectedDevice;
 use crate::thumb_disk_cache::{migrate_disk_cached_thumbnails, snapshot_disk_cached_thumbnails};
 use crate::trash_flow::{
-    can_consolidate_source, collect_supported_photo_paths_recursive, format_reclaimed_bytes,
-    gio_trash_path, trash_masters_and_sidecars, TrashBatchOutcome,
+    can_consolidate_source, collect_supported_photo_paths_recursive, gio_trash_path,
+    trash_masters_and_sidecars, TrashBatchOutcome,
 };
 
 /// Parameters controlling an Import Sheet session.
@@ -31,6 +37,8 @@ pub struct ImportCompletion {
     pub options: ImportOptions,
     pub report: ImportReport,
     pub duplicate_trash: Option<TrashBatchOutcome>,
+    pub cancelled: bool,
+    pub backgrounded: bool,
 }
 
 enum ImportSheetEvent {
@@ -58,8 +66,8 @@ pub fn validate_subfolder_name(raw: &str) -> Result<Option<String>, String> {
     }
 }
 
-/// Presents the non-destructive Import Sheet modal with full `ImportOptions` controls
-/// and live streaming progress from `Database::import_to_library`.
+/// Presents the non-destructive Import Sheet modal with options, dedicated progress view
+/// (`Run in Background` + `Cancel`), and factual completion summary.
 pub fn present_import_sheet(
     window: &adw::ApplicationWindow,
     params: ImportSheetParams,
@@ -75,24 +83,27 @@ pub fn present_import_sheet(
         thumb_cache_dir,
         thumb_max_dim,
     } = params;
+
     let dialog = adw::Window::builder()
         .title("Import Photos to Library")
         .transient_for(window)
         .modal(true)
-        .default_width(480)
+        .default_width(500)
         .resizable(false)
         .build();
 
+    let stack = gtk4::Stack::new();
+    stack.set_vhomogeneous(false);
+    stack.set_transition_type(gtk4::StackTransitionType::Crossfade);
+
+    // Page 1: Options
     let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
     outer.set_margin_start(18);
     outer.set_margin_end(18);
     outer.set_margin_top(16);
     outer.set_margin_bottom(16);
 
-    let paths_group = adw::PreferencesGroup::builder()
-        .title("Locations")
-        .build();
-
+    let paths_group = adw::PreferencesGroup::builder().title("Locations").build();
     let source_state: Rc<RefCell<Option<PathBuf>>> = Rc::new(RefCell::new(initial_source.clone()));
     let initial_src_text = initial_source
         .as_ref()
@@ -110,14 +121,14 @@ pub fn present_import_sheet(
         .build();
     src_row.add_suffix(&choose_btn);
     paths_group.add(&src_row);
-
-    let dest_row = adw::ActionRow::builder()
-        .title("Destination Library")
-        .subtitle(main_library_dir.to_string_lossy().as_ref())
-        .subtitle_selectable(true)
-        .use_markup(false)
-        .build();
-    paths_group.add(&dest_row);
+    paths_group.add(
+        &adw::ActionRow::builder()
+            .title("Destination Library")
+            .subtitle(main_library_dir.to_string_lossy().as_ref())
+            .subtitle_selectable(true)
+            .use_markup(false)
+            .build(),
+    );
     outer.append(&paths_group);
 
     let subfolder_entry = gtk4::Entry::builder()
@@ -125,9 +136,7 @@ pub fn present_import_sheet(
         .build();
     outer.append(&subfolder_entry);
 
-    let options_group = adw::PreferencesGroup::builder()
-        .title("Options")
-        .build();
+    let options_group = adw::PreferencesGroup::builder().title("Options").build();
     let defaults = ImportOptions::default();
     let move_row = adw::SwitchRow::builder()
         .title("Move files instead of copying")
@@ -161,7 +170,7 @@ pub fn present_import_sheet(
         .active(false)
         .build();
 
-    let elig_gen = Rc::new(std::cell::Cell::new(0u64));
+    let elig_gen = Rc::new(Cell::new(0u64));
     let sync_consolidate_eligibility = {
         let cons_w = consolidate_row.downgrade();
         let lib_dir = main_library_dir.clone();
@@ -198,9 +207,11 @@ pub fn present_import_sheet(
     sync_consolidate_eligibility(initial_source.as_deref());
 
     {
-        let move_w = move_row.downgrade();
-        let skip_w = skip_dup_row.downgrade();
-        let check_w = checksum_row.downgrade();
+        let (move_w, skip_w, check_w) = (
+            move_row.downgrade(),
+            skip_dup_row.downgrade(),
+            checksum_row.downgrade(),
+        );
         consolidate_row.connect_active_notify(move |row| {
             let active = row.is_active();
             for weak in [&move_w, &skip_w, &check_w] {
@@ -213,7 +224,6 @@ pub fn present_import_sheet(
             }
         });
     }
-
     for row in [
         &move_row,
         &sidecars_row,
@@ -227,11 +237,6 @@ pub fn present_import_sheet(
     }
     outer.append(&options_group);
 
-    let progress_bar = gtk4::ProgressBar::new();
-    progress_bar.set_show_text(true);
-    progress_bar.set_visible(false);
-    outer.append(&progress_bar);
-
     let btn_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     btn_row.set_halign(gtk4::Align::End);
     let cancel_btn = gtk4::Button::with_label("Cancel");
@@ -242,23 +247,94 @@ pub fn present_import_sheet(
     btn_row.append(&import_btn);
     outer.append(&btn_row);
 
-    dialog.set_content(Some(&outer));
+    let views = Rc::new(ImportProgressViews::build());
+    stack.add_named(&outer, Some("options"));
+    stack.add_named(&views.progress_page, Some("progress"));
+    stack.add_named(&views.done_page, Some("done"));
+    stack.set_visible_child_name("options");
+    dialog.set_content(Some(&stack));
 
-    let importing = Rc::new(std::cell::Cell::new(false));
+    let import_started = Rc::new(Cell::new(false));
+    let finished = Rc::new(Cell::new(false));
+    let backgrounded = Rc::new(Cell::new(false));
+    let cancel_flag = Arc::new(AtomicBool::new(false));
+    let pulse_src: Rc<RefCell<Option<glib::SourceId>>> = Rc::new(RefCell::new(None));
+
+    let stop_pulse: Rc<dyn Fn()> = {
+        let p = Rc::clone(&pulse_src);
+        Rc::new(move || {
+            let src = p.borrow_mut().take();
+            if let Some(src) = src {
+                src.remove();
+            }
+        })
+    };
+
     {
-        let imp_close = Rc::clone(&importing);
-        let status_close = Rc::clone(&on_status);
+        let stop_d = Rc::clone(&stop_pulse);
+        dialog.connect_destroy(move |_| stop_d());
+    }
+
+    {
+        let started_c = Rc::clone(&import_started);
+        let fin_c = Rc::clone(&finished);
+        let bg_c = Rc::clone(&backgrounded);
+        let flag_close = Arc::clone(&cancel_flag);
         let closed_cb = Rc::clone(&on_closed);
+        let status_cb = Rc::clone(&on_status);
+        let stop_c = Rc::clone(&stop_pulse);
         dialog.connect_close_request(move |_| {
-            if imp_close.get() {
-                status_close("Import is still running; wait for completion.".to_string());
-                gtk4::glib::Propagation::Stop
-            } else {
+            stop_c();
+            if started_c.get() && !fin_c.get() {
+                if !bg_c.replace(true) {
+                    let msg = if flag_close.load(Ordering::Relaxed) {
+                        "Stopping import in background…"
+                    } else {
+                        "Import continuing in background."
+                    };
+                    status_cb(msg.to_string());
+                }
+            } else if !started_c.get() {
                 closed_cb();
-                gtk4::glib::Propagation::Proceed
+            }
+            glib::Propagation::Proceed
+        });
+    }
+
+    {
+        let dlg_w = dialog.downgrade();
+        let bg_c = Rc::clone(&backgrounded);
+        let status_cb = Rc::clone(&on_status);
+        let stop_c = Rc::clone(&stop_pulse);
+        views.bg_btn.connect_clicked(move |_| {
+            if !bg_c.replace(true) {
+                status_cb("Import continuing in background.".to_string());
+            }
+            stop_c();
+            if let Some(d) = dlg_w.upgrade() {
+                d.close();
             }
         });
     }
+
+    {
+        let flag_c = Arc::clone(&cancel_flag);
+        let views_c = Rc::clone(&views);
+        views.cancel_btn.connect_clicked(move |_| {
+            flag_c.store(true, Ordering::Relaxed);
+            views_c.show_cancelling();
+        });
+    }
+
+    {
+        let dlg_w = dialog.downgrade();
+        views.done_btn.connect_clicked(move |_| {
+            if let Some(d) = dlg_w.upgrade() {
+                d.close();
+            }
+        });
+    }
+
     {
         let dlg_weak = dialog.downgrade();
         let src_slot = Rc::clone(&source_state);
@@ -279,30 +355,21 @@ pub fn present_import_sheet(
             let elig_inner = Rc::clone(&elig_cb);
             let status_inner = Rc::clone(&status_cb);
             chooser.select_folder(parent.as_ref(), gio::Cancellable::NONE, move |res| {
-                match res {
-                    Ok(file) => {
-                        if let Some(path) = file.path() {
-                            if let Some(r) = row_inner.upgrade() {
-                                r.set_subtitle(&path.to_string_lossy());
-                            }
-                            if let Some(b) = imp_inner.upgrade() {
-                                b.set_sensitive(path.is_dir());
-                            }
-                            elig_inner(Some(&path));
-                            *src_inner.borrow_mut() = Some(path);
-                        } else {
-                            status_inner(
-                                "Selected import source is not a local filesystem path."
-                                    .to_string(),
-                            );
+                let status_err = Rc::clone(&status_inner);
+                crate::dialogs::handle_dialog_result(
+                    res,
+                    move |path| {
+                        if let Some(r) = row_inner.upgrade() {
+                            r.set_subtitle(&path.to_string_lossy());
                         }
-                    }
-                    Err(err) => {
-                        if !err.matches(gtk4::DialogError::Dismissed) {
-                            status_inner(format!("Import folder chooser failed: {err}"));
+                        if let Some(b) = imp_inner.upgrade() {
+                            b.set_sensitive(path.is_dir());
                         }
-                    }
-                }
+                        elig_inner(Some(&path));
+                        *src_inner.borrow_mut() = Some(path);
+                    },
+                    move |msg| status_err(msg),
+                );
             });
         });
     }
@@ -317,21 +384,24 @@ pub fn present_import_sheet(
     }
 
     {
-        let dlg_weak = dialog.downgrade();
         let src_slot = Rc::clone(&source_state);
-        let imp_flag = Rc::clone(&importing);
-        let pb_weak = progress_bar.downgrade();
-        let btn_imp_weak = import_btn.downgrade();
-        let btn_choose_weak = choose_btn.downgrade();
-        let btn_cancel_weak = cancel_btn.downgrade();
-        let entry_weak = subfolder_entry.downgrade();
-        let opts_weak = options_group.downgrade();
+        let started_flag = Rc::clone(&import_started);
+        let fin_flag = Rc::clone(&finished);
+        let bg_flag = Rc::clone(&backgrounded);
+        let cancel_worker = Arc::clone(&cancel_flag);
+        let stack_w = stack.downgrade();
+        let views_run = Rc::clone(&views);
+        let pulse_slot = Rc::clone(&pulse_src);
+        let stop_fn = Rc::clone(&stop_pulse);
         let status_cb = Rc::clone(&on_status);
         let prog_cb = Rc::clone(&on_progress);
         let done_cb = Rc::clone(&on_finished);
+        let closed_cb = Rc::clone(&on_closed);
         let cache_dir_opt = thumb_cache_dir.clone();
+        let app_notif_outer = window.application();
+
         import_btn.connect_clicked(move |_| {
-            if imp_flag.get() {
+            if started_flag.get() {
                 return;
             }
             let Some(source_dir) = src_slot.borrow().clone() else {
@@ -363,26 +433,12 @@ pub fn present_import_sheet(
                 consolidate_duplicates: consolidate_active,
             };
 
-            imp_flag.set(true);
-            if let Some(b) = btn_imp_weak.upgrade() {
-                b.set_sensitive(false);
-            }
-            if let Some(b) = btn_choose_weak.upgrade() {
-                b.set_sensitive(false);
-            }
-            if let Some(b) = btn_cancel_weak.upgrade() {
-                b.set_sensitive(false);
-            }
-            if let Some(e) = entry_weak.upgrade() {
-                e.set_sensitive(false);
-            }
-            if let Some(g) = opts_weak.upgrade() {
-                g.set_sensitive(false);
-            }
-            if let Some(pb) = pb_weak.upgrade() {
-                pb.set_visible(true);
-                pb.set_fraction(0.0);
-                pb.set_text(Some("Scanning source folder…"));
+            started_flag.set(true);
+            fin_flag.set(false);
+            cancel_worker.store(false, Ordering::Relaxed);
+            views_run.update_progress("Scanning source folder", 0, 0, "", None);
+            if let Some(s) = stack_w.upgrade() {
+                s.set_visible_child_name("progress");
             }
             prog_cb(Some(super::ProgressTask {
                 label: "Scanning".to_string(),
@@ -391,29 +447,64 @@ pub fn present_import_sheet(
                 detail: source_dir.file_name().map(|n| n.to_string_lossy().to_string()),
             }));
 
-            let dest_dir = main_library_dir.clone();
-            let pb_ev = pb_weak.clone();
-            let dlg_ev = dlg_weak.clone();
-            let imp_ev = Rc::clone(&imp_flag);
-            let btn_imp_ev = btn_imp_weak.clone();
-            let btn_choose_ev = btn_choose_weak.clone();
-            let btn_cancel_ev = btn_cancel_weak.clone();
-            let entry_ev = entry_weak.clone();
-            let opts_ev = opts_weak.clone();
-            let status_ev = Rc::clone(&status_cb);
-            let prog_ev = Rc::clone(&prog_cb);
-            let done_ev = Rc::clone(&done_cb);
+            let views_p = Rc::downgrade(&views_run);
+            let fin_p = Rc::clone(&fin_flag);
+            let bg_p = Rc::clone(&bg_flag);
+            *pulse_slot.borrow_mut() = Some(glib::timeout_add_local(
+                std::time::Duration::from_millis(80),
+                move || {
+                    if fin_p.get() || bg_p.get() {
+                        return glib::ControlFlow::Break;
+                    }
+                    if let Some(v) = views_p.upgrade() {
+                        v.tick_pulse();
+                        glib::ControlFlow::Continue
+                    } else {
+                        glib::ControlFlow::Break
+                    }
+                },
+            ));
 
+            let dest_dir = main_library_dir.clone();
             let worker_cache_dir = cache_dir_opt.clone();
             let worker_source_dir = source_dir.clone();
             let worker_options = options.clone();
+            let cancel_bg = Arc::clone(&cancel_worker);
+
+            let phase_state: Rc<RefCell<(&'static str, Instant)>> =
+                Rc::new(RefCell::new(("Scanning source folder", Instant::now())));
+            let stack_ev = stack_w.clone();
+            let views_ev = Rc::clone(&views_run);
+            let fin_ev = Rc::clone(&fin_flag);
+            let bg_ev = Rc::clone(&bg_flag);
+            let started_ev = Rc::clone(&started_flag);
+            let stop_ev = Rc::clone(&stop_fn);
+            let status_ev = Rc::clone(&status_cb);
+            let prog_ev = Rc::clone(&prog_cb);
+            let done_ev = Rc::clone(&done_cb);
+            let closed_ev = Rc::clone(&closed_cb);
+            let cancel_ev = Arc::clone(&cancel_worker);
+            let app_notif = app_notif_outer.clone();
+
             crate::dialogs::spawn_cancellable_stream(
                 || true,
                 move |tx| {
-                    let thumb_snapshots = worker_cache_dir.as_deref().map(|cache_dir| {
-                        let candidates = collect_supported_photo_paths_recursive(&worker_source_dir);
-                        snapshot_disk_cached_thumbnails(cache_dir, &candidates, thumb_max_dim)
-                    });
+                    let has_cached_thumbs = worker_cache_dir
+                        .as_deref()
+                        .is_some_and(|dir| std::fs::read_dir(dir).is_ok_and(|mut it| it.next().is_some()));
+                    let thumb_snapshots = if has_cached_thumbs && !cancel_bg.load(Ordering::Relaxed) {
+                        let _ = tx.send(ImportSheetEvent::Progress {
+                            completed: 0,
+                            total: 0,
+                            message: "thumbs:Preparing thumbnail cache…".to_string(),
+                        });
+                        worker_cache_dir.as_deref().map(|cache_dir| {
+                            let candidates = collect_supported_photo_paths_recursive(&worker_source_dir);
+                            snapshot_disk_cached_thumbnails(cache_dir, &candidates, thumb_max_dim)
+                        })
+                    } else {
+                        None
+                    };
                     let src_catalog_path = Database::resolve_catalog_path(&worker_source_dir, true);
                     let src_db_res = if src_catalog_path.is_file() {
                         Database::open(&src_catalog_path)
@@ -431,9 +522,16 @@ pub fn present_import_sheet(
                                     message: msg.to_string(),
                                 });
                             };
-                            src_db.import_to_library(&[src], &dest_dir, &worker_options, Some(&cb))
+                            src_db.import_to_library_cancellable(
+                                &[src],
+                                &dest_dir,
+                                &worker_options,
+                                Some(&cb),
+                                Some(&cancel_bg),
+                            )
                         })
                         .map(|report| {
+                            let cancelled = cancel_bg.load(Ordering::Relaxed);
                             if let (Some(cache_dir), Some(snapshots)) =
                                 (worker_cache_dir.as_deref(), thumb_snapshots.as_ref())
                             {
@@ -444,22 +542,25 @@ pub fn present_import_sheet(
                                     thumb_max_dim,
                                 );
                             }
-                            let duplicate_trash = worker_options.consolidate_duplicates.then(|| {
-                                let specs: Vec<TrashTargetSpec> = report
-                                    .verified_duplicate_targets
-                                    .iter()
-                                    .map(|t| TrashTargetSpec {
-                                        master_path: t.master_path.clone(),
-                                        extra_sidecar_paths: t.extra_sidecar_paths.clone(),
-                                    })
-                                    .collect();
-                                trash_masters_and_sidecars(&specs, gio_trash_path)
-                            });
+                            let duplicate_trash = (worker_options.consolidate_duplicates && !cancelled)
+                                .then(|| {
+                                    let specs: Vec<TrashTargetSpec> = report
+                                        .verified_duplicate_targets
+                                        .iter()
+                                        .map(|t| TrashTargetSpec {
+                                            master_path: t.master_path.clone(),
+                                            extra_sidecar_paths: t.extra_sidecar_paths.clone(),
+                                        })
+                                        .collect();
+                                    trash_masters_and_sidecars(&specs, gio_trash_path)
+                                });
                             ImportCompletion {
                                 source_dir: worker_source_dir,
                                 options: worker_options,
                                 report,
                                 duplicate_trash,
+                                cancelled,
+                                backgrounded: false,
                             }
                         });
                     let _ = tx.send(ImportSheetEvent::Finished(Box::new(res)));
@@ -470,96 +571,81 @@ pub fn present_import_sheet(
                         total,
                         message,
                     } => {
-                        if let Some(pb) = pb_ev.upgrade() {
-                            let frac = (completed as f64) / (total.max(1) as f64);
-                            pb.set_fraction(frac.clamp(0.0, 1.0));
-                            let label = if total > 0 {
-                                format!("({completed}/{total}) {message}")
-                            } else {
-                                message.clone()
-                            };
-                            pb.set_text(Some(&label));
+                        let (phase_label, detail) = classify_import_phase(&message);
+                        let elapsed = {
+                            let mut ps = phase_state.borrow_mut();
+                            if ps.0 != phase_label {
+                                *ps = (phase_label, Instant::now());
+                            }
+                            ps.1.elapsed().as_secs_f64()
+                        };
+                        let eta = (!cancel_ev.load(Ordering::Relaxed))
+                            .then(|| format_import_eta(completed, total, elapsed))
+                            .flatten();
+                        if !bg_ev.get() && !cancel_ev.load(Ordering::Relaxed) {
+                            views_ev.update_progress(
+                                phase_label,
+                                completed,
+                                total,
+                                &detail,
+                                eta.as_deref(),
+                            );
                         }
                         prog_ev(Some(super::ProgressTask {
-                            label: "Importing".to_string(),
+                            label: if cancel_ev.load(Ordering::Relaxed) {
+                                "Cancelling".to_string()
+                            } else {
+                                phase_label.to_string()
+                            },
                             completed: completed as usize,
                             total: total as usize,
-                            detail: (!message.is_empty()).then_some(message),
+                            detail: (!detail.is_empty()).then_some(detail),
                         }));
                     }
                     ImportSheetEvent::Finished(boxed_res) => {
-                        imp_ev.set(false);
+                        fin_ev.set(true);
+                        stop_ev();
+                        let was_bg = bg_ev.get();
                         match *boxed_res {
-                            Ok(completion) => {
-                                let report = &completion.report;
-                                for msg in &report.error_messages {
+                            Ok(mut completion) => {
+                                completion.backgrounded = was_bg;
+                                for msg in &completion.report.error_messages {
                                     eprintln!("firstproof-linux: import error: {msg}");
                                 }
-                                let mut summary = format!(
-                                    "Imported {} photo(s) ({} skipped",
-                                    report.imported_count, report.skipped_duplicates
-                                );
-                                if report.dng_converted_count > 0 {
-                                    summary.push_str(&format!(
-                                        ", {} converted to DNG",
-                                        report.dng_converted_count
-                                    ));
-                                }
-                                if let Some(ref trash) = completion.duplicate_trash {
-                                    if !trash.trashed_master_paths.is_empty() {
-                                        summary.push_str(&format!(
-                                            ", {} duplicate(s) trashed ({} reclaimed)",
-                                            trash.trashed_master_paths.len(),
-                                            format_reclaimed_bytes(trash.reclaimed_bytes)
-                                        ));
-                                    }
-                                    if !trash.failed_paths.is_empty() {
-                                        summary.push_str(&format!(
-                                            ", {} duplicate trash failed",
-                                            trash.failed_paths.len()
-                                        ));
+                                let summary = format_import_summary(&completion);
+                                let heading = if completion.cancelled {
+                                    "Import Cancelled"
+                                } else {
+                                    "Import Complete"
+                                };
+                                status_ev(summary.clone());
+                                if !was_bg {
+                                    views_ev.show_done(heading, &summary);
+                                    if let Some(s) = stack_ev.upgrade() {
+                                        s.set_visible_child_name("done");
                                     }
                                 }
-                                if report.error_count > 0 {
-                                    let first = report
-                                        .error_messages
-                                        .first()
-                                        .map(|m| format!(": {m}"))
-                                        .unwrap_or_default();
-                                    summary.push_str(&format!(
-                                        ", {} failed{first}",
-                                        report.error_count
-                                    ));
-                                }
-                                summary.push_str(").");
-                                if let Some(d) = dlg_ev.upgrade() {
-                                    d.close();
-                                }
-                                status_ev(summary);
                                 done_ev(completion);
                             }
                             Err(err) => {
                                 eprintln!("firstproof-linux: import failed: {err}");
-                                if let Some(b) = btn_imp_ev.upgrade() {
-                                    b.set_sensitive(true);
-                                }
-                                if let Some(b) = btn_choose_ev.upgrade() {
-                                    b.set_sensitive(true);
-                                }
-                                if let Some(b) = btn_cancel_ev.upgrade() {
-                                    b.set_sensitive(true);
-                                }
-                                if let Some(e) = entry_ev.upgrade() {
-                                    e.set_sensitive(true);
-                                }
-                                if let Some(g) = opts_ev.upgrade() {
-                                    g.set_sensitive(true);
-                                }
-                                if let Some(pb) = pb_ev.upgrade() {
-                                    pb.set_text(Some("Import failed"));
-                                }
+                                started_ev.set(false);
                                 prog_ev(None);
                                 status_ev(format!("Import failed: {err}"));
+                                if was_bg {
+                                    if let Some(ref app) = app_notif {
+                                        let notif = gio::Notification::new("Import Failed");
+                                        notif.set_body(Some(&err));
+                                        app.send_notification(Some("import-status"), &notif);
+                                    }
+                                    closed_ev();
+                                } else {
+                                    views_ev.show_done("Import Failed", &err);
+                                    if let Some(s) = stack_ev.upgrade() {
+                                        s.set_visible_child_name("done");
+                                    }
+                                    closed_ev();
+                                }
                             }
                         }
                     }

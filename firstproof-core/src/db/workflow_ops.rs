@@ -415,4 +415,205 @@ mod tests {
         assert_eq!(evs[2].0, 2);
         let _ = std::fs::remove_dir_all(&base);
     }
+
+    #[test]
+    fn import_to_library_cancellable_emits_phases_and_stops_when_cancelled() {
+        let base = std::env::temp_dir().join(format!("fp_imp_cancel_{}", std::process::id()));
+        let src = base.join("src");
+        let dst = base.join("dst");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("one.jpg"), b"1").unwrap();
+        std::fs::write(src.join("two.jpg"), b"2").unwrap();
+
+        let src_db = Database::open_in_memory().unwrap();
+        let opts = super::super::ImportOptions::default();
+
+        // Pre-set cancel stops before importing anything.
+        let cancel = AtomicBool::new(true);
+        let cancelled_rep = src_db
+            .import_to_library_cancellable(&[src.to_string_lossy().into()], &dst, &opts, None, Some(&cancel))
+            .unwrap();
+        assert_eq!(cancelled_rep.imported_count, 0);
+
+        // Normal run emits structured phase prefixes.
+        let phases: Mutex<Vec<String>> = Mutex::new(Vec::new());
+        let cb = |_done: u32, _total: u32, msg: &str| {
+            phases.lock().unwrap().push(msg.to_string());
+        };
+        let rep = src_db
+            .import_to_library_cancellable(&[src.to_string_lossy().into()], &dst, &opts, Some(&cb), None)
+            .unwrap();
+        assert_eq!(rep.imported_count, 2);
+        let seen = phases.lock().unwrap();
+        assert!(seen.iter().any(|m| m.starts_with("masters:")));
+        assert!(seen.iter().any(|m| m.starts_with("dups:")));
+        assert!(seen.iter().any(|m| m.starts_with("import:")));
+        assert!(seen.iter().any(|m| m.starts_with("catalog:")));
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn are_same_capture_cached_reuses_memoized_taken_times() {
+        let mut cache = std::collections::HashMap::new();
+        let p1 = PathBuf::from("/dir_a/IMG_0001.JPG");
+        let p2 = PathBuf::from("/dir_b/IMG_0001.JPG");
+        cache.insert(p1.clone(), Some(1_700_000_000));
+        cache.insert(p2.clone(), Some(1_700_000_002));
+        assert!(super::super::are_same_capture_cached(&p1, &p2, &mut cache));
+
+        cache.insert(p2.clone(), Some(1_700_001_000));
+        assert!(!super::super::are_same_capture_cached(&p1, &p2, &mut cache));
+
+        // Ensure path_has_export_dir ignores file extensions and "First Proof Library" root.
+        assert!(!super::super::duplicates::path_has_export_dir(Path::new("/Users/a/First Proof Library/2024/IMG_0001.JPG")));
+        assert!(!super::super::duplicates::path_has_export_dir(Path::new("/tmp/shoot/export.jpg")));
+        assert!(super::super::duplicates::path_has_export_dir(Path::new("/tmp/shoot/exports/IMG_0001.JPG")));
+        assert!(super::super::duplicates::path_has_export_dir(Path::new("/tmp/shoot/JPEG/IMG_0001.JPG")));
+    }
+
+    #[test]
+    fn import_to_library_strips_phase_prefixes_for_existing_callers() {
+        let base = std::env::temp_dir().join(format!("fp_imp_strip_{}", std::process::id()));
+        let src = base.join("src");
+        let dst = base.join("dst");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("one.jpg"), b"1").unwrap();
+
+        let src_db = Database::open_in_memory().unwrap();
+        let opts = super::super::ImportOptions::default();
+        let msgs: Mutex<Vec<String>> = Mutex::new(Vec::new());
+        let cb = |_done: u32, _total: u32, msg: &str| {
+            msgs.lock().unwrap().push(msg.to_string());
+        };
+        let rep = src_db
+            .import_to_library(&[src.to_string_lossy().into()], &dst, &opts, Some(&cb))
+            .unwrap();
+        assert_eq!(rep.imported_count, 1);
+        let seen = msgs.lock().unwrap();
+        assert!(seen.iter().any(|m| m == "one.jpg"));
+        for prefix in ["thumbs:", "scan:", "exif:", "masters:", "select:", "dups:", "verify:", "import:", "catalog:"] {
+            assert!(!seen.iter().any(|m| m.starts_with(prefix)));
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn score_candidate_cached_skips_xmp_disk_read_when_catalog_says_no_xmp() {
+        let base = std::env::temp_dir().join(format!("fp_score_xmp_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let photo = base.join("IMG_0100.jpg");
+        let xmp_path = base.join("IMG_0100.xmp");
+        std::fs::write(&photo, b"jpg").unwrap();
+        let xmp_data = firstproof_engine::xmp::XmpData {
+            rating: Some(5),
+            ..Default::default()
+        };
+        std::fs::write(&xmp_path, crate::xmp::generate_xmp(&xmp_data)).unwrap();
+
+        let photo_str = photo.to_string_lossy().to_string();
+        let mut src_records = std::collections::HashMap::new();
+        let mut rec = super::super::PhotoRecord {
+            id: 1,
+            file_path: photo_str.clone(),
+            file_name: "IMG_0100.jpg".into(),
+            file_size: 3,
+            modified_time: 10,
+            camera_make: None,
+            camera_model: None,
+            lens_model: None,
+            iso: None,
+            aperture: None,
+            shutter_speed: None,
+            focal_length: None,
+            taken_time: None,
+            latitude: None,
+            longitude: None,
+            title: None,
+            description: None,
+            creator: None,
+            copyright: None,
+            keywords: None,
+            rating: None,
+            status: "None".into(),
+            has_xmp: false,
+            has_takeout: false,
+            created_at: 10,
+            updated_at: 10,
+        };
+        src_records.insert(photo_str.clone(), rec.clone());
+
+        // When catalog says has_xmp == false, disk XMP is skipped (edits_tier == true).
+        let (_, _, edits_tier_skipped, _, _) =
+            super::super::duplicates::score_candidate_cached(&photo, &src_records);
+        assert!(edits_tier_skipped);
+
+        // When catalog says has_xmp == true (or path is absent), disk XMP is read (edits_tier == false).
+        rec.has_xmp = true;
+        src_records.insert(photo_str, rec);
+        let (_, _, edits_tier_read, _, _) =
+            super::super::duplicates::score_candidate_cached(&photo, &src_records);
+        assert!(!edits_tier_read);
+
+        let empty_records = std::collections::HashMap::new();
+        let (_, _, edits_tier_unindexed, _, _) =
+            super::super::duplicates::score_candidate_cached(&photo, &empty_records);
+        assert!(!edits_tier_unindexed);
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn phase_two_and_three_cluster_and_select_masters_across_duplicate_trees() {
+        let mut stem_groups = std::collections::BTreeMap::new();
+        let raw_a = PathBuf::from("/lib/tree_a/IMG_0001.RW2");
+        let jpg_a = PathBuf::from("/lib/tree_a/IMG_0001.JPG");
+        let jpg_b = PathBuf::from("/lib/tree_b/IMG_0001.JPG");
+        let jpg_distinct = PathBuf::from("/lib/tree_c/IMG_0001.JPG");
+
+        stem_groups.insert(
+            "img_0001".to_string(),
+            vec![jpg_a.clone(), raw_a.clone(), jpg_b.clone(), jpg_distinct.clone()],
+        );
+
+        let mut taken_times = std::collections::HashMap::new();
+        taken_times.insert(raw_a.clone(), Some(1_700_000_000));
+        taken_times.insert(jpg_a.clone(), Some(1_700_000_001));
+        taken_times.insert(jpg_b.clone(), Some(1_700_000_000));
+        taken_times.insert(jpg_distinct.clone(), Some(1_700_050_000));
+
+        let events: Mutex<Vec<(u32, u32, String)>> = Mutex::new(Vec::new());
+        let emit = |done: u32, total: u32, msg: &str, force: bool| {
+            if force {
+                events.lock().unwrap().push((done, total, msg.to_string()));
+            }
+        };
+
+        let capture_groups =
+            super::super::duplicates::cluster_capture_groups(stem_groups, &mut taken_times, None, &emit);
+        assert_eq!(capture_groups.len(), 2);
+
+        let src_records = std::collections::HashMap::new();
+        let selection = super::super::duplicates::select_winning_candidates(
+            capture_groups,
+            true,
+            &src_records,
+            None,
+            &emit,
+        );
+        assert_eq!(selection.winning_candidates.len(), 2);
+        assert_eq!(selection.raw_over_jpeg_suppressed, 2);
+        assert_eq!(selection.duplicate_clones_suppressed, 0);
+        let winners: std::collections::HashSet<PathBuf> =
+            selection.winning_candidates.into_iter().map(|(w, _)| w).collect();
+        assert!(winners.contains(&raw_a));
+        assert!(winners.contains(&jpg_distinct));
+
+        let seen = events.lock().unwrap();
+        assert!(seen.iter().any(|(_, _, m)| m == "masters:Resolving masters…"));
+        assert!(seen.iter().any(|(_, _, m)| m == "select:Selecting masters…"));
+    }
 }

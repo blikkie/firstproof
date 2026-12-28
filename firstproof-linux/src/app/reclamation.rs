@@ -342,10 +342,41 @@ pub(crate) fn handle_import_completed(
     handles: &Rc<UiHandles>,
     state: &Rc<RefCell<DarkroomAppState>>,
 ) {
+    state.borrow_mut().import_in_progress = false;
+    handles.sidebar.set_import_progress(None);
+    if completion.backgrounded {
+        if let Some(app) = handles.window.application() {
+            let title = if completion.cancelled {
+                "Import Cancelled"
+            } else {
+                "Import Complete"
+            };
+            let notif = gtk4::gio::Notification::new(title);
+            notif.set_body(Some(&format!(
+                "{} photo(s) imported.",
+                completion.report.imported_count
+            )));
+            app.send_notification(Some("import-status"), &notif);
+        }
+    }
+
     let is_main_active = matches!(state.borrow().workspace_scope, WorkspaceScope::MainLibrary);
-    if !completion.options.consolidate_duplicates {
-        if is_main_active {
-            select_workspace_scope(WorkspaceScope::MainLibrary, handles, state);
+    if !completion.options.consolidate_duplicates || completion.cancelled {
+        if completion.report.imported_count > 0 {
+            if is_main_active {
+                select_workspace_scope(WorkspaceScope::MainLibrary, handles, state);
+            } else if completion.options.move_files {
+                let source_str = completion.source_dir.to_string_lossy().to_string();
+                if is_session_active(state, &source_str) {
+                    select_workspace_scope(
+                        WorkspaceScope::Session {
+                            folder_path: source_str,
+                        },
+                        handles,
+                        state,
+                    );
+                }
+            }
         }
         return;
     }
