@@ -46,6 +46,13 @@ fileprivate extension ForeignBytes {
             data: rawBufferPointer.baseAddress?.assumingMemoryBound(to: UInt8.self)
         )
     }
+
+    init(mutableRawBufferPointer: UnsafeMutableRawBufferPointer) {
+        self.init(
+            len: Int32(mutableRawBufferPointer.count),
+            data: mutableRawBufferPointer.baseAddress?.assumingMemoryBound(to: UInt8.self)
+        )
+    }
 }
 
 // Converter for `&[u8]` / `[ByRef] bytes` arguments.
@@ -84,6 +91,21 @@ fileprivate enum FfiConverterByRefBytes: FfiConverter {
 
     static func write(_ value: Data, into buf: inout [UInt8]) {
         fatalError("ByRef bytes cannot be written to a buffer: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
+    }
+}
+
+// Converter for `&mut [u8]` / `[ByMutRef] bytes` arguments.
+//
+// Zero-copy and foreign -> Rust only, like `FfiConverterByRefBytes`, but the
+// buffer is writable: Rust's writes through the pointer land directly in the
+// caller's `Data`. The scope-bound `lower(_:_body:)` takes the `Data` `inout`
+// and runs the full FFI call inside `withUnsafeMutableBytes`, whose pointer is
+// only valid for the closure's duration.
+fileprivate enum FfiConverterByMutRefBytes {
+    static func lower<R>(_ value: inout Data, _ body: (ForeignBytes) throws -> R) rethrows -> R {
+        return try value.withUnsafeMutableBytes { rawBuf in
+            try body(ForeignBytes(mutableRawBufferPointer: rawBuf))
+        }
     }
 }
 
@@ -710,7 +732,7 @@ public func FfiConverterTypeAdjustmentDescriptor_lift(_ buf: RustBuffer) throws 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeAdjustmentDescriptor_lower(_ value: AdjustmentDescriptor) -> RustBuffer {
+@Sendable public func FfiConverterTypeAdjustmentDescriptor_lower(_ value: AdjustmentDescriptor) -> RustBuffer {
     return FfiConverterTypeAdjustmentDescriptor.lower(value)
 }
 
@@ -780,7 +802,7 @@ public func FfiConverterTypeAlbumRecord_lift(_ buf: RustBuffer) throws -> AlbumR
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeAlbumRecord_lower(_ value: AlbumRecord) -> RustBuffer {
+@Sendable public func FfiConverterTypeAlbumRecord_lower(_ value: AlbumRecord) -> RustBuffer {
     return FfiConverterTypeAlbumRecord.lower(value)
 }
 
@@ -842,7 +864,7 @@ public func FfiConverterTypeAllCurvesLutRecord_lift(_ buf: RustBuffer) throws ->
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeAllCurvesLutRecord_lower(_ value: AllCurvesLutRecord) -> RustBuffer {
+@Sendable public func FfiConverterTypeAllCurvesLutRecord_lower(_ value: AllCurvesLutRecord) -> RustBuffer {
     return FfiConverterTypeAllCurvesLutRecord.lower(value)
 }
 
@@ -899,7 +921,7 @@ public func FfiConverterTypeAutocompleteOption_lift(_ buf: RustBuffer) throws ->
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeAutocompleteOption_lower(_ value: AutocompleteOption) -> RustBuffer {
+@Sendable public func FfiConverterTypeAutocompleteOption_lower(_ value: AutocompleteOption) -> RustBuffer {
     return FfiConverterTypeAutocompleteOption.lower(value)
 }
 
@@ -953,7 +975,7 @@ public func FfiConverterTypeCameraCountRecord_lift(_ buf: RustBuffer) throws -> 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeCameraCountRecord_lower(_ value: CameraCountRecord) -> RustBuffer {
+@Sendable public func FfiConverterTypeCameraCountRecord_lower(_ value: CameraCountRecord) -> RustBuffer {
     return FfiConverterTypeCameraCountRecord.lower(value)
 }
 
@@ -1007,7 +1029,7 @@ public func FfiConverterTypeCollectionMembership_lift(_ buf: RustBuffer) throws 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeCollectionMembership_lower(_ value: CollectionMembership) -> RustBuffer {
+@Sendable public func FfiConverterTypeCollectionMembership_lower(_ value: CollectionMembership) -> RustBuffer {
     return FfiConverterTypeCollectionMembership.lower(value)
 }
 
@@ -1061,7 +1083,7 @@ public func FfiConverterTypeCurvePointRecord_lift(_ buf: RustBuffer) throws -> C
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeCurvePointRecord_lower(_ value: CurvePointRecord) -> RustBuffer {
+@Sendable public func FfiConverterTypeCurvePointRecord_lower(_ value: CurvePointRecord) -> RustBuffer {
     return FfiConverterTypeCurvePointRecord.lower(value)
 }
 
@@ -1315,7 +1337,7 @@ public func FfiConverterTypeEditSettings_lift(_ buf: RustBuffer) throws -> EditS
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeEditSettings_lower(_ value: EditSettings) -> RustBuffer {
+@Sendable public func FfiConverterTypeEditSettings_lower(_ value: EditSettings) -> RustBuffer {
     return FfiConverterTypeEditSettings.lower(value)
 }
 
@@ -1401,7 +1423,7 @@ public func FfiConverterTypeEvHistogramRecord_lift(_ buf: RustBuffer) throws -> 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeEvHistogramRecord_lower(_ value: EvHistogramRecord) -> RustBuffer {
+@Sendable public func FfiConverterTypeEvHistogramRecord_lower(_ value: EvHistogramRecord) -> RustBuffer {
     return FfiConverterTypeEvHistogramRecord.lower(value)
 }
 
@@ -1459,7 +1481,7 @@ public func FfiConverterTypeExifOrientationRecord_lift(_ buf: RustBuffer) throws
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeExifOrientationRecord_lower(_ value: ExifOrientationRecord) -> RustBuffer {
+@Sendable public func FfiConverterTypeExifOrientationRecord_lower(_ value: ExifOrientationRecord) -> RustBuffer {
     return FfiConverterTypeExifOrientationRecord.lower(value)
 }
 
@@ -1573,7 +1595,7 @@ public func FfiConverterTypeImageMetadataRecord_lift(_ buf: RustBuffer) throws -
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeImageMetadataRecord_lower(_ value: ImageMetadataRecord) -> RustBuffer {
+@Sendable public func FfiConverterTypeImageMetadataRecord_lower(_ value: ImageMetadataRecord) -> RustBuffer {
     return FfiConverterTypeImageMetadataRecord.lower(value)
 }
 
@@ -1630,7 +1652,7 @@ public func FfiConverterTypeKeywordCount_lift(_ buf: RustBuffer) throws -> Keywo
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeKeywordCount_lower(_ value: KeywordCount) -> RustBuffer {
+@Sendable public func FfiConverterTypeKeywordCount_lower(_ value: KeywordCount) -> RustBuffer {
     return FfiConverterTypeKeywordCount.lower(value)
 }
 
@@ -1708,7 +1730,7 @@ public func FfiConverterTypeLensCorrectionCoefficients_lift(_ buf: RustBuffer) t
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeLensCorrectionCoefficients_lower(_ value: LensCorrectionCoefficients) -> RustBuffer {
+@Sendable public func FfiConverterTypeLensCorrectionCoefficients_lower(_ value: LensCorrectionCoefficients) -> RustBuffer {
     return FfiConverterTypeLensCorrectionCoefficients.lower(value)
 }
 
@@ -1778,7 +1800,7 @@ public func FfiConverterTypePreviewResultRecord_lift(_ buf: RustBuffer) throws -
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypePreviewResultRecord_lower(_ value: PreviewResultRecord) -> RustBuffer {
+@Sendable public func FfiConverterTypePreviewResultRecord_lower(_ value: PreviewResultRecord) -> RustBuffer {
     return FfiConverterTypePreviewResultRecord.lower(value)
 }
 
@@ -1856,7 +1878,7 @@ public func FfiConverterTypeRawLinearResultRecord_lift(_ buf: RustBuffer) throws
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeRawLinearResultRecord_lower(_ value: RawLinearResultRecord) -> RustBuffer {
+@Sendable public func FfiConverterTypeRawLinearResultRecord_lower(_ value: RawLinearResultRecord) -> RustBuffer {
     return FfiConverterTypeRawLinearResultRecord.lower(value)
 }
 
@@ -1962,7 +1984,7 @@ public func FfiConverterTypeSliderSpec_lift(_ buf: RustBuffer) throws -> SliderS
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSliderSpec_lower(_ value: SliderSpec) -> RustBuffer {
+@Sendable public func FfiConverterTypeSliderSpec_lower(_ value: SliderSpec) -> RustBuffer {
     return FfiConverterTypeSliderSpec.lower(value)
 }
 
@@ -2016,7 +2038,7 @@ public func FfiConverterTypeSmartAlbumQuery_lift(_ buf: RustBuffer) throws -> Sm
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSmartAlbumQuery_lower(_ value: SmartAlbumQuery) -> RustBuffer {
+@Sendable public func FfiConverterTypeSmartAlbumQuery_lower(_ value: SmartAlbumQuery) -> RustBuffer {
     return FfiConverterTypeSmartAlbumQuery.lower(value)
 }
 
@@ -2086,7 +2108,7 @@ public func FfiConverterTypeSmartAlbumRecord_lift(_ buf: RustBuffer) throws -> S
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSmartAlbumRecord_lower(_ value: SmartAlbumRecord) -> RustBuffer {
+@Sendable public func FfiConverterTypeSmartAlbumRecord_lower(_ value: SmartAlbumRecord) -> RustBuffer {
     return FfiConverterTypeSmartAlbumRecord.lower(value)
 }
 
@@ -2148,7 +2170,7 @@ public func FfiConverterTypeToneCurvesRecord_lift(_ buf: RustBuffer) throws -> T
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeToneCurvesRecord_lower(_ value: ToneCurvesRecord) -> RustBuffer {
+@Sendable public func FfiConverterTypeToneCurvesRecord_lower(_ value: ToneCurvesRecord) -> RustBuffer {
     return FfiConverterTypeToneCurvesRecord.lower(value)
 }
 
@@ -2202,7 +2224,7 @@ public func FfiConverterTypeWhiteBalanceResult_lift(_ buf: RustBuffer) throws ->
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeWhiteBalanceResult_lower(_ value: WhiteBalanceResult) -> RustBuffer {
+@Sendable public func FfiConverterTypeWhiteBalanceResult_lower(_ value: WhiteBalanceResult) -> RustBuffer {
     return FfiConverterTypeWhiteBalanceResult.lower(value)
 }
 
@@ -2300,7 +2322,7 @@ public func FfiConverterTypeXmpData_lift(_ buf: RustBuffer) throws -> XmpData {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeXmpData_lower(_ value: XmpData) -> RustBuffer {
+@Sendable public func FfiConverterTypeXmpData_lower(_ value: XmpData) -> RustBuffer {
     return FfiConverterTypeXmpData.lower(value)
 }
 
@@ -2582,7 +2604,7 @@ public func FfiConverterTypeAdjustmentId_lift(_ buf: RustBuffer) throws -> Adjus
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeAdjustmentId_lower(_ value: AdjustmentId) -> RustBuffer {
+@Sendable public func FfiConverterTypeAdjustmentId_lower(_ value: AdjustmentId) -> RustBuffer {
     return FfiConverterTypeAdjustmentId.lower(value)
 }
 
@@ -2669,7 +2691,7 @@ public func FfiConverterTypeCatalogSortOrder_lift(_ buf: RustBuffer) throws -> C
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeCatalogSortOrder_lower(_ value: CatalogSortOrder) -> RustBuffer {
+@Sendable public func FfiConverterTypeCatalogSortOrder_lower(_ value: CatalogSortOrder) -> RustBuffer {
     return FfiConverterTypeCatalogSortOrder.lower(value)
 }
 
@@ -2763,7 +2785,7 @@ public func FfiConverterTypeCropAspectRatioPreset_lift(_ buf: RustBuffer) throws
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeCropAspectRatioPreset_lower(_ value: CropAspectRatioPreset) -> RustBuffer {
+@Sendable public func FfiConverterTypeCropAspectRatioPreset_lower(_ value: CropAspectRatioPreset) -> RustBuffer {
     return FfiConverterTypeCropAspectRatioPreset.lower(value)
 }
 
@@ -2832,7 +2854,7 @@ public func FfiConverterTypeDemosaicQuality_lift(_ buf: RustBuffer) throws -> De
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeDemosaicQuality_lower(_ value: DemosaicQuality) -> RustBuffer {
+@Sendable public func FfiConverterTypeDemosaicQuality_lower(_ value: DemosaicQuality) -> RustBuffer {
     return FfiConverterTypeDemosaicQuality.lower(value)
 }
 
@@ -2968,7 +2990,7 @@ public func FfiConverterTypeEmulsionArchetype_lift(_ buf: RustBuffer) throws -> 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeEmulsionArchetype_lower(_ value: EmulsionArchetype) -> RustBuffer {
+@Sendable public func FfiConverterTypeEmulsionArchetype_lower(_ value: EmulsionArchetype) -> RustBuffer {
     return FfiConverterTypeEmulsionArchetype.lower(value)
 }
 
@@ -3055,7 +3077,7 @@ public func FfiConverterTypeEmulsionFormat_lift(_ buf: RustBuffer) throws -> Emu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeEmulsionFormat_lower(_ value: EmulsionFormat) -> RustBuffer {
+@Sendable public func FfiConverterTypeEmulsionFormat_lower(_ value: EmulsionFormat) -> RustBuffer {
     return FfiConverterTypeEmulsionFormat.lower(value)
 }
 
@@ -3128,7 +3150,7 @@ public func FfiConverterTypeEmulsionGrainMode_lift(_ buf: RustBuffer) throws -> 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeEmulsionGrainMode_lower(_ value: EmulsionGrainMode) -> RustBuffer {
+@Sendable public func FfiConverterTypeEmulsionGrainMode_lower(_ value: EmulsionGrainMode) -> RustBuffer {
     return FfiConverterTypeEmulsionGrainMode.lower(value)
 }
 
@@ -3222,7 +3244,7 @@ public func FfiConverterTypeEnlargerFilterMode_lift(_ buf: RustBuffer) throws ->
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeEnlargerFilterMode_lower(_ value: EnlargerFilterMode) -> RustBuffer {
+@Sendable public func FfiConverterTypeEnlargerFilterMode_lower(_ value: EnlargerFilterMode) -> RustBuffer {
     return FfiConverterTypeEnlargerFilterMode.lower(value)
 }
 
@@ -3288,7 +3310,7 @@ public func FfiConverterTypeEqualityOp_lift(_ buf: RustBuffer) throws -> Equalit
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeEqualityOp_lower(_ value: EqualityOp) -> RustBuffer {
+@Sendable public func FfiConverterTypeEqualityOp_lower(_ value: EqualityOp) -> RustBuffer {
     return FfiConverterTypeEqualityOp.lower(value)
 }
 
@@ -3354,7 +3376,7 @@ public func FfiConverterTypeExportColorSpace_lift(_ buf: RustBuffer) throws -> E
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeExportColorSpace_lower(_ value: ExportColorSpace) -> RustBuffer {
+@Sendable public func FfiConverterTypeExportColorSpace_lower(_ value: ExportColorSpace) -> RustBuffer {
     return FfiConverterTypeExportColorSpace.lower(value)
 }
 
@@ -3420,7 +3442,7 @@ public func FfiConverterTypeExportRenderingIntent_lift(_ buf: RustBuffer) throws
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeExportRenderingIntent_lower(_ value: ExportRenderingIntent) -> RustBuffer {
+@Sendable public func FfiConverterTypeExportRenderingIntent_lower(_ value: ExportRenderingIntent) -> RustBuffer {
     return FfiConverterTypeExportRenderingIntent.lower(value)
 }
 
@@ -3486,7 +3508,7 @@ public func FfiConverterTypeMatchMode_lift(_ buf: RustBuffer) throws -> MatchMod
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeMatchMode_lower(_ value: MatchMode) -> RustBuffer {
+@Sendable public func FfiConverterTypeMatchMode_lower(_ value: MatchMode) -> RustBuffer {
     return FfiConverterTypeMatchMode.lower(value)
 }
 
@@ -3566,7 +3588,7 @@ public func FfiConverterTypeNumericOp_lift(_ buf: RustBuffer) throws -> NumericO
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeNumericOp_lower(_ value: NumericOp) -> RustBuffer {
+@Sendable public func FfiConverterTypeNumericOp_lower(_ value: NumericOp) -> RustBuffer {
     return FfiConverterTypeNumericOp.lower(value)
 }
 
@@ -3726,7 +3748,7 @@ public func FfiConverterTypePredicateRule_lift(_ buf: RustBuffer) throws -> Pred
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypePredicateRule_lower(_ value: PredicateRule) -> RustBuffer {
+@Sendable public func FfiConverterTypePredicateRule_lower(_ value: PredicateRule) -> RustBuffer {
     return FfiConverterTypePredicateRule.lower(value)
 }
 
@@ -3834,7 +3856,7 @@ public func FfiConverterTypePrintMediaMode_lift(_ buf: RustBuffer) throws -> Pri
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypePrintMediaMode_lower(_ value: PrintMediaMode) -> RustBuffer {
+@Sendable public func FfiConverterTypePrintMediaMode_lower(_ value: PrintMediaMode) -> RustBuffer {
     return FfiConverterTypePrintMediaMode.lower(value)
 }
 
@@ -3900,7 +3922,7 @@ public func FfiConverterTypeRemjetBackingMode_lift(_ buf: RustBuffer) throws -> 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeRemjetBackingMode_lower(_ value: RemjetBackingMode) -> RustBuffer {
+@Sendable public func FfiConverterTypeRemjetBackingMode_lower(_ value: RemjetBackingMode) -> RustBuffer {
     return FfiConverterTypeRemjetBackingMode.lower(value)
 }
 
@@ -3970,7 +3992,7 @@ public func FfiConverterTypeRenderTier_lift(_ buf: RustBuffer) throws -> RenderT
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeRenderTier_lower(_ value: RenderTier) -> RustBuffer {
+@Sendable public func FfiConverterTypeRenderTier_lower(_ value: RenderTier) -> RustBuffer {
     return FfiConverterTypeRenderTier.lower(value)
 }
 
@@ -4036,7 +4058,7 @@ public func FfiConverterTypeScaleMode_lift(_ buf: RustBuffer) throws -> ScaleMod
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeScaleMode_lower(_ value: ScaleMode) -> RustBuffer {
+@Sendable public func FfiConverterTypeScaleMode_lower(_ value: ScaleMode) -> RustBuffer {
     return FfiConverterTypeScaleMode.lower(value)
 }
 
@@ -4123,7 +4145,7 @@ public func FfiConverterTypeSliderCategory_lift(_ buf: RustBuffer) throws -> Sli
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSliderCategory_lower(_ value: SliderCategory) -> RustBuffer {
+@Sendable public func FfiConverterTypeSliderCategory_lower(_ value: SliderCategory) -> RustBuffer {
     return FfiConverterTypeSliderCategory.lower(value)
 }
 
@@ -4216,7 +4238,7 @@ public func FfiConverterTypeSliderScale_lift(_ buf: RustBuffer) throws -> Slider
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSliderScale_lower(_ value: SliderScale) -> RustBuffer {
+@Sendable public func FfiConverterTypeSliderScale_lower(_ value: SliderScale) -> RustBuffer {
     return FfiConverterTypeSliderScale.lower(value)
 }
 
@@ -4289,7 +4311,7 @@ public func FfiConverterTypeStringMatchOp_lift(_ buf: RustBuffer) throws -> Stri
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeStringMatchOp_lower(_ value: StringMatchOp) -> RustBuffer {
+@Sendable public func FfiConverterTypeStringMatchOp_lower(_ value: StringMatchOp) -> RustBuffer {
     return FfiConverterTypeStringMatchOp.lower(value)
 }
 
@@ -4411,7 +4433,7 @@ public func FfiConverterTypeWhiteBalancePreset_lift(_ buf: RustBuffer) throws ->
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeWhiteBalancePreset_lower(_ value: WhiteBalancePreset) -> RustBuffer {
+@Sendable public func FfiConverterTypeWhiteBalancePreset_lower(_ value: WhiteBalancePreset) -> RustBuffer {
     return FfiConverterTypeWhiteBalancePreset.lower(value)
 }
 
@@ -4491,7 +4513,7 @@ public func FfiConverterTypeWorkspaceCategory_lift(_ buf: RustBuffer) throws -> 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeWorkspaceCategory_lower(_ value: WorkspaceCategory) -> RustBuffer {
+@Sendable public func FfiConverterTypeWorkspaceCategory_lower(_ value: WorkspaceCategory) -> RustBuffer {
     return FfiConverterTypeWorkspaceCategory.lower(value)
 }
 
@@ -4774,7 +4796,7 @@ private enum InitializationResult {
 // the code inside is only computed once.
 private let initializationResult: InitializationResult = {
     // Get the bindings contract version from our ComponentInterface
-    let bindings_contract_version = 30
+    let bindings_contract_version = 33
     // Get the scaffolding contract version by calling the into the dylib
     let scaffolding_contract_version = ffi_firstproof_engine_uniffi_contract_version()
     if bindings_contract_version != scaffolding_contract_version {

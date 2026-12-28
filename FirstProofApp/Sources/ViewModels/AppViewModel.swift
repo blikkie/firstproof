@@ -714,7 +714,7 @@ public final class AppViewModel {
     
     // MARK: - Safe Database Checkpoint & Close
     public func checkpointDatabase() {
-        db?.close()
+        db?.checkpointAndClose()
     }
     
     deinit {

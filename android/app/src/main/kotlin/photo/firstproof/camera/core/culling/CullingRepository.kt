@@ -272,7 +272,8 @@ class CullingRepository(private val storageDir: File) {
             longitude = null,
             edits = baselineEdits,
             asShotTemperature = asShotTemp,
-            asShotTint = asShotTint
+            asShotTint = asShotTint,
+            collections = emptyList()
         )
     }
 

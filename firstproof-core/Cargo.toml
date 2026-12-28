@@ -17,7 +17,7 @@ name = "firstproof_core"
 firstproof-engine = { path = "../firstproof-engine", features = ["uniffi"] }
 firstproof-app-core = { path = "../firstproof-app-core", features = ["uniffi"] }
 # Core dependencies
-uniffi = { version = "0.32", features = ["cli"] }
+uniffi = { version = "0.33", features = ["cli"] }
 rawler = "0.8"
 kamadak-exif = "0.6.2"
 rusqlite = { version = "0.43.0", features = ["bundled"] }

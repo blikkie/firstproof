@@ -178,7 +178,8 @@ class ProofStorageService(
                         longitude = location?.longitude,
                         edits = companionEdits,
                         asShotTemperature = edits.temperature,
-                        asShotTint = edits.tint
+                        asShotTint = edits.tint,
+                        collections = emptyList()
                     )
                     writeXmp(xmpFile.absolutePath, xmpRecord)
                 } catch (e: Exception) {

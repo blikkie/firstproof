@@ -280,7 +280,7 @@ impl FirstProofDatabase {
             .collect()
     }
 
-    pub fn close(&self) {
+    pub fn checkpoint_and_close(&self) {
         self.inner.checkpoint_and_close();
     }
 }

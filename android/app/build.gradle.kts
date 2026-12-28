@@ -59,7 +59,8 @@ android {
       val releaseDylib = repoRoot.resolve("target/release/libfirstproof_core.dylib")
       val rustSrcDirs = listOf(
         repoRoot.resolve("firstproof-core/src"),
-        repoRoot.resolve("firstproof-engine/src")
+        repoRoot.resolve("firstproof-engine/src"),
+        repoRoot.resolve("firstproof-app-core/src")
       )
       it.doFirst {
         val candidates = listOf(debugSo, releaseSo, debugDylib, releaseDylib).filter { f -> f.exists() }

@@ -199,7 +199,15 @@ internal open class ForeignBytes : Structure() {
     class ByValue : ForeignBytes(), Structure.ByValue
 }
 
-// Converter for `&[u8]` / `[ByRef] bytes` arguments.
+// Converter for `&[u8]` / `[ByRef] bytes` AND `&mut [u8]` / `[ByMutRef] bytes`
+// arguments.
+//
+// Both take the identical zero-copy path: a direct `ByteBuffer`'s native
+// address is handed to Rust as a borrow for the duration of the (synchronous)
+// call. For `&mut [u8]` arguments Rust may WRITE through this pointer, and the
+// writes land directly in the caller's `ByteBuffer` — there is no read-only
+// direct-buffer distinction at the JNA layer, so callers that pass a buffer
+// they expect to stay unmodified must not use a `&mut [u8]` function.
 //
 // Only `lower` is valid — zero-copy byte buffers only flow foreign -> Rust,
 // and only in argument position. `lift`, `read`, `write`, and
@@ -209,6 +217,7 @@ internal open class ForeignBytes : Structure() {
 //
 // The provided `ByteBuffer` MUST be direct — only direct buffers have a
 // stable native address that JNA can expose via `getDirectBufferPointer`.
+// Rust borrows [position, limit); position and limit are not changed.
 // The returned `ForeignBytes.ByValue` is only valid for the duration of
 // the FFI call; the Rust side treats it as a borrow.
 internal object FfiConverterByRefBytes : FfiConverter<java.nio.ByteBuffer, ForeignBytes.ByValue> {
@@ -219,7 +228,8 @@ internal object FfiConverterByRefBytes : FfiConverter<java.nio.ByteBuffer, Forei
         fb.len = remaining
         // Zero-length direct buffers: skip getDirectBufferPointer (platform-variable behavior)
         // and pass null. The Rust side treats (null, 0) as &[].
-        fb.data = if (remaining == 0) null else com.sun.jna.Native.getDirectBufferPointer(value)
+        // getDirectBufferPointer ignores position(), so offset the pointer by it.
+        fb.data = if (remaining == 0) null else com.sun.jna.Native.getDirectBufferPointer(value)?.share(value.position().toLong())
         return fb
     }
 
@@ -361,23 +371,71 @@ interface UniffiRustCallStatusErrorHandler<E> {
     fun lift(error_buf: RustBuffer.ByValue): E;
 }
 
+/**
+ * Reusable native memory for the `RustCallStatus` out-parameter of Kotlin -> Rust calls.
+ *
+ * Every FFI function that can fail takes a pointer to a `RustCallStatus`, which Rust writes to
+ * only when the call fails. Passing a `UniffiRustCallStatus` JNA `Structure` for it means
+ * allocating the Structure (and its nested `RustBuffer` and native `Memory`) on every call, and
+ * JNA copying it to and from native memory by reflection before and after the call. That costs
+ * far more than the call itself. Instead, FFI functions take the status as a plain `Pointer` to
+ * this buffer, and a `Structure` is only built when Rust reports an error.
+ *
+ * Rust expects the caller to have set the status to success before the call, and leaves it alone
+ * when the call succeeds. One buffer per thread is enough, even when a call re-enters Rust from a
+ * callback interface on the same thread, as long as whoever reads a failure also resets the
+ * buffer (`takeFailure`). The buffer is then all zeros at every moment except between Rust
+ * writing a failure and the caller reading it, so an inner call's failure can't become the
+ * result of the call it's nested in, and a successful call reads the zeros Rust left untouched.
+ *
+ * Thread safety: each thread has its own buffer (a `ThreadLocal`), and Rust only writes to the
+ * status during the call, on the calling thread, so a buffer is never shared between threads.
+ *
+ * @suppress
+ */
+internal object UniffiRustCallStatusBuffer {
+    private val size: Int = UniffiRustCallStatus().size()
+
+    // Not `ThreadLocal.withInitial`, which needs Android API level 26.
+    private val buffer = object : ThreadLocal<com.sun.jna.Memory>() {
+        override fun initialValue() = com.sun.jna.Memory(size.toLong()).also { it.clear() }
+    }
+
+    // get() is nullable on some platforms (Android) and not on others (JDK).
+    // `!!` ensures it works in both environments.
+    // `get()` never returns a null value since we implement `initialValue()`.
+    fun get(): Pointer = buffer.get()!!
+
+    /** Copy a failed call's status out for the error handlers and reset the buffer to success. */
+    fun takeFailure(buffer: Pointer): UniffiRustCallStatus {
+        val status = UniffiRustCallStatus()
+        status.pointer.write(0, buffer.getByteArray(0, size), 0, size)
+        status.read()
+        buffer.setByte(0, UNIFFI_CALL_SUCCESS)
+        return status
+    }
+}
+
 // Helpers for calling Rust
 // In practice we usually need to be synchronized to call this safely, so it doesn't
 // synchronize itself
 
 // Call a rust function that returns a Result<>.  Pass in the Error class companion that corresponds to the Err
-private inline fun <U, E: kotlin.Exception> uniffiRustCallWithError(errorHandler: UniffiRustCallStatusErrorHandler<E>, callback: (UniffiRustCallStatus) -> U): U {
-    var status = UniffiRustCallStatus()
+//
+// `callback` receives a pointer to the `RustCallStatus` to pass to the FFI function.
+private inline fun <U, E: kotlin.Exception> uniffiRustCallWithError(errorHandler: UniffiRustCallStatusErrorHandler<E>, callback: (Pointer) -> U): U {
+    val status = UniffiRustCallStatusBuffer.get()
     val return_value = callback(status)
-    uniffiCheckCallStatus(errorHandler, status)
+    // `code` is the first field, a single byte.
+    if (status.getByte(0) != UNIFFI_CALL_SUCCESS) {
+        uniffiHandleCallError(errorHandler, UniffiRustCallStatusBuffer.takeFailure(status))
+    }
     return return_value
 }
 
-// Check UniffiRustCallStatus and throw an error if the call wasn't successful
-private fun<E: kotlin.Exception> uniffiCheckCallStatus(errorHandler: UniffiRustCallStatusErrorHandler<E>, status: UniffiRustCallStatus) {
-    if (status.isSuccess()) {
-        return
-    } else if (status.isError()) {
+// Throw the exception for a failed call's UniffiRustCallStatus
+private fun<E: kotlin.Exception> uniffiHandleCallError(errorHandler: UniffiRustCallStatusErrorHandler<E>, status: UniffiRustCallStatus): Nothing {
+    if (status.isError()) {
         throw errorHandler.lift(status.error_buf)
     } else if (status.isPanic()) {
         // when the rust code sees a panic, it tries to construct a rustbuffer
@@ -389,7 +447,7 @@ private fun<E: kotlin.Exception> uniffiCheckCallStatus(errorHandler: UniffiRustC
             throw InternalException("Rust panic")
         }
     } else {
-        throw InternalException("Unknown rust call status: $status.code")
+        throw InternalException("Unknown rust call status: ${status.code}")
     }
 }
 
@@ -406,7 +464,7 @@ object UniffiNullRustCallStatusErrorHandler: UniffiRustCallStatusErrorHandler<In
 }
 
 // Call a rust function that returns a plain value
-private inline fun <U> uniffiRustCall(callback: (UniffiRustCallStatus) -> U): U {
+private inline fun <U> uniffiRustCall(callback: (Pointer) -> U): U {
     return uniffiRustCallWithError(UniffiNullRustCallStatusErrorHandler, callback)
 }
 
@@ -417,7 +475,7 @@ internal inline fun<T> uniffiTraitInterfaceCall(
 ) {
     try {
         writeReturn(makeCall())
-    } catch(e: kotlin.Exception) {
+    } catch(e: kotlin.Throwable) {
         val err = try { e.stackTraceToString() } catch(_: Throwable) { "" }
         callStatus.code = UNIFFI_CALL_UNEXPECTED_ERROR
         callStatus.error_buf = FfiConverterString.lower(err)
@@ -432,7 +490,7 @@ internal inline fun<T, reified E: Throwable> uniffiTraitInterfaceCallWithError(
 ) {
     try {
         writeReturn(makeCall())
-    } catch(e: kotlin.Exception) {
+    } catch(e: kotlin.Throwable) {
         if (e is E) {
             callStatus.code = UNIFFI_CALL_ERROR
             callStatus.error_buf = lowerError(e)
@@ -1120,7 +1178,7 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_method_firstproofdatabase_add_photos_to_album(
     ): Int
-    external fun uniffi_firstproof_core_checksum_method_firstproofdatabase_close(
+    external fun uniffi_firstproof_core_checksum_method_firstproofdatabase_checkpoint_and_close(
     ): Int
     external fun uniffi_firstproof_core_checksum_method_firstproofdatabase_count_smart_album_matches(
     ): Int
@@ -1220,6 +1278,7 @@ internal object UniffiLib {
 
     init {
         Native.register(UniffiLib::class.java, findLibraryName(componentName = "firstproof_core"))
+        uniffiEnsureInitialized()
         uniffiCallbackInterfaceDngProgressCallback.register(this)
         uniffiCallbackInterfaceImportProgressCallback.register(this)
         uniffiCallbackInterfaceIndexProgressCallback.register(this)
@@ -1229,223 +1288,223 @@ internal object UniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
-    external fun uniffi_firstproof_core_fn_clone_darkroomsessionhandle(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_clone_darkroomsessionhandle(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_firstproof_core_fn_free_darkroomsessionhandle(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_free_darkroomsessionhandle(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_firstproof_core_fn_constructor_darkroomsessionhandle_new(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_constructor_darkroomsessionhandle_new(uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_can_redo(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_can_redo(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_can_undo(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_can_undo(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_copy_recipe(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_copy_recipe(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_edits(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_edits(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBufferEditSettings.ByValue
-    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_has_copied_recipe(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_has_copied_recipe(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_jump_to_history_index(`ptr`: Long,`targetUndoLen`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_jump_to_history_index(`ptr`: Long,`targetUndoLen`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_load_photo(`ptr`: Long,`photoId`: RustBuffer.ByValue,`edits`: RustBufferEditSettings.ByValue,`asShotTemperature`: Float,`asShotTint`: Float,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_load_photo(`ptr`: Long,`photoId`: RustBuffer.ByValue,`edits`: RustBufferEditSettings.ByValue,`asShotTemperature`: Float,`asShotTint`: Float,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_paste_recipe(`ptr`: Long,`includeGeometry`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_paste_recipe(`ptr`: Long,`includeGeometry`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_record_discrete_edit(`ptr`: Long,`label`: RustBuffer.ByValue,`before`: RustBufferEditSettings.ByValue,`after`: RustBufferEditSettings.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_record_discrete_edit(`ptr`: Long,`label`: RustBuffer.ByValue,`before`: RustBufferEditSettings.ByValue,`after`: RustBufferEditSettings.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_redo(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_redo(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_redo_labels(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_redo_labels(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_redo_title(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_redo_title(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_restore_history(`ptr`: Long,`snapshot`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_restore_history(`ptr`: Long,`snapshot`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_set_edits(`ptr`: Long,`edits`: RustBufferEditSettings.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_set_edits(`ptr`: Long,`edits`: RustBufferEditSettings.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_snapshot_history(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_snapshot_history(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_undo(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_undo(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_undo_labels(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_undo_labels(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_undo_title(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_undo_title(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_clone_librarysessionhandle(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_clone_librarysessionhandle(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_firstproof_core_fn_free_librarysessionhandle(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_free_librarysessionhandle(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_firstproof_core_fn_constructor_librarysessionhandle_new(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_constructor_librarysessionhandle_new(uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_active_path(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_active_path(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_apply_batch_rating_to_paths(`ptr`: Long,`paths`: RustBuffer.ByValue,`rating`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_apply_batch_rating_to_paths(`ptr`: Long,`paths`: RustBuffer.ByValue,`rating`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_apply_batch_status_to_paths(`ptr`: Long,`paths`: RustBuffer.ByValue,`status`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_apply_batch_status_to_paths(`ptr`: Long,`paths`: RustBuffer.ByValue,`status`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_can_redo_catalog(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_can_redo_catalog(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_can_trash_selected_rejects(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_can_trash_selected_rejects(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_can_undo_catalog(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_can_undo_catalog(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_catalog_redo_labels(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_catalog_redo_labels(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_catalog_redo_title(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_catalog_redo_title(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_catalog_undo_labels(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_catalog_undo_labels(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_catalog_undo_title(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_catalog_undo_title(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_clear_catalog_undo(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_clear_catalog_undo(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_clear_selection(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_clear_selection(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_exit_bulk_selection_mode(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_exit_bulk_selection_mode(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_handle_spacebar_in_grid(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_handle_spacebar_in_grid(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_is_bulk_selection_mode(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_is_bulk_selection_mode(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_is_in_rejects_filter(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_is_in_rejects_filter(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_redo_catalog(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_redo_catalog(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_remove_trashed_paths(`ptr`: Long,`paths`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_remove_trashed_paths(`ptr`: Long,`paths`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBufferGridDiff.ByValue
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_select_all(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_select_all(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_select_range_to(`ptr`: Long,`targetPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_select_range_to(`ptr`: Long,`targetPath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_select_single(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_select_single(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_selected_paths(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_selected_paths(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_selected_reject_paths(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_selected_reject_paths(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_set_filter(`ptr`: Long,`filter`: RustBufferLibraryFilter.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_set_filter(`ptr`: Long,`filter`: RustBufferLibraryFilter.ByValue,uniffi_out_err: Pointer, 
     ): RustBufferGridDiff.ByValue
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_set_photos(`ptr`: Long,`items`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_set_photos(`ptr`: Long,`items`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBufferGridDiff.ByValue
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_set_scope(`ptr`: Long,`scope`: RustBufferLibraryScope.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_set_scope(`ptr`: Long,`scope`: RustBufferLibraryScope.ByValue,uniffi_out_err: Pointer, 
     ): RustBufferGridDiff.ByValue
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_set_sort_order(`ptr`: Long,`sortOrder`: RustBufferCatalogSortOrder.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_set_sort_order(`ptr`: Long,`sortOrder`: RustBufferCatalogSortOrder.ByValue,uniffi_out_err: Pointer, 
     ): RustBufferGridDiff.ByValue
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_sidebar_counts(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_sidebar_counts(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBufferSidebarCounts.ByValue
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_sync_selected_paths(`ptr`: Long,`paths`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_sync_selected_paths(`ptr`: Long,`paths`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_toggle_bulk_selection_for(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_toggle_bulk_selection_for(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_toggle_select(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_toggle_select(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_undo_catalog(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_undo_catalog(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_visible_paths(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_visible_paths(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_clone_viewportcontrollerhandle(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_clone_viewportcontrollerhandle(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_firstproof_core_fn_free_viewportcontrollerhandle(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_free_viewportcontrollerhandle(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_firstproof_core_fn_constructor_viewportcontrollerhandle_new(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_constructor_viewportcontrollerhandle_new(uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_camera(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_camera(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBufferViewportCameraState.ByValue
-    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_clamp_pan(`ptr`: Long,`canvasW`: Double,`canvasH`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_clamp_pan(`ptr`: Long,`canvasW`: Double,`canvasH`: Double,uniffi_out_err: Pointer, 
     ): RustBufferViewportCameraState.ByValue
-    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_pan_by(`ptr`: Long,`dx`: Double,`dy`: Double,`canvasW`: Double,`canvasH`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_pan_by(`ptr`: Long,`dx`: Double,`dy`: Double,`canvasW`: Double,`canvasH`: Double,uniffi_out_err: Pointer, 
     ): RustBufferViewportCameraState.ByValue
-    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_set_camera(`ptr`: Long,`zoomScale`: Double,`panX`: Double,`panY`: Double,`canvasW`: Double,`canvasH`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_set_camera(`ptr`: Long,`zoomScale`: Double,`panX`: Double,`panY`: Double,`canvasW`: Double,`canvasH`: Double,uniffi_out_err: Pointer, 
     ): RustBufferViewportCameraState.ByValue
-    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_zoom_at_point(`ptr`: Long,`factor`: Double,`anchor`: RustBufferCanvasPoint.ByValue,`canvasW`: Double,`canvasH`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_zoom_at_point(`ptr`: Long,`factor`: Double,`anchor`: RustBufferCanvasPoint.ByValue,`canvasW`: Double,`canvasH`: Double,uniffi_out_err: Pointer, 
     ): RustBufferViewportCameraState.ByValue
-    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_zoom_to_100(`ptr`: Long,`canvasW`: Double,`canvasH`: Double,`imgW`: Double,`imgH`: Double,`rotationDeg`: Int,`backingScale`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_zoom_to_100(`ptr`: Long,`canvasW`: Double,`canvasH`: Double,`imgW`: Double,`imgH`: Double,`rotationDeg`: Int,`backingScale`: Double,uniffi_out_err: Pointer, 
     ): RustBufferViewportCameraState.ByValue
-    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_zoom_to_double_click_at_point(`ptr`: Long,`anchor`: RustBufferCanvasPoint.ByValue,`canvasW`: Double,`canvasH`: Double,`imgW`: Double,`imgH`: Double,`rotationDeg`: Int,`backingScale`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_zoom_to_double_click_at_point(`ptr`: Long,`anchor`: RustBufferCanvasPoint.ByValue,`canvasW`: Double,`canvasH`: Double,`imgW`: Double,`imgH`: Double,`rotationDeg`: Int,`backingScale`: Double,uniffi_out_err: Pointer, 
     ): RustBufferViewportCameraState.ByValue
-    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_zoom_to_fit(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_zoom_to_fit(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBufferViewportCameraState.ByValue
-    external fun uniffi_firstproof_core_fn_clone_firstproofdatabase(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_clone_firstproofdatabase(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_firstproof_core_fn_free_firstproofdatabase(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_free_firstproofdatabase(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_firstproof_core_fn_constructor_firstproofdatabase_open(`dbPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_constructor_firstproofdatabase_open(`dbPath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_add_photos_to_album(`ptr`: Long,`albumId`: Long,`filePaths`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_add_photos_to_album(`ptr`: Long,`albumId`: Long,`filePaths`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Int
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_close(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_checkpoint_and_close(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_count_smart_album_matches(`ptr`: Long,`query`: RustBufferSmartAlbumQuery.ByValue,`rawOnly`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_count_smart_album_matches(`ptr`: Long,`query`: RustBufferSmartAlbumQuery.ByValue,`rawOnly`: Byte,uniffi_out_err: Pointer, 
     ): Int
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_create_album(`ptr`: Long,`name`: RustBuffer.ByValue,`description`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_create_album(`ptr`: Long,`name`: RustBuffer.ByValue,`description`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBufferAlbumRecord.ByValue
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_delete_album(`ptr`: Long,`albumId`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_delete_album(`ptr`: Long,`albumId`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_delete_photos(`ptr`: Long,`filePaths`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_delete_photos(`ptr`: Long,`filePaths`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Int
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_delete_smart_album(`ptr`: Long,`smartAlbumId`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_delete_smart_album(`ptr`: Long,`smartAlbumId`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_export_portable_package(`ptr`: Long,`sourcePhotoPaths`: RustBuffer.ByValue,`destinationFolder`: RustBuffer.ByValue,`moveFiles`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_export_portable_package(`ptr`: Long,`sourcePhotoPaths`: RustBuffer.ByValue,`destinationFolder`: RustBuffer.ByValue,`moveFiles`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_find_duplicate_clusters(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_find_duplicate_clusters(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_get_album_photo_paths(`ptr`: Long,`albumId`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_get_album_photo_paths(`ptr`: Long,`albumId`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_get_album_photos(`ptr`: Long,`albumId`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_get_album_photos(`ptr`: Long,`albumId`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_get_all_photos(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_get_all_photos(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_get_camera_counts(`ptr`: Long,`rawOnly`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_get_camera_counts(`ptr`: Long,`rawOnly`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_get_distinct_lenses(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_get_distinct_lenses(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_get_master_photos(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_get_master_photos(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_get_photo(`ptr`: Long,`filePath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_get_photo(`ptr`: Long,`filePath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_get_stale_photo_count(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_get_stale_photo_count(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Int
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_import_to_library(`ptr`: Long,`sourcePathsOrFolders`: RustBuffer.ByValue,`destinationFolder`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,`progress`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_import_to_library(`ptr`: Long,`sourcePathsOrFolders`: RustBuffer.ByValue,`destinationFolder`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,`progress`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_index_folder(`ptr`: Long,`folderPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_index_folder(`ptr`: Long,`folderPath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Int
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_index_folder_with_progress(`ptr`: Long,`folderPath`: RustBuffer.ByValue,`progress`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_index_folder_with_progress(`ptr`: Long,`folderPath`: RustBuffer.ByValue,`progress`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Int
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_list_albums(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_list_albums(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_list_smart_albums(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_list_smart_albums(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_query_smart_album(`ptr`: Long,`query`: RustBufferSmartAlbumQuery.ByValue,`rawOnly`: Byte,`sortOrder`: RustBufferCatalogSortOrder.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_query_smart_album(`ptr`: Long,`query`: RustBufferSmartAlbumQuery.ByValue,`rawOnly`: Byte,`sortOrder`: RustBufferCatalogSortOrder.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_remove_photos_from_album(`ptr`: Long,`albumId`: Long,`filePaths`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_remove_photos_from_album(`ptr`: Long,`albumId`: Long,`filePaths`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Int
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_reorder_album_photos(`ptr`: Long,`albumId`: Long,`orderedFilePaths`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_reorder_album_photos(`ptr`: Long,`albumId`: Long,`orderedFilePaths`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_reset_album_sequence(`ptr`: Long,`albumId`: Long,`sortOrder`: RustBufferCatalogSortOrder.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_reset_album_sequence(`ptr`: Long,`albumId`: Long,`sortOrder`: RustBufferCatalogSortOrder.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_save_smart_album(`ptr`: Long,`id`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`query`: RustBufferSmartAlbumQuery.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_save_smart_album(`ptr`: Long,`id`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`query`: RustBufferSmartAlbumQuery.ByValue,uniffi_out_err: Pointer, 
     ): RustBufferSmartAlbumRecord.ByValue
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_update_album(`ptr`: Long,`albumId`: Long,`name`: RustBuffer.ByValue,`description`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_update_album(`ptr`: Long,`albumId`: Long,`name`: RustBuffer.ByValue,`description`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBufferAlbumRecord.ByValue
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_update_photo_metadata(`ptr`: Long,`filePath`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`description`: RustBuffer.ByValue,`creator`: RustBuffer.ByValue,`copyright`: RustBuffer.ByValue,`keywords`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_update_photo_metadata(`ptr`: Long,`filePath`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`description`: RustBuffer.ByValue,`creator`: RustBuffer.ByValue,`copyright`: RustBuffer.ByValue,`keywords`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_update_rating_status(`ptr`: Long,`filePath`: RustBuffer.ByValue,`rating`: RustBuffer.ByValue,`status`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_update_rating_status(`ptr`: Long,`filePath`: RustBuffer.ByValue,`rating`: RustBuffer.ByValue,`status`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_update_rating_status_batch(`ptr`: Long,`filePaths`: RustBuffer.ByValue,`rating`: RustBuffer.ByValue,`updateRating`: Byte,`status`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstproofdatabase_update_rating_status_batch(`ptr`: Long,`filePaths`: RustBuffer.ByValue,`rating`: RustBuffer.ByValue,`updateRating`: Byte,`status`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Int
-    external fun uniffi_firstproof_core_fn_clone_firstprooflensfun(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_clone_firstprooflensfun(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_firstproof_core_fn_free_firstprooflensfun(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_free_firstprooflensfun(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_firstproof_core_fn_constructor_firstprooflensfun_new(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_constructor_firstprooflensfun_new(uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_firstproof_core_fn_method_firstprooflensfun_load_directory(`ptr`: Long,`dirPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstprooflensfun_load_directory(`ptr`: Long,`dirPath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Int
-    external fun uniffi_firstproof_core_fn_method_firstprooflensfun_load_json_file(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstprooflensfun_load_json_file(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_method_firstprooflensfun_load_xml_string(`ptr`: Long,`xmlContent`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstprooflensfun_load_xml_string(`ptr`: Long,`xmlContent`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_method_firstprooflensfun_resolve_coefficients(`ptr`: Long,`cameraMake`: RustBuffer.ByValue,`cameraModel`: RustBuffer.ByValue,`lensModel`: RustBuffer.ByValue,`focalLength`: Float,`aperture`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_method_firstprooflensfun_resolve_coefficients(`ptr`: Long,`cameraMake`: RustBuffer.ByValue,`cameraModel`: RustBuffer.ByValue,`lensModel`: RustBuffer.ByValue,`focalLength`: Float,`aperture`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_init_callback_vtable_indexprogresscallback(`vtable`: UniffiVTableCallbackInterfaceIndexProgressCallback,
     ): Unit
@@ -1453,173 +1512,173 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_firstproof_core_fn_init_callback_vtable_importprogresscallback(`vtable`: UniffiVTableCallbackInterfaceImportProgressCallback,
     ): Unit
-    external fun uniffi_firstproof_core_fn_func_evaluate_all_curves_lut(`curves`: RustBufferToneCurvesRecord.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_evaluate_all_curves_lut(`curves`: RustBufferToneCurvesRecord.ByValue,uniffi_out_err: Pointer, 
     ): RustBufferAllCurvesLutRecord.ByValue
-    external fun uniffi_firstproof_core_fn_func_evaluate_curve_lut(`points`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_evaluate_curve_lut(`points`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_compute_print_fit_rect(`pageW`: Double,`pageH`: Double,`imgW`: Int,`imgH`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_compute_print_fit_rect(`pageW`: Double,`pageH`: Double,`imgW`: Int,`imgH`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_compute_sidebar_counts(`items`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_compute_sidebar_counts(`items`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBufferSidebarCounts.ByValue
-    external fun uniffi_firstproof_core_fn_func_ensure_pdf_extension(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_ensure_pdf_extension(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_gate_lens_coefficients(`coeffs`: RustBuffer.ByValue,`edits`: RustBufferEditSettings.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_gate_lens_coefficients(`coeffs`: RustBuffer.ByValue,`edits`: RustBufferEditSettings.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_get_builtin_smart_albums(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_get_builtin_smart_albums(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_get_split_toning_presets(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_get_split_toning_presets(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_is_landscape_after_edits(`width`: Int,`height`: Int,`edits`: RustBufferEditSettings.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_is_landscape_after_edits(`width`: Int,`height`: Int,`edits`: RustBufferEditSettings.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_func_read_xmp_byte_size(`imagePath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_read_xmp_byte_size(`imagePath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_resolve_initial_edits_with_defaults(`xmpEdits`: RustBuffer.ByValue,`asShotTemp`: Float,`asShotTint`: Float,`exifRotation`: Int,`exifFlipH`: Byte,`exifFlipV`: Byte,`defaults`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_resolve_initial_edits_with_defaults(`xmpEdits`: RustBuffer.ByValue,`asShotTemp`: Float,`asShotTint`: Float,`exifRotation`: Int,`exifFlipH`: Byte,`exifFlipV`: Byte,`defaults`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBufferEditSettings.ByValue
-    external fun uniffi_firstproof_core_fn_func_resolve_soft_proof_toggles(`currentProof`: Byte,`currentGamut`: Byte,`nextValue`: Byte,`isGamutToggle`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_resolve_soft_proof_toggles(`currentProof`: Byte,`currentGamut`: Byte,`nextValue`: Byte,`isGamutToggle`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_suggest_print_pdf_basename(`paths`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_suggest_print_pdf_basename(`paths`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_compute_camera_counts(`photos`: RustBuffer.ByValue,`rawOnly`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_compute_camera_counts(`photos`: RustBuffer.ByValue,`rawOnly`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_filter_derivative_clones(`photos`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_filter_derivative_clones(`photos`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_find_duplicate_clusters(`photos`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_find_duplicate_clusters(`photos`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_format_camera_display_name(`make`: RustBuffer.ByValue,`model`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_format_camera_display_name(`make`: RustBuffer.ByValue,`model`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_is_raw_file_path(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_is_raw_file_path(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_func_normalize_stem(`stem`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_normalize_stem(`stem`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_reorder_sequence_paths(`currentOrder`: RustBuffer.ByValue,`movingPaths`: RustBuffer.ByValue,`insertionIndex`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_reorder_sequence_paths(`currentOrder`: RustBuffer.ByValue,`movingPaths`: RustBuffer.ByValue,`insertionIndex`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_sort_catalog_photos(`photos`: RustBuffer.ByValue,`sortOrder`: RustBufferCatalogSortOrder.ByValue,`customOrderPaths`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_sort_catalog_photos(`photos`: RustBuffer.ByValue,`sortOrder`: RustBufferCatalogSortOrder.ByValue,`customOrderPaths`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_calculate_target_crop_ratio(`preset`: RustBufferCropAspectRatioPreset.ByValue,`imageAspect`: Float,`isPortrait`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_calculate_target_crop_ratio(`preset`: RustBufferCropAspectRatioPreset.ByValue,`imageAspect`: Float,`isPortrait`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_calculate_white_balance_from_sample(`r`: Float,`g`: Float,`b`: Float,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_calculate_white_balance_from_sample(`r`: Float,`g`: Float,`b`: Float,uniffi_out_err: Pointer, 
     ): RustBufferWhiteBalanceResult.ByValue
-    external fun uniffi_firstproof_core_fn_func_clear_active_histogram_raw_buffer(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_clear_active_histogram_raw_buffer(uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_firstproof_core_fn_func_compute_auto_adjustments(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_compute_auto_adjustments(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_compute_auto_adjustments_from_buffer(`width`: Int,`height`: Int,`data`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_compute_auto_adjustments_from_buffer(`width`: Int,`height`: Int,`data`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_compute_auto_white_balance(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_compute_auto_white_balance(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_compute_auto_white_balance_from_buffer(`width`: Int,`height`: Int,`data`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_compute_auto_white_balance_from_buffer(`width`: Int,`height`: Int,`data`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_compute_ev_histogram(`width`: Int,`height`: Int,`data`: RustBuffer.ByValue,`exposure`: Float,`contrast`: Float,`highlights`: Float,`shadows`: Float,`whites`: Float,`blacks`: Float,`cropLeft`: Float,`cropTop`: Float,`cropRight`: Float,`cropBottom`: Float,`lensCorrectionEnabled`: Byte,`tcaCorrectionEnabled`: Byte,`vignettingCorrectionEnabled`: Byte,`vignettingK1`: Float,`vignettingK2`: Float,`vignettingK3`: Float,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_compute_ev_histogram(`width`: Int,`height`: Int,`data`: RustBuffer.ByValue,`exposure`: Float,`contrast`: Float,`highlights`: Float,`shadows`: Float,`whites`: Float,`blacks`: Float,`cropLeft`: Float,`cropTop`: Float,`cropRight`: Float,`cropBottom`: Float,`lensCorrectionEnabled`: Byte,`tcaCorrectionEnabled`: Byte,`vignettingCorrectionEnabled`: Byte,`vignettingK1`: Float,`vignettingK2`: Float,`vignettingK3`: Float,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_compute_ev_histogram_active(`exposure`: Float,`contrast`: Float,`highlights`: Float,`shadows`: Float,`whites`: Float,`blacks`: Float,`cropLeft`: Float,`cropTop`: Float,`cropRight`: Float,`cropBottom`: Float,`lensCorrectionEnabled`: Byte,`tcaCorrectionEnabled`: Byte,`vignettingCorrectionEnabled`: Byte,`vignettingK1`: Float,`vignettingK2`: Float,`vignettingK3`: Float,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_compute_ev_histogram_active(`exposure`: Float,`contrast`: Float,`highlights`: Float,`shadows`: Float,`whites`: Float,`blacks`: Float,`cropLeft`: Float,`cropTop`: Float,`cropRight`: Float,`cropBottom`: Float,`lensCorrectionEnabled`: Byte,`tcaCorrectionEnabled`: Byte,`vignettingCorrectionEnabled`: Byte,`vignettingK1`: Float,`vignettingK2`: Float,`vignettingK3`: Float,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_convert_kelvin_to_mired_norm(`kelvin`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_convert_kelvin_to_mired_norm(`kelvin`: Double,uniffi_out_err: Pointer, 
     ): Double
-    external fun uniffi_firstproof_core_fn_func_convert_mired_norm_to_kelvin(`norm`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_convert_mired_norm_to_kelvin(`norm`: Double,uniffi_out_err: Pointer, 
     ): Double
-    external fun uniffi_firstproof_core_fn_func_decode_exif_orientation(`orientation`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_decode_exif_orientation(`orientation`: Int,uniffi_out_err: Pointer, 
     ): RustBufferExifOrientationRecord.ByValue
-    external fun uniffi_firstproof_core_fn_func_decode_raw_preview(`path`: RustBuffer.ByValue,`maxDimension`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_decode_raw_preview(`path`: RustBuffer.ByValue,`maxDimension`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_decode_raw_preview_binned(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_decode_raw_preview_binned(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_default_edit_settings(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_default_edit_settings(uniffi_out_err: Pointer, 
     ): RustBufferEditSettings.ByValue
-    external fun uniffi_firstproof_core_fn_func_detect_white_balance_preset(`temperature`: Double,`tint`: Double,`asShotTemp`: Double,`asShotTint`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_detect_white_balance_preset(`temperature`: Double,`tint`: Double,`asShotTemp`: Double,`asShotTint`: Double,uniffi_out_err: Pointer, 
     ): RustBufferWhiteBalancePreset.ByValue
-    external fun uniffi_firstproof_core_fn_func_edits_cache_signature(`edits`: RustBufferEditSettings.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_edits_cache_signature(`edits`: RustBufferEditSettings.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_edits_has_modifications(`edits`: RustBufferEditSettings.ByValue,`asShotTemp`: RustBuffer.ByValue,`asShotTint`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_edits_has_modifications(`edits`: RustBufferEditSettings.ByValue,`asShotTemp`: RustBuffer.ByValue,`asShotTint`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_func_execute_darkroom_command_headless(`jsonStr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_execute_darkroom_command_headless(`jsonStr`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_get_all_slider_specs(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_get_all_slider_specs(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_get_as_shot_white_balance(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_get_as_shot_white_balance(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_get_emulsion_display_name(`stock`: RustBufferEmulsionArchetype.ByValue,`remjet`: RustBufferRemjetBackingMode.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_get_emulsion_display_name(`stock`: RustBufferEmulsionArchetype.ByValue,`remjet`: RustBufferRemjetBackingMode.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_get_emulsion_short_display_name(`stock`: RustBufferEmulsionArchetype.ByValue,`remjet`: RustBufferRemjetBackingMode.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_get_emulsion_short_display_name(`stock`: RustBufferEmulsionArchetype.ByValue,`remjet`: RustBufferRemjetBackingMode.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_get_print_media_display_name(`media`: RustBufferPrintMediaMode.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_get_print_media_display_name(`media`: RustBufferPrintMediaMode.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_get_slider_spec(`id`: RustBufferAdjustmentId.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_get_slider_spec(`id`: RustBufferAdjustmentId.ByValue,uniffi_out_err: Pointer, 
     ): RustBufferSliderSpec.ByValue
-    external fun uniffi_firstproof_core_fn_func_get_white_balance_preset_values(`preset`: RustBufferWhiteBalancePreset.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_get_white_balance_preset_values(`preset`: RustBufferWhiteBalancePreset.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_pack_edit_uniforms_bytes(`edits`: RustBufferEditSettings.ByValue,`params`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_pack_edit_uniforms_bytes(`edits`: RustBufferEditSettings.ByValue,`params`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_set_active_histogram_raw_buffer(`width`: Int,`height`: Int,`data`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_set_active_histogram_raw_buffer(`width`: Int,`height`: Int,`data`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_firstproof_core_fn_func_slider_format_value(`id`: RustBufferAdjustmentId.ByValue,`value`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_slider_format_value(`id`: RustBufferAdjustmentId.ByValue,`value`: Double,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_slider_norm_to_value(`id`: RustBufferAdjustmentId.ByValue,`norm`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_slider_norm_to_value(`id`: RustBufferAdjustmentId.ByValue,`norm`: Double,uniffi_out_err: Pointer, 
     ): Double
-    external fun uniffi_firstproof_core_fn_func_slider_value_to_norm(`id`: RustBufferAdjustmentId.ByValue,`value`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_slider_value_to_norm(`id`: RustBufferAdjustmentId.ByValue,`value`: Double,uniffi_out_err: Pointer, 
     ): Double
-    external fun uniffi_firstproof_core_fn_func_extract_metadata(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_extract_metadata(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_extract_preview(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_extract_preview(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_extract_ultra_hdr_gain_map(`filePath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_extract_ultra_hdr_gain_map(`filePath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_has_ultra_hdr_gain_map(`filePath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_has_ultra_hdr_gain_map(`filePath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_func_read_xmp(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_read_xmp(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_write_xmp(`path`: RustBuffer.ByValue,`record`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_write_xmp(`path`: RustBuffer.ByValue,`record`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_func_delete_global_lut(`idOrPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_delete_global_lut(`idOrPath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_func_discover_color_sync_profiles(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_discover_color_sync_profiles(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_discover_global_luts(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_discover_global_luts(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_generate_soft_proof_3d_lut(`profileIdOrPath`: RustBuffer.ByValue,`intent`: RustBuffer.ByValue,`sourceIsP3`: Byte,`displayIsP3`: Byte,`size`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_generate_soft_proof_3d_lut(`profileIdOrPath`: RustBuffer.ByValue,`intent`: RustBuffer.ByValue,`sourceIsP3`: Byte,`displayIsP3`: Byte,`size`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_get_builtin_cube_lut(`title`: RustBuffer.ByValue,`size`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_get_builtin_cube_lut(`title`: RustBuffer.ByValue,`size`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_get_builtin_cube_lut_titles(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_get_builtin_cube_lut_titles(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_get_global_lut_dir_path(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_get_global_lut_dir_path(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_import_color_sync_profile(`sourcePath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_import_color_sync_profile(`sourcePath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_import_global_lut(`sourcePath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_import_global_lut(`sourcePath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_rename_global_lut(`idOrPath`: RustBuffer.ByValue,`newTitle`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_rename_global_lut(`idOrPath`: RustBuffer.ByValue,`newTitle`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_resolve_cube_lut(`nameOrPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_resolve_cube_lut(`nameOrPath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_batch_convert_catalog_to_dng(`catalogFolder`: RustBuffer.ByValue,`photoPaths`: RustBuffer.ByValue,`deleteOriginal`: Byte,`progress`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_batch_convert_catalog_to_dng(`catalogFolder`: RustBuffer.ByValue,`photoPaths`: RustBuffer.ByValue,`deleteOriginal`: Byte,`progress`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_companion_sidecar_paths(`masterPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_companion_sidecar_paths(`masterPath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_convert_raw_to_dng(`inputPath`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_convert_raw_to_dng(`inputPath`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_evaluate_folder_for_trash_after_consolidation(`folderPath`: RustBuffer.ByValue,`destinationFolder`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_evaluate_folder_for_trash_after_consolidation(`folderPath`: RustBuffer.ByValue,`destinationFolder`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_export_batch_photos(`items`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_export_batch_photos(`items`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_export_photo(`inputPath`: RustBuffer.ByValue,`outputPath`: RustBuffer.ByValue,`edits`: RustBufferEditSettings.ByValue,`lensCoeffs`: RustBuffer.ByValue,`quality`: Int,`maxDimension`: RustBuffer.ByValue,`colorSpace`: RustBuffer.ByValue,`renderingIntent`: RustBuffer.ByValue,`ultraHdr`: RustBuffer.ByValue,`demosaicQuality`: RustBuffer.ByValue,`renderTier`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_export_photo(`inputPath`: RustBuffer.ByValue,`outputPath`: RustBuffer.ByValue,`edits`: RustBufferEditSettings.ByValue,`lensCoeffs`: RustBuffer.ByValue,`quality`: Int,`maxDimension`: RustBuffer.ByValue,`colorSpace`: RustBuffer.ByValue,`renderingIntent`: RustBuffer.ByValue,`ultraHdr`: RustBuffer.ByValue,`demosaicQuality`: RustBuffer.ByValue,`renderTier`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_firstproof_core_fn_func_export_portable_package(`sourcePhotoPaths`: RustBuffer.ByValue,`destinationFolder`: RustBuffer.ByValue,`moveFiles`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_export_portable_package(`sourcePhotoPaths`: RustBuffer.ByValue,`destinationFolder`: RustBuffer.ByValue,`moveFiles`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_import_to_library(`sourcePathsOrFolders`: RustBuffer.ByValue,`destinationFolder`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,`progress`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_import_to_library(`sourcePathsOrFolders`: RustBuffer.ByValue,`destinationFolder`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,`progress`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_plan_trash_targets(`targets`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_plan_trash_targets(`targets`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_prune_catalog_paths(`folderPath`: RustBuffer.ByValue,`filePaths`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_prune_catalog_paths(`folderPath`: RustBuffer.ByValue,`filePaths`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Int
-    external fun uniffi_firstproof_core_fn_func_resolve_catalog_path(`folderPath`: RustBuffer.ByValue,`portable`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_firstproof_core_fn_func_resolve_catalog_path(`folderPath`: RustBuffer.ByValue,`portable`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun ffi_firstproof_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_firstproof_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun ffi_firstproof_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_firstproof_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun ffi_firstproof_core_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_firstproof_core_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun ffi_firstproof_core_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_firstproof_core_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_firstproof_core_rust_future_poll_u8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -1627,7 +1686,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_firstproof_core_rust_future_free_u8(`handle`: Long,
     ): Unit
-    external fun ffi_firstproof_core_rust_future_complete_u8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_firstproof_core_rust_future_complete_u8(`handle`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun ffi_firstproof_core_rust_future_poll_i8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -1635,7 +1694,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_firstproof_core_rust_future_free_i8(`handle`: Long,
     ): Unit
-    external fun ffi_firstproof_core_rust_future_complete_i8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_firstproof_core_rust_future_complete_i8(`handle`: Long,uniffi_out_err: Pointer, 
     ): Byte
     external fun ffi_firstproof_core_rust_future_poll_u16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -1643,7 +1702,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_firstproof_core_rust_future_free_u16(`handle`: Long,
     ): Unit
-    external fun ffi_firstproof_core_rust_future_complete_u16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_firstproof_core_rust_future_complete_u16(`handle`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun ffi_firstproof_core_rust_future_poll_i16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -1651,7 +1710,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_firstproof_core_rust_future_free_i16(`handle`: Long,
     ): Unit
-    external fun ffi_firstproof_core_rust_future_complete_i16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_firstproof_core_rust_future_complete_i16(`handle`: Long,uniffi_out_err: Pointer, 
     ): Short
     external fun ffi_firstproof_core_rust_future_poll_u32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -1659,7 +1718,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_firstproof_core_rust_future_free_u32(`handle`: Long,
     ): Unit
-    external fun ffi_firstproof_core_rust_future_complete_u32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_firstproof_core_rust_future_complete_u32(`handle`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun ffi_firstproof_core_rust_future_poll_i32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -1667,7 +1726,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_firstproof_core_rust_future_free_i32(`handle`: Long,
     ): Unit
-    external fun ffi_firstproof_core_rust_future_complete_i32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_firstproof_core_rust_future_complete_i32(`handle`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun ffi_firstproof_core_rust_future_poll_u64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -1675,7 +1734,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_firstproof_core_rust_future_free_u64(`handle`: Long,
     ): Unit
-    external fun ffi_firstproof_core_rust_future_complete_u64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_firstproof_core_rust_future_complete_u64(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun ffi_firstproof_core_rust_future_poll_i64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -1683,7 +1742,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_firstproof_core_rust_future_free_i64(`handle`: Long,
     ): Unit
-    external fun ffi_firstproof_core_rust_future_complete_i64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_firstproof_core_rust_future_complete_i64(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun ffi_firstproof_core_rust_future_poll_f32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -1691,7 +1750,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_firstproof_core_rust_future_free_f32(`handle`: Long,
     ): Unit
-    external fun ffi_firstproof_core_rust_future_complete_f32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_firstproof_core_rust_future_complete_f32(`handle`: Long,uniffi_out_err: Pointer, 
     ): Float
     external fun ffi_firstproof_core_rust_future_poll_f64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -1699,7 +1758,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_firstproof_core_rust_future_free_f64(`handle`: Long,
     ): Unit
-    external fun ffi_firstproof_core_rust_future_complete_f64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_firstproof_core_rust_future_complete_f64(`handle`: Long,uniffi_out_err: Pointer, 
     ): Double
     external fun ffi_firstproof_core_rust_future_poll_rust_buffer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -1707,7 +1766,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_firstproof_core_rust_future_free_rust_buffer(`handle`: Long,
     ): Unit
-    external fun ffi_firstproof_core_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_firstproof_core_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_firstproof_core_rust_future_poll_void(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -1715,7 +1774,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_firstproof_core_rust_future_free_void(`handle`: Long,
     ): Unit
-    external fun ffi_firstproof_core_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_firstproof_core_rust_future_complete_void(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
 
         
@@ -1723,7 +1782,7 @@ internal object UniffiLib {
 
 private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
     // Get the bindings contract version from our ComponentInterface
-    val bindings_contract_version = 30
+    val bindings_contract_version = 33
     // Get the scaffolding contract version by calling the into the dylib
     val scaffolding_contract_version = lib.ffi_firstproof_core_uniffi_contract_version()
     if (bindings_contract_version != scaffolding_contract_version) {
@@ -1732,550 +1791,550 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
-    if ((lib.uniffi_firstproof_core_checksum_func_evaluate_all_curves_lut() and 0xFFFF) != 5317) {
+    if ((lib.uniffi_firstproof_core_checksum_func_evaluate_all_curves_lut() and 0xFFFF) != 52966) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_evaluate_curve_lut() and 0xFFFF) != 29254) {
+    if ((lib.uniffi_firstproof_core_checksum_func_evaluate_curve_lut() and 0xFFFF) != 21806) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_compute_print_fit_rect() and 0xFFFF) != 14562) {
+    if ((lib.uniffi_firstproof_core_checksum_func_compute_print_fit_rect() and 0xFFFF) != 19864) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_compute_sidebar_counts() and 0xFFFF) != 6462) {
+    if ((lib.uniffi_firstproof_core_checksum_func_compute_sidebar_counts() and 0xFFFF) != 24295) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_ensure_pdf_extension() and 0xFFFF) != 63366) {
+    if ((lib.uniffi_firstproof_core_checksum_func_ensure_pdf_extension() and 0xFFFF) != 10477) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_gate_lens_coefficients() and 0xFFFF) != 42337) {
+    if ((lib.uniffi_firstproof_core_checksum_func_gate_lens_coefficients() and 0xFFFF) != 47929) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_get_builtin_smart_albums() and 0xFFFF) != 27776) {
+    if ((lib.uniffi_firstproof_core_checksum_func_get_builtin_smart_albums() and 0xFFFF) != 34798) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_get_split_toning_presets() and 0xFFFF) != 48004) {
+    if ((lib.uniffi_firstproof_core_checksum_func_get_split_toning_presets() and 0xFFFF) != 29309) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_is_landscape_after_edits() and 0xFFFF) != 24744) {
+    if ((lib.uniffi_firstproof_core_checksum_func_is_landscape_after_edits() and 0xFFFF) != 48379) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_read_xmp_byte_size() and 0xFFFF) != 9325) {
+    if ((lib.uniffi_firstproof_core_checksum_func_read_xmp_byte_size() and 0xFFFF) != 9320) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_resolve_initial_edits_with_defaults() and 0xFFFF) != 47334) {
+    if ((lib.uniffi_firstproof_core_checksum_func_resolve_initial_edits_with_defaults() and 0xFFFF) != 32480) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_resolve_soft_proof_toggles() and 0xFFFF) != 29318) {
+    if ((lib.uniffi_firstproof_core_checksum_func_resolve_soft_proof_toggles() and 0xFFFF) != 4535) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_suggest_print_pdf_basename() and 0xFFFF) != 18149) {
+    if ((lib.uniffi_firstproof_core_checksum_func_suggest_print_pdf_basename() and 0xFFFF) != 13595) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_compute_camera_counts() and 0xFFFF) != 1472) {
+    if ((lib.uniffi_firstproof_core_checksum_func_compute_camera_counts() and 0xFFFF) != 42615) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_filter_derivative_clones() and 0xFFFF) != 36484) {
+    if ((lib.uniffi_firstproof_core_checksum_func_filter_derivative_clones() and 0xFFFF) != 11205) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_find_duplicate_clusters() and 0xFFFF) != 19901) {
+    if ((lib.uniffi_firstproof_core_checksum_func_find_duplicate_clusters() and 0xFFFF) != 9381) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_format_camera_display_name() and 0xFFFF) != 38645) {
+    if ((lib.uniffi_firstproof_core_checksum_func_format_camera_display_name() and 0xFFFF) != 10008) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_is_raw_file_path() and 0xFFFF) != 46028) {
+    if ((lib.uniffi_firstproof_core_checksum_func_is_raw_file_path() and 0xFFFF) != 49568) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_normalize_stem() and 0xFFFF) != 64479) {
+    if ((lib.uniffi_firstproof_core_checksum_func_normalize_stem() and 0xFFFF) != 58202) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_reorder_sequence_paths() and 0xFFFF) != 36830) {
+    if ((lib.uniffi_firstproof_core_checksum_func_reorder_sequence_paths() and 0xFFFF) != 270) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_sort_catalog_photos() and 0xFFFF) != 32119) {
+    if ((lib.uniffi_firstproof_core_checksum_func_sort_catalog_photos() and 0xFFFF) != 5178) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_calculate_target_crop_ratio() and 0xFFFF) != 25923) {
+    if ((lib.uniffi_firstproof_core_checksum_func_calculate_target_crop_ratio() and 0xFFFF) != 10733) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_calculate_white_balance_from_sample() and 0xFFFF) != 20173) {
+    if ((lib.uniffi_firstproof_core_checksum_func_calculate_white_balance_from_sample() and 0xFFFF) != 56168) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_clear_active_histogram_raw_buffer() and 0xFFFF) != 28741) {
+    if ((lib.uniffi_firstproof_core_checksum_func_clear_active_histogram_raw_buffer() and 0xFFFF) != 61596) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_compute_auto_adjustments() and 0xFFFF) != 27974) {
+    if ((lib.uniffi_firstproof_core_checksum_func_compute_auto_adjustments() and 0xFFFF) != 10413) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_compute_auto_adjustments_from_buffer() and 0xFFFF) != 62932) {
+    if ((lib.uniffi_firstproof_core_checksum_func_compute_auto_adjustments_from_buffer() and 0xFFFF) != 4893) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_compute_auto_white_balance() and 0xFFFF) != 64691) {
+    if ((lib.uniffi_firstproof_core_checksum_func_compute_auto_white_balance() and 0xFFFF) != 1548) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_compute_auto_white_balance_from_buffer() and 0xFFFF) != 10962) {
+    if ((lib.uniffi_firstproof_core_checksum_func_compute_auto_white_balance_from_buffer() and 0xFFFF) != 39551) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_compute_ev_histogram() and 0xFFFF) != 8444) {
+    if ((lib.uniffi_firstproof_core_checksum_func_compute_ev_histogram() and 0xFFFF) != 39942) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_compute_ev_histogram_active() and 0xFFFF) != 61424) {
+    if ((lib.uniffi_firstproof_core_checksum_func_compute_ev_histogram_active() and 0xFFFF) != 5296) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_convert_kelvin_to_mired_norm() and 0xFFFF) != 19458) {
+    if ((lib.uniffi_firstproof_core_checksum_func_convert_kelvin_to_mired_norm() and 0xFFFF) != 14221) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_convert_mired_norm_to_kelvin() and 0xFFFF) != 23053) {
+    if ((lib.uniffi_firstproof_core_checksum_func_convert_mired_norm_to_kelvin() and 0xFFFF) != 59658) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_decode_exif_orientation() and 0xFFFF) != 22157) {
+    if ((lib.uniffi_firstproof_core_checksum_func_decode_exif_orientation() and 0xFFFF) != 17791) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_decode_raw_preview() and 0xFFFF) != 42488) {
+    if ((lib.uniffi_firstproof_core_checksum_func_decode_raw_preview() and 0xFFFF) != 44297) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_decode_raw_preview_binned() and 0xFFFF) != 27770) {
+    if ((lib.uniffi_firstproof_core_checksum_func_decode_raw_preview_binned() and 0xFFFF) != 13657) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_default_edit_settings() and 0xFFFF) != 31015) {
+    if ((lib.uniffi_firstproof_core_checksum_func_default_edit_settings() and 0xFFFF) != 4304) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_detect_white_balance_preset() and 0xFFFF) != 2577) {
+    if ((lib.uniffi_firstproof_core_checksum_func_detect_white_balance_preset() and 0xFFFF) != 53391) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_edits_cache_signature() and 0xFFFF) != 62791) {
+    if ((lib.uniffi_firstproof_core_checksum_func_edits_cache_signature() and 0xFFFF) != 54476) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_edits_has_modifications() and 0xFFFF) != 29742) {
+    if ((lib.uniffi_firstproof_core_checksum_func_edits_has_modifications() and 0xFFFF) != 39849) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_execute_darkroom_command_headless() and 0xFFFF) != 25349) {
+    if ((lib.uniffi_firstproof_core_checksum_func_execute_darkroom_command_headless() and 0xFFFF) != 18485) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_get_all_slider_specs() and 0xFFFF) != 49262) {
+    if ((lib.uniffi_firstproof_core_checksum_func_get_all_slider_specs() and 0xFFFF) != 48532) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_get_as_shot_white_balance() and 0xFFFF) != 44318) {
+    if ((lib.uniffi_firstproof_core_checksum_func_get_as_shot_white_balance() and 0xFFFF) != 28512) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_get_emulsion_display_name() and 0xFFFF) != 65094) {
+    if ((lib.uniffi_firstproof_core_checksum_func_get_emulsion_display_name() and 0xFFFF) != 35538) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_get_emulsion_short_display_name() and 0xFFFF) != 50344) {
+    if ((lib.uniffi_firstproof_core_checksum_func_get_emulsion_short_display_name() and 0xFFFF) != 5931) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_get_print_media_display_name() and 0xFFFF) != 6266) {
+    if ((lib.uniffi_firstproof_core_checksum_func_get_print_media_display_name() and 0xFFFF) != 31399) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_get_slider_spec() and 0xFFFF) != 27387) {
+    if ((lib.uniffi_firstproof_core_checksum_func_get_slider_spec() and 0xFFFF) != 41764) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_get_white_balance_preset_values() and 0xFFFF) != 30894) {
+    if ((lib.uniffi_firstproof_core_checksum_func_get_white_balance_preset_values() and 0xFFFF) != 8110) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_pack_edit_uniforms_bytes() and 0xFFFF) != 22220) {
+    if ((lib.uniffi_firstproof_core_checksum_func_pack_edit_uniforms_bytes() and 0xFFFF) != 6881) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_set_active_histogram_raw_buffer() and 0xFFFF) != 28798) {
+    if ((lib.uniffi_firstproof_core_checksum_func_set_active_histogram_raw_buffer() and 0xFFFF) != 35223) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_slider_format_value() and 0xFFFF) != 42868) {
+    if ((lib.uniffi_firstproof_core_checksum_func_slider_format_value() and 0xFFFF) != 5200) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_slider_norm_to_value() and 0xFFFF) != 6401) {
+    if ((lib.uniffi_firstproof_core_checksum_func_slider_norm_to_value() and 0xFFFF) != 3679) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_slider_value_to_norm() and 0xFFFF) != 44621) {
+    if ((lib.uniffi_firstproof_core_checksum_func_slider_value_to_norm() and 0xFFFF) != 18210) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_extract_metadata() and 0xFFFF) != 2717) {
+    if ((lib.uniffi_firstproof_core_checksum_func_extract_metadata() and 0xFFFF) != 33068) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_extract_preview() and 0xFFFF) != 56096) {
+    if ((lib.uniffi_firstproof_core_checksum_func_extract_preview() and 0xFFFF) != 1057) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_extract_ultra_hdr_gain_map() and 0xFFFF) != 9367) {
+    if ((lib.uniffi_firstproof_core_checksum_func_extract_ultra_hdr_gain_map() and 0xFFFF) != 6321) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_has_ultra_hdr_gain_map() and 0xFFFF) != 18488) {
+    if ((lib.uniffi_firstproof_core_checksum_func_has_ultra_hdr_gain_map() and 0xFFFF) != 20888) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_read_xmp() and 0xFFFF) != 44701) {
+    if ((lib.uniffi_firstproof_core_checksum_func_read_xmp() and 0xFFFF) != 29565) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_write_xmp() and 0xFFFF) != 37428) {
+    if ((lib.uniffi_firstproof_core_checksum_func_write_xmp() and 0xFFFF) != 3489) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_delete_global_lut() and 0xFFFF) != 53180) {
+    if ((lib.uniffi_firstproof_core_checksum_func_delete_global_lut() and 0xFFFF) != 32719) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_discover_color_sync_profiles() and 0xFFFF) != 64889) {
+    if ((lib.uniffi_firstproof_core_checksum_func_discover_color_sync_profiles() and 0xFFFF) != 39585) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_discover_global_luts() and 0xFFFF) != 6102) {
+    if ((lib.uniffi_firstproof_core_checksum_func_discover_global_luts() and 0xFFFF) != 901) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_generate_soft_proof_3d_lut() and 0xFFFF) != 55240) {
+    if ((lib.uniffi_firstproof_core_checksum_func_generate_soft_proof_3d_lut() and 0xFFFF) != 17639) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_get_builtin_cube_lut() and 0xFFFF) != 1283) {
+    if ((lib.uniffi_firstproof_core_checksum_func_get_builtin_cube_lut() and 0xFFFF) != 56520) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_get_builtin_cube_lut_titles() and 0xFFFF) != 33941) {
+    if ((lib.uniffi_firstproof_core_checksum_func_get_builtin_cube_lut_titles() and 0xFFFF) != 60028) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_get_global_lut_dir_path() and 0xFFFF) != 51730) {
+    if ((lib.uniffi_firstproof_core_checksum_func_get_global_lut_dir_path() and 0xFFFF) != 1918) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_import_color_sync_profile() and 0xFFFF) != 54562) {
+    if ((lib.uniffi_firstproof_core_checksum_func_import_color_sync_profile() and 0xFFFF) != 2453) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_import_global_lut() and 0xFFFF) != 27778) {
+    if ((lib.uniffi_firstproof_core_checksum_func_import_global_lut() and 0xFFFF) != 56164) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_rename_global_lut() and 0xFFFF) != 60364) {
+    if ((lib.uniffi_firstproof_core_checksum_func_rename_global_lut() and 0xFFFF) != 19562) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_resolve_cube_lut() and 0xFFFF) != 20166) {
+    if ((lib.uniffi_firstproof_core_checksum_func_resolve_cube_lut() and 0xFFFF) != 35495) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_batch_convert_catalog_to_dng() and 0xFFFF) != 30139) {
+    if ((lib.uniffi_firstproof_core_checksum_func_batch_convert_catalog_to_dng() and 0xFFFF) != 14159) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_companion_sidecar_paths() and 0xFFFF) != 7208) {
+    if ((lib.uniffi_firstproof_core_checksum_func_companion_sidecar_paths() and 0xFFFF) != 41994) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_convert_raw_to_dng() and 0xFFFF) != 8639) {
+    if ((lib.uniffi_firstproof_core_checksum_func_convert_raw_to_dng() and 0xFFFF) != 44493) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_evaluate_folder_for_trash_after_consolidation() and 0xFFFF) != 27820) {
+    if ((lib.uniffi_firstproof_core_checksum_func_evaluate_folder_for_trash_after_consolidation() and 0xFFFF) != 13999) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_export_batch_photos() and 0xFFFF) != 11076) {
+    if ((lib.uniffi_firstproof_core_checksum_func_export_batch_photos() and 0xFFFF) != 26608) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_export_photo() and 0xFFFF) != 32532) {
+    if ((lib.uniffi_firstproof_core_checksum_func_export_photo() and 0xFFFF) != 57080) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_export_portable_package() and 0xFFFF) != 51289) {
+    if ((lib.uniffi_firstproof_core_checksum_func_export_portable_package() and 0xFFFF) != 54393) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_import_to_library() and 0xFFFF) != 44505) {
+    if ((lib.uniffi_firstproof_core_checksum_func_import_to_library() and 0xFFFF) != 13054) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_plan_trash_targets() and 0xFFFF) != 17592) {
+    if ((lib.uniffi_firstproof_core_checksum_func_plan_trash_targets() and 0xFFFF) != 47893) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_prune_catalog_paths() and 0xFFFF) != 12544) {
+    if ((lib.uniffi_firstproof_core_checksum_func_prune_catalog_paths() and 0xFFFF) != 51911) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_resolve_catalog_path() and 0xFFFF) != 40786) {
+    if ((lib.uniffi_firstproof_core_checksum_func_resolve_catalog_path() and 0xFFFF) != 22348) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_can_redo() and 0xFFFF) != 31827) {
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_can_redo() and 0xFFFF) != 29844) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_can_undo() and 0xFFFF) != 29975) {
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_can_undo() and 0xFFFF) != 15368) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_copy_recipe() and 0xFFFF) != 48690) {
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_copy_recipe() and 0xFFFF) != 16783) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_edits() and 0xFFFF) != 4202) {
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_edits() and 0xFFFF) != 51896) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_has_copied_recipe() and 0xFFFF) != 9335) {
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_has_copied_recipe() and 0xFFFF) != 10068) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_jump_to_history_index() and 0xFFFF) != 49374) {
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_jump_to_history_index() and 0xFFFF) != 56925) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_load_photo() and 0xFFFF) != 60610) {
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_load_photo() and 0xFFFF) != 60497) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_paste_recipe() and 0xFFFF) != 26059) {
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_paste_recipe() and 0xFFFF) != 2586) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_record_discrete_edit() and 0xFFFF) != 61221) {
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_record_discrete_edit() and 0xFFFF) != 57103) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_redo() and 0xFFFF) != 52815) {
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_redo() and 0xFFFF) != 14004) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_redo_labels() and 0xFFFF) != 18556) {
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_redo_labels() and 0xFFFF) != 53363) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_redo_title() and 0xFFFF) != 23728) {
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_redo_title() and 0xFFFF) != 57100) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_restore_history() and 0xFFFF) != 46419) {
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_restore_history() and 0xFFFF) != 18805) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_set_edits() and 0xFFFF) != 57246) {
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_set_edits() and 0xFFFF) != 59963) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_snapshot_history() and 0xFFFF) != 26511) {
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_snapshot_history() and 0xFFFF) != 63342) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo() and 0xFFFF) != 56895) {
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo() and 0xFFFF) != 53276) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo_labels() and 0xFFFF) != 15505) {
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo_labels() and 0xFFFF) != 27713) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo_title() and 0xFFFF) != 11898) {
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo_title() and 0xFFFF) != 46466) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_active_path() and 0xFFFF) != 8674) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_active_path() and 0xFFFF) != 4486) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_apply_batch_rating_to_paths() and 0xFFFF) != 30115) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_apply_batch_rating_to_paths() and 0xFFFF) != 47320) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_apply_batch_status_to_paths() and 0xFFFF) != 10302) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_apply_batch_status_to_paths() and 0xFFFF) != 44041) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_can_redo_catalog() and 0xFFFF) != 34924) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_can_redo_catalog() and 0xFFFF) != 55541) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_can_trash_selected_rejects() and 0xFFFF) != 36419) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_can_trash_selected_rejects() and 0xFFFF) != 5011) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_can_undo_catalog() and 0xFFFF) != 55728) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_can_undo_catalog() and 0xFFFF) != 23074) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_catalog_redo_labels() and 0xFFFF) != 59283) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_catalog_redo_labels() and 0xFFFF) != 17105) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_catalog_redo_title() and 0xFFFF) != 36405) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_catalog_redo_title() and 0xFFFF) != 12773) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_catalog_undo_labels() and 0xFFFF) != 11974) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_catalog_undo_labels() and 0xFFFF) != 45033) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_catalog_undo_title() and 0xFFFF) != 19453) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_catalog_undo_title() and 0xFFFF) != 62495) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_clear_catalog_undo() and 0xFFFF) != 60407) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_clear_catalog_undo() and 0xFFFF) != 63507) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_clear_selection() and 0xFFFF) != 27931) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_clear_selection() and 0xFFFF) != 59031) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_exit_bulk_selection_mode() and 0xFFFF) != 53177) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_exit_bulk_selection_mode() and 0xFFFF) != 6275) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_handle_spacebar_in_grid() and 0xFFFF) != 36953) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_handle_spacebar_in_grid() and 0xFFFF) != 62694) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_is_bulk_selection_mode() and 0xFFFF) != 12545) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_is_bulk_selection_mode() and 0xFFFF) != 51833) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_is_in_rejects_filter() and 0xFFFF) != 9866) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_is_in_rejects_filter() and 0xFFFF) != 60843) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_redo_catalog() and 0xFFFF) != 44279) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_redo_catalog() and 0xFFFF) != 33359) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_remove_trashed_paths() and 0xFFFF) != 52948) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_remove_trashed_paths() and 0xFFFF) != 55773) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_select_all() and 0xFFFF) != 52348) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_select_all() and 0xFFFF) != 38615) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_select_range_to() and 0xFFFF) != 22876) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_select_range_to() and 0xFFFF) != 35471) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_select_single() and 0xFFFF) != 49727) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_select_single() and 0xFFFF) != 25757) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_selected_paths() and 0xFFFF) != 16646) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_selected_paths() and 0xFFFF) != 36802) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_selected_reject_paths() and 0xFFFF) != 19954) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_selected_reject_paths() and 0xFFFF) != 20047) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_set_filter() and 0xFFFF) != 33455) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_set_filter() and 0xFFFF) != 46017) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_set_photos() and 0xFFFF) != 37612) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_set_photos() and 0xFFFF) != 59037) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_set_scope() and 0xFFFF) != 32892) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_set_scope() and 0xFFFF) != 28577) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_set_sort_order() and 0xFFFF) != 33969) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_set_sort_order() and 0xFFFF) != 49243) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_sidebar_counts() and 0xFFFF) != 13901) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_sidebar_counts() and 0xFFFF) != 53918) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_sync_selected_paths() and 0xFFFF) != 27444) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_sync_selected_paths() and 0xFFFF) != 63670) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_toggle_bulk_selection_for() and 0xFFFF) != 6627) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_toggle_bulk_selection_for() and 0xFFFF) != 11738) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_toggle_select() and 0xFFFF) != 47224) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_toggle_select() and 0xFFFF) != 46183) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_undo_catalog() and 0xFFFF) != 14320) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_undo_catalog() and 0xFFFF) != 39099) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_visible_paths() and 0xFFFF) != 7214) {
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_visible_paths() and 0xFFFF) != 53137) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_camera() and 0xFFFF) != 25549) {
+    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_camera() and 0xFFFF) != 3111) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_clamp_pan() and 0xFFFF) != 17018) {
+    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_clamp_pan() and 0xFFFF) != 60531) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_pan_by() and 0xFFFF) != 25431) {
+    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_pan_by() and 0xFFFF) != 8996) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_set_camera() and 0xFFFF) != 44602) {
+    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_set_camera() and 0xFFFF) != 34994) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_zoom_at_point() and 0xFFFF) != 48397) {
+    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_zoom_at_point() and 0xFFFF) != 16618) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_zoom_to_100() and 0xFFFF) != 17664) {
+    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_zoom_to_100() and 0xFFFF) != 61599) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_zoom_to_double_click_at_point() and 0xFFFF) != 13124) {
+    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_zoom_to_double_click_at_point() and 0xFFFF) != 39479) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_zoom_to_fit() and 0xFFFF) != 45269) {
+    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_zoom_to_fit() and 0xFFFF) != 52176) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_add_photos_to_album() and 0xFFFF) != 61419) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_add_photos_to_album() and 0xFFFF) != 4820) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_close() and 0xFFFF) != 6220) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_checkpoint_and_close() and 0xFFFF) != 55503) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_count_smart_album_matches() and 0xFFFF) != 1952) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_count_smart_album_matches() and 0xFFFF) != 59833) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_create_album() and 0xFFFF) != 17393) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_create_album() and 0xFFFF) != 16653) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_delete_album() and 0xFFFF) != 57764) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_delete_album() and 0xFFFF) != 52856) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_delete_photos() and 0xFFFF) != 54328) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_delete_photos() and 0xFFFF) != 35217) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_delete_smart_album() and 0xFFFF) != 35183) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_delete_smart_album() and 0xFFFF) != 6423) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_export_portable_package() and 0xFFFF) != 23028) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_export_portable_package() and 0xFFFF) != 50422) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_find_duplicate_clusters() and 0xFFFF) != 32069) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_find_duplicate_clusters() and 0xFFFF) != 43597) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_get_album_photo_paths() and 0xFFFF) != 10834) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_get_album_photo_paths() and 0xFFFF) != 20406) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_get_album_photos() and 0xFFFF) != 24381) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_get_album_photos() and 0xFFFF) != 41286) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_get_all_photos() and 0xFFFF) != 33668) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_get_all_photos() and 0xFFFF) != 10270) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_get_camera_counts() and 0xFFFF) != 24288) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_get_camera_counts() and 0xFFFF) != 50043) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_get_distinct_lenses() and 0xFFFF) != 23582) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_get_distinct_lenses() and 0xFFFF) != 41243) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_get_master_photos() and 0xFFFF) != 44340) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_get_master_photos() and 0xFFFF) != 1456) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_get_photo() and 0xFFFF) != 32380) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_get_photo() and 0xFFFF) != 2325) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_get_stale_photo_count() and 0xFFFF) != 32231) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_get_stale_photo_count() and 0xFFFF) != 57956) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_import_to_library() and 0xFFFF) != 20998) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_import_to_library() and 0xFFFF) != 30335) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_index_folder() and 0xFFFF) != 28117) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_index_folder() and 0xFFFF) != 57688) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_index_folder_with_progress() and 0xFFFF) != 20046) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_index_folder_with_progress() and 0xFFFF) != 6313) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_list_albums() and 0xFFFF) != 23901) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_list_albums() and 0xFFFF) != 24614) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_list_smart_albums() and 0xFFFF) != 13978) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_list_smart_albums() and 0xFFFF) != 33714) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_query_smart_album() and 0xFFFF) != 55075) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_query_smart_album() and 0xFFFF) != 28590) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_remove_photos_from_album() and 0xFFFF) != 28486) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_remove_photos_from_album() and 0xFFFF) != 51350) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_reorder_album_photos() and 0xFFFF) != 48724) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_reorder_album_photos() and 0xFFFF) != 57648) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_reset_album_sequence() and 0xFFFF) != 20382) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_reset_album_sequence() and 0xFFFF) != 62792) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_save_smart_album() and 0xFFFF) != 40224) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_save_smart_album() and 0xFFFF) != 42083) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_update_album() and 0xFFFF) != 25704) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_update_album() and 0xFFFF) != 5273) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_update_photo_metadata() and 0xFFFF) != 49537) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_update_photo_metadata() and 0xFFFF) != 16836) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_update_rating_status() and 0xFFFF) != 64969) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_update_rating_status() and 0xFFFF) != 19974) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_update_rating_status_batch() and 0xFFFF) != 27841) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstproofdatabase_update_rating_status_batch() and 0xFFFF) != 20748) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstprooflensfun_load_directory() and 0xFFFF) != 45615) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstprooflensfun_load_directory() and 0xFFFF) != 58060) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstprooflensfun_load_json_file() and 0xFFFF) != 34679) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstprooflensfun_load_json_file() and 0xFFFF) != 8421) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstprooflensfun_load_xml_string() and 0xFFFF) != 63875) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstprooflensfun_load_xml_string() and 0xFFFF) != 14653) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_firstprooflensfun_resolve_coefficients() and 0xFFFF) != 48902) {
+    if ((lib.uniffi_firstproof_core_checksum_method_firstprooflensfun_resolve_coefficients() and 0xFFFF) != 44558) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_constructor_darkroomsessionhandle_new() and 0xFFFF) != 60824) {
+    if ((lib.uniffi_firstproof_core_checksum_constructor_darkroomsessionhandle_new() and 0xFFFF) != 20602) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_constructor_librarysessionhandle_new() and 0xFFFF) != 25442) {
+    if ((lib.uniffi_firstproof_core_checksum_constructor_librarysessionhandle_new() and 0xFFFF) != 54323) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_constructor_viewportcontrollerhandle_new() and 0xFFFF) != 64575) {
+    if ((lib.uniffi_firstproof_core_checksum_constructor_viewportcontrollerhandle_new() and 0xFFFF) != 12660) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_constructor_firstproofdatabase_open() and 0xFFFF) != 4940) {
+    if ((lib.uniffi_firstproof_core_checksum_constructor_firstproofdatabase_open() and 0xFFFF) != 50123) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_constructor_firstprooflensfun_new() and 0xFFFF) != 48588) {
+    if ((lib.uniffi_firstproof_core_checksum_constructor_firstprooflensfun_new() and 0xFFFF) != 61542) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_indexprogresscallback_on_progress() and 0xFFFF) != 22781) {
+    if ((lib.uniffi_firstproof_core_checksum_method_indexprogresscallback_on_progress() and 0xFFFF) != 5317) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_dngprogresscallback_on_progress() and 0xFFFF) != 44184) {
+    if ((lib.uniffi_firstproof_core_checksum_method_dngprogresscallback_on_progress() and 0xFFFF) != 43479) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_method_importprogresscallback_on_progress() and 0xFFFF) != 61609) {
+    if ((lib.uniffi_firstproof_core_checksum_method_importprogresscallback_on_progress() and 0xFFFF) != 45916) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -2951,7 +3010,12 @@ open class DarkroomSessionHandle: Disposable, AutoCloseable, DarkroomSessionHand
             throw InternalException("uniffiCloneHandle() called on NoHandle object");
         }
         return uniffiRustCall() { status ->
-            UniffiLib.uniffi_firstproof_core_fn_clone_darkroomsessionhandle(handle, status)
+            UniffiLib.uniffi_firstproof_core_fn_clone_darkroomsessionhandle(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
         }
     }
 
@@ -3334,7 +3398,7 @@ public interface FirstProofDatabaseInterface {
     
     fun `addPhotosToAlbum`(`albumId`: kotlin.Long, `filePaths`: List<kotlin.String>): kotlin.UInt
     
-    fun `close`()
+    fun `checkpointAndClose`()
     
     fun `countSmartAlbumMatches`(`query`: SmartAlbumQuery, `rawOnly`: kotlin.Boolean): kotlin.UInt
     
@@ -3494,7 +3558,12 @@ open class FirstProofDatabase: Disposable, AutoCloseable, FirstProofDatabaseInte
             throw InternalException("uniffiCloneHandle() called on NoHandle object");
         }
         return uniffiRustCall() { status ->
-            UniffiLib.uniffi_firstproof_core_fn_clone_firstproofdatabase(handle, status)
+            UniffiLib.uniffi_firstproof_core_fn_clone_firstproofdatabase(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
         }
     }
 
@@ -3514,11 +3583,11 @@ open class FirstProofDatabase: Disposable, AutoCloseable, FirstProofDatabaseInte
     }
     
 
-    override fun `close`()
+    override fun `checkpointAndClose`()
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_firstproof_core_fn_method_firstproofdatabase_close(
+    UniffiLib.uniffi_firstproof_core_fn_method_firstproofdatabase_checkpoint_and_close(
         it,
         _status)
 }
@@ -4222,7 +4291,12 @@ open class FirstProofLensfun: Disposable, AutoCloseable, FirstProofLensfunInterf
             throw InternalException("uniffiCloneHandle() called on NoHandle object");
         }
         return uniffiRustCall() { status ->
-            UniffiLib.uniffi_firstproof_core_fn_clone_firstprooflensfun(handle, status)
+            UniffiLib.uniffi_firstproof_core_fn_clone_firstprooflensfun(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
         }
     }
 
@@ -4602,7 +4676,12 @@ open class LibrarySessionHandle: Disposable, AutoCloseable, LibrarySessionHandle
             throw InternalException("uniffiCloneHandle() called on NoHandle object");
         }
         return uniffiRustCall() { status ->
-            UniffiLib.uniffi_firstproof_core_fn_clone_librarysessionhandle(handle, status)
+            UniffiLib.uniffi_firstproof_core_fn_clone_librarysessionhandle(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
         }
     }
 
@@ -5310,7 +5389,12 @@ open class ViewportControllerHandle: Disposable, AutoCloseable, ViewportControll
             throw InternalException("uniffiCloneHandle() called on NoHandle object");
         }
         return uniffiRustCall() { status ->
-            UniffiLib.uniffi_firstproof_core_fn_clone_viewportcontrollerhandle(handle, status)
+            UniffiLib.uniffi_firstproof_core_fn_clone_viewportcontrollerhandle(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
         }
     }
 
