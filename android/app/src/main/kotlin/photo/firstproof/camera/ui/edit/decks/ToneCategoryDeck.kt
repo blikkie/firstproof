@@ -24,11 +24,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import photo.firstproof.camera.ui.common.AccentAmber
-import photo.firstproof.camera.ui.common.SliderRow
+import photo.firstproof.camera.ui.common.SchemaSliderRow
 import photo.firstproof.camera.ui.common.SurfaceDark
 import photo.firstproof.camera.ui.common.TextSecondary
 import photo.firstproof.camera.ui.main.AppUiState
 import photo.firstproof.camera.ui.main.*
+import uniffi.firstproof_engine.AdjustmentId
 
 @Composable
 fun ToneCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
@@ -61,12 +62,48 @@ fun ToneCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
-        SliderRow("EXPOSURE", state.activeEdits.exposure, -3.0f..3.0f, unit = " EV", precision = 2) { viewModel.updateExposure(it) }
-        SliderRow("CONTRAST", state.activeEdits.contrast, -100.0f..100.0f, unit = "", precision = 0) { viewModel.updateContrast(it) }
-        SliderRow("HIGHLIGHTS", state.activeEdits.highlights, -100.0f..100.0f, unit = "", precision = 0) { viewModel.updateHighlights(it) }
-        SliderRow("SHADOWS", state.activeEdits.shadows, -100.0f..100.0f, unit = "", precision = 0) { viewModel.updateShadows(it) }
-        SliderRow("WHITES", state.activeEdits.whites, -100.0f..100.0f, unit = "", precision = 0) { viewModel.updateWhites(it) }
-        SliderRow("BLACKS", state.activeEdits.blacks, -100.0f..100.0f, unit = "", precision = 0) { viewModel.updateBlacks(it) }
+        SchemaSliderRow(
+            id = AdjustmentId.EXPOSURE,
+            value = state.activeEdits.exposure,
+            onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.EXPOSURE, it) },
+            onScrubFinished = { viewModel.onSliderScrubFinished() },
+            onReset = { viewModel.onSliderReset(AdjustmentId.EXPOSURE) }
+        )
+        SchemaSliderRow(
+            id = AdjustmentId.CONTRAST,
+            value = state.activeEdits.contrast,
+            onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.CONTRAST, it) },
+            onScrubFinished = { viewModel.onSliderScrubFinished() },
+            onReset = { viewModel.onSliderReset(AdjustmentId.CONTRAST) }
+        )
+        SchemaSliderRow(
+            id = AdjustmentId.HIGHLIGHTS,
+            value = state.activeEdits.highlights,
+            onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.HIGHLIGHTS, it) },
+            onScrubFinished = { viewModel.onSliderScrubFinished() },
+            onReset = { viewModel.onSliderReset(AdjustmentId.HIGHLIGHTS) }
+        )
+        SchemaSliderRow(
+            id = AdjustmentId.SHADOWS,
+            value = state.activeEdits.shadows,
+            onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.SHADOWS, it) },
+            onScrubFinished = { viewModel.onSliderScrubFinished() },
+            onReset = { viewModel.onSliderReset(AdjustmentId.SHADOWS) }
+        )
+        SchemaSliderRow(
+            id = AdjustmentId.WHITES,
+            value = state.activeEdits.whites,
+            onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.WHITES, it) },
+            onScrubFinished = { viewModel.onSliderScrubFinished() },
+            onReset = { viewModel.onSliderReset(AdjustmentId.WHITES) }
+        )
+        SchemaSliderRow(
+            id = AdjustmentId.BLACKS,
+            value = state.activeEdits.blacks,
+            onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.BLACKS, it) },
+            onScrubFinished = { viewModel.onSliderScrubFinished() },
+            onReset = { viewModel.onSliderReset(AdjustmentId.BLACKS) }
+        )
     }
 }
 

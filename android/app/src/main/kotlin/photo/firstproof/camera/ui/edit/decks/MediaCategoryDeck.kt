@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import photo.firstproof.camera.ui.common.AccentAmber
 import photo.firstproof.camera.ui.common.DarkroomFilmStocks
-import photo.firstproof.camera.ui.common.SliderRow
+import photo.firstproof.camera.ui.common.SchemaSliderRow
 import photo.firstproof.camera.ui.common.TextSecondary
 import photo.firstproof.camera.ui.common.getEmulsionDisplayName
 import photo.firstproof.camera.ui.common.getEmulsionFormatDisplayName
@@ -37,6 +37,7 @@ import photo.firstproof.camera.ui.common.getSelectableEmulsionFormats
 import photo.firstproof.camera.ui.common.isMonochromeMediaActive
 import photo.firstproof.camera.ui.main.AppUiState
 import photo.firstproof.camera.ui.main.*
+import uniffi.firstproof_engine.AdjustmentId
 import uniffi.firstproof_engine.EmulsionArchetype
 import uniffi.firstproof_engine.EmulsionGrainMode
 import uniffi.firstproof_engine.EnlargerFilterMode
@@ -132,13 +133,13 @@ fun MediaCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
             )
 
             Spacer(modifier = Modifier.height(10.dp))
-            SliderRow(
-                label = "PUSH / PULL EV",
+            SchemaSliderRow(
+                id = AdjustmentId.EMULSION_EXPOSURE,
                 value = state.pushPullEv,
-                range = -2.0f..2.0f,
-                unit = " EV",
-                precision = 1
-            ) { viewModel.setPushPullEv(it) }
+                onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.EMULSION_EXPOSURE, it) },
+                onScrubFinished = { viewModel.onSliderScrubFinished() },
+                onReset = { viewModel.onSliderReset(AdjustmentId.EMULSION_EXPOSURE) }
+            )
         } else {
             Spacer(modifier = Modifier.height(10.dp))
             Text(
@@ -159,22 +160,20 @@ fun MediaCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
 
         if (grainEnabled) {
             Spacer(modifier = Modifier.height(8.dp))
-            SliderRow(
-                label = "GRAIN SIZE",
+            SchemaSliderRow(
+                id = AdjustmentId.GRAIN_SIZE,
                 value = edits.grainSize,
-                range = 0.2f..3.0f,
-                unit = "x",
-                precision = 2,
-                showPlusSign = false
-            ) { viewModel.updateGrainSize(it) }
-            SliderRow(
-                label = "GRAIN AMOUNT",
+                onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.GRAIN_SIZE, it) },
+                onScrubFinished = { viewModel.onSliderScrubFinished() },
+                onReset = { viewModel.onSliderReset(AdjustmentId.GRAIN_SIZE) }
+            )
+            SchemaSliderRow(
+                id = AdjustmentId.GRAIN_AMOUNT,
                 value = edits.grainAmount,
-                range = 0.0f..2.0f,
-                unit = "x",
-                precision = 2,
-                showPlusSign = false
-            ) { viewModel.updateGrainAmount(it) }
+                onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.GRAIN_AMOUNT, it) },
+                onScrubFinished = { viewModel.onSliderScrubFinished() },
+                onReset = { viewModel.onSliderReset(AdjustmentId.GRAIN_AMOUNT) }
+            )
         }
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -206,21 +205,20 @@ fun MediaCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
 
         if (currentMedia != PrintMediaMode.NONE) {
             Spacer(modifier = Modifier.height(10.dp))
-            SliderRow(
-                label = "PAPER GRADE",
+            SchemaSliderRow(
+                id = AdjustmentId.PRINT_PAPER_GRADE,
                 value = edits.printPaperGrade,
-                range = -2.0f..2.0f,
-                unit = "",
-                precision = 1
-            ) { viewModel.updatePrintPaperGrade(it) }
-            SliderRow(
-                label = "PROCESS DEPTH",
+                onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.PRINT_PAPER_GRADE, it) },
+                onScrubFinished = { viewModel.onSliderScrubFinished() },
+                onReset = { viewModel.onSliderReset(AdjustmentId.PRINT_PAPER_GRADE) }
+            )
+            SchemaSliderRow(
+                id = AdjustmentId.PRINT_PROCESS_DEPTH,
                 value = edits.printProcessDepth,
-                range = 0.0f..100.0f,
-                unit = "%",
-                precision = 0,
-                showPlusSign = false
-            ) { viewModel.updatePrintProcessDepth(it) }
+                onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.PRINT_PROCESS_DEPTH, it) },
+                onScrubFinished = { viewModel.onSliderScrubFinished() },
+                onReset = { viewModel.onSliderReset(AdjustmentId.PRINT_PROCESS_DEPTH) }
+            )
         }
     }
 }

@@ -1,3 +1,4 @@
+mod camera;
 mod crop;
 
 use crop::{

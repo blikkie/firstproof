@@ -7,6 +7,7 @@ import photo.firstproof.camera.core.capture.DefaultEditSettings
 import uniffi.firstproof_core.LensCorrectionCoefficientsRecord
 import uniffi.firstproof_engine.EmulsionArchetype
 import uniffi.firstproof_engine.PrintMediaMode
+import uniffi.firstproof_engine.RemjetBackingMode
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -60,7 +61,10 @@ class DarkroomGlUniformPackerTest {
         assertEquals(6200.0f, buffer.getFloat(4), 0.0001f) // offset 4: temperature
         assertEquals(4.0f, buffer.getFloat(8), 0.0001f) // offset 8: tint
         assertEquals(20.0f, buffer.getFloat(12), 0.0001f) // offset 12: contrast
-        assertEquals(0, buffer.getInt(56)) // offset 56: lensCorrectionEnabled (0 without Lensfun coeffs)
+        // Canonical ShaderUniformsRaw::pack sets lens_correction_enabled = 1 when !is_intermediate
+        // and edits.lensCorrectionEnabled = true (k1..k4 stay 0.0 without coefficients).
+        assertEquals(1, buffer.getInt(56)) // offset 56: lensCorrectionEnabled
+        assertEquals(0.0f, buffer.getFloat(64), 0.0001f) // offset 64: k1 = 0 without coeffs
         assertEquals(1, buffer.getInt(84)) // offset 84: isLinearRaw (field 21 * 4) -> 1 (true)
         assertEquals(EmulsionArchetype.ROCHESTER_PORTRAIT400.ordinal, buffer.getInt(192)) // offset 192: emulsionArchetype
         assertEquals(0.75f, buffer.getFloat(200), 0.0001f) // offset 200: emulsionExposure
@@ -131,6 +135,24 @@ class DarkroomGlUniformPackerTest {
         assertEquals(0.42f, buffer.getFloat(332), 0.0001f) // 83: vignettingK2
         assertEquals(-0.15f, buffer.getFloat(336), 0.0001f) // 84: vignettingK3
         assertEquals(0.0f, buffer.getFloat(340), 0.0001f) // 85: vignettingK4
+    }
+
+    @Test
+    fun testCanonicalHalationModesAndExactByteLength() {
+        val buffer = ByteBuffer.allocateDirect(DarkroomShader.SHADER_UNIFORM_SIZE_BYTES)
+            .order(ByteOrder.LITTLE_ENDIAN)
+
+        val baoding = DefaultEditSettings.create(emulsionArchetype = EmulsionArchetype.BAODING_SILVER100)
+        DarkroomUniformPacker.pack(buffer = buffer, edits = baoding)
+        assertEquals(368, buffer.limit())
+        assertEquals(1, buffer.getInt(264)) // field 66: halationMode = 1 for Baoding Silver 100
+
+        val cinestill = DefaultEditSettings.create(
+            emulsionArchetype = EmulsionArchetype.ROCHESTER_CINEMA500
+        ).copy(remjetBacking = RemjetBackingMode.STRIPPED)
+        DarkroomUniformPacker.pack(buffer = buffer, edits = cinestill)
+        assertEquals(368, buffer.limit())
+        assertEquals(2, buffer.getInt(264)) // field 66: halationMode = 2 for Rochester Cinema 500 + Stripped
     }
 
     @Test

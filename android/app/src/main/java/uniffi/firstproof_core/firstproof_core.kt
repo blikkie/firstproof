@@ -38,6 +38,7 @@ import uniffi.firstproof_app_core.FfiConverterTypeLibraryFilter
 import uniffi.firstproof_app_core.FfiConverterTypeLibraryPhotoItem
 import uniffi.firstproof_app_core.FfiConverterTypeLibraryScope
 import uniffi.firstproof_app_core.FfiConverterTypeSidebarCounts
+import uniffi.firstproof_app_core.FfiConverterTypeSliderScrubResult
 import uniffi.firstproof_app_core.FfiConverterTypeUndoEntry
 import uniffi.firstproof_app_core.FfiConverterTypeViewportCameraState
 import uniffi.firstproof_app_core.GridDiff
@@ -45,6 +46,7 @@ import uniffi.firstproof_app_core.LibraryFilter
 import uniffi.firstproof_app_core.LibraryPhotoItem
 import uniffi.firstproof_app_core.LibraryScope
 import uniffi.firstproof_app_core.SidebarCounts
+import uniffi.firstproof_app_core.SliderScrubResult
 import uniffi.firstproof_app_core.UndoEntry
 import uniffi.firstproof_app_core.ViewportCameraState
 import uniffi.firstproof_engine.AdjustmentId
@@ -103,6 +105,7 @@ import uniffi.firstproof_app_core.RustBuffer as RustBufferLibraryFilter
 import uniffi.firstproof_app_core.RustBuffer as RustBufferLibraryPhotoItem
 import uniffi.firstproof_app_core.RustBuffer as RustBufferLibraryScope
 import uniffi.firstproof_app_core.RustBuffer as RustBufferSidebarCounts
+import uniffi.firstproof_app_core.RustBuffer as RustBufferSliderScrubResult
 import uniffi.firstproof_app_core.RustBuffer as RustBufferUndoEntry
 import uniffi.firstproof_app_core.RustBuffer as RustBufferViewportCameraState
 import uniffi.firstproof_engine.RustBuffer as RustBufferAdjustmentId
@@ -902,6 +905,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_func_evaluate_curve_lut(
     ): Int
+    external fun uniffi_firstproof_core_checksum_func_get_builtin_smart_albums(
+    ): Int
     external fun uniffi_firstproof_core_checksum_func_compute_print_fit_rect(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_compute_sidebar_counts(
@@ -909,8 +914,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_firstproof_core_checksum_func_ensure_pdf_extension(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_gate_lens_coefficients(
-    ): Int
-    external fun uniffi_firstproof_core_checksum_func_get_builtin_smart_albums(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_get_split_toning_presets(
     ): Int
@@ -1058,15 +1061,25 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_func_resolve_catalog_path(
     ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_begin_scrub(
+    ): Int
     external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_can_redo(
     ): Int
     external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_can_undo(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_cancel_scrub(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_commit_edits(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_commit_scrub(
     ): Int
     external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_copy_recipe(
     ): Int
     external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_edits(
     ): Int
     external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_has_copied_recipe(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_is_showing_original(
     ): Int
     external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_jump_to_history_index(
     ): Int
@@ -1082,17 +1095,29 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_redo_title(
     ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_reset_slider(
+    ): Int
     external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_restore_history(
     ): Int
     external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_set_edits(
     ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_set_showing_original(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_slider_norm(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_slider_readout(
+    ): Int
     external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_snapshot_history(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_toggle_original(
     ): Int
     external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo(
     ): Int
     external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo_labels(
     ): Int
     external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo_title(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_update_scrub_norm(
     ): Int
     external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_active_path(
     ): Int
@@ -1160,13 +1185,19 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_visible_paths(
     ): Int
+    external fun uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_apply_pinch_with_fit(
+    ): Int
     external fun uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_camera(
     ): Int
     external fun uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_clamp_pan(
     ): Int
+    external fun uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_clamp_pan_with_fit(
+    ): Int
     external fun uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_pan_by(
     ): Int
     external fun uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_set_camera(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_set_camera_with_fit(
     ): Int
     external fun uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_zoom_at_point(
     ): Int
@@ -1294,15 +1325,25 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_firstproof_core_fn_constructor_darkroomsessionhandle_new(uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_begin_scrub(`ptr`: Long,`id`: RustBufferAdjustmentId.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_can_redo(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_can_undo(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_cancel_scrub(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBufferEditSettings.ByValue
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_commit_edits(`ptr`: Long,`label`: RustBuffer.ByValue,`next`: RustBufferEditSettings.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_commit_scrub(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_copy_recipe(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_edits(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBufferEditSettings.ByValue
     external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_has_copied_recipe(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_is_showing_original(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_jump_to_history_index(`ptr`: Long,`targetUndoLen`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1318,17 +1359,29 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_redo_title(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_reset_slider(`ptr`: Long,`id`: RustBufferAdjustmentId.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_restore_history(`ptr`: Long,`snapshot`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_set_edits(`ptr`: Long,`edits`: RustBufferEditSettings.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_set_showing_original(`ptr`: Long,`showing`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_slider_norm(`ptr`: Long,`id`: RustBufferAdjustmentId.ByValue,uniffi_out_err: Pointer, 
+    ): Double
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_slider_readout(`ptr`: Long,`id`: RustBufferAdjustmentId.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_snapshot_history(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_toggle_original(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_undo(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_undo_labels(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_undo_title(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_method_darkroomsessionhandle_update_scrub_norm(`ptr`: Long,`id`: RustBufferAdjustmentId.ByValue,`norm`: Double,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_clone_librarysessionhandle(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
@@ -1408,13 +1461,19 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_firstproof_core_fn_constructor_viewportcontrollerhandle_new(uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_apply_pinch_with_fit(`ptr`: Long,`zoomFactor`: Double,`panDx`: Double,`panDy`: Double,`anchor`: RustBufferCanvasPoint.ByValue,`canvasW`: Double,`canvasH`: Double,`fitScaleX`: Double,`fitScaleY`: Double,`maxZoom`: Double,uniffi_out_err: Pointer, 
+    ): RustBufferViewportCameraState.ByValue
     external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_camera(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBufferViewportCameraState.ByValue
     external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_clamp_pan(`ptr`: Long,`canvasW`: Double,`canvasH`: Double,uniffi_out_err: Pointer, 
     ): RustBufferViewportCameraState.ByValue
+    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_clamp_pan_with_fit(`ptr`: Long,`canvasW`: Double,`canvasH`: Double,`fitScaleX`: Double,`fitScaleY`: Double,uniffi_out_err: Pointer, 
+    ): RustBufferViewportCameraState.ByValue
     external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_pan_by(`ptr`: Long,`dx`: Double,`dy`: Double,`canvasW`: Double,`canvasH`: Double,uniffi_out_err: Pointer, 
     ): RustBufferViewportCameraState.ByValue
     external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_set_camera(`ptr`: Long,`zoomScale`: Double,`panX`: Double,`panY`: Double,`canvasW`: Double,`canvasH`: Double,uniffi_out_err: Pointer, 
+    ): RustBufferViewportCameraState.ByValue
+    external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_set_camera_with_fit(`ptr`: Long,`zoomScale`: Double,`panX`: Double,`panY`: Double,`canvasW`: Double,`canvasH`: Double,`fitScaleX`: Double,`fitScaleY`: Double,`maxZoom`: Double,uniffi_out_err: Pointer, 
     ): RustBufferViewportCameraState.ByValue
     external fun uniffi_firstproof_core_fn_method_viewportcontrollerhandle_zoom_at_point(`ptr`: Long,`factor`: Double,`anchor`: RustBufferCanvasPoint.ByValue,`canvasW`: Double,`canvasH`: Double,uniffi_out_err: Pointer, 
     ): RustBufferViewportCameraState.ByValue
@@ -1516,6 +1575,8 @@ internal object UniffiLib {
     ): RustBufferAllCurvesLutRecord.ByValue
     external fun uniffi_firstproof_core_fn_func_evaluate_curve_lut(`points`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_get_builtin_smart_albums(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_compute_print_fit_rect(`pageW`: Double,`pageH`: Double,`imgW`: Int,`imgH`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_compute_sidebar_counts(`items`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1523,8 +1584,6 @@ internal object UniffiLib {
     external fun uniffi_firstproof_core_fn_func_ensure_pdf_extension(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_gate_lens_coefficients(`coeffs`: RustBuffer.ByValue,`edits`: RustBufferEditSettings.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_firstproof_core_fn_func_get_builtin_smart_albums(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_get_split_toning_presets(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1797,37 +1856,37 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_firstproof_core_checksum_func_evaluate_curve_lut() and 0xFFFF) != 21806) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_compute_print_fit_rect() and 0xFFFF) != 19864) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_firstproof_core_checksum_func_compute_sidebar_counts() and 0xFFFF) != 24295) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_firstproof_core_checksum_func_ensure_pdf_extension() and 0xFFFF) != 10477) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_firstproof_core_checksum_func_gate_lens_coefficients() and 0xFFFF) != 47929) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_firstproof_core_checksum_func_get_builtin_smart_albums() and 0xFFFF) != 34798) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_get_split_toning_presets() and 0xFFFF) != 29309) {
+    if ((lib.uniffi_firstproof_core_checksum_func_compute_print_fit_rect() and 0xFFFF) != 39579) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_is_landscape_after_edits() and 0xFFFF) != 48379) {
+    if ((lib.uniffi_firstproof_core_checksum_func_compute_sidebar_counts() and 0xFFFF) != 48799) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_read_xmp_byte_size() and 0xFFFF) != 9320) {
+    if ((lib.uniffi_firstproof_core_checksum_func_ensure_pdf_extension() and 0xFFFF) != 9813) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_resolve_initial_edits_with_defaults() and 0xFFFF) != 32480) {
+    if ((lib.uniffi_firstproof_core_checksum_func_gate_lens_coefficients() and 0xFFFF) != 30216) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_resolve_soft_proof_toggles() and 0xFFFF) != 4535) {
+    if ((lib.uniffi_firstproof_core_checksum_func_get_split_toning_presets() and 0xFFFF) != 41522) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_firstproof_core_checksum_func_suggest_print_pdf_basename() and 0xFFFF) != 13595) {
+    if ((lib.uniffi_firstproof_core_checksum_func_is_landscape_after_edits() and 0xFFFF) != 14071) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_read_xmp_byte_size() and 0xFFFF) != 28024) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_resolve_initial_edits_with_defaults() and 0xFFFF) != 57796) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_resolve_soft_proof_toggles() and 0xFFFF) != 16464) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_suggest_print_pdf_basename() and 0xFFFF) != 30160) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_compute_camera_counts() and 0xFFFF) != 42615) {
@@ -2031,10 +2090,22 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_firstproof_core_checksum_func_resolve_catalog_path() and 0xFFFF) != 22348) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_begin_scrub() and 0xFFFF) != 58003) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_can_redo() and 0xFFFF) != 29844) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_can_undo() and 0xFFFF) != 15368) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_cancel_scrub() and 0xFFFF) != 29933) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_commit_edits() and 0xFFFF) != 21925) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_commit_scrub() and 0xFFFF) != 16982) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_copy_recipe() and 0xFFFF) != 16783) {
@@ -2044,6 +2115,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_has_copied_recipe() and 0xFFFF) != 10068) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_is_showing_original() and 0xFFFF) != 59141) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_jump_to_history_index() and 0xFFFF) != 56925) {
@@ -2067,13 +2141,28 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_redo_title() and 0xFFFF) != 57100) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_reset_slider() and 0xFFFF) != 3104) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_restore_history() and 0xFFFF) != 18805) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_set_edits() and 0xFFFF) != 59963) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_set_showing_original() and 0xFFFF) != 56871) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_slider_norm() and 0xFFFF) != 33849) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_slider_readout() and 0xFFFF) != 63785) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_snapshot_history() and 0xFFFF) != 63342) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_toggle_original() and 0xFFFF) != 52816) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo() and 0xFFFF) != 53276) {
@@ -2083,6 +2172,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo_title() and 0xFFFF) != 46466) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_update_scrub_norm() and 0xFFFF) != 25132) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_active_path() and 0xFFFF) != 4486) {
@@ -2184,16 +2276,25 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_visible_paths() and 0xFFFF) != 53137) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_apply_pinch_with_fit() and 0xFFFF) != 37569) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_camera() and 0xFFFF) != 3111) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_clamp_pan() and 0xFFFF) != 60531) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_clamp_pan_with_fit() and 0xFFFF) != 9485) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_pan_by() and 0xFFFF) != 8996) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_set_camera() and 0xFFFF) != 34994) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_set_camera_with_fit() and 0xFFFF) != 54865) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_zoom_at_point() and 0xFFFF) != 16618) {
@@ -2863,15 +2964,25 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
  */
 public interface DarkroomSessionHandleInterface {
     
+    fun `beginScrub`(`id`: AdjustmentId)
+    
     fun `canRedo`(): kotlin.Boolean
     
     fun `canUndo`(): kotlin.Boolean
+    
+    fun `cancelScrub`(): EditSettings
+    
+    fun `commitEdits`(`label`: kotlin.String, `next`: EditSettings): kotlin.Boolean
+    
+    fun `commitScrub`(): kotlin.Boolean
     
     fun `copyRecipe`()
     
     fun `edits`(): EditSettings
     
     fun `hasCopiedRecipe`(): kotlin.Boolean
+    
+    fun `isShowingOriginal`(): kotlin.Boolean
     
     fun `jumpToHistoryIndex`(`targetUndoLen`: kotlin.UInt): EditSettings?
     
@@ -2887,17 +2998,29 @@ public interface DarkroomSessionHandleInterface {
     
     fun `redoTitle`(): kotlin.String?
     
+    fun `resetSlider`(`id`: AdjustmentId): EditSettings?
+    
     fun `restoreHistory`(`snapshot`: DarkroomHistorySnapshot)
     
     fun `setEdits`(`edits`: EditSettings)
     
+    fun `setShowingOriginal`(`showing`: kotlin.Boolean)
+    
+    fun `sliderNorm`(`id`: AdjustmentId): kotlin.Double
+    
+    fun `sliderReadout`(`id`: AdjustmentId): kotlin.String
+    
     fun `snapshotHistory`(): DarkroomHistorySnapshot
+    
+    fun `toggleOriginal`(): kotlin.Boolean
     
     fun `undo`(): EditSettings?
     
     fun `undoLabels`(): List<kotlin.String>
     
     fun `undoTitle`(): kotlin.String?
+    
+    fun `updateScrubNorm`(`id`: AdjustmentId, `norm`: kotlin.Double): SliderScrubOutcome
     
     companion object
 }
@@ -3019,6 +3142,19 @@ open class DarkroomSessionHandle: Disposable, AutoCloseable, DarkroomSessionHand
         }
     }
 
+    override fun `beginScrub`(`id`: AdjustmentId)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_begin_scrub(
+        it,
+        
+        FfiConverterTypeAdjustmentId.lower(`id`),_status)
+}
+    }
+    
+    
+
     override fun `canRedo`(): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     callWithHandle {
@@ -3037,6 +3173,47 @@ open class DarkroomSessionHandle: Disposable, AutoCloseable, DarkroomSessionHand
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_can_undo(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `cancelScrub`(): EditSettings {
+            return FfiConverterTypeEditSettings.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_cancel_scrub(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `commitEdits`(`label`: kotlin.String, `next`: EditSettings): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_commit_edits(
+        it,
+        
+        FfiConverterString.lower(`label`),
+        FfiConverterTypeEditSettings.lower(`next`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `commitScrub`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_commit_scrub(
         it,
         _status)
 }
@@ -3075,6 +3252,19 @@ open class DarkroomSessionHandle: Disposable, AutoCloseable, DarkroomSessionHand
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_has_copied_recipe(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `isShowingOriginal`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_is_showing_original(
         it,
         _status)
 }
@@ -3182,6 +3372,20 @@ open class DarkroomSessionHandle: Disposable, AutoCloseable, DarkroomSessionHand
     }
     
 
+    override fun `resetSlider`(`id`: AdjustmentId): EditSettings? {
+            return FfiConverterOptionalTypeEditSettings.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_reset_slider(
+        it,
+        
+        FfiConverterTypeAdjustmentId.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
+
     override fun `restoreHistory`(`snapshot`: DarkroomHistorySnapshot)
         = 
     callWithHandle {
@@ -3208,11 +3412,65 @@ open class DarkroomSessionHandle: Disposable, AutoCloseable, DarkroomSessionHand
     
     
 
+    override fun `setShowingOriginal`(`showing`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_set_showing_original(
+        it,
+        
+        FfiConverterBoolean.lower(`showing`),_status)
+}
+    }
+    
+    
+
+    override fun `sliderNorm`(`id`: AdjustmentId): kotlin.Double {
+            return FfiConverterDouble.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_slider_norm(
+        it,
+        
+        FfiConverterTypeAdjustmentId.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `sliderReadout`(`id`: AdjustmentId): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_slider_readout(
+        it,
+        
+        FfiConverterTypeAdjustmentId.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
+
     override fun `snapshotHistory`(): DarkroomHistorySnapshot {
             return FfiConverterTypeDarkroomHistorySnapshot.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_snapshot_history(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `toggleOriginal`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_toggle_original(
         it,
         _status)
 }
@@ -3254,6 +3512,21 @@ open class DarkroomSessionHandle: Disposable, AutoCloseable, DarkroomSessionHand
     UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_undo_title(
         it,
         _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `updateScrubNorm`(`id`: AdjustmentId, `norm`: kotlin.Double): SliderScrubOutcome {
+            return FfiConverterTypeSliderScrubOutcome.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_darkroomsessionhandle_update_scrub_norm(
+        it,
+        
+        FfiConverterTypeAdjustmentId.lower(`id`),
+        FfiConverterDouble.lower(`norm`),_status)
 }
     }
     )
@@ -5262,13 +5535,19 @@ public object FfiConverterTypeLibrarySessionHandle: FfiConverter<LibrarySessionH
  */
 public interface ViewportControllerHandleInterface {
     
+    fun `applyPinchWithFit`(`zoomFactor`: kotlin.Double, `panDx`: kotlin.Double, `panDy`: kotlin.Double, `anchor`: CanvasPoint, `canvasW`: kotlin.Double, `canvasH`: kotlin.Double, `fitScaleX`: kotlin.Double, `fitScaleY`: kotlin.Double, `maxZoom`: kotlin.Double): ViewportCameraState
+    
     fun `camera`(): ViewportCameraState
     
     fun `clampPan`(`canvasW`: kotlin.Double, `canvasH`: kotlin.Double): ViewportCameraState
     
+    fun `clampPanWithFit`(`canvasW`: kotlin.Double, `canvasH`: kotlin.Double, `fitScaleX`: kotlin.Double, `fitScaleY`: kotlin.Double): ViewportCameraState
+    
     fun `panBy`(`dx`: kotlin.Double, `dy`: kotlin.Double, `canvasW`: kotlin.Double, `canvasH`: kotlin.Double): ViewportCameraState
     
     fun `setCamera`(`zoomScale`: kotlin.Double, `panX`: kotlin.Double, `panY`: kotlin.Double, `canvasW`: kotlin.Double, `canvasH`: kotlin.Double): ViewportCameraState
+    
+    fun `setCameraWithFit`(`zoomScale`: kotlin.Double, `panX`: kotlin.Double, `panY`: kotlin.Double, `canvasW`: kotlin.Double, `canvasH`: kotlin.Double, `fitScaleX`: kotlin.Double, `fitScaleY`: kotlin.Double, `maxZoom`: kotlin.Double): ViewportCameraState
     
     fun `zoomAtPoint`(`factor`: kotlin.Double, `anchor`: CanvasPoint, `canvasW`: kotlin.Double, `canvasH`: kotlin.Double): ViewportCameraState
     
@@ -5398,6 +5677,28 @@ open class ViewportControllerHandle: Disposable, AutoCloseable, ViewportControll
         }
     }
 
+    override fun `applyPinchWithFit`(`zoomFactor`: kotlin.Double, `panDx`: kotlin.Double, `panDy`: kotlin.Double, `anchor`: CanvasPoint, `canvasW`: kotlin.Double, `canvasH`: kotlin.Double, `fitScaleX`: kotlin.Double, `fitScaleY`: kotlin.Double, `maxZoom`: kotlin.Double): ViewportCameraState {
+            return FfiConverterTypeViewportCameraState.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_viewportcontrollerhandle_apply_pinch_with_fit(
+        it,
+        
+        FfiConverterDouble.lower(`zoomFactor`),
+        FfiConverterDouble.lower(`panDx`),
+        FfiConverterDouble.lower(`panDy`),
+        FfiConverterTypeCanvasPoint.lower(`anchor`),
+        FfiConverterDouble.lower(`canvasW`),
+        FfiConverterDouble.lower(`canvasH`),
+        FfiConverterDouble.lower(`fitScaleX`),
+        FfiConverterDouble.lower(`fitScaleY`),
+        FfiConverterDouble.lower(`maxZoom`),_status)
+}
+    }
+    )
+    }
+    
+
     override fun `camera`(): ViewportCameraState {
             return FfiConverterTypeViewportCameraState.lift(
     callWithHandle {
@@ -5420,6 +5721,23 @@ open class ViewportControllerHandle: Disposable, AutoCloseable, ViewportControll
         
         FfiConverterDouble.lower(`canvasW`),
         FfiConverterDouble.lower(`canvasH`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `clampPanWithFit`(`canvasW`: kotlin.Double, `canvasH`: kotlin.Double, `fitScaleX`: kotlin.Double, `fitScaleY`: kotlin.Double): ViewportCameraState {
+            return FfiConverterTypeViewportCameraState.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_viewportcontrollerhandle_clamp_pan_with_fit(
+        it,
+        
+        FfiConverterDouble.lower(`canvasW`),
+        FfiConverterDouble.lower(`canvasH`),
+        FfiConverterDouble.lower(`fitScaleX`),
+        FfiConverterDouble.lower(`fitScaleY`),_status)
 }
     }
     )
@@ -5455,6 +5773,27 @@ open class ViewportControllerHandle: Disposable, AutoCloseable, ViewportControll
         FfiConverterDouble.lower(`panY`),
         FfiConverterDouble.lower(`canvasW`),
         FfiConverterDouble.lower(`canvasH`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `setCameraWithFit`(`zoomScale`: kotlin.Double, `panX`: kotlin.Double, `panY`: kotlin.Double, `canvasW`: kotlin.Double, `canvasH`: kotlin.Double, `fitScaleX`: kotlin.Double, `fitScaleY`: kotlin.Double, `maxZoom`: kotlin.Double): ViewportCameraState {
+            return FfiConverterTypeViewportCameraState.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_viewportcontrollerhandle_set_camera_with_fit(
+        it,
+        
+        FfiConverterDouble.lower(`zoomScale`),
+        FfiConverterDouble.lower(`panX`),
+        FfiConverterDouble.lower(`panY`),
+        FfiConverterDouble.lower(`canvasW`),
+        FfiConverterDouble.lower(`canvasH`),
+        FfiConverterDouble.lower(`fitScaleX`),
+        FfiConverterDouble.lower(`fitScaleY`),
+        FfiConverterDouble.lower(`maxZoom`),_status)
 }
     }
     )
@@ -7176,6 +7515,44 @@ public object FfiConverterTypeRawPreviewRecord: FfiConverterRustBuffer<RawPrevie
             FfiConverterOptionalFloat.write(value.`asShotTemperature`, buf)
             FfiConverterOptionalFloat.write(value.`asShotTint`, buf)
             FfiConverterOptionalUInt.write(value.`orientation`, buf)
+    }
+}
+
+
+
+data class SliderScrubOutcome (
+    var `scrub`: SliderScrubResult
+    , 
+    var `edits`: EditSettings
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSliderScrubOutcome: FfiConverterRustBuffer<SliderScrubOutcome> {
+    override fun read(buf: ByteBuffer): SliderScrubOutcome {
+        return SliderScrubOutcome(
+            FfiConverterTypeSliderScrubResult.read(buf),
+            FfiConverterTypeEditSettings.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SliderScrubOutcome) = (
+            FfiConverterTypeSliderScrubResult.allocationSize(value.`scrub`) +
+            FfiConverterTypeEditSettings.allocationSize(value.`edits`)
+    )
+
+    override fun write(value: SliderScrubOutcome, buf: ByteBuffer) {
+            FfiConverterTypeSliderScrubResult.write(value.`scrub`, buf)
+            FfiConverterTypeEditSettings.write(value.`edits`, buf)
     }
 }
 
@@ -9813,6 +10190,8 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
 
 
 
+
+
         /**
          * Evaluates the 4 channels of ToneCurvesRecord into four 256-sample LUTs (Master, Red, Green, Blue).
          */ fun `evaluateAllCurvesLut`(`curves`: ToneCurvesRecord): AllCurvesLutRecord {
@@ -9837,6 +10216,16 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
     
         
         FfiConverterSequenceTypeCurvePointRecord.lower(`points`),_status)
+}
+    )
+    }
+    
+ fun `getBuiltinSmartAlbums`(): List<SmartAlbumRecord> {
+            return FfiConverterSequenceTypeSmartAlbumRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_get_builtin_smart_albums(
+    
+        _status)
 }
     )
     }
@@ -9885,16 +10274,6 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
         
         FfiConverterOptionalTypeLensCorrectionCoefficientsRecord.lower(`coeffs`),
         FfiConverterTypeEditSettings.lower(`edits`),_status)
-}
-    )
-    }
-    
- fun `getBuiltinSmartAlbums`(): List<SmartAlbumRecord> {
-            return FfiConverterSequenceTypeSmartAlbumRecord.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_firstproof_core_fn_func_get_builtin_smart_albums(
-    
-        _status)
 }
     )
     }

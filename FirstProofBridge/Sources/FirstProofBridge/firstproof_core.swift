@@ -682,15 +682,25 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
  */
 public protocol DarkroomSessionHandleProtocol: AnyObject, Sendable {
     
+    func beginScrub(id: AdjustmentId) 
+    
     func canRedo()  -> Bool
     
     func canUndo()  -> Bool
+    
+    func cancelScrub()  -> EditSettings
+    
+    func commitEdits(label: String, next: EditSettings)  -> Bool
+    
+    func commitScrub()  -> Bool
     
     func copyRecipe() 
     
     func edits()  -> EditSettings
     
     func hasCopiedRecipe()  -> Bool
+    
+    func isShowingOriginal()  -> Bool
     
     func jumpToHistoryIndex(targetUndoLen: UInt32)  -> EditSettings?
     
@@ -706,17 +716,29 @@ public protocol DarkroomSessionHandleProtocol: AnyObject, Sendable {
     
     func redoTitle()  -> String?
     
+    func resetSlider(id: AdjustmentId)  -> EditSettings?
+    
     func restoreHistory(snapshot: DarkroomHistorySnapshot) 
     
     func setEdits(edits: EditSettings) 
     
+    func setShowingOriginal(showing: Bool) 
+    
+    func sliderNorm(id: AdjustmentId)  -> Double
+    
+    func sliderReadout(id: AdjustmentId)  -> String
+    
     func snapshotHistory()  -> DarkroomHistorySnapshot
+    
+    func toggleOriginal()  -> Bool
     
     func undo()  -> EditSettings?
     
     func undoLabels()  -> [String]
     
     func undoTitle()  -> String?
+    
+    func updateScrubNorm(id: AdjustmentId, norm: Double)  -> SliderScrubOutcome
     
 }
 /**
@@ -783,6 +805,15 @@ public convenience init() {
     
 
     
+open func beginScrub(id: AdjustmentId)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_begin_scrub(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeAdjustmentId_lower(id),uniffiCallStatus
+    )
+}
+}
+    
 open func canRedo() -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
         uniffiCallStatus in
@@ -796,6 +827,35 @@ open func canUndo() -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_firstproof_core_fn_method_darkroomsessionhandle_can_undo(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func cancelScrub() -> EditSettings  {
+    return try!  FfiConverterTypeEditSettings_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_cancel_scrub(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func commitEdits(label: String, next: EditSettings) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_commit_edits(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(label),
+        FfiConverterTypeEditSettings_lower(next),uniffiCallStatus
+    )
+})
+}
+    
+open func commitScrub() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_commit_scrub(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -822,6 +882,15 @@ open func hasCopiedRecipe() -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_firstproof_core_fn_method_darkroomsessionhandle_has_copied_recipe(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func isShowingOriginal() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_is_showing_original(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -898,6 +967,16 @@ open func redoTitle() -> String?  {
 })
 }
     
+open func resetSlider(id: AdjustmentId) -> EditSettings?  {
+    return try!  FfiConverterOptionTypeEditSettings.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_reset_slider(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeAdjustmentId_lower(id),uniffiCallStatus
+    )
+})
+}
+    
 open func restoreHistory(snapshot: DarkroomHistorySnapshot)  {try! rustCall() {
         uniffiCallStatus in
     uniffi_firstproof_core_fn_method_darkroomsessionhandle_restore_history(
@@ -916,10 +995,48 @@ open func setEdits(edits: EditSettings)  {try! rustCall() {
 }
 }
     
+open func setShowingOriginal(showing: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_set_showing_original(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(showing),uniffiCallStatus
+    )
+}
+}
+    
+open func sliderNorm(id: AdjustmentId) -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_slider_norm(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeAdjustmentId_lower(id),uniffiCallStatus
+    )
+})
+}
+    
+open func sliderReadout(id: AdjustmentId) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_slider_readout(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeAdjustmentId_lower(id),uniffiCallStatus
+    )
+})
+}
+    
 open func snapshotHistory() -> DarkroomHistorySnapshot  {
     return try!  FfiConverterTypeDarkroomHistorySnapshot_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_firstproof_core_fn_method_darkroomsessionhandle_snapshot_history(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func toggleOriginal() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_toggle_original(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -948,6 +1065,17 @@ open func undoTitle() -> String?  {
         uniffiCallStatus in
     uniffi_firstproof_core_fn_method_darkroomsessionhandle_undo_title(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func updateScrubNorm(id: AdjustmentId, norm: Double) -> SliderScrubOutcome  {
+    return try!  FfiConverterTypeSliderScrubOutcome_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_darkroomsessionhandle_update_scrub_norm(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeAdjustmentId_lower(id),
+        FfiConverterDouble.lower(norm),uniffiCallStatus
     )
 })
 }
@@ -2168,13 +2296,19 @@ public func FfiConverterTypeLibrarySessionHandle_lift(_ handle: UInt64) throws -
  */
 public protocol ViewportControllerHandleProtocol: AnyObject, Sendable {
     
+    func applyPinchWithFit(zoomFactor: Double, panDx: Double, panDy: Double, anchor: CanvasPoint, canvasW: Double, canvasH: Double, fitScaleX: Double, fitScaleY: Double, maxZoom: Double)  -> ViewportCameraState
+    
     func camera()  -> ViewportCameraState
     
     func clampPan(canvasW: Double, canvasH: Double)  -> ViewportCameraState
     
+    func clampPanWithFit(canvasW: Double, canvasH: Double, fitScaleX: Double, fitScaleY: Double)  -> ViewportCameraState
+    
     func panBy(dx: Double, dy: Double, canvasW: Double, canvasH: Double)  -> ViewportCameraState
     
     func setCamera(zoomScale: Double, panX: Double, panY: Double, canvasW: Double, canvasH: Double)  -> ViewportCameraState
+    
+    func setCameraWithFit(zoomScale: Double, panX: Double, panY: Double, canvasW: Double, canvasH: Double, fitScaleX: Double, fitScaleY: Double, maxZoom: Double)  -> ViewportCameraState
     
     func zoomAtPoint(factor: Double, anchor: CanvasPoint, canvasW: Double, canvasH: Double)  -> ViewportCameraState
     
@@ -2249,6 +2383,24 @@ public convenience init() {
     
 
     
+open func applyPinchWithFit(zoomFactor: Double, panDx: Double, panDy: Double, anchor: CanvasPoint, canvasW: Double, canvasH: Double, fitScaleX: Double, fitScaleY: Double, maxZoom: Double) -> ViewportCameraState  {
+    return try!  FfiConverterTypeViewportCameraState_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_viewportcontrollerhandle_apply_pinch_with_fit(
+            self.uniffiCloneHandle(),
+        FfiConverterDouble.lower(zoomFactor),
+        FfiConverterDouble.lower(panDx),
+        FfiConverterDouble.lower(panDy),
+        FfiConverterTypeCanvasPoint_lower(anchor),
+        FfiConverterDouble.lower(canvasW),
+        FfiConverterDouble.lower(canvasH),
+        FfiConverterDouble.lower(fitScaleX),
+        FfiConverterDouble.lower(fitScaleY),
+        FfiConverterDouble.lower(maxZoom),uniffiCallStatus
+    )
+})
+}
+    
 open func camera() -> ViewportCameraState  {
     return try!  FfiConverterTypeViewportCameraState_lift(try! rustCall() {
         uniffiCallStatus in
@@ -2265,6 +2417,19 @@ open func clampPan(canvasW: Double, canvasH: Double) -> ViewportCameraState  {
             self.uniffiCloneHandle(),
         FfiConverterDouble.lower(canvasW),
         FfiConverterDouble.lower(canvasH),uniffiCallStatus
+    )
+})
+}
+    
+open func clampPanWithFit(canvasW: Double, canvasH: Double, fitScaleX: Double, fitScaleY: Double) -> ViewportCameraState  {
+    return try!  FfiConverterTypeViewportCameraState_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_viewportcontrollerhandle_clamp_pan_with_fit(
+            self.uniffiCloneHandle(),
+        FfiConverterDouble.lower(canvasW),
+        FfiConverterDouble.lower(canvasH),
+        FfiConverterDouble.lower(fitScaleX),
+        FfiConverterDouble.lower(fitScaleY),uniffiCallStatus
     )
 })
 }
@@ -2292,6 +2457,23 @@ open func setCamera(zoomScale: Double, panX: Double, panY: Double, canvasW: Doub
         FfiConverterDouble.lower(panY),
         FfiConverterDouble.lower(canvasW),
         FfiConverterDouble.lower(canvasH),uniffiCallStatus
+    )
+})
+}
+    
+open func setCameraWithFit(zoomScale: Double, panX: Double, panY: Double, canvasW: Double, canvasH: Double, fitScaleX: Double, fitScaleY: Double, maxZoom: Double) -> ViewportCameraState  {
+    return try!  FfiConverterTypeViewportCameraState_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_viewportcontrollerhandle_set_camera_with_fit(
+            self.uniffiCloneHandle(),
+        FfiConverterDouble.lower(zoomScale),
+        FfiConverterDouble.lower(panX),
+        FfiConverterDouble.lower(panY),
+        FfiConverterDouble.lower(canvasW),
+        FfiConverterDouble.lower(canvasH),
+        FfiConverterDouble.lower(fitScaleX),
+        FfiConverterDouble.lower(fitScaleY),
+        FfiConverterDouble.lower(maxZoom),uniffiCallStatus
     )
 })
 }
@@ -4297,6 +4479,60 @@ public func FfiConverterTypeRawPreviewRecord_lift(_ buf: RustBuffer) throws -> R
 #endif
 @Sendable public func FfiConverterTypeRawPreviewRecord_lower(_ value: RawPreviewRecord) -> RustBuffer {
     return FfiConverterTypeRawPreviewRecord.lower(value)
+}
+
+
+public struct SliderScrubOutcome: Equatable, Hashable {
+    public var scrub: SliderScrubResult
+    public var edits: EditSettings
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(scrub: SliderScrubResult, edits: EditSettings) {
+        self.scrub = scrub
+        self.edits = edits
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SliderScrubOutcome: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSliderScrubOutcome: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SliderScrubOutcome {
+        return
+            try SliderScrubOutcome(
+                scrub: FfiConverterTypeSliderScrubResult.read(from: &buf), 
+                edits: FfiConverterTypeEditSettings.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SliderScrubOutcome, into buf: inout [UInt8]) {
+        FfiConverterTypeSliderScrubResult.write(value.scrub, into: &buf)
+        FfiConverterTypeEditSettings.write(value.edits, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSliderScrubOutcome_lift(_ buf: RustBuffer) throws -> SliderScrubOutcome {
+    return try FfiConverterTypeSliderScrubOutcome.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeSliderScrubOutcome_lower(_ value: SliderScrubOutcome) -> RustBuffer {
+    return FfiConverterTypeSliderScrubOutcome.lower(value)
 }
 
 
@@ -6904,6 +7140,13 @@ public func evaluateCurveLut(points: [CurvePointRecord]) -> [Float]  {
     )
 })
 }
+public func getBuiltinSmartAlbums() -> [SmartAlbumRecord]  {
+    return try!  FfiConverterSequenceTypeSmartAlbumRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_get_builtin_smart_albums(uniffiCallStatus
+    )
+})
+}
 public func computePrintFitRect(pageW: Double, pageH: Double, imgW: UInt32, imgH: UInt32) -> PrintFitRect  {
     return try!  FfiConverterTypePrintFitRect_lift(try! rustCall() {
         uniffiCallStatus in
@@ -6937,13 +7180,6 @@ public func gateLensCoefficients(coeffs: LensCorrectionCoefficientsRecord?, edit
     uniffi_firstproof_core_fn_func_gate_lens_coefficients(
         FfiConverterOptionTypeLensCorrectionCoefficientsRecord.lower(coeffs),
         FfiConverterTypeEditSettings_lower(edits),uniffiCallStatus
-    )
-})
-}
-public func getBuiltinSmartAlbums() -> [SmartAlbumRecord]  {
-    return try!  FfiConverterSequenceTypeSmartAlbumRecord.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_firstproof_core_fn_func_get_builtin_smart_albums(uniffiCallStatus
     )
 })
 }
@@ -7669,37 +7905,37 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_evaluate_curve_lut() != 21806) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_func_compute_print_fit_rect() != 19864) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_compute_sidebar_counts() != 24295) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_ensure_pdf_extension() != 10477) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_firstproof_core_checksum_func_gate_lens_coefficients() != 47929) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_firstproof_core_checksum_func_get_builtin_smart_albums() != 34798) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_func_get_split_toning_presets() != 29309) {
+    if (uniffi_firstproof_core_checksum_func_compute_print_fit_rect() != 39579) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_func_is_landscape_after_edits() != 48379) {
+    if (uniffi_firstproof_core_checksum_func_compute_sidebar_counts() != 48799) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_func_read_xmp_byte_size() != 9320) {
+    if (uniffi_firstproof_core_checksum_func_ensure_pdf_extension() != 9813) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_func_resolve_initial_edits_with_defaults() != 32480) {
+    if (uniffi_firstproof_core_checksum_func_gate_lens_coefficients() != 30216) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_func_resolve_soft_proof_toggles() != 4535) {
+    if (uniffi_firstproof_core_checksum_func_get_split_toning_presets() != 41522) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_firstproof_core_checksum_func_suggest_print_pdf_basename() != 13595) {
+    if (uniffi_firstproof_core_checksum_func_is_landscape_after_edits() != 14071) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_read_xmp_byte_size() != 28024) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_resolve_initial_edits_with_defaults() != 57796) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_resolve_soft_proof_toggles() != 16464) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_suggest_print_pdf_basename() != 30160) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_compute_camera_counts() != 42615) {
@@ -7903,10 +8139,22 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_resolve_catalog_path() != 22348) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_begin_scrub() != 58003) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_can_redo() != 29844) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_can_undo() != 15368) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_cancel_scrub() != 29933) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_commit_edits() != 21925) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_commit_scrub() != 16982) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_copy_recipe() != 16783) {
@@ -7916,6 +8164,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_has_copied_recipe() != 10068) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_is_showing_original() != 59141) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_jump_to_history_index() != 56925) {
@@ -7939,13 +8190,28 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_redo_title() != 57100) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_reset_slider() != 3104) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_restore_history() != 18805) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_set_edits() != 59963) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_set_showing_original() != 56871) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_slider_norm() != 33849) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_slider_readout() != 63785) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_snapshot_history() != 63342) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_toggle_original() != 52816) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo() != 53276) {
@@ -7955,6 +8221,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_undo_title() != 46466) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_update_scrub_norm() != 25132) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_librarysessionhandle_active_path() != 4486) {
@@ -8056,16 +8325,25 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_method_librarysessionhandle_visible_paths() != 53137) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_apply_pinch_with_fit() != 37569) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_camera() != 3111) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_clamp_pan() != 60531) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_clamp_pan_with_fit() != 9485) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_pan_by() != 8996) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_set_camera() != 34994) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_set_camera_with_fit() != 54865) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_viewportcontrollerhandle_zoom_at_point() != 16618) {

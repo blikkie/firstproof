@@ -2,10 +2,10 @@ use std::sync::{Arc, Mutex};
 
 use firstproof_app_core::{
     CanvasPoint, CatalogUndoOutcome, DarkroomSession, GridDiff, LibraryFilter, LibraryPhotoItem,
-    LibraryScope, LibrarySession, SidebarCounts, UndoEntry as DarkroomUndoEntry,
+    LibraryScope, LibrarySession, SidebarCounts, SliderScrubResult, UndoEntry as DarkroomUndoEntry,
     ViewportCameraState, ViewportController,
 };
-use firstproof_engine::{CatalogSortOrder, EditSettings, SmartAlbumRecord};
+use firstproof_engine::{AdjustmentId, CatalogSortOrder, EditSettings, SmartAlbumRecord};
 
 #[uniffi::export]
 pub fn get_builtin_smart_albums() -> Vec<SmartAlbumRecord> {
@@ -55,6 +55,12 @@ impl From<CatalogUndoOutcome> for CatalogUndoOutcomeRecord {
 pub struct DarkroomHistorySnapshot {
     pub undo_stack: Vec<DarkroomUndoEntry>,
     pub redo_stack: Vec<DarkroomUndoEntry>,
+}
+
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct SliderScrubOutcome {
+    pub scrub: SliderScrubResult,
+    pub edits: EditSettings,
 }
 
 /// UniFFI handle wrapping `firstproof_app_core::ViewportController` for native desktop shells.
@@ -170,6 +176,72 @@ impl ViewportControllerHandle {
         }
         ctrl.camera
     }
+
+    pub fn clamp_pan_with_fit(
+        &self,
+        canvas_w: f64,
+        canvas_h: f64,
+        fit_scale_x: f64,
+        fit_scale_y: f64,
+    ) -> ViewportCameraState {
+        let mut ctrl = self.inner.lock().unwrap();
+        ctrl.clamp_pan_with_fit(canvas_w, canvas_h, fit_scale_x, fit_scale_y);
+        ctrl.camera
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply_pinch_with_fit(
+        &self,
+        zoom_factor: f64,
+        pan_dx: f64,
+        pan_dy: f64,
+        anchor: CanvasPoint,
+        canvas_w: f64,
+        canvas_h: f64,
+        fit_scale_x: f64,
+        fit_scale_y: f64,
+        max_zoom: f64,
+    ) -> ViewportCameraState {
+        let mut ctrl = self.inner.lock().unwrap();
+        ctrl.apply_pinch_with_fit(
+            zoom_factor,
+            pan_dx,
+            pan_dy,
+            anchor,
+            canvas_w,
+            canvas_h,
+            fit_scale_x,
+            fit_scale_y,
+            max_zoom,
+        );
+        ctrl.camera
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_camera_with_fit(
+        &self,
+        zoom_scale: f64,
+        pan_x: f64,
+        pan_y: f64,
+        canvas_w: f64,
+        canvas_h: f64,
+        fit_scale_x: f64,
+        fit_scale_y: f64,
+        max_zoom: f64,
+    ) -> ViewportCameraState {
+        let mut ctrl = self.inner.lock().unwrap();
+        ctrl.set_camera_with_fit(
+            zoom_scale,
+            pan_x,
+            pan_y,
+            canvas_w,
+            canvas_h,
+            fit_scale_x,
+            fit_scale_y,
+            max_zoom,
+        );
+        ctrl.camera
+    }
 }
 
 /// UniFFI handle wrapping `firstproof_app_core::DarkroomSession` for native desktop shells.
@@ -212,6 +284,62 @@ impl DarkroomSessionHandle {
 
     pub fn set_edits(&self, edits: EditSettings) {
         self.inner.lock().unwrap().edits = edits;
+    }
+
+    pub fn begin_scrub(&self, id: AdjustmentId) {
+        self.inner.lock().unwrap().begin_scrub(id);
+    }
+
+    pub fn update_scrub_norm(&self, id: AdjustmentId, norm: f64) -> SliderScrubOutcome {
+        let mut session = self.inner.lock().unwrap();
+        let scrub = session.update_scrub_norm(id, norm);
+        let edits = session.edits.clone();
+        SliderScrubOutcome { scrub, edits }
+    }
+
+    pub fn commit_scrub(&self) -> bool {
+        !self.inner.lock().unwrap().commit_scrub().is_empty()
+    }
+
+    pub fn cancel_scrub(&self) -> EditSettings {
+        let mut session = self.inner.lock().unwrap();
+        session.cancel_scrub();
+        session.edits.clone()
+    }
+
+    pub fn reset_slider(&self, id: AdjustmentId) -> Option<EditSettings> {
+        let mut session = self.inner.lock().unwrap();
+        let effects = session.reset_slider(id);
+        (!effects.is_empty()).then(|| session.edits.clone())
+    }
+
+    pub fn slider_norm(&self, id: AdjustmentId) -> f64 {
+        self.inner.lock().unwrap().slider_norm(id)
+    }
+
+    pub fn slider_readout(&self, id: AdjustmentId) -> String {
+        self.inner.lock().unwrap().slider_readout(id)
+    }
+
+    pub fn commit_edits(&self, label: String, next: EditSettings) -> bool {
+        !self
+            .inner
+            .lock()
+            .unwrap()
+            .commit_edits(label, next)
+            .is_empty()
+    }
+
+    pub fn toggle_original(&self) -> bool {
+        self.inner.lock().unwrap().toggle_original()
+    }
+
+    pub fn set_showing_original(&self, showing: bool) {
+        self.inner.lock().unwrap().set_showing_original(showing);
+    }
+
+    pub fn is_showing_original(&self) -> bool {
+        self.inner.lock().unwrap().is_showing_original
     }
 
     pub fn record_discrete_edit(
@@ -468,169 +596,4 @@ impl LibrarySessionHandle {
     pub fn clear_catalog_undo(&self) {
         self.inner.lock().unwrap().clear_catalog_undo();
     }
-}
-
-#[derive(uniffi::Record, Clone, Debug, PartialEq)]
-pub struct PrintFitRect {
-    pub x: f64,
-    pub y: f64,
-    pub width: f64,
-    pub height: f64,
-}
-
-#[uniffi::export]
-pub fn compute_print_fit_rect(page_w: f64, page_h: f64, img_w: u32, img_h: u32) -> PrintFitRect {
-    let (x, y, width, height) =
-        firstproof_app_core::compute_print_fit_rect(page_w, page_h, img_w, img_h);
-    PrintFitRect {
-        x,
-        y,
-        width,
-        height,
-    }
-}
-
-#[uniffi::export]
-pub fn is_landscape_after_edits(width: u32, height: u32, edits: EditSettings) -> bool {
-    firstproof_app_core::is_landscape_after_edits(width, height, &edits)
-}
-
-#[uniffi::export]
-pub fn suggest_print_pdf_basename(paths: Vec<String>) -> String {
-    let path_bufs: Vec<std::path::PathBuf> = paths.into_iter().map(std::path::PathBuf::from).collect();
-    firstproof_app_core::suggest_print_pdf_basename(&path_bufs)
-}
-
-#[uniffi::export]
-pub fn ensure_pdf_extension(path: String) -> String {
-    firstproof_app_core::ensure_pdf_extension(std::path::PathBuf::from(path))
-        .to_string_lossy()
-        .into_owned()
-}
-
-#[derive(uniffi::Record, Clone, Debug, PartialEq)]
-pub struct SplitToningPresetRecord {
-    pub id: String,
-    pub name: String,
-    pub subtitle: String,
-    pub shadow_hue: f32,
-    pub shadow_sat: f32,
-    pub highlight_hue: f32,
-    pub highlight_sat: f32,
-    pub balance: f32,
-}
-
-#[uniffi::export]
-pub fn get_split_toning_presets() -> Vec<SplitToningPresetRecord> {
-    firstproof_app_core::SPLIT_TONING_PRESETS
-        .iter()
-        .map(|p| SplitToningPresetRecord {
-            id: p.id.to_string(),
-            name: p.name.to_string(),
-            subtitle: p.subtitle.to_string(),
-            shadow_hue: p.shadow_hue,
-            shadow_sat: p.shadow_sat,
-            highlight_hue: p.highlight_hue,
-            highlight_sat: p.highlight_sat,
-            balance: p.balance,
-        })
-        .collect()
-}
-
-#[derive(uniffi::Record, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SoftProofToggleState {
-    pub is_soft_proof_active: bool,
-    pub is_gamut_warning_active: bool,
-}
-
-#[uniffi::export]
-pub fn resolve_soft_proof_toggles(
-    current_proof: bool,
-    current_gamut: bool,
-    next_value: bool,
-    is_gamut_toggle: bool,
-) -> SoftProofToggleState {
-    let (is_soft_proof_active, is_gamut_warning_active) =
-        firstproof_app_core::resolve_soft_proof_toggles(
-            current_proof,
-            current_gamut,
-            next_value,
-            is_gamut_toggle,
-        );
-    SoftProofToggleState {
-        is_soft_proof_active,
-        is_gamut_warning_active,
-    }
-}
-
-#[uniffi::export]
-pub fn read_xmp_byte_size(image_path: String) -> Option<u64> {
-    crate::sidecar_io::read_xmp_byte_size(std::path::Path::new(&image_path))
-}
-
-#[derive(uniffi::Record, Clone, Debug, PartialEq)]
-pub struct DevelopDefaultsRecord {
-    pub default_auto_distortion: bool,
-    pub default_auto_tca: bool,
-    pub default_auto_vignetting: bool,
-    pub default_look_lut_name: Option<String>,
-    pub default_look_lut_intensity: f32,
-}
-
-impl From<DevelopDefaultsRecord> for crate::sidecar_io::DevelopDefaults {
-    fn from(d: DevelopDefaultsRecord) -> Self {
-        Self {
-            default_auto_distortion: d.default_auto_distortion,
-            default_auto_tca: d.default_auto_tca,
-            default_auto_vignetting: d.default_auto_vignetting,
-            default_look_lut_name: d.default_look_lut_name,
-            default_look_lut_intensity: d.default_look_lut_intensity,
-        }
-    }
-}
-
-#[uniffi::export]
-pub fn resolve_initial_edits_with_defaults(
-    xmp_edits: Option<EditSettings>,
-    as_shot_temp: f32,
-    as_shot_tint: f32,
-    exif_rotation: i32,
-    exif_flip_h: bool,
-    exif_flip_v: bool,
-    defaults: DevelopDefaultsRecord,
-) -> EditSettings {
-    crate::sidecar_io::resolve_initial_edits(
-        xmp_edits,
-        as_shot_temp,
-        as_shot_tint,
-        exif_rotation,
-        exif_flip_h,
-        exif_flip_v,
-        &defaults.into(),
-    )
-}
-
-#[uniffi::export]
-pub fn compute_sidebar_counts(items: Vec<LibraryPhotoItem>) -> SidebarCounts {
-    firstproof_app_core::compute_sidebar_counts(&items)
-}
-
-#[uniffi::export]
-pub fn gate_lens_coefficients(
-    coeffs: Option<crate::LensCorrectionCoefficientsRecord>,
-    edits: EditSettings,
-) -> Option<crate::LensCorrectionCoefficientsRecord> {
-    let c = coeffs?;
-    let (has_distortion, has_tca, has_vignetting) = crate::sidecar_io::gate_lens_flags(
-        c.has_distortion,
-        c.has_tca,
-        c.has_vignetting,
-        &edits,
-    )?;
-    Some(crate::LensCorrectionCoefficientsRecord {
-        has_distortion,
-        has_tca,
-        has_vignetting,
-        ..c
-    })
 }

@@ -1,5 +1,7 @@
 package photo.firstproof.camera.core.darkroom
 
+import uniffi.firstproof_app_core.CanvasPoint
+import uniffi.firstproof_core.ViewportControllerHandle
 import java.util.Locale
 import kotlin.math.abs
 
@@ -34,6 +36,9 @@ object DarkroomViewportZoom {
     const val FULL_RES_UPGRADE_THRESHOLD = 2.0f
     const val FULL_RES_MAX_DIMENSION: UInt = 4096u
     const val SWIPE_NAV_THRESHOLD_PX = 90.0f
+
+    private val viewportLock = Any()
+    private val sharedController = ViewportControllerHandle()
 
     /**
      * Computes the zoom multiplier where 1 sensor/image pixel maps 1:1 to 1 viewport pixel.
@@ -87,8 +92,8 @@ object DarkroomViewportZoom {
     }
 
     /**
-     * Clamps pixel pan offsets symmetrically so the zoomed photo quad stays within the viewport,
-     * mirroring `DarkroomGlRenderer`'s NDC pan clamping.
+     * Clamps pixel pan offsets symmetrically via shared `firstproof-app-core`
+     * `ViewportController::clamp_pan_with_fit`.
      */
     fun clampPanOffsetPx(
         panX: Float,
@@ -102,15 +107,24 @@ object DarkroomViewportZoom {
         if (scale <= 1.01f || viewWidth <= 0 || viewHeight <= 0) {
             return 0.0f to 0.0f
         }
-        val effW = fitScaleX * scale
-        val effH = fitScaleY * scale
-        val maxPanPxX = maxOf(0.0f, effW - 1.0f) * (viewWidth * 0.5f)
-        val maxPanPxY = maxOf(0.0f, effH - 1.0f) * (viewHeight * 0.5f)
-        return panX.coerceIn(-maxPanPxX, maxPanPxX) to panY.coerceIn(-maxPanPxY, maxPanPxY)
+        val cam = synchronized(viewportLock) {
+            sharedController.setCameraWithFit(
+                zoomScale = scale.toDouble(),
+                panX = panX.toDouble(),
+                panY = panY.toDouble(),
+                canvasW = viewWidth.toDouble(),
+                canvasH = viewHeight.toDouble(),
+                fitScaleX = fitScaleX.toDouble(),
+                fitScaleY = fitScaleY.toDouble(),
+                maxZoom = maxOf(scale, MIN_ZOOM_SCALE).toDouble()
+            )
+        }
+        return cam.panX.toFloat() to cam.panY.toFloat()
     }
 
     /**
-     * Applies incremental pinch zoom and two-finger pan anchored at `(centroidX, centroidY)`.
+     * Applies incremental pinch zoom and two-finger pan anchored at `(centroidX, centroidY)`
+     * via shared `firstproof-app-core` `ViewportController::apply_pinch_with_fit`.
      */
     fun applyPinchTransform(
         currentScale: Float,
@@ -129,26 +143,33 @@ object DarkroomViewportZoom {
     ): ViewportTransform {
         val safeMax = maxOf(MIN_ZOOM_SCALE, maxZoom)
         val safeZoom = if (zoomFactor.isFinite() && zoomFactor > 0.0f) zoomFactor else 1.0f
-        val oldScale = currentScale.coerceIn(MIN_ZOOM_SCALE, safeMax)
-        val newScale = (oldScale * safeZoom).coerceIn(MIN_ZOOM_SCALE, safeMax)
-        if (newScale <= 1.01f) {
+        val cam = synchronized(viewportLock) {
+            sharedController.setCameraWithFit(
+                zoomScale = currentScale.toDouble(),
+                panX = currentPanX.toDouble(),
+                panY = currentPanY.toDouble(),
+                canvasW = viewWidth.toDouble(),
+                canvasH = viewHeight.toDouble(),
+                fitScaleX = fitScaleX.toDouble(),
+                fitScaleY = fitScaleY.toDouble(),
+                maxZoom = safeMax.toDouble()
+            )
+            sharedController.applyPinchWithFit(
+                zoomFactor = safeZoom.toDouble(),
+                panDx = panDx.toDouble(),
+                panDy = panDy.toDouble(),
+                anchor = CanvasPoint(centroidX.toDouble(), centroidY.toDouble()),
+                canvasW = viewWidth.toDouble(),
+                canvasH = viewHeight.toDouble(),
+                fitScaleX = fitScaleX.toDouble(),
+                fitScaleY = fitScaleY.toDouble(),
+                maxZoom = safeMax.toDouble()
+            )
+        }
+        if (cam.zoomScale <= 1.01) {
             return ViewportTransform(MIN_ZOOM_SCALE, 0.0f, 0.0f)
         }
-        val focalX = centroidX - viewWidth * 0.5f
-        val focalY = centroidY - viewHeight * 0.5f
-        val ratio = newScale / oldScale
-        val rawPanX = focalX - (focalX - currentPanX) * ratio + panDx
-        val rawPanY = focalY - (focalY - currentPanY) * ratio + panDy
-        val (clampedX, clampedY) = clampPanOffsetPx(
-            panX = rawPanX,
-            panY = rawPanY,
-            scale = newScale,
-            viewWidth = viewWidth,
-            viewHeight = viewHeight,
-            fitScaleX = fitScaleX,
-            fitScaleY = fitScaleY
-        )
-        return ViewportTransform(newScale, clampedX, clampedY)
+        return ViewportTransform(cam.zoomScale.toFloat(), cam.panX.toFloat(), cam.panY.toFloat())
     }
 
     /**

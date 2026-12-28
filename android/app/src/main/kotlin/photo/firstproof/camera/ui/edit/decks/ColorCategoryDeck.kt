@@ -29,15 +29,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.SchemaSliderRow
 import photo.firstproof.camera.ui.common.SelectableWhiteBalancePresets
-import photo.firstproof.camera.ui.common.SliderRow
 import photo.firstproof.camera.ui.common.SurfaceDark
-import photo.firstproof.camera.ui.common.TemperatureSliderRow
 import photo.firstproof.camera.ui.common.TextSecondary
 import photo.firstproof.camera.ui.common.getWhiteBalancePresetDisplayName
 import photo.firstproof.camera.ui.main.AppUiState
 import photo.firstproof.camera.ui.main.*
 import uniffi.firstproof_core.detectWhiteBalancePreset
+import uniffi.firstproof_engine.AdjustmentId
 import uniffi.firstproof_engine.WhiteBalancePreset
 
 @Composable
@@ -100,16 +100,52 @@ fun ColorCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
         )
 
         Spacer(modifier = Modifier.height(8.dp))
-        TemperatureSliderRow("TEMPERATURE", edits.temperature) { viewModel.updateTemperature(it) }
-        SliderRow("TINT", edits.tint, -200.0f..200.0f, unit = "", precision = 0) { viewModel.updateTint(it) }
+        SchemaSliderRow(
+            id = AdjustmentId.TEMPERATURE,
+            value = edits.temperature,
+            onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.TEMPERATURE, it) },
+            onScrubFinished = { viewModel.onSliderScrubFinished() },
+            onReset = { viewModel.onSliderReset(AdjustmentId.TEMPERATURE) }
+        )
+        SchemaSliderRow(
+            id = AdjustmentId.TINT,
+            value = edits.tint,
+            onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.TINT, it) },
+            onScrubFinished = { viewModel.onSliderScrubFinished() },
+            onReset = { viewModel.onSliderReset(AdjustmentId.TINT) }
+        )
 
         Spacer(modifier = Modifier.height(14.dp))
         Text("COLOR CALIBRATION", color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
         Spacer(modifier = Modifier.height(4.dp))
-        SliderRow("VIBRANCE", edits.vibrance, -100.0f..100.0f, unit = "", precision = 0) { viewModel.updateVibrance(it) }
-        SliderRow("SATURATION", edits.saturation, -100.0f..100.0f, unit = "", precision = 0) { viewModel.updateSaturation(it) }
-        SliderRow("DEEP BLUE", edits.deepBlue, -100.0f..100.0f, unit = "", precision = 0) { viewModel.updateDeepBlue(it) }
-        SliderRow("FOLIAGE GREEN", edits.foliage, -100.0f..100.0f, unit = "", precision = 0) { viewModel.updateFoliage(it) }
+        SchemaSliderRow(
+            id = AdjustmentId.VIBRANCE,
+            value = edits.vibrance,
+            onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.VIBRANCE, it) },
+            onScrubFinished = { viewModel.onSliderScrubFinished() },
+            onReset = { viewModel.onSliderReset(AdjustmentId.VIBRANCE) }
+        )
+        SchemaSliderRow(
+            id = AdjustmentId.SATURATION,
+            value = edits.saturation,
+            onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.SATURATION, it) },
+            onScrubFinished = { viewModel.onSliderScrubFinished() },
+            onReset = { viewModel.onSliderReset(AdjustmentId.SATURATION) }
+        )
+        SchemaSliderRow(
+            id = AdjustmentId.DEEP_BLUE,
+            value = edits.deepBlue,
+            onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.DEEP_BLUE, it) },
+            onScrubFinished = { viewModel.onSliderScrubFinished() },
+            onReset = { viewModel.onSliderReset(AdjustmentId.DEEP_BLUE) }
+        )
+        SchemaSliderRow(
+            id = AdjustmentId.FOLIAGE,
+            value = edits.foliage,
+            onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.FOLIAGE, it) },
+            onScrubFinished = { viewModel.onSliderScrubFinished() },
+            onReset = { viewModel.onSliderReset(AdjustmentId.FOLIAGE) }
+        )
 
         Spacer(modifier = Modifier.height(14.dp))
         Row(
@@ -163,45 +199,41 @@ fun ColorCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
 
         AnimatedVisibility(visible = splitToningExpanded) {
             Column(modifier = Modifier.padding(top = 8.dp)) {
-                SliderRow(
-                    label = "SHADOW HUE",
+                SchemaSliderRow(
+                    id = AdjustmentId.SPLIT_TONING_SHADOW_HUE,
                     value = edits.splitToningShadowHue,
-                    range = 0.0f..360.0f,
-                    unit = "°",
-                    precision = 0,
-                    showPlusSign = false
-                ) { viewModel.updateSplitToningShadowHue(it) }
-                SliderRow(
-                    label = "SHADOW SATURATION",
+                    onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.SPLIT_TONING_SHADOW_HUE, it) },
+                    onScrubFinished = { viewModel.onSliderScrubFinished() },
+                    onReset = { viewModel.onSliderReset(AdjustmentId.SPLIT_TONING_SHADOW_HUE) }
+                )
+                SchemaSliderRow(
+                    id = AdjustmentId.SPLIT_TONING_SHADOW_SAT,
                     value = edits.splitToningShadowSat,
-                    range = 0.0f..100.0f,
-                    unit = "",
-                    precision = 0,
-                    showPlusSign = false
-                ) { viewModel.updateSplitToningShadowSat(it) }
-                SliderRow(
-                    label = "HIGHLIGHT HUE",
+                    onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.SPLIT_TONING_SHADOW_SAT, it) },
+                    onScrubFinished = { viewModel.onSliderScrubFinished() },
+                    onReset = { viewModel.onSliderReset(AdjustmentId.SPLIT_TONING_SHADOW_SAT) }
+                )
+                SchemaSliderRow(
+                    id = AdjustmentId.SPLIT_TONING_HIGHLIGHT_HUE,
                     value = edits.splitToningHighlightHue,
-                    range = 0.0f..360.0f,
-                    unit = "°",
-                    precision = 0,
-                    showPlusSign = false
-                ) { viewModel.updateSplitToningHighlightHue(it) }
-                SliderRow(
-                    label = "HIGHLIGHT SATURATION",
+                    onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.SPLIT_TONING_HIGHLIGHT_HUE, it) },
+                    onScrubFinished = { viewModel.onSliderScrubFinished() },
+                    onReset = { viewModel.onSliderReset(AdjustmentId.SPLIT_TONING_HIGHLIGHT_HUE) }
+                )
+                SchemaSliderRow(
+                    id = AdjustmentId.SPLIT_TONING_HIGHLIGHT_SAT,
                     value = edits.splitToningHighlightSat,
-                    range = 0.0f..100.0f,
-                    unit = "",
-                    precision = 0,
-                    showPlusSign = false
-                ) { viewModel.updateSplitToningHighlightSat(it) }
-                SliderRow(
-                    label = "BALANCE",
+                    onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.SPLIT_TONING_HIGHLIGHT_SAT, it) },
+                    onScrubFinished = { viewModel.onSliderScrubFinished() },
+                    onReset = { viewModel.onSliderReset(AdjustmentId.SPLIT_TONING_HIGHLIGHT_SAT) }
+                )
+                SchemaSliderRow(
+                    id = AdjustmentId.SPLIT_TONING_BALANCE,
                     value = edits.splitToningBalance,
-                    range = -100.0f..100.0f,
-                    unit = "",
-                    precision = 0
-                ) { viewModel.updateSplitToningBalance(it) }
+                    onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.SPLIT_TONING_BALANCE, it) },
+                    onScrubFinished = { viewModel.onSliderScrubFinished() },
+                    onReset = { viewModel.onSliderReset(AdjustmentId.SPLIT_TONING_BALANCE) }
+                )
             }
         }
     }

@@ -44,6 +44,7 @@ import photo.firstproof.camera.ui.edit.decks.ToneCurveDeck
 import photo.firstproof.camera.ui.main.AppMode
 import photo.firstproof.camera.ui.main.AppUiState
 import photo.firstproof.camera.ui.main.EditCategory
+import photo.firstproof.camera.ui.main.FilmstripFilterPreset
 import photo.firstproof.camera.ui.main.*
 
 @Composable
@@ -93,8 +94,14 @@ fun PortraitEditLayout(
             onSetStatus = { status -> viewModel.setCullingStatus(status) }
         )
 
+        FilmstripFilterRibbon(
+            selectedFilter = state.libraryFilter,
+            state = state,
+            onSelectFilter = { viewModel.setFilmstripFilter(it) }
+        )
+
         FilmstripBar(
-            items = state.cullingItems,
+            items = state.visibleCullingItems,
             selectedItem = currentItem,
             thumbnailVersions = state.thumbnailVersions,
             onSelectItem = { item -> viewModel.selectCullingItem(item) }
@@ -156,8 +163,14 @@ fun LandscapeEditLayout(
                 onSetStatus = { status -> viewModel.setCullingStatus(status) }
             )
 
+            FilmstripFilterRibbon(
+                selectedFilter = state.libraryFilter,
+                state = state,
+                onSelectFilter = { viewModel.setFilmstripFilter(it) }
+            )
+
             FilmstripBar(
-                items = state.cullingItems,
+                items = state.visibleCullingItems,
                 selectedItem = currentItem,
                 thumbnailVersions = state.thumbnailVersions,
                 onSelectItem = { item -> viewModel.selectCullingItem(item) }
@@ -203,7 +216,7 @@ private fun DarkroomHeaderBar(
     actionFontSize: TextUnit
 ) {
     val currentItem = state.selectedCullingItem
-    val items = state.cullingItems
+    val items = state.visibleCullingItems
     val currentIndex = if (currentItem != null) items.indexOfFirst { it.stem == currentItem.stem } else -1
     val indexLabel = if (items.isNotEmpty() && currentIndex >= 0) " [${currentIndex + 1}/${items.size}]" else ""
 
@@ -225,6 +238,32 @@ private fun DarkroomHeaderBar(
         )
 
         Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(
+                onClick = { viewModel.undoEdit() },
+                enabled = state.canUndo
+            ) {
+                Text(
+                    text = "UNDO",
+                    color = if (state.canUndo) Color.White else TextSecondary.copy(alpha = 0.45f),
+                    fontSize = actionFontSize,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+
+            TextButton(
+                onClick = { viewModel.redoEdit() },
+                enabled = state.canRedo
+            ) {
+                Text(
+                    text = "REDO",
+                    color = if (state.canRedo) Color.White else TextSecondary.copy(alpha = 0.45f),
+                    fontSize = actionFontSize,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+
             TextButton(
                 onClick = { viewModel.resetAllEdits() },
                 enabled = currentItem != null
@@ -299,6 +338,47 @@ private fun DarkroomHistogramHost(
         onToggleExpanded = { viewModel.toggleHistogramExpanded() },
         onToggleClippingOverlay = { viewModel.toggleClippingOverlay() }
     )
+}
+
+@Composable
+private fun FilmstripFilterRibbon(
+    selectedFilter: FilmstripFilterPreset,
+    state: AppUiState,
+    onSelectFilter: (FilmstripFilterPreset) -> Unit
+) {
+    val counts = state.sidebarCounts
+    val ratedCount = counts.rating1To5.sumOf { it.toInt() }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(SurfaceDark)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 10.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        FilmstripFilterPreset.entries.forEach { preset ->
+            val count = when (preset) {
+                FilmstripFilterPreset.ALL -> counts.total.toInt()
+                FilmstripFilterPreset.PICKS -> counts.picks.toInt()
+                FilmstripFilterPreset.RATED -> ratedCount
+                FilmstripFilterPreset.REJECTS -> counts.rejects.toInt()
+            }
+            val isSelected = selectedFilter == preset
+            Text(
+                text = "${preset.label.uppercase()} ($count)",
+                color = if (isSelected) Color.White else TextSecondary,
+                fontSize = 10.sp,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (isSelected) Color(0xFF2D2D2D) else Color.Transparent)
+                    .clickable { onSelectFilter(preset) }
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            )
+        }
+    }
 }
 
 @Composable

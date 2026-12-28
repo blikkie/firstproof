@@ -25,16 +25,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import photo.firstproof.camera.ui.common.AccentAmber
-import photo.firstproof.camera.ui.common.SliderRow
+import photo.firstproof.camera.ui.common.SchemaSliderRow
 import photo.firstproof.camera.ui.common.SurfaceDark
 import photo.firstproof.camera.ui.common.TextPrimary
 import photo.firstproof.camera.ui.common.TextSecondary
 import photo.firstproof.camera.ui.main.AppUiState
 import photo.firstproof.camera.ui.main.MainScreenViewModel
+import photo.firstproof.camera.ui.main.onSliderReset
+import photo.firstproof.camera.ui.main.onSliderScrubFinished
+import photo.firstproof.camera.ui.main.onSliderScrubNorm
 import photo.firstproof.camera.ui.main.toggleChromaticAberration
 import photo.firstproof.camera.ui.main.toggleDistortionCorrection
 import photo.firstproof.camera.ui.main.toggleVignettingCorrection
-import photo.firstproof.camera.ui.main.updateDefringeAmount
+import uniffi.firstproof_engine.AdjustmentId
 
 @Composable
 fun OpticsCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
@@ -141,14 +144,13 @@ fun OpticsCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
         Spacer(modifier = Modifier.height(14.dp))
         Text("LONGITUDINAL DEFRINGE", color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
         Spacer(modifier = Modifier.height(6.dp))
-        SliderRow(
-            label = "DEFRINGE",
+        SchemaSliderRow(
+            id = AdjustmentId.DEFRINGE_AMOUNT,
             value = state.activeEdits.defringeAmount,
-            range = 0.0f..100.0f,
-            unit = "",
-            precision = 0,
-            showPlusSign = false
-        ) { viewModel.updateDefringeAmount(it) }
+            onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.DEFRINGE_AMOUNT, it) },
+            onScrubFinished = { viewModel.onSliderScrubFinished() },
+            onReset = { viewModel.onSliderReset(AdjustmentId.DEFRINGE_AMOUNT) }
+        )
         Text(
             text = "Suppresses axial purple/magenta fringing along high-contrast edges.",
             color = TextSecondary,

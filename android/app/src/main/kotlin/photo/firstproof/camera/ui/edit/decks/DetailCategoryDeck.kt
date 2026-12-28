@@ -11,10 +11,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import photo.firstproof.camera.ui.common.SliderRow
+import photo.firstproof.camera.ui.common.SchemaSliderRow
 import photo.firstproof.camera.ui.common.TextSecondary
 import photo.firstproof.camera.ui.main.AppUiState
 import photo.firstproof.camera.ui.main.*
+import uniffi.firstproof_engine.AdjustmentId
 
 @Composable
 fun DetailCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
@@ -22,42 +23,38 @@ fun DetailCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
         Text("SHARPENING", color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
         Spacer(modifier = Modifier.height(6.dp))
-        SliderRow(
-            label = "AMOUNT",
+        SchemaSliderRow(
+            id = AdjustmentId.SHARPENING_AMOUNT,
             value = edits.sharpeningAmount,
-            range = 0.0f..100.0f,
-            unit = "",
-            precision = 0,
-            showPlusSign = false
-        ) { viewModel.updateSharpeningAmount(it) }
-        SliderRow(
-            label = "RADIUS",
+            onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.SHARPENING_AMOUNT, it) },
+            onScrubFinished = { viewModel.onSliderScrubFinished() },
+            onReset = { viewModel.onSliderReset(AdjustmentId.SHARPENING_AMOUNT) }
+        )
+        SchemaSliderRow(
+            id = AdjustmentId.SHARPENING_RADIUS,
             value = edits.sharpeningRadius,
-            range = 0.5f..3.0f,
-            unit = " px",
-            precision = 1,
-            showPlusSign = false
-        ) { viewModel.updateSharpeningRadius(it) }
-        SliderRow(
-            label = "MASKING",
+            onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.SHARPENING_RADIUS, it) },
+            onScrubFinished = { viewModel.onSliderScrubFinished() },
+            onReset = { viewModel.onSliderReset(AdjustmentId.SHARPENING_RADIUS) }
+        )
+        SchemaSliderRow(
+            id = AdjustmentId.SHARPENING_MASKING,
             value = edits.sharpeningMasking,
-            range = 0.0f..100.0f,
-            unit = "",
-            precision = 0,
-            showPlusSign = false
-        ) { viewModel.updateSharpeningMasking(it) }
+            onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.SHARPENING_MASKING, it) },
+            onScrubFinished = { viewModel.onSliderScrubFinished() },
+            onReset = { viewModel.onSliderReset(AdjustmentId.SHARPENING_MASKING) }
+        )
 
         Spacer(modifier = Modifier.height(14.dp))
         Text("NOISE REDUCTION", color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
         Spacer(modifier = Modifier.height(6.dp))
-        SliderRow(
-            label = "LUMINANCE NOISE",
+        SchemaSliderRow(
+            id = AdjustmentId.NOISE_REDUCTION,
             value = edits.noiseReduction,
-            range = 0.0f..100.0f,
-            unit = "",
-            precision = 0,
-            showPlusSign = false
-        ) { viewModel.updateNoiseReduction(it) }
+            onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.NOISE_REDUCTION, it) },
+            onScrubFinished = { viewModel.onSliderScrubFinished() },
+            onReset = { viewModel.onSliderReset(AdjustmentId.NOISE_REDUCTION) }
+        )
     }
 }
 

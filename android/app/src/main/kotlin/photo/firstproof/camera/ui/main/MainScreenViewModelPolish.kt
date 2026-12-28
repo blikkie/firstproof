@@ -42,8 +42,10 @@ internal fun MainScreenViewModel.syncActiveItemEditedState(stem: String, edits: 
         if (item.stem != stem) return@update current
         val updatedItem = item.copy(hasEdits = hasEdits, editsSignature = sig)
         val updatedList = current.cullingItems.map { if (it.stem == stem) updatedItem else it }
+        val updatedVisible = current.visibleCullingItems.map { if (it.stem == stem) updatedItem else it }
         current.copy(
             cullingItems = updatedList,
+            visibleCullingItems = updatedVisible,
             selectedCullingItem = updatedItem
         )
     }
@@ -247,6 +249,7 @@ fun MainScreenViewModel.resetAllEdits() {
         clearThumbnailCacheForStem(item.stem)
         withContext(Dispatchers.Main) {
             if (_uiState.value.selectedCullingItem?.stem == item.stem) {
+                darkroomSession.commitEdits("Reset All", baselineEdits)
                 val version = System.nanoTime()
                 _uiState.update { current ->
                     val updatedSelected = current.selectedCullingItem?.let {
@@ -255,12 +258,20 @@ fun MainScreenViewModel.resetAllEdits() {
                     val updatedList = current.cullingItems.map {
                         if (it.stem == item.stem) it.copy(hasEdits = false, editsSignature = null) else it
                     }
+                    val updatedVisible = current.visibleCullingItems.map {
+                        if (it.stem == item.stem) it.copy(hasEdits = false, editsSignature = null) else it
+                    }
                     current.copy(
                         cullingItems = updatedList,
+                        visibleCullingItems = updatedVisible,
                         selectedCullingItem = updatedSelected,
                         activeEdits = baselineEdits,
                         darkroomAsShotTemperature = asShotTemp,
                         darkroomAsShotTint = asShotTint,
+                        canUndo = darkroomSession.canUndo(),
+                        canRedo = darkroomSession.canRedo(),
+                        undoTitle = darkroomSession.undoTitle(),
+                        redoTitle = darkroomSession.redoTitle(),
                         isComputingAutoTone = false,
                         isComputingAutoWb = false,
                         cropAspectPreset = CropAspectRatioPreset.ORIGINAL,

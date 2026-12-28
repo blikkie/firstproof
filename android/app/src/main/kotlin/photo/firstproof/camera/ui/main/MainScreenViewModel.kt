@@ -27,7 +27,10 @@ import photo.firstproof.camera.core.share.ExportShareOptions
 import photo.firstproof.camera.core.share.ProofShareService
 import photo.firstproof.camera.core.storage.ProofStorageService
 import uniffi.firstproof_core.AutoAdjustments
+import uniffi.firstproof_core.DarkroomSessionHandle
+import uniffi.firstproof_core.LibrarySessionHandle
 import uniffi.firstproof_core.RawPreviewRecord
+import uniffi.firstproof_engine.CatalogSortOrder
 import uniffi.firstproof_engine.CropAspectRatioPreset
 import uniffi.firstproof_engine.EditSettings
 import uniffi.firstproof_engine.EmulsionArchetype
@@ -44,6 +47,11 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     val cullingRepository = CullingRepository(storageService.getStorageDirectory())
     val shareService = ProofShareService(application)
     val lensfunService = LensfunCalibrationService(application)
+
+    internal val darkroomSession = DarkroomSessionHandle()
+    internal val librarySession = LibrarySessionHandle().apply {
+        setSortOrder(CatalogSortOrder.DATE_NEWEST)
+    }
 
     internal val _uiState = MutableStateFlow(AppUiState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
@@ -66,7 +74,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     private var pendingCaptureStem: String? = null
-    private var loadedItemStem: String? = null
+    internal var loadedItemStem: String? = null
     private var lastNonCropCategory: EditCategory = EditCategory.TONE
 
     fun isCameraMode(): Boolean = _uiState.value.appMode == AppMode.CAMERA
@@ -181,18 +189,21 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun updateToneCurves(curves: ToneCurvesRecord) {
-        _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`curves` = curves)) }
-        scheduleAutoPersistEdits()
+        commitDiscreteEdits("Tone Curve", _uiState.value.activeEdits.copy(`curves` = curves))
     }
 
     fun resetToneCurveChannel(channel: ToneCurveChannel) {
-        _uiState.update { it.copy(activeEdits = DarkroomEditsReducer.resetToneCurveChannelOnEdits(it.activeEdits, channel)) }
-        scheduleAutoPersistEdits()
+        commitDiscreteEdits(
+            "Reset Curve",
+            DarkroomEditsReducer.resetToneCurveChannelOnEdits(_uiState.value.activeEdits, channel)
+        )
     }
 
     fun resetAllToneCurves() {
-        _uiState.update { it.copy(activeEdits = DarkroomEditsReducer.resetAllToneCurvesOnEdits(it.activeEdits)) }
-        scheduleAutoPersistEdits()
+        commitDiscreteEdits(
+            "Reset All Curves",
+            DarkroomEditsReducer.resetAllToneCurvesOnEdits(_uiState.value.activeEdits)
+        )
     }
 
     internal fun scheduleAutoPersistEdits() {
@@ -271,6 +282,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
             withContext(Dispatchers.Main) {
                 if (_uiState.value.selectedCullingItem?.stem == item.stem) {
                     loadedItemStem = item.stem
+                    darkroomSession.loadPhoto(item.stem, edits, asShotTemp, asShotTint)
                     _uiState.update { current ->
                         val updatedSelected = current.selectedCullingItem?.let {
                             if (it.stem == item.stem) it.copy(hasEdits = hasModifications, editsSignature = editSig) else it
@@ -278,13 +290,21 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                         val updatedList = current.cullingItems.map {
                             if (it.stem == item.stem) it.copy(hasEdits = hasModifications, editsSignature = editSig) else it
                         }
+                        val updatedVisible = current.visibleCullingItems.map {
+                            if (it.stem == item.stem) it.copy(hasEdits = hasModifications, editsSignature = editSig) else it
+                        }
                         current.copy(
                             cullingItems = updatedList,
+                            visibleCullingItems = updatedVisible,
                             selectedCullingItem = updatedSelected,
                             loadedEditsStem = item.stem,
                             activeEdits = edits,
                             darkroomAsShotTemperature = asShotTemp,
                             darkroomAsShotTint = asShotTint,
+                            canUndo = darkroomSession.canUndo(),
+                            canRedo = darkroomSession.canRedo(),
+                            undoTitle = darkroomSession.undoTitle(),
+                            redoTitle = darkroomSession.redoTitle(),
                             isComputingAutoTone = false,
                             isComputingAutoWb = false,
                             activeMetadata = xmpRecord,
@@ -308,20 +328,26 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch(Dispatchers.IO) {
             val items = cullingRepository.loadCaptures()
             val targetStem = selectStem ?: _uiState.value.selectedCullingItem?.stem
-            val resolvedSelected = if (targetStem != null) {
-                items.find { it.stem == targetStem } ?: items.firstOrNull()
-            } else {
-                items.firstOrNull()
-            }
-            val stemChanged = DarkroomEditsReducer.shouldReloadSelection(resolvedSelected?.stem, loadedItemStem)
-            _uiState.update { current ->
-                current.copy(
-                    cullingItems = items,
-                    selectedCullingItem = resolvedSelected
-                )
-            }
-            if (resolvedSelected != null && stemChanged) {
-                loadItemData(resolvedSelected)
+            withContext(Dispatchers.Main) {
+                syncLibrarySnapshot(items)
+                val visible = _uiState.value.visibleCullingItems
+                val resolvedSelected = if (targetStem != null) {
+                    visible.find { it.stem == targetStem } ?: visible.firstOrNull()
+                } else {
+                    visible.firstOrNull()
+                }
+                if (resolvedSelected != null) {
+                    librarySession.selectSingle(resolvedSelected.dngFile.absolutePath)
+                    val stemChanged = DarkroomEditsReducer.shouldReloadSelection(resolvedSelected.stem, loadedItemStem)
+                    _uiState.update { current ->
+                        current.copy(selectedCullingItem = resolvedSelected)
+                    }
+                    if (stemChanged) {
+                        loadItemData(resolvedSelected)
+                    }
+                } else {
+                    reconcileSelectionWithVisible(visible)
+                }
             }
         }
     }
@@ -329,20 +355,24 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     fun selectCullingItem(item: CullingItem) {
         if (_uiState.value.selectedCullingItem?.stem == item.stem && loadedItemStem == item.stem) return
 
-        // Flush any debounced edits for the previously selected item immediately
         persistEditsJob?.cancel()
         autoToneJob?.cancel()
         autoWbJob?.cancel()
         histogramDebounceJob?.cancel()
         val prevItem = _uiState.value.selectedCullingItem
-        if (prevItem != null && prevItem.stem != item.stem) {
+        // Only commit/flush darkroomSession if it actually holds prevItem's loaded edits.
+        if (prevItem != null && prevItem.stem != item.stem && loadedItemStem == prevItem.stem) {
+            darkroomSession.commitScrub()
             activeRawPreview = null
-            val editsToSave = _uiState.value.activeEdits
+            val editsToSave = darkroomSession.edits()
             viewModelScope.launch(Dispatchers.IO) {
                 cullingRepository.updateEdits(prevItem, editsToSave)
                 persistCachedThumbnailToDisk(prevItem.stem, editsToSave)
             }
+        } else if (prevItem != null && prevItem.stem != item.stem) {
+            activeRawPreview = null
         }
+        librarySession.selectSingle(item.dngFile.absolutePath)
 
         val stemChanged = prevItem?.stem != item.stem
         _uiState.update {
@@ -353,6 +383,10 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                 activeExif = if (stemChanged) null else it.activeExif,
                 activeMetadata = if (stemChanged) null else it.activeMetadata,
                 histogramRecord = if (stemChanged) null else it.histogramRecord,
+                canUndo = if (stemChanged) false else it.canUndo,
+                canRedo = if (stemChanged) false else it.canRedo,
+                undoTitle = if (stemChanged) null else it.undoTitle,
+                redoTitle = if (stemChanged) null else it.redoTitle,
                 cropAspectPreset = CropAspectRatioPreset.ORIGINAL,
                 activeImageWidth = if (stemChanged) 0 else it.activeImageWidth,
                 activeImageHeight = if (stemChanged) 0 else it.activeImageHeight
@@ -362,7 +396,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun selectNextCullingItem() {
-        val items = _uiState.value.cullingItems
+        val items = _uiState.value.visibleCullingItems
         if (items.isEmpty()) return
         val currentIndex = items.indexOfFirst { it.stem == _uiState.value.selectedCullingItem?.stem }
         if (currentIndex in 0 until items.size - 1) {
@@ -371,7 +405,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun selectPreviousCullingItem() {
-        val items = _uiState.value.cullingItems
+        val items = _uiState.value.visibleCullingItems
         if (items.isEmpty()) return
         val currentIndex = items.indexOfFirst { it.stem == _uiState.value.selectedCullingItem?.stem }
         if (currentIndex > 0) {
@@ -383,14 +417,24 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         val current = _uiState.value.selectedCullingItem ?: return
         val newRating = rating.coerceIn(0, 5)
         if (current.rating == newRating) return
+        val prevIndex = _uiState.value.visibleCullingItems
+            .indexOfFirst { it.stem == current.stem }
+            .coerceAtLeast(0)
         val updated = current.copy(rating = newRating)
-
-        // Optimistic UI update
+        val path = current.dngFile.absolutePath
+        librarySession.applyBatchRatingToPaths(listOf(path), newRating)
         val updatedList = _uiState.value.cullingItems.map { if (it.stem == current.stem) updated else it }
-        _uiState.value = _uiState.value.copy(
-            cullingItems = updatedList,
-            selectedCullingItem = updated
-        )
+        val byPath = updatedList.associateBy { it.dngFile.absolutePath }
+        val visible = librarySession.visiblePaths().mapNotNull { p -> byPath[p] }
+        _uiState.update {
+            it.copy(
+                cullingItems = updatedList,
+                selectedCullingItem = updated,
+                sidebarCounts = librarySession.sidebarCounts(),
+                visibleCullingItems = visible
+            )
+        }
+        reconcileSelectionWithVisible(visible, prevIndex)
 
         viewModelScope.launch(Dispatchers.IO) {
             cullingRepository.updateRating(current, newRating)
@@ -399,15 +443,25 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     fun setCullingStatus(status: String) {
         val current = _uiState.value.selectedCullingItem ?: return
+        val prevIndex = _uiState.value.visibleCullingItems
+            .indexOfFirst { it.stem == current.stem }
+            .coerceAtLeast(0)
         val newStatus = if (current.status.equals(status, ignoreCase = true)) "NONE" else status
         val updated = current.copy(status = newStatus)
-
-        // Optimistic UI update
+        val path = current.dngFile.absolutePath
+        librarySession.applyBatchStatusToPaths(listOf(path), newStatus.lowercase())
         val updatedList = _uiState.value.cullingItems.map { if (it.stem == current.stem) updated else it }
-        _uiState.value = _uiState.value.copy(
-            cullingItems = updatedList,
-            selectedCullingItem = updated
-        )
+        val byPath = updatedList.associateBy { it.dngFile.absolutePath }
+        val visible = librarySession.visiblePaths().mapNotNull { p -> byPath[p] }
+        _uiState.update {
+            it.copy(
+                cullingItems = updatedList,
+                selectedCullingItem = updated,
+                sidebarCounts = librarySession.sidebarCounts(),
+                visibleCullingItems = visible
+            )
+        }
+        reconcileSelectionWithVisible(visible, prevIndex)
 
         viewModelScope.launch(Dispatchers.IO) {
             cullingRepository.updateStatus(current, newStatus)

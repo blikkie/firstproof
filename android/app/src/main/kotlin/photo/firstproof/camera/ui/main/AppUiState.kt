@@ -5,6 +5,8 @@ import photo.firstproof.camera.core.capture.DefaultEditSettings
 import photo.firstproof.camera.core.culling.CullingItem
 import photo.firstproof.camera.core.share.ExportShareOptions
 import photo.firstproof.camera.core.storage.ProofStorageService
+import uniffi.firstproof_app_core.LibraryFilter
+import uniffi.firstproof_app_core.SidebarCounts
 import uniffi.firstproof_core.ImageMetadata
 import uniffi.firstproof_core.LensCorrectionCoefficientsRecord
 import uniffi.firstproof_core.XmpDataRecord
@@ -29,6 +31,52 @@ enum class EditCategory(val label: String) {
     OPTICS("Optics"),
     CROP("Crop"),
     META("Meta")
+}
+
+enum class FilmstripFilterPreset(val label: String) {
+    ALL("All"),
+    PICKS("Picks"),
+    RATED("Rated"),
+    REJECTS("Rejects");
+
+    fun toLibraryFilter(): LibraryFilter = when (this) {
+        ALL -> LibraryFilter(
+            minRating = 0,
+            exactRating = null,
+            cameraFilter = null,
+            statusFilter = null,
+            rawOnly = false,
+            searchQuery = "",
+            hideDerivatives = true
+        )
+        PICKS -> LibraryFilter(
+            minRating = 0,
+            exactRating = null,
+            cameraFilter = null,
+            statusFilter = "pick",
+            rawOnly = false,
+            searchQuery = "",
+            hideDerivatives = true
+        )
+        RATED -> LibraryFilter(
+            minRating = 1,
+            exactRating = null,
+            cameraFilter = null,
+            statusFilter = null,
+            rawOnly = false,
+            searchQuery = "",
+            hideDerivatives = true
+        )
+        REJECTS -> LibraryFilter(
+            minRating = 0,
+            exactRating = null,
+            cameraFilter = null,
+            statusFilter = "reject",
+            rawOnly = false,
+            searchQuery = "",
+            hideDerivatives = true
+        )
+    }
 }
 
 enum class ProControlTab {
@@ -105,7 +153,21 @@ data class AppUiState(
     val isClippingOverlayActive: Boolean = false,
     val cropAspectPreset: CropAspectRatioPreset = CropAspectRatioPreset.ORIGINAL,
     val activeImageWidth: Int = 0,
-    val activeImageHeight: Int = 0
+    val activeImageHeight: Int = 0,
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
+    val undoTitle: String? = null,
+    val redoTitle: String? = null,
+    val libraryFilter: FilmstripFilterPreset = FilmstripFilterPreset.ALL,
+    val sidebarCounts: SidebarCounts = SidebarCounts(
+        total = 0u,
+        rawCount = 0u,
+        picks = 0u,
+        rejects = 0u,
+        rating1To5 = listOf(0u, 0u, 0u, 0u, 0u),
+        cameras = emptyList()
+    ),
+    val visibleCullingItems: List<CullingItem> = emptyList()
 ) {
     val activeEmulsion: EmulsionArchetype get() = activeEdits.emulsionArchetype
     val remjetBacking: RemjetBackingMode get() = activeEdits.remjetBacking

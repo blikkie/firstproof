@@ -319,12 +319,22 @@ def check_edit_settings_parity():
             web_edit_fields = set(re.findall(r"\bedits\.([a-z0-9_]+)\b", web_renderer_content))
             # Curves are uploaded via LUT textures (hasMasterCurve/hasRgbCurves), not packed directly in UBO
             web_edit_fields.discard("curves")
-            for w_field in sorted(web_edit_fields):
-                c_field = to_camel(w_field)
-                if f"edits.{c_field}" not in packer_content:
-                    violations.append(
-                        f"WebGLRenderer uniform field edits.{w_field} (edits.{c_field}) is missing from DarkroomUniformPacker.kt"
-                    )
+            # When Android delegates directly to Rust UniFFI packEditUniformsBytes(), verify the canonical Rust packer.
+            if "packEditUniformsBytes(" in packer_content:
+                rust_uniforms_rs = ROOT_DIR / "firstproof-engine" / "src" / "shader" / "uniforms.rs"
+                rust_uniforms_content = rust_uniforms_rs.read_text(encoding="utf-8")
+                for w_field in sorted(web_edit_fields):
+                    if f"edits.{w_field}" not in rust_uniforms_content:
+                        violations.append(
+                            f"WebGLRenderer uniform field edits.{w_field} is missing from firstproof-engine/src/shader/uniforms.rs"
+                        )
+            else:
+                for w_field in sorted(web_edit_fields):
+                    c_field = to_camel(w_field)
+                    if f"edits.{c_field}" not in packer_content:
+                        violations.append(
+                            f"WebGLRenderer uniform field edits.{w_field} (edits.{c_field}) is missing from DarkroomUniformPacker.kt"
+                        )
 
     except Exception as e:
         violations.append(f"Failed to check EditSettings parity: {e}")

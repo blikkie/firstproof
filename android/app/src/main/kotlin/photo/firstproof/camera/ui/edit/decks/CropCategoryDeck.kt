@@ -29,13 +29,16 @@ import androidx.compose.ui.unit.sp
 import photo.firstproof.camera.core.darkroom.CropOverlayMath
 import photo.firstproof.camera.core.darkroom.NormalizedCropRect
 import photo.firstproof.camera.ui.common.AccentAmber
-import photo.firstproof.camera.ui.common.SliderRow
+import photo.firstproof.camera.ui.common.SchemaSliderRow
 import photo.firstproof.camera.ui.common.SurfaceDark
 import photo.firstproof.camera.ui.common.TextSecondary
 import photo.firstproof.camera.ui.main.AppUiState
 import photo.firstproof.camera.ui.main.MainScreenViewModel
 import photo.firstproof.camera.ui.main.commitCropGesture
 import photo.firstproof.camera.ui.main.flipCropOrientation
+import photo.firstproof.camera.ui.main.onSliderReset
+import photo.firstproof.camera.ui.main.onSliderScrubFinished
+import photo.firstproof.camera.ui.main.onSliderScrubNorm
 import photo.firstproof.camera.ui.main.resetCropAndGeometry
 import photo.firstproof.camera.ui.main.rotateClockwise
 import photo.firstproof.camera.ui.main.rotateCounterClockwise
@@ -43,7 +46,7 @@ import photo.firstproof.camera.ui.main.selectCropAspectPreset
 import photo.firstproof.camera.ui.main.toggleCropConstrain
 import photo.firstproof.camera.ui.main.toggleFlipHorizontal
 import photo.firstproof.camera.ui.main.toggleFlipVertical
-import photo.firstproof.camera.ui.main.updateStraightenAngle
+import uniffi.firstproof_engine.AdjustmentId
 import uniffi.firstproof_engine.CropAspectRatioPreset
 
 private val CROP_PRESETS = listOf(
@@ -206,15 +209,13 @@ fun CropCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        SliderRow(
-            label = "STRAIGHTEN",
+        SchemaSliderRow(
+            id = AdjustmentId.CROP_ANGLE,
             value = edits.cropAngle,
-            range = -45.0f..45.0f,
-            unit = "°",
-            precision = 1
-        ) { angle ->
-            viewModel.updateStraightenAngle(angle)
-        }
+            onScrubNorm = { viewModel.onSliderScrubNorm(AdjustmentId.CROP_ANGLE, it) },
+            onScrubFinished = { viewModel.onSliderScrubFinished() },
+            onReset = { viewModel.onSliderReset(AdjustmentId.CROP_ANGLE) }
+        )
 
         Spacer(modifier = Modifier.height(6.dp))
 

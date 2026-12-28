@@ -20,35 +20,21 @@ import uniffi.firstproof_engine.RemjetBackingMode
 import uniffi.firstproof_engine.WhiteBalancePreset
 
 fun MainScreenViewModel.setEmulsion(archetype: EmulsionArchetype, remjet: RemjetBackingMode = RemjetBackingMode.INTACT) {
-    _uiState.update {
-        it.copy(
-            activeEdits = DarkroomEditsReducer.applyEmulsionSelectionToEdits(it.activeEdits, archetype, remjet),
-            isFilmDrawerOpen = false
-        )
-    }
-    scheduleAutoPersistEdits()
+    val next = DarkroomEditsReducer.applyEmulsionSelectionToEdits(_uiState.value.activeEdits, archetype, remjet)
+    _uiState.update { it.copy(isFilmDrawerOpen = false) }
+    commitDiscreteEdits("Emulsion", next)
 }
 
 fun MainScreenViewModel.setEmulsionFormat(format: EmulsionFormat) {
-    _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`emulsionFormat` = format)) }
-    scheduleAutoPersistEdits()
+    commitDiscreteEdits("Film Format", _uiState.value.activeEdits.copy(`emulsionFormat` = format), updateHistogram = false)
 }
 
 fun MainScreenViewModel.setEmulsionGrainEnabled(enabled: Boolean) {
-    _uiState.update { it.copy(activeEdits = DarkroomEditsReducer.applyGrainToggleToEdits(it.activeEdits, enabled)) }
-    scheduleAutoPersistEdits()
-}
-
-fun MainScreenViewModel.updateGrainSize(size: Float) {
-    val clamped = size.coerceIn(0.2f, 3.0f)
-    _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`grainSize` = clamped)) }
-    scheduleAutoPersistEdits()
-}
-
-fun MainScreenViewModel.updateGrainAmount(amount: Float) {
-    val clamped = amount.coerceIn(0.0f, 2.0f)
-    _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`grainAmount` = clamped)) }
-    scheduleAutoPersistEdits()
+    commitDiscreteEdits(
+        "Emulsion Grain",
+        DarkroomEditsReducer.applyGrainToggleToEdits(_uiState.value.activeEdits, enabled),
+        updateHistogram = false
+    )
 }
 
 fun MainScreenViewModel.toggleRemjetBacking() {
@@ -61,47 +47,16 @@ fun MainScreenViewModel.toggleRemjetBacking() {
 }
 
 fun MainScreenViewModel.setRemjetBacking(mode: RemjetBackingMode) {
-    val newEdits = _uiState.value.activeEdits.copy(`remjetBacking` = mode)
-    _uiState.update {
-        it.copy(activeEdits = newEdits)
-    }
-    scheduleAutoPersistEdits()
+    commitDiscreteEdits("Rem-Jet Backing", _uiState.value.activeEdits.copy(`remjetBacking` = mode), updateHistogram = false)
 }
 
 fun MainScreenViewModel.setPrintMedia(printMedia: PrintMediaMode) {
-    val newEdits = _uiState.value.activeEdits.copy(`printMedia` = printMedia)
-    _uiState.update {
-        it.copy(
-            activeEdits = newEdits,
-            isPrintDrawerOpen = false
-        )
-    }
-    scheduleAutoPersistEdits()
+    _uiState.update { it.copy(isPrintDrawerOpen = false) }
+    commitDiscreteEdits("Print Media", _uiState.value.activeEdits.copy(`printMedia` = printMedia))
 }
 
 fun MainScreenViewModel.setEnlargerFilter(filter: EnlargerFilterMode) {
-    _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`enlargerFilter` = filter)) }
-    scheduleAutoPersistEdits()
-}
-
-fun MainScreenViewModel.updatePrintPaperGrade(grade: Float) {
-    val clamped = grade.coerceIn(-2.0f, 2.0f)
-    _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`printPaperGrade` = clamped)) }
-    scheduleAutoPersistEdits()
-}
-
-fun MainScreenViewModel.updatePrintProcessDepth(depth: Float) {
-    val clamped = depth.coerceIn(0.0f, 100.0f)
-    _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`printProcessDepth` = clamped)) }
-    scheduleAutoPersistEdits()
-}
-
-fun MainScreenViewModel.setPushPullEv(ev: Float) {
-    val newEdits = _uiState.value.activeEdits.copy(`emulsionExposure` = ev)
-    _uiState.update {
-        it.copy(activeEdits = newEdits)
-    }
-    scheduleAutoPersistEdits()
+    commitDiscreteEdits("Enlarger Filter", _uiState.value.activeEdits.copy(`enlargerFilter` = filter), updateHistogram = false)
 }
 
 fun MainScreenViewModel.applyAutoTone() {
@@ -129,13 +84,9 @@ fun MainScreenViewModel.applyAutoTone() {
         withContext(Dispatchers.Main) {
             if (_uiState.value.selectedCullingItem?.stem == item.stem) {
                 if (adj != null) {
-                    _uiState.update { current ->
-                        current.copy(
-                            activeEdits = DarkroomEditsReducer.applyAutoAdjustmentsToEdits(current.activeEdits, adj),
-                            isComputingAutoTone = false
-                        )
-                    }
-                    scheduleAutoPersistEdits()
+                    val next = DarkroomEditsReducer.applyAutoAdjustmentsToEdits(_uiState.value.activeEdits, adj)
+                    _uiState.update { it.copy(isComputingAutoTone = false) }
+                    commitDiscreteEdits("Auto Tone", next)
                     scheduleHistogramUpdate(immediate = true)
                 } else {
                     _uiState.update { it.copy(isComputingAutoTone = false) }
@@ -170,13 +121,9 @@ fun MainScreenViewModel.applyAutoWhiteBalance() {
         withContext(Dispatchers.Main) {
             if (_uiState.value.selectedCullingItem?.stem == item.stem) {
                 if (wb != null) {
-                    _uiState.update { current ->
-                        current.copy(
-                            activeEdits = DarkroomEditsReducer.applyWhiteBalanceResultToEdits(current.activeEdits, wb),
-                            isComputingAutoWb = false
-                        )
-                    }
-                    scheduleAutoPersistEdits()
+                    val next = DarkroomEditsReducer.applyWhiteBalanceResultToEdits(_uiState.value.activeEdits, wb)
+                    _uiState.update { it.copy(isComputingAutoWb = false) }
+                    commitDiscreteEdits("Auto White Balance", next, updateHistogram = false)
                 } else {
                     _uiState.update { it.copy(isComputingAutoWb = false) }
                 }
@@ -197,167 +144,29 @@ fun MainScreenViewModel.applyWhiteBalancePreset(preset: WhiteBalancePreset) {
         asShotTemp = state.darkroomAsShotTemperature,
         asShotTint = state.darkroomAsShotTint
     )
-    _uiState.update { it.copy(activeEdits = updated) }
-    scheduleAutoPersistEdits()
-}
-
-fun MainScreenViewModel.updateDeepBlue(value: Float) {
-    _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`deepBlue` = value.coerceIn(-100.0f, 100.0f))) }
-    scheduleAutoPersistEdits()
-}
-
-fun MainScreenViewModel.updateFoliage(value: Float) {
-    _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`foliage` = value.coerceIn(-100.0f, 100.0f))) }
-    scheduleAutoPersistEdits()
-}
-
-fun MainScreenViewModel.updateSplitToningShadowHue(hue: Float) {
-    _uiState.update { it.copy(activeEdits = DarkroomEditsReducer.applySplitToningToEdits(it.activeEdits, shadowHue = hue)) }
-    scheduleAutoPersistEdits()
-}
-
-fun MainScreenViewModel.updateSplitToningShadowSat(sat: Float) {
-    _uiState.update { it.copy(activeEdits = DarkroomEditsReducer.applySplitToningToEdits(it.activeEdits, shadowSat = sat)) }
-    scheduleAutoPersistEdits()
-}
-
-fun MainScreenViewModel.updateSplitToningHighlightHue(hue: Float) {
-    _uiState.update { it.copy(activeEdits = DarkroomEditsReducer.applySplitToningToEdits(it.activeEdits, highlightHue = hue)) }
-    scheduleAutoPersistEdits()
-}
-
-fun MainScreenViewModel.updateSplitToningHighlightSat(sat: Float) {
-    _uiState.update { it.copy(activeEdits = DarkroomEditsReducer.applySplitToningToEdits(it.activeEdits, highlightSat = sat)) }
-    scheduleAutoPersistEdits()
-}
-
-fun MainScreenViewModel.updateSplitToningBalance(balance: Float) {
-    _uiState.update { it.copy(activeEdits = DarkroomEditsReducer.applySplitToningToEdits(it.activeEdits, balance = balance)) }
-    scheduleAutoPersistEdits()
+    commitDiscreteEdits("White Balance", updated, updateHistogram = false)
 }
 
 fun MainScreenViewModel.resetSplitToning() {
-    _uiState.update { it.copy(activeEdits = DarkroomEditsReducer.resetSplitToningOnEdits(it.activeEdits)) }
-    scheduleAutoPersistEdits()
+    commitDiscreteEdits("Reset Split Toning", DarkroomEditsReducer.resetSplitToningOnEdits(_uiState.value.activeEdits), updateHistogram = false)
 }
-
-fun MainScreenViewModel.updateSharpeningAmount(amount: Float) {
-    _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`sharpeningAmount` = amount.coerceIn(0.0f, 100.0f))) }
-    scheduleAutoPersistEdits()
-}
-
-fun MainScreenViewModel.updateSharpeningRadius(radius: Float) {
-    _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`sharpeningRadius` = radius.coerceIn(0.5f, 3.0f))) }
-    scheduleAutoPersistEdits()
-}
-
-fun MainScreenViewModel.updateSharpeningMasking(masking: Float) {
-    _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`sharpeningMasking` = masking.coerceIn(0.0f, 100.0f))) }
-    scheduleAutoPersistEdits()
-}
-
-fun MainScreenViewModel.updateNoiseReduction(amount: Float) {
-    _uiState.update { it.copy(activeEdits = it.activeEdits.copy(`noiseReduction` = amount.coerceIn(0.0f, 100.0f))) }
-    scheduleAutoPersistEdits()
-}
-
-fun MainScreenViewModel.updateExposure(exposure: Float) {
-    val newEdits = _uiState.value.activeEdits.copy(`exposure` = exposure)
-    _uiState.value = _uiState.value.copy(activeEdits = newEdits)
-    scheduleAutoPersistEdits()
-    scheduleHistogramUpdate()
-}
-
-fun MainScreenViewModel.updateContrast(contrast: Float) {
-    val newEdits = _uiState.value.activeEdits.copy(`contrast` = contrast)
-    _uiState.value = _uiState.value.copy(activeEdits = newEdits)
-    scheduleAutoPersistEdits()
-    scheduleHistogramUpdate()
-}
-
-fun MainScreenViewModel.updateHighlights(highlights: Float) {
-    val newEdits = _uiState.value.activeEdits.copy(`highlights` = highlights)
-    _uiState.value = _uiState.value.copy(activeEdits = newEdits)
-    scheduleAutoPersistEdits()
-    scheduleHistogramUpdate()
-}
-
-fun MainScreenViewModel.updateShadows(shadows: Float) {
-    val newEdits = _uiState.value.activeEdits.copy(`shadows` = shadows)
-    _uiState.value = _uiState.value.copy(activeEdits = newEdits)
-    scheduleAutoPersistEdits()
-    scheduleHistogramUpdate()
-}
-
-fun MainScreenViewModel.updateTemperature(kelvin: Float) {
-    val newEdits = _uiState.value.activeEdits.copy(`temperature` = kelvin)
-    _uiState.value = _uiState.value.copy(activeEdits = newEdits)
-    scheduleAutoPersistEdits()
-}
-
-fun MainScreenViewModel.updateTint(tint: Float) {
-    val newEdits = _uiState.value.activeEdits.copy(`tint` = tint)
-    _uiState.value = _uiState.value.copy(activeEdits = newEdits)
-    scheduleAutoPersistEdits()
-}
-
-fun MainScreenViewModel.updateWhites(whites: Float) {
-    val newEdits = _uiState.value.activeEdits.copy(`whites` = whites)
-    _uiState.value = _uiState.value.copy(activeEdits = newEdits)
-    scheduleAutoPersistEdits()
-    scheduleHistogramUpdate()
-}
-
-fun MainScreenViewModel.updateBlacks(blacks: Float) {
-    val newEdits = _uiState.value.activeEdits.copy(`blacks` = blacks)
-    _uiState.value = _uiState.value.copy(activeEdits = newEdits)
-    scheduleAutoPersistEdits()
-    scheduleHistogramUpdate()
-}
-
-fun MainScreenViewModel.updateVibrance(vibrance: Float) {
-    val newEdits = _uiState.value.activeEdits.copy(`vibrance` = vibrance)
-    _uiState.value = _uiState.value.copy(activeEdits = newEdits)
-    scheduleAutoPersistEdits()
-}
-
-fun MainScreenViewModel.updateSaturation(saturation: Float) {
-    val newEdits = _uiState.value.activeEdits.copy(`saturation` = saturation)
-    _uiState.value = _uiState.value.copy(activeEdits = newEdits)
-    scheduleAutoPersistEdits()
-}
-
 
 fun MainScreenViewModel.toggleDistortionCorrection() {
-    val current = _uiState.value.activeEdits.lensCorrectionEnabled
-    val newEdits = _uiState.value.activeEdits.copy(`lensCorrectionEnabled` = !current)
-    _uiState.value = _uiState.value.copy(activeEdits = newEdits)
-    scheduleAutoPersistEdits()
-    scheduleHistogramUpdate()
+    val current = _uiState.value.activeEdits
+    commitDiscreteEdits("Lens Distortion", current.copy(`lensCorrectionEnabled` = !current.lensCorrectionEnabled))
 }
 
 fun MainScreenViewModel.toggleChromaticAberration() {
-    val current = _uiState.value.activeEdits.tcaCorrectionEnabled
-    val newEdits = _uiState.value.activeEdits.copy(`tcaCorrectionEnabled` = !current)
-    _uiState.value = _uiState.value.copy(activeEdits = newEdits)
-    scheduleAutoPersistEdits()
-    scheduleHistogramUpdate()
+    val current = _uiState.value.activeEdits
+    commitDiscreteEdits("Chromatic Aberration", current.copy(`tcaCorrectionEnabled` = !current.tcaCorrectionEnabled))
 }
 
 fun MainScreenViewModel.toggleVignettingCorrection() {
-    val current = _uiState.value.activeEdits.vignettingCorrectionEnabled
-    val newEdits = _uiState.value.activeEdits.copy(`vignettingCorrectionEnabled` = !current)
-    _uiState.value = _uiState.value.copy(activeEdits = newEdits)
-    scheduleAutoPersistEdits()
-    scheduleHistogramUpdate()
+    val current = _uiState.value.activeEdits
+    commitDiscreteEdits("Optical Vignetting", current.copy(`vignettingCorrectionEnabled` = !current.vignettingCorrectionEnabled))
 }
 
 fun MainScreenViewModel.toggleLensCorrection() = toggleDistortionCorrection()
-
-fun MainScreenViewModel.updateDefringeAmount(amount: Float) {
-    _uiState.update { it.copy(activeEdits = DarkroomEditsReducer.applyDefringeAmountToEdits(it.activeEdits, amount)) }
-    scheduleAutoPersistEdits()
-}
 
 private fun MainScreenViewModel.resolveActiveImageDimensions(): Pair<Int, Int> {
     val state = _uiState.value
@@ -372,9 +181,9 @@ private fun MainScreenViewModel.resolveActiveImageDimensions(): Pair<Int, Int> {
 }
 
 fun MainScreenViewModel.updateCropRect(sensorCrop: NormalizedCropRect, persistImmediately: Boolean = false) {
-    _uiState.update {
-        it.copy(activeEdits = DarkroomEditsReducer.applyCropRectToEdits(it.activeEdits, sensorCrop))
-    }
+    val next = DarkroomEditsReducer.applyCropRectToEdits(_uiState.value.activeEdits, sensorCrop)
+    darkroomSession.setEdits(next)
+    _uiState.update { it.copy(activeEdits = next) }
     if (persistImmediately) {
         scheduleAutoPersistEdits()
         scheduleHistogramUpdate()
@@ -382,9 +191,9 @@ fun MainScreenViewModel.updateCropRect(sensorCrop: NormalizedCropRect, persistIm
 }
 
 fun MainScreenViewModel.updateStraightenAngle(angleDegrees: Float, persistImmediately: Boolean = true) {
-    _uiState.update {
-        it.copy(activeEdits = DarkroomEditsReducer.applyStraightenAngleToEdits(it.activeEdits, angleDegrees))
-    }
+    val next = DarkroomEditsReducer.applyStraightenAngleToEdits(_uiState.value.activeEdits, angleDegrees)
+    darkroomSession.setEdits(next)
+    _uiState.update { it.copy(activeEdits = next) }
     if (persistImmediately) {
         scheduleAutoPersistEdits()
     }
@@ -397,70 +206,41 @@ fun MainScreenViewModel.commitCropGesture() {
 
 fun MainScreenViewModel.selectCropAspectPreset(preset: CropAspectRatioPreset) {
     val (texW, texH) = resolveActiveImageDimensions()
-    _uiState.update { current ->
-        current.copy(
-            cropAspectPreset = preset,
-            activeEdits = DarkroomEditsReducer.applyCropAspectPresetToEdits(current.activeEdits, preset, texW, texH)
-        )
-    }
-    scheduleAutoPersistEdits()
-    scheduleHistogramUpdate()
+    val next = DarkroomEditsReducer.applyCropAspectPresetToEdits(_uiState.value.activeEdits, preset, texW, texH)
+    _uiState.update { it.copy(cropAspectPreset = preset) }
+    commitDiscreteEdits("Crop Aspect", next)
 }
 
 fun MainScreenViewModel.flipCropOrientation() {
     val (texW, texH) = resolveActiveImageDimensions()
-    _uiState.update { current ->
-        current.copy(
-            activeEdits = DarkroomEditsReducer.flipCropOrientationOnEdits(current.activeEdits, texW, texH)
-        )
-    }
-    scheduleAutoPersistEdits()
-    scheduleHistogramUpdate()
+    val next = DarkroomEditsReducer.flipCropOrientationOnEdits(_uiState.value.activeEdits, texW, texH)
+    commitDiscreteEdits("Flip Crop Aspect", next)
 }
 
 fun MainScreenViewModel.toggleCropConstrain() {
-    _uiState.update {
-        it.copy(activeEdits = DarkroomEditsReducer.toggleCropConstrainOnEdits(it.activeEdits))
-    }
-    scheduleAutoPersistEdits()
+    commitDiscreteEdits("Constrain Crop", DarkroomEditsReducer.toggleCropConstrainOnEdits(_uiState.value.activeEdits), updateHistogram = false)
 }
 
 fun MainScreenViewModel.rotateClockwise() {
-    _uiState.update {
-        it.copy(activeEdits = DarkroomEditsReducer.rotateClockwiseOnEdits(it.activeEdits))
-    }
-    scheduleAutoPersistEdits()
+    commitDiscreteEdits("Rotate 90° CW", DarkroomEditsReducer.rotateClockwiseOnEdits(_uiState.value.activeEdits), updateHistogram = false)
 }
 
 fun MainScreenViewModel.rotateCounterClockwise() {
-    _uiState.update {
-        it.copy(activeEdits = DarkroomEditsReducer.rotateCounterClockwiseOnEdits(it.activeEdits))
-    }
-    scheduleAutoPersistEdits()
+    commitDiscreteEdits("Rotate 90° CCW", DarkroomEditsReducer.rotateCounterClockwiseOnEdits(_uiState.value.activeEdits), updateHistogram = false)
 }
 
 fun MainScreenViewModel.toggleFlipHorizontal() {
-    _uiState.update {
-        it.copy(activeEdits = DarkroomEditsReducer.toggleFlipHorizontalOnEdits(it.activeEdits))
-    }
-    scheduleAutoPersistEdits()
+    commitDiscreteEdits("Flip Horizontal", DarkroomEditsReducer.toggleFlipHorizontalOnEdits(_uiState.value.activeEdits), updateHistogram = false)
 }
 
 fun MainScreenViewModel.toggleFlipVertical() {
-    _uiState.update {
-        it.copy(activeEdits = DarkroomEditsReducer.toggleFlipVerticalOnEdits(it.activeEdits))
-    }
-    scheduleAutoPersistEdits()
+    commitDiscreteEdits("Flip Vertical", DarkroomEditsReducer.toggleFlipVerticalOnEdits(_uiState.value.activeEdits), updateHistogram = false)
 }
 
 fun MainScreenViewModel.resetCropAndGeometry() {
-    _uiState.update { current ->
-        current.copy(
-            cropAspectPreset = CropAspectRatioPreset.ORIGINAL,
-            activeEdits = DarkroomEditsReducer.resetCropAndGeometryOnEdits(current.activeEdits)
-        )
-    }
-    scheduleAutoPersistEdits()
+    val next = DarkroomEditsReducer.resetCropAndGeometryOnEdits(_uiState.value.activeEdits)
+    _uiState.update { it.copy(cropAspectPreset = CropAspectRatioPreset.ORIGINAL) }
+    commitDiscreteEdits("Reset Crop", next)
     scheduleHistogramUpdate(immediate = true)
 }
 
