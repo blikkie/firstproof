@@ -13,6 +13,7 @@ workspace = true
 firstproof-engine = { path = "../firstproof-engine" }
 bytemuck = { version = "1", features = ["derive"] }
 pollster = "1.0"
+raw-window-handle = "0.6"
 wgpu = { version = "31.0.1", default-features = false, features = ["std", "wgsl", "vulkan", "dx12", "metal"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]

@@ -719,6 +719,7 @@ dependencies = [
  "bytemuck",
  "firstproof-engine",
  "pollster",
+ "raw-window-handle",
  "wgpu",
 ]
 

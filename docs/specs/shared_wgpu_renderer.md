@@ -1,6 +1,6 @@
 # Technical Specification: Shared `firstproof-renderer` on `wgpu` (Wave 8)
 
-- **Status**: Approved — Stage 1 In Progress
+- **Status**: Implemented (Stages 1–3)
 - **Tracking**: GitHub Issue `#6` (`Part of #1` — *Epic 18: Native Linux Darkroom (GTK 4) & Shared Cross-Desktop App Core*)
 - **Related Records**: [ADR-0002](../adr/0002-linear-rec2020-working-gamut-and-terminal-rgb-encoding.md), [ADR-0003](../adr/0003-canonical-wgsl-naga-transpilation.md), [ADR-0004](../adr/0004-dual-domain-performance-asymmetry.md), [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md)
 - **Prior Art**: [`native_linux_and_cross_desktop_architecture.md`](native_linux_and_cross_desktop_architecture.md) (Phase 1 `GtkGLArea` → Phase 2 `wgpu`)
@@ -13,7 +13,7 @@ Phase 1 of the native Linux darkroom renders inside `Gtk.GLArea` using `GlDarkro
 
 Wave 8 extracts a pure-Rust, UI-toolkit-independent **`firstproof-renderer`** workspace crate built on `wgpu` that consumes [`firstproof-engine/shaders/darkroom.wgsl`](../../firstproof-engine/shaders/darkroom.wgsl) directly without an intermediate GLSL transpile step:
 
-- **Linux (`firstproof-linux`)**: Vulkan backend presenting to GTK 4 via `GdkDmabufTexture` (explicit sync, zero-copy when supported by the Vulkan driver and Wayland compositor) with automatic `GdkMemoryTexture` readback fallback and optional 10/16-bit Wayland HDR opt-in (`GdkColorState::rec2100_linear()`). Phase 1 `GlDarkroomRenderer` remains available as an explicit escape hatch (`FIRSTPROOF_RENDERER=gl`).
+- **Linux (`firstproof-linux`)**: Vulkan backend presenting to GTK 4 via `GdkDmabufTexture` (explicit sync, zero-copy when supported by the Vulkan driver and Wayland compositor) with automatic `GdkMemoryTexture` readback fallback and optional 10/16-bit Wayland HDR opt-in (Linear Display P3 via `gdk::CicpParams`, matching `darkroom.wgsl`). Phase 1 `GlDarkroomRenderer` remains available as an explicit escape hatch (`FIRSTPROOF_RENDERER=gl`).
 - **Windows Groundwork**: Direct3D 12 adapter/surface seam compatible with WinUI 3 `SwapChainPanel` (`raw-window-handle`) and Windows Advanced Color (`DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709`) so a future native Windows shell mounts directly onto the same renderer without rewriting pipeline logic.
 - **Out of Scope**:
   - Migrating macOS (`FirstProofApp` stays on Metal via Naga MSL).
@@ -131,7 +131,7 @@ Matches [`firstproof-engine/shaders/darkroom.wgsl`](../../firstproof-engine/shad
 | Mode | `wgpu::TextureFormat` | Linux DRM FourCC | Linux `GdkColorState` | Windows DXGI Color Space |
 | :--- | :--- | :--- | :--- | :--- |
 | **SDR Default** | `Rgba8Unorm` (offscreen/DMA-BUF) or `Bgra8Unorm` (swapchain) | `AB24` (`DRM_FORMAT_ABGR8888`) | `GdkColorState::srgb()` | `DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709` |
-| **HDR Opt-In** | `Rgba16Float` | `AB4H` (`DRM_FORMAT_ABGR16161616F`) | `GdkColorState::rec2100_linear()` | `DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709` |
+| **HDR Opt-In** | `Rgba16Float` | `AB4H` (`DRM_FORMAT_ABGR16161616F`) | `gdk::CicpParams` (Linear Display P3: `12/8/0/Full`) | `DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709` (requires Display P3 → Rec.709 gamut step) |
 
 `darkroom.wgsl` already emits final display-encoded sRGB values when `edrEnabled == 0`, so the render target **must** use a linear/non-`-Srgb` view format (`Rgba8Unorm` / `Bgra8Unorm`, **not** `Rgba8UnormSrgb`) to avoid double gamma encoding.
 
@@ -152,7 +152,7 @@ firstproof-renderer/
 │   ├── offscreen.rs            # render_offscreen_rgba8() for headless parity tests & thumbnails
 │   ├── surface.rs              # Windowed wgpu::Surface wrapper (DX12 / Vulkan swapchain)
 │   ├── linux_dmabuf.rs         # #[cfg(target_os = "linux")] Vulkan DMA-BUF + sync-file export
-│   └── windows_d3d12.rs        # #[cfg(target_os = "windows")] SwapChainPanel / Advanced Color config
+│   └── windows_d3d12.rs        # Swapchain spec builder (cross-platform) + #[cfg(target_os = "windows")] surface helpers
 └── tests/
     └── parity_offscreen.rs     # Grey wedge, LUT, curve, crop/rotation/flip, intermediate bypass
 ```
@@ -172,7 +172,7 @@ Wave 8 upgrades this cleanly:
 
 1. Move viewport gesture controllers (`EventControllerMotion`, `EventControllerScroll`, `GestureDrag`, `GestureZoom`, click/double-click) onto `canvas_overlay` so hit-testing and coordinate frames are identical across backends (keeping `crop_overlay` and `original_banner` with `can-target: false`).
 2. Introduce a thin `ViewportBackend` enum in `firstproof-linux/src/renderer/`:
-   - `ViewportBackend::WgpuDmabuf`: Renders into a double-buffered swap ring (`[DmabufSlot; 2]`) exported via Vulkan (`VK_KHR_external_memory_fd` + `VK_EXT_external_memory_dma_buf`). Each slot wraps its `dma_buf_fd`, plane offset/stride, DRM fourcc, and modifier into a `gdk4::DmabufTextureBuilder` (attaching `GdkColorState::srgb()` or `rec2100_linear()`). Explicit synchronization waits on the Vulkan export fence / `sync_file` before presenting to `gtk4::Picture` (via `picture.set_paintable(Some(&texture))`).
+   - `ViewportBackend::WgpuDmabuf`: Renders into a triple-buffered swap ring (`[DmabufSlot; 3]`) exported via Vulkan (`VK_KHR_external_memory_fd` + `VK_EXT_external_memory_dma_buf`). Each slot wraps its `dma_buf_fd`, plane offset/stride, DRM fourcc, and modifier into a `gdk4::DmabufTextureBuilder` (attaching `GdkColorState::srgb()` or Linear Display P3 via `gdk::CicpParams` `12/8/0/Full`). Explicit synchronization waits on the Vulkan export fence / `sync_file` before presenting to `gtk4::Picture` (via `picture.set_paintable(Some(&texture))`).
    - `ViewportBackend::WgpuMemory`: Uses the exact same `WgpuDarkroomRenderer` on Vulkan when DMA-BUF export is unavailable (e.g. headless `lavapipe`, older proprietary drivers, or restricted sandboxes), presenting via `gdk4::MemoryTexture` (`R8g8b8a8` unpremultiplied/premultiplied matching output alpha `1.0`).
    - `ViewportBackend::Gl`: Preserves Phase 1 `Gtk.GLArea` + `GlDarkroomRenderer` unchanged.
 3. Backend selection via `FIRSTPROOF_RENDERER=auto|wgpu|gl` (see Open Trade-offs #2 for default rollout posture).
@@ -182,7 +182,7 @@ Wave 8 upgrades this cleanly:
 
 - When running under GTK 4.16+ on Wayland with `wp-color-management-v1`, query the surface's active `GdkColorState` / compositor headroom (when exposed by GDK 4.22+/4.24).
 - Populate `DisplayColorInfo { is_hdr_capable, edr_headroom, icc_profile_path }` in `LinuxPlatformHost`.
-- Keep `edr_enabled = false` by default even on HDR-capable displays; enable `SurfaceColorMode::HdrLinear` (`AB4H` + `GdkColorState::rec2100_linear()`) only when the user explicitly turns on HDR in Preferences / viewport controls.
+- Keep `edr_enabled = false` by default even on HDR-capable displays; enable `SurfaceColorMode::HdrLinear` (`AB4H` + Linear Display P3 via `gdk::CicpParams` `12/8/0/Full`) only when the user explicitly turns on HDR in Preferences / viewport controls.
 
 ### 4.4 Windows D3D12 Groundwork (`windows_d3d12.rs`)
 
@@ -214,7 +214,7 @@ Wave 8 upgrades this cleanly:
      - `is_intermediate = 1` pixel-exact passthrough (within `±1/255`).
    - Cross-check max channel error `<= 2/255` against Phase 1 `GlDarkroomRenderer` on identical uniforms.
 3. **Linux DMA-BUF Integration Test** (`firstproof-linux`):
-   - Verify `DmabufTextureBuilder` constructs a valid `gdk4::Texture` with `srgb()` and `rec2100_linear()` color states and cleanly closes exported FDs on drop.
+   - Verify `DmabufTextureBuilder` constructs a valid `gdk4::Texture` with `srgb()` and Linear Display P3 `gdk::CicpParams` color states and cleanly closes exported FDs on drop.
    - Skip cleanly with an explicit printed reason if the headless CI adapter (`lavapipe`) lacks `VK_EXT_external_memory_dma_buf`, while still running `WgpuMemory` presentation end-to-end.
 4. **Harness & CI Updates** (same commit(s) as code per `.agents/AGENTS.md`):
    - Update `scripts/check.sh` with a targeted `firstproof-renderer` check/test track (guarded so default non-Vulkan hosts don't stall).
@@ -230,7 +230,7 @@ Wave 8 upgrades this cleanly:
 ## 7. Staged Delivery Plan
 
 - **Stage 1 (`firstproof-renderer` Core + Offscreen Parity)**: Create `firstproof-renderer/` (`traits.rs`, `geometry.rs`, `wgpu_renderer.rs`, `offscreen.rs`), consume canonical `darkroom.wgsl` directly, pass pure geometry tests and offscreen Vulkan (`lavapipe`) parity tests vs `GlDarkroomRenderer`, and wire into `scripts/check.sh` and `scripts/anti_slop_sensor.py`.
-- **Stage 2 (Linux GTK 4 Presentation: DMA-BUF + Memory Fallback + HDR Plumbing)**: Move gestures to `canvas_overlay`, add `ViewportBackend` (`WgpuDmabuf`, `WgpuMemory`, `Gl`), implement `linux_dmabuf.rs` with explicit fence/FD lifecycle and `GdkColorState::rec2100_linear()` opt-in HDR, and verify on real Wayland GPU + headless `lavapipe`.
+- **Stage 2 (Linux GTK 4 Presentation: DMA-BUF + Memory Fallback + HDR Plumbing)**: Move gestures to `canvas_overlay`, add `ViewportBackend` (`WgpuDmabuf`, `WgpuMemory`, `Gl`), implement `linux_dmabuf.rs` with explicit fence/FD lifecycle and Linear Display P3 `gdk::CicpParams` opt-in HDR, and verify on real Wayland GPU + headless `lavapipe`.
 - **Stage 3 (Windows D3D12 Groundwork & Docs)**: Add `surface.rs` and `#[cfg(target_os = "windows")] windows_d3d12.rs` (`raw-window-handle` seam, DX12 color-space config helper), update ADR/CI as agreed below, and close `#6` (completing Epic `#1`).
 
 ---

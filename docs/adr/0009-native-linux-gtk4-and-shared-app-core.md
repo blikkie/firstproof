@@ -47,6 +47,6 @@ Specifically, ADR-0009 locks in six architectural decisions:
 - Existing `firstproof-core/src/ffi/` entrypoints and new `firstproof-app-core` controllers coexist temporarily until Stage 4 macOS migration completes.
 
 ## Implementation Links & Code Anchors
-- Tech specification: [`docs/specs/native_linux_and_cross_desktop_architecture.md`](../specs/native_linux_and_cross_desktop_architecture.md)
+- Tech specifications: [`docs/specs/native_linux_and_cross_desktop_architecture.md`](../specs/native_linux_and_cross_desktop_architecture.md), [`docs/specs/shared_wgpu_renderer.md`](../specs/shared_wgpu_renderer.md)
 - Existing schema & shader anchors: [`firstproof-engine/src/schema.rs`](../../firstproof-engine/src/schema.rs), [`firstproof-engine/shaders/types.wgsl`](../../firstproof-engine/shaders/types.wgsl), [`firstproof-engine/src/shader/mod.rs`](../../firstproof-engine/src/shader/mod.rs)
-- Planned workspace crates: `firstproof-app-core/` (new), `firstproof-linux/` (new)
+- Workspace crates: `firstproof-app-core/`, `firstproof-renderer/`, `firstproof-linux/`

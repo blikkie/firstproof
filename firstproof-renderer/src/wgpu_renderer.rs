@@ -27,6 +27,7 @@ pub struct WgpuRendererOptions {
 /// Targets Vulkan (Linux), Direct3D 12 (Windows), and Metal (macOS) with zero UI-toolkit
 /// dependencies. Pipelines are cached per target [`wgpu::TextureFormat`].
 pub struct WgpuDarkroomRenderer {
+    adapter: wgpu::Adapter,
     device: wgpu::Device,
     queue: wgpu::Queue,
     adapter_info: wgpu::AdapterInfo,
@@ -66,8 +67,25 @@ impl WgpuDarkroomRenderer {
         let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
         desc.backends = preferred_backends();
         let instance = wgpu::Instance::new(desc);
+        Self::from_instance(&instance, None, options)
+    }
 
-        let adapter = request_best_adapter(&instance, options.prefer_fallback_adapter)?;
+    /// Initializes a `wgpu` device compatible with `surface` and the canonical darkroom pipeline.
+    pub fn new_for_surface(
+        instance: &wgpu::Instance,
+        surface: &wgpu::Surface<'_>,
+        options: WgpuRendererOptions,
+    ) -> Result<Self, RendererError> {
+        Self::from_instance(instance, Some(surface), options)
+    }
+
+    fn from_instance(
+        instance: &wgpu::Instance,
+        compatible_surface: Option<&wgpu::Surface<'_>>,
+        options: WgpuRendererOptions,
+    ) -> Result<Self, RendererError> {
+        let adapter =
+            request_best_adapter(instance, compatible_surface, options.prefer_fallback_adapter)?;
         let adapter_info = adapter.get_info();
         let limits = adapter.limits();
 
@@ -171,6 +189,7 @@ impl WgpuDarkroomRenderer {
         );
 
         let mut renderer = Self {
+            adapter,
             device,
             queue,
             adapter_info,
@@ -207,6 +226,10 @@ impl WgpuDarkroomRenderer {
         // Pre-compile the default SDR pipeline so first frame has zero shader-compile stall.
         let _ = renderer.ensure_pipeline(default_sdr_format());
         Ok(renderer)
+    }
+
+    pub fn adapter(&self) -> &wgpu::Adapter {
+        &self.adapter
     }
 
     pub fn device(&self) -> &wgpu::Device {
@@ -604,13 +627,14 @@ fn preferred_backends() -> wgpu::Backends {
 
 fn request_best_adapter(
     instance: &wgpu::Instance,
+    compatible_surface: Option<&wgpu::Surface<'_>>,
     prefer_fallback_adapter: bool,
 ) -> Result<wgpu::Adapter, RendererError> {
     if prefer_fallback_adapter {
         return pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::None,
             force_fallback_adapter: true,
-            compatible_surface: None,
+            compatible_surface,
             apply_limit_buckets: false,
         }))
         .map_err(|e| RendererError::NoAdapter(format!("fallback adapter unavailable: {e}")));
@@ -619,14 +643,14 @@ fn request_best_adapter(
     match pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
         power_preference: wgpu::PowerPreference::HighPerformance,
         force_fallback_adapter: false,
-        compatible_surface: None,
+        compatible_surface,
         apply_limit_buckets: false,
     })) {
         Ok(adapter) => Ok(adapter),
         Err(hw_err) => pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::None,
             force_fallback_adapter: true,
-            compatible_surface: None,
+            compatible_surface,
             apply_limit_buckets: false,
         }))
         .map_err(|sw_err| {
