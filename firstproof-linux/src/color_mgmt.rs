@@ -17,10 +17,23 @@ pub struct LinuxColorProfileState {
 impl LinuxColorProfileState {
     /// Returns `(badge_text, tooltip_text)` summarizing the active display profile and SDR/HDR headroom.
     pub fn status_summary(&self) -> (String, String) {
+        self.status_summary_with_backend(None, false)
+    }
+
+    /// Returns `(badge_text, tooltip_text)` including the active renderer backend label when known.
+    pub fn status_summary_with_backend(
+        &self,
+        renderer_backend: Option<&str>,
+        hdr_enabled: bool,
+    ) -> (String, String) {
+        let label = match renderer_backend {
+            Some(backend) if !backend.is_empty() => format!("{backend} \u{00B7} {}", self.backend_label),
+            _ => self.backend_label.clone(),
+        };
         firstproof_app_core::format_display_color_status(
-            &self.backend_label,
+            &label,
             &self.display_color_info,
-            false,
+            hdr_enabled && self.display_color_info.is_hdr_capable,
         )
     }
 }
@@ -37,7 +50,7 @@ impl Default for LinuxColorProfileState {
 
 /// Inspects the active display server (Wayland `GdkColorState` vs X11 `_ICC_PROFILE` / `colord`)
 /// and optionally compiles a terminal LittleCMS2 3D LUT when operating under an ICC-profiled X11 display.
-pub fn detect_display_color_state(gl_area: &gtk4::GLArea) -> LinuxColorProfileState {
+pub fn detect_display_color_state(widget: &impl IsA<gtk4::Widget>) -> LinuxColorProfileState {
     if let Ok(path) = std::env::var("FIRSTPROOF_DISPLAY_ICC") {
         let trimmed = path.trim();
         if !trimmed.is_empty() {
@@ -57,10 +70,7 @@ pub fn detect_display_color_state(gl_area: &gtk4::GLArea) -> LinuxColorProfileSt
     if backend_type.contains("Wayland") {
         // GTK 4.16+ attaches GdkColorState::srgb() to GL/DMABUF subsurfaces via wp-color-management-v1
         // when the compositor supports it; keep SDR calibrated by default per First Proof policy.
-        let cs_name = gl_area
-            .display()
-            .type_()
-            .name();
+        let cs_name = widget.display().type_().name();
         let _ = gdk::ColorState::srgb();
         return LinuxColorProfileState {
             backend_label: if cs_name.contains("Wayland") {

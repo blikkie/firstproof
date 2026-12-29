@@ -37,7 +37,7 @@ pub(crate) struct UiHandles {
     pub left_sidebar_stack: gtk4::Stack,
     pub split_view: adw::OverlaySplitView,
     pub inspector_stack: gtk4::Stack,
-    pub gl_area: gtk4::GLArea,
+    pub canvas_overlay: gtk4::Overlay,
     pub grid_status_label: gtk4::Label,
     pub trash_rejects_btn: gtk4::Button,
     pub undo_btn: gtk4::Button,
@@ -612,7 +612,7 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
             st.viewport.camera.zoom_scale,
             st.session.is_showing_original,
             st.viewport.tool == ViewportTool::Crop,
-            st.color_state.status_summary(),
+            st.color_state.status_summary_with_backend(st.renderer.as_ref().map(|r| r.backend_label()), st.hdr_enabled),
             rating_text,
         )
     };

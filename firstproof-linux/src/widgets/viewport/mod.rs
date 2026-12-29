@@ -1,57 +1,98 @@
+mod gestures;
 mod overlay;
+mod render;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use firstproof_app_core::{
-    AppEffect, CanvasPoint, ViewportController, ViewportCursorHint, ViewportTool,
-};
-use firstproof_engine::EditSettings;
-use gtk4::gdk;
-use gtk4::glib;
-use gtk4::prelude::*;
+use firstproof_app_core::AppEffect;
+use gtk4::{gdk, glib, prelude::*};
 
 use crate::color_mgmt::detect_display_color_state;
-use crate::io::PhotoPixels;
-use crate::renderer::{load_gl_context_for_gtk, GlDarkroomRenderer, RenderGeometry};
+use crate::renderer::{
+    load_gl_context_for_gtk, ActiveViewportRenderer, GlDarkroomRenderer, RendererChoice,
+    WgpuLinuxPresenter,
+};
 use crate::state::DarkroomAppState;
 
 /// Callback hooks notified when viewport interactions commit edits or change zoom.
 pub type ViewportChangeCallback = Rc<dyn Fn(Vec<AppEffect>)>;
 
-/// Manages `GtkGLArea`, stationary `GtkDrawingArea` crop overlay (`can-target = false`), and gestures.
+/// Manages `viewport_stack` (`wgpu` DMA-BUF/Memory `GtkPicture` + `GtkGLArea` fallback),
+/// stationary `GtkDrawingArea` crop overlay (`can-target = false`), and canvas-wide gestures.
 pub struct ViewportWidget {
+    canvas_overlay: gtk4::Overlay,
+    viewport_stack: gtk4::Stack,
+    wgpu_picture: gtk4::Picture,
     gl_area: gtk4::GLArea,
     crop_overlay: gtk4::DrawingArea,
+    render_scheduled: Rc<Cell<bool>>,
     state: Rc<RefCell<DarkroomAppState>>,
 }
 
 impl ViewportWidget {
     pub fn connect(
+        canvas_overlay: gtk4::Overlay,
+        viewport_stack: gtk4::Stack,
+        wgpu_picture: gtk4::Picture,
         gl_area: gtk4::GLArea,
         crop_overlay: gtk4::DrawingArea,
         state: Rc<RefCell<DarkroomAppState>>,
         on_commit: ViewportChangeCallback,
         on_status_refresh: Rc<dyn Fn()>,
     ) -> Self {
-        // Prefer GLES 3.0 (native on Wayland/Mesa) with Desktop GL 3.3 fallback for GLX drivers.
         gl_area.set_allowed_apis(gdk::GLAPI::GLES | gdk::GLAPI::GL);
         crop_overlay.set_can_target(false);
 
-        Self::wire_gl_lifecycle(&gl_area, &state, &on_status_refresh);
-        overlay::wire_crop_overlay(&crop_overlay, &gl_area, &state);
-        Self::wire_gestures(&gl_area, &crop_overlay, &state, &on_commit, &on_status_refresh);
+        let choice = RendererChoice::from_env();
+        let initial_page = match choice {
+            RendererChoice::Gl => "gl",
+            RendererChoice::Auto | RendererChoice::Wgpu => "wgpu",
+        };
+        viewport_stack.set_visible_child_name(initial_page);
+
+        let render_scheduled = Rc::new(Cell::new(false));
+        Self::wire_wgpu_lifecycle(
+            &wgpu_picture,
+            &viewport_stack,
+            &crop_overlay,
+            choice,
+            &render_scheduled,
+            &state,
+            &on_status_refresh,
+        );
+        Self::wire_gl_lifecycle(&gl_area, &viewport_stack, &state, &on_status_refresh);
+        overlay::wire_crop_overlay(&crop_overlay, &canvas_overlay, &state);
+        gestures::wire_gestures(
+            &canvas_overlay,
+            &viewport_stack,
+            &wgpu_picture,
+            &gl_area,
+            &crop_overlay,
+            &render_scheduled,
+            &state,
+            &on_commit,
+            &on_status_refresh,
+        );
 
         Self {
+            canvas_overlay,
+            viewport_stack,
+            wgpu_picture,
             gl_area,
             crop_overlay,
+            render_scheduled,
             state,
         }
     }
 
     pub fn queue_redraw(&self) {
-        self.gl_area.queue_render();
         self.crop_overlay.queue_draw();
+        if self.viewport_stack.visible_child_name().as_deref() == Some("wgpu") {
+            schedule_wgpu_render(&self.wgpu_picture, &self.render_scheduled, &self.state);
+        } else {
+            self.gl_area.queue_render();
+        }
     }
 
     pub fn load_photo_into_gpu(&self) {
@@ -59,14 +100,146 @@ impl ViewportWidget {
         self.queue_redraw();
     }
 
-    fn wire_gl_lifecycle(
-        gl_area: &gtk4::GLArea,
+    pub fn canvas_overlay(&self) -> &gtk4::Overlay {
+        &self.canvas_overlay
+    }
+
+    fn wire_wgpu_lifecycle(
+        wgpu_picture: &gtk4::Picture,
+        viewport_stack: &gtk4::Stack,
+        crop_overlay: &gtk4::DrawingArea,
+        choice: RendererChoice,
+        render_scheduled: &Rc<Cell<bool>>,
         state: &Rc<RefCell<DarkroomAppState>>,
         on_status_refresh: &Rc<dyn Fn()>,
     ) {
         let state_realize = Rc::clone(state);
+        let stack_weak = viewport_stack.downgrade();
+        let sched_realize = Rc::clone(render_scheduled);
+        let refresh_realize = Rc::clone(on_status_refresh);
+        wgpu_picture.connect_realize(move |pic| {
+            let is_wgpu_page = stack_weak
+                .upgrade()
+                .is_some_and(|s| s.visible_child_name().as_deref() == Some("wgpu"));
+            if !is_wgpu_page {
+                return;
+            }
+            match WgpuLinuxPresenter::new_default() {
+                Ok(mut presenter) => {
+                    let color_state = detect_display_color_state(pic);
+                    if let Some(lut) = &color_state.display_icc_lut {
+                        if let Err(err) =
+                            presenter.upload_display_icc_lut(lut.size, &lut.data_rgba32f)
+                        {
+                            eprintln!("firstproof-linux: display ICC LUT upload error: {err}");
+                        }
+                    }
+                    {
+                        let mut st = state_realize.borrow_mut();
+                        st.host
+                            .set_display_color_info(color_state.display_color_info.clone());
+                        st.color_state = color_state;
+                        st.renderer = Some(ActiveViewportRenderer::Wgpu(Box::new(presenter)));
+                        st.last_uploaded_curves = None;
+                        st.last_uploaded_lut = None;
+                        st.last_uploaded_proof_key = None;
+                        st.pending_gpu_upload = true;
+                    }
+                    refresh_realize();
+                    schedule_wgpu_render(pic, &sched_realize, &state_realize);
+                }
+                Err(err) => {
+                    if choice == RendererChoice::Auto {
+                        eprintln!(
+                            "firstproof-linux: wgpu initialization failed ({err}); falling back to GL"
+                        );
+                        if let Some(stack) = stack_weak.upgrade() {
+                            stack.set_visible_child_name("gl");
+                        }
+                    } else {
+                        eprintln!("firstproof-linux: wgpu initialization error: {err}");
+                    }
+                }
+            }
+        });
+
+        let state_unrealize = Rc::clone(state);
+        wgpu_picture.connect_unrealize(move |pic| {
+            // Release paintable before destroying the Vulkan device so any DMA-BUF texture drops first.
+            pic.set_paintable(gdk::Paintable::NONE);
+            let mut st = state_unrealize.borrow_mut();
+            if matches!(st.renderer, Some(ActiveViewportRenderer::Wgpu(_))) {
+                if let Some(mut renderer) = st.renderer.take() {
+                    renderer.destroy();
+                }
+            }
+        });
+
+        // Re-render whenever canvas_overlay allocates/resizes (crop_overlay mirrors exact bounds).
+        let pic_resize = wgpu_picture.downgrade();
+        let stack_resize = viewport_stack.downgrade();
+        let sched_resize = Rc::clone(render_scheduled);
+        let state_resize = Rc::clone(state);
+        let refresh_resize = Rc::clone(on_status_refresh);
+        crop_overlay.connect_resize(move |_ov, w, h| {
+            if w <= 1 || h <= 1 {
+                return;
+            }
+            let is_wgpu = stack_resize
+                .upgrade()
+                .is_some_and(|s| s.visible_child_name().as_deref() == Some("wgpu"));
+            if !is_wgpu {
+                return;
+            }
+            if let Some(pic) = pic_resize.upgrade() {
+                schedule_wgpu_render(&pic, &sched_resize, &state_resize);
+            }
+            refresh_resize();
+        });
+
+        // Re-render when switching back into Detail view while already allocated.
+        let stack_map = viewport_stack.downgrade();
+        let sched_map = Rc::clone(render_scheduled);
+        let state_map = Rc::clone(state);
+        wgpu_picture.connect_map(move |pic| {
+            let is_wgpu = stack_map
+                .upgrade()
+                .is_some_and(|s| s.visible_child_name().as_deref() == Some("wgpu"));
+            if is_wgpu {
+                schedule_wgpu_render(pic, &sched_map, &state_map);
+            }
+        });
+
+        // Re-render at new physical backing size when moving across HiDPI monitors.
+        let stack_sf = viewport_stack.downgrade();
+        let sched_sf = Rc::clone(render_scheduled);
+        let state_sf = Rc::clone(state);
+        wgpu_picture.connect_notify_local(Some("scale-factor"), move |pic, _pspec| {
+            let is_wgpu = stack_sf
+                .upgrade()
+                .is_some_and(|s| s.visible_child_name().as_deref() == Some("wgpu"));
+            if is_wgpu {
+                schedule_wgpu_render(pic, &sched_sf, &state_sf);
+            }
+        });
+    }
+
+    fn wire_gl_lifecycle(
+        gl_area: &gtk4::GLArea,
+        viewport_stack: &gtk4::Stack,
+        state: &Rc<RefCell<DarkroomAppState>>,
+        on_status_refresh: &Rc<dyn Fn()>,
+    ) {
+        let state_realize = Rc::clone(state);
+        let stack_weak = viewport_stack.downgrade();
         let refresh_realize = Rc::clone(on_status_refresh);
         gl_area.connect_realize(move |area| {
+            let is_gl_page = stack_weak
+                .upgrade()
+                .is_some_and(|s| s.visible_child_name().as_deref() == Some("gl"));
+            if !is_gl_page {
+                return;
+            }
             area.make_current();
             if area.error().is_some() {
                 return;
@@ -85,18 +258,16 @@ impl ViewportWidget {
                     return;
                 }
             };
-
             let color_state = detect_display_color_state(area);
             if let Some(lut) = &color_state.display_icc_lut {
                 renderer.upload_display_icc_lut(lut.size, &lut.data_rgba32f);
             }
-
             {
                 let mut st = state_realize.borrow_mut();
                 st.host
                     .set_display_color_info(color_state.display_color_info.clone());
                 st.color_state = color_state;
-                st.renderer = Some(renderer);
+                st.renderer = Some(ActiveViewportRenderer::Gl(Box::new(renderer)));
                 st.last_uploaded_curves = None;
                 st.last_uploaded_lut = None;
                 st.last_uploaded_proof_key = None;
@@ -118,529 +289,100 @@ impl ViewportWidget {
 
         let state_render = Rc::clone(state);
         gl_area.connect_render(move |area, _gl_ctx| {
-            let mut st = state_render.borrow_mut();
-            let pending_upload = st.pending_gpu_upload;
-
-            if pending_upload {
-                let upload_result = match (&st.renderer, &st.active_photo) {
-                    (Some(r), Some(photo)) => {
-                        match &*photo.pixels {
-                            PhotoPixels::RawF16(buf) => r.upload_raw_f16(photo.width, photo.height, buf),
-                            PhotoPixels::RasterRgba8(buf) => r.upload_rgba8(photo.width, photo.height, buf),
-                        }
-                        true
-                    }
-                    _ => false,
-                };
-                if upload_result {
-                    st.pending_gpu_upload = false;
-                    st.last_uploaded_curves = None;
-                }
-            }
-
-            let needs_curves = st
-                .last_uploaded_curves
-                .as_ref()
-                .is_none_or(|prev| prev.curves != st.session.edits.curves);
-            if needs_curves {
-                if let Some(ref r) = st.renderer {
-                    r.upload_tone_curves(&st.session.edits);
-                }
-                st.last_uploaded_curves = Some(st.session.edits.clone());
-            }
-
-            let target_lut = st.session.edits.lut_name.clone();
-            let cached_name = st.last_uploaded_lut.as_ref().map(|(n, _)| n.as_str());
-            if cached_name != target_lut.as_deref() {
-                let uploaded_size = if let Some(ref r) = st.renderer {
-                    match target_lut.as_deref() {
-                        Some(name) if !name.is_empty() => {
-                            if let Ok(cube) = firstproof_core::lut::load_global_or_cube_lut(name) {
-                                r.upload_lut3d(cube.size as u32, &cube.data);
-                                cube.size as f32
-                            } else {
-                                r.clear_lut3d();
-                                0.0
-                            }
-                        }
-                        _ => {
-                            r.clear_lut3d();
-                            0.0
-                        }
-                    }
-                } else {
-                    0.0
-                };
-                st.last_uploaded_lut = target_lut.map(|name| (name, uploaded_size));
-            }
-            let lut_size = st
-                .last_uploaded_lut
-                .as_ref()
-                .map(|(_, sz)| *sz)
-                .unwrap_or(0.0);
-
             let logical_w = area.width().max(1) as f64;
             let logical_h = area.height().max(1) as f64;
-            let (img_w, img_h) = match &st.active_photo {
-                Some(p) => (p.width.max(1) as f64, p.height.max(1) as f64),
-                None => (1.0, 1.0),
+            let mut st = state_render.borrow_mut();
+            let Some(prepared) = render::prepare_frame_and_uniforms(&mut st, logical_w, logical_h)
+            else {
+                return glib::Propagation::Stop;
             };
-            let is_linear_raw = st.active_photo.as_ref().is_some_and(|p| p.is_linear_raw);
-            let rot = st.session.edits.rotation;
-            let is_crop_active = st.viewport.tool == ViewportTool::Crop;
-            let (fit_img_w, fit_img_h) = effective_display_dimensions(
-                img_w,
-                img_h,
-                &st.session.edits,
-                is_crop_active,
-                st.session.is_showing_original,
-            );
-            let fit = ViewportController::compute_image_rect(
-                logical_w,
-                logical_h,
-                fit_img_w,
-                fit_img_h,
-                rot,
-            );
-            let zoom_scale = st.viewport.camera.zoom_scale as f32;
-            let pan_offset = [
-                (2.0 * st.viewport.camera.pan_x / logical_w) as f32,
-                -(2.0 * st.viewport.camera.pan_y / logical_h) as f32,
-            ];
-            let geom = RenderGeometry {
-                fit_scale: [(fit.width / logical_w) as f32, (fit.height / logical_h) as f32],
-                zoom_scale,
-                pan_offset,
-                flip: [
-                    if st.session.edits.flip_horizontal { 1.0 } else { 0.0 },
-                    if st.session.edits.flip_vertical { 1.0 } else { 0.0 },
-                ],
-                rotation_deg: rot.rem_euclid(360),
-            };
-
             let phys_w = st.phys_width.max(area.width() * area.scale_factor()).max(1);
             let phys_h = st.phys_height.max(area.height() * area.scale_factor()).max(1);
-
-            let lens_coeffs = st
-                .active_photo
-                .as_ref()
-                .and_then(|p| p.lens_coefficients.as_ref());
-            let mut uniforms = st.session.pack_uniforms(
-                (img_w / img_h) as f32,
-                is_linear_raw,
-                is_crop_active,
-                false,
-                lens_coeffs,
-                lut_size,
-            );
-            let desired_proof_key = if st.soft_proof_enabled && !st.session.is_showing_original {
-                if let Some((ref pid, intent, _, _)) = st.soft_proof_lut {
-                    if pid == &st.soft_proof_profile_id && intent == st.soft_proof_intent {
-                        format!("soft:{pid}:{intent:?}")
-                    } else {
-                        "identity".to_string()
-                    }
-                } else {
-                    "identity".to_string()
-                }
-            } else if st.color_state.display_icc_lut.is_some() && !st.session.is_showing_original {
-                "display_icc".to_string()
-            } else {
-                "identity".to_string()
-            };
-
-            if st.last_uploaded_proof_key.as_deref() != Some(desired_proof_key.as_str()) {
-                let mut uploaded = false;
-                let s = &mut *st;
-                if let Some(ref mut r) = s.renderer {
-                    if desired_proof_key.starts_with("soft:") {
-                        if let Some((_, _, sz, ref bytes)) = s.soft_proof_lut {
-                            r.upload_display_icc_lut(sz, bytes);
-                            uploaded = true;
-                        }
-                    } else if desired_proof_key == "display_icc" {
-                        if let Some(ref lut) = s.color_state.display_icc_lut {
-                            r.upload_display_icc_lut(lut.size, &lut.data_rgba32f);
-                            uploaded = true;
-                        }
-                    }
-                    if !uploaded {
-                        r.clear_display_icc_lut();
-                    }
-                }
-                s.last_uploaded_proof_key = Some(desired_proof_key.clone());
+            if let Some(ActiveViewportRenderer::Gl(ref r)) = st.renderer {
+                r.render(phys_w, phys_h, &prepared.uniforms, &prepared.geom);
             }
-
-            if let Some(ref r) = st.renderer {
-                let is_soft = desired_proof_key.starts_with("soft:");
-                if is_soft {
-                    uniforms.soft_proof_enabled = 1;
-                    uniforms.gamut_warning_enabled = i32::from(st.gamut_warning_enabled);
-                } else if desired_proof_key == "display_icc" && r.has_display_icc_lut() {
-                    uniforms.soft_proof_enabled = 1;
-                    uniforms.gamut_warning_enabled = 0;
-                } else {
-                    uniforms.soft_proof_enabled = 0;
-                    uniforms.gamut_warning_enabled = 0;
-                }
-                uniforms.clipping_overlay_active =
-                    i32::from(st.clipping_overlay_active && !st.session.is_showing_original);
-                r.render(phys_w, phys_h, &uniforms, &geom);
-            }
-
             glib::Propagation::Stop
         });
 
         let state_unrealize = Rc::clone(state);
         gl_area.connect_unrealize(move |area| {
-            area.make_current();
-            if let Some(ref mut renderer) = state_unrealize.borrow_mut().renderer.take() {
-                renderer.destroy();
-            }
-        });
-    }
-
-    fn wire_gestures(
-        gl_area: &gtk4::GLArea,
-        crop_overlay: &gtk4::DrawingArea,
-        state: &Rc<RefCell<DarkroomAppState>>,
-        on_commit: &ViewportChangeCallback,
-        on_status_refresh: &Rc<dyn Fn()>,
-    ) {
-        let last_pointer = Rc::new(Cell::new((0.0_f64, 0.0_f64)));
-
-        // Motion cursor hint controller on stationary GLArea
-        let motion = gtk4::EventControllerMotion::new();
-        let lp_motion = Rc::clone(&last_pointer);
-        let st_motion = Rc::clone(state);
-        let gl_motion = gl_area.downgrade();
-        motion.connect_motion(move |_ctrl, x, y| {
-            lp_motion.set((x, y));
-            let Some(area) = gl_motion.upgrade() else {
-                return;
-            };
-            let st = st_motion.borrow();
-            let (img_w, img_h) = st.image_dimensions();
-            let hint = st.viewport.cursor_hint_at(
-                CanvasPoint { x, y },
-                area.width().max(1) as f64,
-                area.height().max(1) as f64,
-                img_w,
-                img_h,
-                &st.session.edits,
+            let is_gl = matches!(
+                state_unrealize.borrow().renderer,
+                Some(ActiveViewportRenderer::Gl(_))
             );
-            area.set_cursor_from_name(Some(cursor_name_for_hint(hint)));
-        });
-        gl_area.add_controller(motion);
-
-        // Smooth scroll / mouse wheel zoom around pointer
-        let scroll = gtk4::EventControllerScroll::new(
-            gtk4::EventControllerScrollFlags::BOTH_AXES,
-        );
-        let lp_scroll = Rc::clone(&last_pointer);
-        let st_scroll = Rc::clone(state);
-        let gl_scroll = gl_area.downgrade();
-        let ov_scroll = crop_overlay.downgrade();
-        let refresh_scroll = Rc::clone(on_status_refresh);
-        scroll.connect_scroll(move |ctrl, dx, dy| {
-            let Some(area) = gl_scroll.upgrade() else {
-                return glib::Propagation::Proceed;
-            };
-            let mods = ctrl.current_event_state();
-            let cw = area.width().max(1) as f64;
-            let ch = area.height().max(1) as f64;
-            let handled = if mods.contains(gdk::ModifierType::CONTROL_MASK) {
-                let (px, py) = lp_scroll.get();
-                let anchor = CanvasPoint {
-                    x: if px > 0.0 { px } else { cw * 0.5 },
-                    y: if py > 0.0 { py } else { ch * 0.5 },
-                };
-                let factor = (-dy * 0.14).exp().clamp(0.75, 1.35);
-                st_scroll.borrow_mut().viewport.zoom_at_point(factor, anchor, cw, ch);
-                true
-            } else {
-                let mut st = st_scroll.borrow_mut();
-                if st.viewport.camera.zoom_scale > 1.001 {
-                    let (pan_dx, pan_dy) = if mods.contains(gdk::ModifierType::SHIFT_MASK) && dx.abs() < 1e-6 {
-                        (-dy * 48.0, 0.0)
-                    } else {
-                        (-dx * 48.0, -dy * 48.0)
-                    };
-                    st.viewport.pan_by(pan_dx, pan_dy, cw, ch);
-                    true
-                } else {
-                    false
-                }
-            };
-            if !handled {
-                return glib::Propagation::Proceed;
-            }
-            area.queue_render();
-            if let Some(ov) = ov_scroll.upgrade() {
-                ov.queue_draw();
-            }
-            refresh_scroll();
-            glib::Propagation::Stop
-        });
-        gl_area.add_controller(scroll);
-
-        // Touchpad pinch-to-zoom (Wayland GestureZoom)
-        let zoom_gesture = gtk4::GestureZoom::new();
-        let base_zoom = Rc::new(Cell::new(1.0_f64));
-        let st_zb = Rc::clone(state);
-        let bz_begin = Rc::clone(&base_zoom);
-        zoom_gesture.connect_begin(move |_g, _seq| {
-            bz_begin.set(st_zb.borrow().viewport.camera.zoom_scale);
-        });
-        let st_zs = Rc::clone(state);
-        let bz_chg = Rc::clone(&base_zoom);
-        let gl_zs = gl_area.downgrade();
-        let refresh_zs = Rc::clone(on_status_refresh);
-        zoom_gesture.connect_scale_changed(move |g, scale| {
-            let Some(area) = gl_zs.upgrade() else {
-                return;
-            };
-            let (cx, cy) = g
-                .bounding_box_center()
-                .unwrap_or((area.width() as f64 * 0.5, area.height() as f64 * 0.5));
-            let target_zoom = (bz_chg.get() * scale).clamp(1.0, 16.0);
-            {
-                let mut st = st_zs.borrow_mut();
-                let current = st.viewport.camera.zoom_scale.max(1e-6);
-                let factor = target_zoom / current;
-                st.viewport.zoom_at_point(
-                    factor,
-                    CanvasPoint { x: cx, y: cy },
-                    area.width().max(1) as f64,
-                    area.height().max(1) as f64,
-                );
-            }
-            area.queue_render();
-            refresh_zs();
-        });
-        gl_area.add_controller(zoom_gesture);
-
-        // Double-click toggles 100% zoom <-> Fit anchored at click coordinates;
-        // single-click samples neutral WB when the Eyedropper tool is active.
-        let click = gtk4::GestureClick::new();
-        let st_click = Rc::clone(state);
-        let gl_click = gl_area.downgrade();
-        let ov_click = crop_overlay.downgrade();
-        let cb_click = Rc::clone(on_commit);
-        let refresh_click = Rc::clone(on_status_refresh);
-        click.connect_pressed(move |_g, n_press, x, y| {
-            let Some(area) = gl_click.upgrade() else {
-                return;
-            };
-            area.grab_focus();
-            if n_press == 1 {
-                let wb_effects = {
-                    let mut st = st_click.borrow_mut();
-                    if st.viewport.tool != ViewportTool::WhiteBalanceEyedropper {
-                        Vec::new()
-                    } else {
-                        let (img_w, img_h) = st.image_dimensions();
-                        let rot = st.session.edits.rotation;
-                        let cw = area.width().max(1) as f64;
-                        let ch = area.height().max(1) as f64;
-                        let uv_opt = st.viewport.canvas_to_image_uv(
-                            CanvasPoint { x, y },
-                            cw,
-                            ch,
-                            img_w,
-                            img_h,
-                            rot,
-                        );
-                        let sampled = uv_opt.and_then(|uv| {
-                            st.active_photo
-                                .as_ref()
-                                .and_then(|p| crate::widgets::inspector::sample_photo_wb_at_uv(p, uv))
-                        });
-                        st.viewport.tool = ViewportTool::None;
-                        if let Some((temp, tint)) = sampled {
-                            let mut next = st.session.edits.clone();
-                            next.temperature = temp;
-                            next.tint = tint;
-                            st.session.commit_edits("White Balance Eyedropper", next)
-                        } else {
-                            Vec::new()
-                        }
-                    }
-                };
-                if !wb_effects.is_empty() {
-                    cb_click(wb_effects);
-                    area.queue_render();
-                    refresh_click();
-                } else {
-                    refresh_click();
-                }
-                return;
-            }
-            if n_press != 2 {
-                return;
-            }
-            {
-                let mut st = st_click.borrow_mut();
-                if st.viewport.tool == ViewportTool::Crop {
-                    return;
-                }
-                if st.viewport.camera.is_zoomed_100 || st.viewport.camera.zoom_scale > 1.05 {
-                    st.viewport.zoom_to_fit();
-                } else {
-                    let (img_w, img_h) = st.image_dimensions();
-                    let (fit_img_w, fit_img_h) = effective_display_dimensions(
-                        img_w,
-                        img_h,
-                        &st.session.edits,
-                        false,
-                        st.session.is_showing_original,
-                    );
-                    let rot = st.session.edits.rotation;
-                    let scale = area.scale_factor().max(1) as f64;
-                    st.viewport.zoom_to_double_click_at_point(
-                        CanvasPoint { x, y },
-                        area.width().max(1) as f64,
-                        area.height().max(1) as f64,
-                        fit_img_w,
-                        fit_img_h,
-                        rot,
-                        scale,
-                    );
+            if is_gl {
+                area.make_current();
+                if let Some(mut renderer) = state_unrealize.borrow_mut().renderer.take() {
+                    renderer.destroy();
                 }
             }
-            area.queue_render();
-            if let Some(ov) = ov_click.upgrade() {
-                ov.queue_draw();
-            }
-            refresh_click();
         });
-        gl_area.add_controller(click);
-
-        // Stationary full-canvas drag: crop handles/inside/rotate when Crop active, pan when zoomed.
-        let drag = gtk4::GestureDrag::new();
-        let drag_start = Rc::new(Cell::new((0.0_f64, 0.0_f64)));
-        let drag_last_offset = Rc::new(Cell::new((0.0_f64, 0.0_f64)));
-        let drag_before_edits = Rc::new(RefCell::new(None::<EditSettings>));
-
-        let st_db = Rc::clone(state);
-        let ds_b = Rc::clone(&drag_start);
-        let dl_b = Rc::clone(&drag_last_offset);
-        let dbe_b = Rc::clone(&drag_before_edits);
-        let gl_db = gl_area.downgrade();
-        drag.connect_drag_begin(move |_g, x, y| {
-            let Some(area) = gl_db.upgrade() else {
-                return;
-            };
-            area.grab_focus();
-            ds_b.set((x, y));
-            dl_b.set((0.0, 0.0));
-            let mut st = st_db.borrow_mut();
-            if st.viewport.tool == ViewportTool::Crop {
-                let cw = area.width().max(1) as f64;
-                let ch = area.height().max(1) as f64;
-                let (img_w, img_h) = st.image_dimensions();
-                let edits_snapshot = st.session.edits.clone();
-                let preset = st.viewport.crop_aspect_preset;
-                let is_portrait = st.viewport.crop_is_portrait;
-                st.viewport.begin_crop_drag(
-                    CanvasPoint { x, y },
-                    cw,
-                    ch,
-                    img_w,
-                    img_h,
-                    &edits_snapshot,
-                    preset,
-                    is_portrait,
-                );
-                *dbe_b.borrow_mut() = Some(edits_snapshot);
-            }
-        });
-
-        let st_du = Rc::clone(state);
-        let ds_u = Rc::clone(&drag_start);
-        let dl_u = Rc::clone(&drag_last_offset);
-        let gl_du = gl_area.downgrade();
-        let ov_du = crop_overlay.downgrade();
-        drag.connect_drag_update(move |_g, dx, dy| {
-            let Some(area) = gl_du.upgrade() else {
-                return;
-            };
-            let cw = area.width().max(1) as f64;
-            let ch = area.height().max(1) as f64;
-            {
-                let mut st = st_du.borrow_mut();
-                if st.viewport.tool == ViewportTool::Crop {
-                    let (sx, sy) = ds_u.get();
-                    let (img_w, img_h) = st.image_dimensions();
-                    let mut edits = st.session.edits.clone();
-                    st.viewport.update_crop_drag(
-                        CanvasPoint { x: sx + dx, y: sy + dy },
-                        cw,
-                        ch,
-                        img_w,
-                        img_h,
-                        &mut edits,
-                    );
-                    st.session.edits = edits;
-                } else {
-                    let (lx, ly) = dl_u.get();
-                    st.viewport.pan_by(dx - lx, dy - ly, cw, ch);
-                    dl_u.set((dx, dy));
-                }
-            }
-            area.queue_render();
-            if let Some(ov) = ov_du.upgrade() {
-                ov.queue_draw();
-            }
-        });
-
-        let st_de = Rc::clone(state);
-        let dbe_e = Rc::clone(&drag_before_edits);
-        let cb_de = Rc::clone(on_commit);
-        let ov_de = crop_overlay.downgrade();
-        drag.connect_drag_end(move |_g, _dx, _dy| {
-            let effects = {
-                let mut st = st_de.borrow_mut();
-                if st.viewport.tool == ViewportTool::Crop {
-                    let final_edits = st.session.edits.clone();
-                    let changed = st.viewport.end_crop_drag(&final_edits);
-                    if let Some(before) = dbe_e.borrow_mut().take() {
-                        if changed {
-                            st.session.edits = before;
-                            st.session.commit_edits("Crop & Straighten", final_edits)
-                        } else {
-                            Vec::new()
-                        }
-                    } else {
-                        Vec::new()
-                    }
-                } else {
-                    Vec::new()
-                }
-            };
-            if let Some(ov) = ov_de.upgrade() {
-                ov.queue_draw();
-            }
-            if !effects.is_empty() {
-                cb_de(effects);
-            }
-        });
-        gl_area.add_controller(drag);
     }
+}
+
+pub(super) fn schedule_wgpu_render(
+    picture: &gtk4::Picture,
+    render_scheduled: &Rc<Cell<bool>>,
+    state: &Rc<RefCell<DarkroomAppState>>,
+) {
+    if render_scheduled.replace(true) {
+        return;
+    }
+    let sched = Rc::clone(render_scheduled);
+    let st_rc = Rc::clone(state);
+    picture.add_tick_callback(move |pic, _frame_clock| {
+        sched.set(false);
+        let logical_w = pic.width();
+        let logical_h = pic.height();
+        let surface_scale = pic
+            .native()
+            .and_then(|n| n.surface())
+            .map(|s| s.scale())
+            .unwrap_or_else(|| pic.scale_factor().max(1) as f64);
+        let Some((phys_w, phys_h)) =
+            render::compute_physical_size(logical_w, logical_h, surface_scale)
+        else {
+            // Skip rendering while unallocated so we never paint a 1x1 flat-color placeholder
+            // or consume pending_gpu_upload before resize/map triggers the real frame.
+            return glib::ControlFlow::Break;
+        };
+        let display = pic.display();
+
+        // Render and drop the RefCell borrow BEFORE mutating GTK via `pic.set_paintable`.
+        let rendered_texture = {
+            let mut st = st_rc.borrow_mut();
+            let Some(prepared) =
+                render::prepare_frame_and_uniforms(&mut st, logical_w as f64, logical_h as f64)
+            else {
+                return glib::ControlFlow::Break;
+            };
+            st.phys_width = phys_w as i32;
+            st.phys_height = phys_h as i32;
+            if let Some(ActiveViewportRenderer::Wgpu(ref mut presenter)) = st.renderer {
+                match presenter.render_to_gdk_texture(
+                    &display,
+                    phys_w,
+                    phys_h,
+                    prepared.color_mode,
+                    &prepared.uniforms,
+                    &prepared.geom,
+                ) {
+                    Ok(tex) => Some(tex),
+                    Err(err) => {
+                        eprintln!("firstproof-linux: wgpu render error: {err}");
+                        None
+                    }
+                }
+            } else {
+                None
+            }
+        };
+
+        if let Some(tex) = rendered_texture {
+            pic.set_paintable(Some(&tex));
+        }
+        glib::ControlFlow::Break
+    });
 }
 
 pub use firstproof_app_core::effective_display_dimensions;
-
-fn cursor_name_for_hint(hint: ViewportCursorHint) -> &'static str {
-    match hint {
-        ViewportCursorHint::Default => "default",
-        ViewportCursorHint::Grab => "grab",
-        ViewportCursorHint::Grabbing => "grabbing",
-        ViewportCursorHint::Crosshair => "crosshair",
-        ViewportCursorHint::ResizeNwSe => "nwse-resize",
-        ViewportCursorHint::ResizeNeSw => "nesw-resize",
-        ViewportCursorHint::ResizeNs => "ns-resize",
-        ViewportCursorHint::ResizeEw => "ew-resize",
-        ViewportCursorHint::Rotate => "grab",
-    }
-}

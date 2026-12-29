@@ -16,7 +16,7 @@ use crate::io::{LoadedPhoto, PhotoPixels};
 use std::sync::Arc;
 use crate::photo_cache::PhotoPreloadCache;
 use crate::platform::LinuxPlatformHost;
-use crate::renderer::GlDarkroomRenderer;
+use crate::renderer::ActiveViewportRenderer;
 use crate::thumbnails::ThumbnailManager;
 use crate::widgets::MetadataEditPayload;
 use crate::workspace::{load_workspace_preferences, resolve_main_library_dir};
@@ -46,7 +46,8 @@ pub struct DarkroomAppState {
     pub active_photo: Option<LoadedPhoto>,
     pub load_request_id: u64,
     pub folder_request_id: u64,
-    pub renderer: Option<GlDarkroomRenderer>,
+    pub renderer: Option<ActiveViewportRenderer>,
+    pub hdr_enabled: bool,
     pub last_uploaded_curves: Option<EditSettings>,
     pub last_uploaded_lut: Option<(String, f32)>,
     pub last_uploaded_proof_key: Option<String>,
@@ -114,6 +115,7 @@ impl DarkroomAppState {
             load_request_id: 0,
             folder_request_id: 0,
             renderer: None,
+            hdr_enabled: false,
             last_uploaded_curves: None,
             last_uploaded_lut: None,
             last_uploaded_proof_key: None,

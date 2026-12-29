@@ -4,6 +4,8 @@
 //! behind the UI-toolkit-independent [`ViewportRenderer`] boundary.
 
 pub mod geometry;
+#[cfg(target_os = "linux")]
+pub mod linux_dmabuf;
 pub mod offscreen;
 pub mod traits;
 pub mod wgpu_renderer;

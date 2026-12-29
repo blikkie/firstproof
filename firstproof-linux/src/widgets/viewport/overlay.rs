@@ -9,11 +9,11 @@ use crate::state::DarkroomAppState;
 /// Wires stationary Cairo crop-frame overlay drawing (`can-target = false`).
 pub(super) fn wire_crop_overlay(
     crop_overlay: &gtk4::DrawingArea,
-    gl_area: &gtk4::GLArea,
+    canvas_overlay: &gtk4::Overlay,
     state: &Rc<RefCell<DarkroomAppState>>,
 ) {
     let state_draw = Rc::clone(state);
-    let gl_weak = gl_area.downgrade();
+    let canvas_weak = canvas_overlay.downgrade();
     crop_overlay.set_draw_func(move |_area, cr, width, height| {
         let st = state_draw.borrow();
         if st.viewport.tool != ViewportTool::Crop
@@ -23,11 +23,11 @@ pub(super) fn wire_crop_overlay(
             return;
         }
         let (img_w, img_h) = st.image_dimensions();
-        let cw = gl_weak
+        let cw = canvas_weak
             .upgrade()
             .map(|g| g.width().max(1) as f64)
             .unwrap_or(width.max(1) as f64);
-        let ch = gl_weak
+        let ch = canvas_weak
             .upgrade()
             .map(|g| g.height().max(1) as f64)
             .unwrap_or(height.max(1) as f64);

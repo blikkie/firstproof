@@ -98,6 +98,7 @@ struct VertexQuad  { vertices: array<VertexInput, 4> };
 ```
 
 `geometry::build_vertex_quad(geom: &RenderGeometry, is_intermediate: bool) -> [f32; 16]` produces the 64-byte quad on CPU matching Phase 1 `VERTEX_BODY` in [`gl_renderer.rs`](../../firstproof-linux/src/renderer/gl_renderer.rs):
+
 - When `is_intermediate == true`, uses `RenderGeometry::default()`.
 - Positions transform `(-1, -1), (1, -1), (-1, 1), (1, 1)` by `pos * fit_scale * zoom_scale + pan_offset`.
 - Texture coordinates start top-down `(0, 1), (1, 1), (0, 0), (1, 0)` (verified against `wgpu` NDC `y`-up coordinates so image orientation matches `GlDarkroomRenderer` identically), apply `flip.x` / `flip.y`, then apply `rotation_deg` (`90`, `180`, `270`).
@@ -168,6 +169,7 @@ Gtk.Overlay canvas_overlay
 ```
 
 Wave 8 upgrades this cleanly:
+
 1. Move viewport gesture controllers (`EventControllerMotion`, `EventControllerScroll`, `GestureDrag`, `GestureZoom`, click/double-click) onto `canvas_overlay` so hit-testing and coordinate frames are identical across backends (keeping `crop_overlay` and `original_banner` with `can-target: false`).
 2. Introduce a thin `ViewportBackend` enum in `firstproof-linux/src/renderer/`:
    - `ViewportBackend::WgpuDmabuf`: Renders into a double-buffered swap ring (`[DmabufSlot; 2]`) exported via Vulkan (`VK_KHR_external_memory_fd` + `VK_EXT_external_memory_dma_buf`). Each slot wraps its `dma_buf_fd`, plane offset/stride, DRM fourcc, and modifier into a `gdk4::DmabufTextureBuilder` (attaching `GdkColorState::srgb()` or `rec2100_linear()`). Explicit synchronization waits on the Vulkan export fence / `sync_file` before presenting to `gtk4::Picture` (via `picture.set_paintable(Some(&texture))`).

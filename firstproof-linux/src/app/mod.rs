@@ -160,6 +160,9 @@ fn ensure_window(
     let grid_status_label: gtk4::Label = b.object("grid_status_label").expect("grid_status_label");
     let trash_rejects_btn: gtk4::Button = b.object("trash_rejects_btn").expect("trash_rejects_btn");
     let tile_size_scale: gtk4::Scale = b.object("tile_size_scale").expect("tile_size_scale");
+    let canvas_overlay: gtk4::Overlay = b.object("canvas_overlay").expect("canvas_overlay");
+    let viewport_stack: gtk4::Stack = b.object("viewport_stack").expect("viewport_stack");
+    let wgpu_picture: gtk4::Picture = b.object("wgpu_picture").expect("wgpu_picture");
     let gl_area: gtk4::GLArea = b.object("gl_area").expect("gl_area");
     let crop_overlay: gtk4::DrawingArea = b.object("crop_overlay").expect("crop_overlay");
     let crop_hud_box: gtk4::Box = b.object("crop_hud_box").expect("crop_hud_box");
@@ -240,7 +243,10 @@ fn ensure_window(
     });
 
     let viewport = ViewportWidget::connect(
-        gl_area.clone(),
+        canvas_overlay.clone(),
+        viewport_stack,
+        wgpu_picture,
+        gl_area,
         crop_overlay,
         Rc::clone(state),
         Rc::clone(&on_effects),
@@ -434,7 +440,7 @@ fn ensure_window(
         left_sidebar_stack,
         split_view,
         inspector_stack,
-        gl_area,
+        canvas_overlay,
         grid_status_label,
         trash_rejects_btn,
         undo_btn,
@@ -672,9 +678,9 @@ fn wire_header_and_shortcuts(
             if btn.is_active() {
                 let (img_w, img_h) = st.image_dimensions();
                 let rot = st.session.edits.rotation;
-                let cw = h.gl_area.width().max(1) as f64;
-                let ch = h.gl_area.height().max(1) as f64;
-                let sf = h.gl_area.scale_factor().max(1) as f64;
+                let cw = h.canvas_overlay.width().max(1) as f64;
+                let ch = h.canvas_overlay.height().max(1) as f64;
+                let sf = h.canvas_overlay.scale_factor().max(1) as f64;
                 st.viewport.zoom_to_100(cw, ch, img_w, img_h, rot, sf);
             } else {
                 st.viewport.zoom_to_fit();

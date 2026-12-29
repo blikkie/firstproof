@@ -127,15 +127,15 @@ pub(crate) fn handle_shortcut(
             refresh_chrome(handles, state);
         }
         ShortcutAction::ZoomIn if is_detail => {
-            let cw = handles.gl_area.width().max(1) as f64;
-            let ch = handles.gl_area.height().max(1) as f64;
+            let cw = handles.canvas_overlay.width().max(1) as f64;
+            let ch = handles.canvas_overlay.height().max(1) as f64;
             state.borrow_mut().viewport.zoom_step(1.3, cw, ch);
             handles.viewport.queue_redraw();
             refresh_chrome(handles, state);
         }
         ShortcutAction::ZoomOut if is_detail => {
-            let cw = handles.gl_area.width().max(1) as f64;
-            let ch = handles.gl_area.height().max(1) as f64;
+            let cw = handles.canvas_overlay.width().max(1) as f64;
+            let ch = handles.canvas_overlay.height().max(1) as f64;
             state.borrow_mut().viewport.zoom_step(1.0 / 1.3, cw, ch);
             handles.viewport.queue_redraw();
             refresh_chrome(handles, state);

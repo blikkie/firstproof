@@ -351,13 +351,33 @@ Adw.ApplicationWindow main_window {
                 vexpand: true;
                 css-classes: ["darkroom-stage"];
 
-                child: Gtk.GLArea gl_area {
+                child: Gtk.Stack viewport_stack {
                   hexpand: true;
                   vexpand: true;
-                  auto-render: false;
-                  has-depth-buffer: false;
-                  has-stencil-buffer: false;
-                  focusable: true;
+                  transition-type: none;
+
+                  Gtk.StackPage {
+                    name: "wgpu";
+                    child: Gtk.Picture wgpu_picture {
+                      hexpand: true;
+                      vexpand: true;
+                      can-shrink: true;
+                      content-fit: fill;
+                      focusable: true;
+                    };
+                  }
+
+                  Gtk.StackPage {
+                    name: "gl";
+                    child: Gtk.GLArea gl_area {
+                      hexpand: true;
+                      vexpand: true;
+                      auto-render: false;
+                      has-depth-buffer: false;
+                      has-stencil-buffer: false;
+                      focusable: true;
+                    };
+                  }
                 };
 
                 [overlay]
