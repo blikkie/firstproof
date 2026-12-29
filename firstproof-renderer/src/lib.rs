@@ -1,0 +1,40 @@
+//! Shared pure-Rust darkroom GPU renderer built on `wgpu`.
+//!
+//! Consumes canonical WGSL (`firstproof_engine::shader::canonical_wgsl()`) directly
+//! behind the UI-toolkit-independent [`ViewportRenderer`] boundary.
+
+pub mod geometry;
+pub mod offscreen;
+pub mod traits;
+pub mod wgpu_renderer;
+mod wgpu_resources;
+
+pub use geometry::{build_vertex_quad, VertexInputRaw, VertexQuadRaw};
+pub use traits::{
+    RenderGeometry, RendererCapabilities, SurfaceColorMode, ViewportRenderer,
+};
+pub use wgpu_renderer::{WgpuDarkroomRenderer, WgpuRendererOptions};
+
+/// Error returned by darkroom GPU renderer initialization, resource uploads, or presentation.
+#[derive(Debug, Clone)]
+pub enum RendererError {
+    NoAdapter(String),
+    DeviceInit(String),
+    InvalidResource(String),
+    Surface(String),
+    Readback(String),
+}
+
+impl std::fmt::Display for RendererError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoAdapter(msg) => write!(f, "No compatible GPU adapter: {msg}"),
+            Self::DeviceInit(msg) => write!(f, "GPU device initialization failed: {msg}"),
+            Self::InvalidResource(msg) => write!(f, "Invalid renderer resource: {msg}"),
+            Self::Surface(msg) => write!(f, "GPU surface error: {msg}"),
+            Self::Readback(msg) => write!(f, "GPU readback failed: {msg}"),
+        }
+    }
+}
+
+impl std::error::Error for RendererError {}

@@ -143,8 +143,8 @@ else
                     RUN_ANDROID=1
                 fi
             fi
-            # Linux native GTK4 client
-            if [[ "$file" =~ ^firstproof-linux/ ]]; then
+            # Shared wgpu renderer and Linux native GTK4 client
+            if [[ "$file" =~ ^firstproof-linux/ || "$file" =~ ^firstproof-renderer/ ]]; then
                 RUN_LINUX=1
                 MATCHED=1
             fi
@@ -339,6 +339,9 @@ if [[ "$RUN_RUST" -eq 1 || "$RUN_WEB" -eq 1 || "$RUN_SWIFT" -eq 1 || "$RUN_ANDRO
         if pkg-config --exists gtk4 libadwaita-1 && command -v blueprint-compiler >/dev/null 2>&1; then
             (
                 T_START=$(date +%s)
+                echo "    [Linux] Running shared wgpu renderer tests & clippy..."
+                cargo test -p firstproof-renderer --quiet
+                cargo clippy -p firstproof-renderer --all-targets -- -D warnings
                 echo "    [Linux] Running GTK4 & Mesa llvmpipe EGL parity tests..."
                 LIBGL_ALWAYS_SOFTWARE=1 cargo test -p firstproof-linux --quiet
                 echo "    [Linux] Running Clippy linter..."

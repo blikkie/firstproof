@@ -1,6 +1,3 @@
-use std::ffi::{c_char, c_void, CString};
-use std::sync::OnceLock;
-
 use firstproof_engine::shader::{
     compile_to_desktop_glsl, compile_to_gles_glsl, SHADER_SAMPLER_CURVE_MASTER,
     SHADER_SAMPLER_CURVE_RGB, SHADER_SAMPLER_GAIN_MAP, SHADER_SAMPLER_LUT_3D,
@@ -9,7 +6,14 @@ use firstproof_engine::shader::{
 use firstproof_engine::{
     evaluate_all_curves_lut, f32_to_f16, EditSettings, ShaderUniformsRaw, SHADER_UNIFORMS_BYTE_SIZE,
 };
+pub use firstproof_renderer::RenderGeometry;
+use firstproof_renderer::{RendererCapabilities, RendererError, ViewportRenderer};
 use glow::HasContext;
+
+use super::gl_helpers::{
+    compile_shader, create_2d_texture, create_3d_texture, identity_curve_256x1,
+    upload_identity_3d_lut, upload_rgba16f_to_tex, upload_rgba8_to_tex,
+};
 
 /// Active OpenGL shading language target matched to the GDK / EGL context API.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,28 +36,6 @@ impl GlProfile {
         match self {
             Self::Gles300 => "GLES 3.0",
             Self::Desktop330 => "OpenGL 3.3",
-        }
-    }
-}
-
-/// Vertex transform parameters uploaded alongside the 368-byte fragment UBO.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct RenderGeometry {
-    pub fit_scale: [f32; 2],
-    pub zoom_scale: f32,
-    pub pan_offset: [f32; 2],
-    pub flip: [f32; 2],
-    pub rotation_deg: i32,
-}
-
-impl Default for RenderGeometry {
-    fn default() -> Self {
-        Self {
-            fit_scale: [1.0, 1.0],
-            zoom_scale: 1.0,
-            pan_offset: [0.0, 0.0],
-            flip: [0.0, 0.0],
-            rotation_deg: 0,
         }
     }
 }
@@ -111,6 +93,7 @@ pub struct GlDarkroomRenderer {
     gain_map_tex: glow::Texture,
     proof_lut_tex: glow::Texture,
     has_display_icc_lut: bool,
+    capabilities: RendererCapabilities,
     u_locs: VertexUniformLocations,
 }
 
@@ -232,6 +215,16 @@ impl GlDarkroomRenderer {
         let proof_lut_tex = create_3d_texture(&gl, glow::TEXTURE5)?;
         upload_identity_3d_lut(&gl, proof_lut_tex, glow::TEXTURE5);
 
+        let adapter_name = gl.get_parameter_string(glow::RENDERER);
+        let max_texture_dim = gl.get_parameter_i32(glow::MAX_TEXTURE_SIZE).max(1) as u32;
+        let capabilities = RendererCapabilities {
+            backend_name: profile.label().to_string(),
+            adapter_name,
+            supports_dmabuf: false,
+            supports_hdr_surface: false,
+            max_texture_dim,
+        };
+
         Ok(Self {
             gl,
             profile,
@@ -246,6 +239,7 @@ impl GlDarkroomRenderer {
             gain_map_tex,
             proof_lut_tex,
             has_display_icc_lut: false,
+            capabilities,
             u_locs,
         })
     }
@@ -322,8 +316,14 @@ impl GlDarkroomRenderer {
 
     /// Uploads a LittleCMS2 3D display-calibration LUT (`rgba32f_bytes`) to texture unit 5 as `GL_RGBA16F`.
     pub fn upload_display_icc_lut(&mut self, size: u32, rgba32f_bytes: &[u8]) {
-        let expected_floats = (size as usize).pow(3) * 4;
-        if rgba32f_bytes.len() != expected_floats * 4 {
+        let Some(expected_floats) = (size as usize).checked_pow(3).and_then(|v| v.checked_mul(4))
+        else {
+            return;
+        };
+        let Some(expected_bytes) = expected_floats.checked_mul(4) else {
+            return;
+        };
+        if size < 2 || rgba32f_bytes.len() != expected_bytes {
             return;
         }
         let mut f16_bytes = Vec::with_capacity(expected_floats * 2);
@@ -437,8 +437,10 @@ impl GlDarkroomRenderer {
             );
             self.gl
                 .uniform_2_f32(self.u_locs.flip.as_ref(), effective_geom.flip[0], effective_geom.flip[1]);
-            self.gl
-                .uniform_1_i32(self.u_locs.rotation.as_ref(), effective_geom.rotation_deg);
+            self.gl.uniform_1_i32(
+                self.u_locs.rotation.as_ref(),
+                effective_geom.rotation_deg.rem_euclid(360),
+            );
 
             self.gl.active_texture(glow::TEXTURE0);
             self.gl.bind_texture(glow::TEXTURE_2D, Some(self.image_tex));
@@ -506,188 +508,117 @@ impl GlDarkroomRenderer {
     }
 }
 
-type GlProcFn = unsafe extern "C" fn(*const c_char) -> *const c_void;
-
-struct CachedGlLoader {
-    _lib: libloading::Library,
-    proc_fn: GlProcFn,
-}
-
-unsafe impl Send for CachedGlLoader {}
-unsafe impl Sync for CachedGlLoader {}
-
-static GL_LOADER_CACHE: OnceLock<Result<CachedGlLoader, String>> = OnceLock::new();
-
-/// Resolves OpenGL / GLES function pointers for `GtkGLArea` via `libepoxy` (`libEGL`/`libGL` fallback).
-pub fn load_gl_context_for_gtk() -> Result<glow::Context, String> {
-    let cached = GL_LOADER_CACHE.get_or_init(|| {
-        if let Ok(lib) = unsafe { libloading::Library::new("libepoxy.so.0") } {
-            if let Ok(proc_fn) = unsafe { lib.get::<GlProcFn>(b"epoxy_get_proc_address\0") } {
-                let func = *proc_fn;
-                return Ok(CachedGlLoader {
-                    _lib: lib,
-                    proc_fn: func,
-                });
-            }
-        }
-
-        for lib_name in ["libEGL.so.1", "libGL.so.1"] {
-            if let Ok(lib) = unsafe { libloading::Library::new(lib_name) } {
-                let sym_name: &[u8] = if lib_name.contains("EGL") {
-                    b"eglGetProcAddress\0"
-                } else {
-                    b"glXGetProcAddressARB\0"
-                };
-                if let Ok(proc_fn) = unsafe { lib.get::<GlProcFn>(sym_name) } {
-                    let func = *proc_fn;
-                    return Ok(CachedGlLoader {
-                        _lib: lib,
-                        proc_fn: func,
-                    });
-                }
-            }
-        }
-
-        Err("Failed to locate libepoxy.so.0, libEGL.so.1, or libGL.so.1".to_string())
-    });
-
-    let loader = cached.as_ref().map_err(Clone::clone)?;
-    let ctx = unsafe {
-        glow::Context::from_loader_function(|name| {
-            let Ok(cstr) = CString::new(name) else {
-                return std::ptr::null();
-            };
-            (loader.proc_fn)(cstr.as_ptr())
-        })
-    };
-    Ok(ctx)
-}
-
-unsafe fn compile_shader(
-    gl: &glow::Context,
-    shader_type: u32,
-    source: &str,
-) -> Result<glow::Shader, String> {
-    let shader = gl.create_shader(shader_type)?;
-    gl.shader_source(shader, source);
-    gl.compile_shader(shader);
-    if !gl.get_shader_compile_status(shader) {
-        let log = gl.get_shader_info_log(shader);
-        gl.delete_shader(shader);
-        return Err(format!("GL shader compile error: {log}"));
+impl ViewportRenderer for GlDarkroomRenderer {
+    fn capabilities(&self) -> &RendererCapabilities {
+        &self.capabilities
     }
-    Ok(shader)
+
+    fn has_display_icc_lut(&self) -> bool {
+        self.has_display_icc_lut
+    }
+
+    fn upload_raw_f16(
+        &mut self,
+        width: u32,
+        height: u32,
+        rgba16f: &[u16],
+    ) -> Result<(), RendererError> {
+        validate_2d_len(width, height, rgba16f.len(), "RAW RGBA16F")?;
+        Self::upload_raw_f16(self, width, height, rgba16f);
+        Ok(())
+    }
+
+    fn upload_rgba8(
+        &mut self,
+        width: u32,
+        height: u32,
+        rgba8: &[u8],
+    ) -> Result<(), RendererError> {
+        validate_2d_len(width, height, rgba8.len(), "RGBA8")?;
+        Self::upload_rgba8(self, width, height, rgba8);
+        Ok(())
+    }
+
+    fn upload_tone_curves(&mut self, edits: &EditSettings) -> Result<(), RendererError> {
+        Self::upload_tone_curves(self, edits);
+        Ok(())
+    }
+
+    fn upload_lut3d(&mut self, size: u32, data: &[[f32; 3]]) -> Result<(), RendererError> {
+        let expected = (size as usize)
+            .checked_pow(3)
+            .ok_or_else(|| RendererError::InvalidResource("3D LUT dimensions overflow".into()))?;
+        if size < 2 || data.len() != expected {
+            return Err(RendererError::InvalidResource(format!(
+                "3D LUT data length {} does not match {size}^3",
+                data.len()
+            )));
+        }
+        Self::upload_lut3d(self, size, data);
+        Ok(())
+    }
+
+    fn clear_lut3d(&mut self) -> Result<(), RendererError> {
+        Self::clear_lut3d(self);
+        Ok(())
+    }
+
+    fn upload_display_icc_lut(
+        &mut self,
+        size: u32,
+        rgba32f_bytes: &[u8],
+    ) -> Result<(), RendererError> {
+        let expected_bytes = (size as usize)
+            .checked_pow(3)
+            .and_then(|v| v.checked_mul(16))
+            .ok_or_else(|| RendererError::InvalidResource("Proof LUT dimensions overflow".into()))?;
+        if size < 2 || rgba32f_bytes.len() != expected_bytes {
+            return Err(RendererError::InvalidResource(format!(
+                "Proof LUT byte length {} does not match {size}^3 * 16",
+                rgba32f_bytes.len()
+            )));
+        }
+        Self::upload_display_icc_lut(self, size, rgba32f_bytes);
+        Ok(())
+    }
+
+    fn clear_display_icc_lut(&mut self) -> Result<(), RendererError> {
+        Self::clear_display_icc_lut(self);
+        Ok(())
+    }
+
+    fn upload_gain_map(
+        &mut self,
+        width: u32,
+        height: u32,
+        rgba8: &[u8],
+    ) -> Result<(), RendererError> {
+        validate_2d_len(width, height, rgba8.len(), "Gain map RGBA8")?;
+        unsafe {
+            upload_rgba8_to_tex(&self.gl, self.gain_map_tex, glow::TEXTURE4, width, height, rgba8);
+        }
+        Ok(())
+    }
+
+    fn clear_gain_map(&mut self) -> Result<(), RendererError> {
+        self.upload_gain_map(1, 1, &[0, 0, 0, 255])
+    }
 }
 
-unsafe fn create_2d_texture(gl: &glow::Context, unit: u32) -> Result<glow::Texture, String> {
-    let tex = gl.create_texture()?;
-    gl.active_texture(unit);
-    gl.bind_texture(glow::TEXTURE_2D, Some(tex));
-    gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE as i32);
-    gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE as i32);
-    gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::LINEAR as i32);
-    gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
-    Ok(tex)
-}
-
-unsafe fn create_3d_texture(gl: &glow::Context, unit: u32) -> Result<glow::Texture, String> {
-    let tex = gl.create_texture()?;
-    gl.active_texture(unit);
-    gl.bind_texture(glow::TEXTURE_3D, Some(tex));
-    gl.tex_parameter_i32(glow::TEXTURE_3D, glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE as i32);
-    gl.tex_parameter_i32(glow::TEXTURE_3D, glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE as i32);
-    gl.tex_parameter_i32(glow::TEXTURE_3D, glow::TEXTURE_WRAP_R, glow::CLAMP_TO_EDGE as i32);
-    gl.tex_parameter_i32(glow::TEXTURE_3D, glow::TEXTURE_MIN_FILTER, glow::LINEAR as i32);
-    gl.tex_parameter_i32(glow::TEXTURE_3D, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
-    Ok(tex)
-}
-
-unsafe fn upload_rgba8_to_tex(
-    gl: &glow::Context,
-    tex: glow::Texture,
-    unit: u32,
+fn validate_2d_len(
     width: u32,
     height: u32,
-    rgba8: &[u8],
-) {
-    gl.active_texture(unit);
-    gl.bind_texture(glow::TEXTURE_2D, Some(tex));
-    gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
-    gl.tex_image_2d(
-        glow::TEXTURE_2D,
-        0,
-        glow::RGBA8 as i32,
-        width as i32,
-        height as i32,
-        0,
-        glow::RGBA,
-        glow::UNSIGNED_BYTE,
-        glow::PixelUnpackData::Slice(Some(rgba8)),
-    );
-}
-
-unsafe fn upload_rgba16f_to_tex(
-    gl: &glow::Context,
-    tex: glow::Texture,
-    unit: u32,
-    width: u32,
-    height: u32,
-    rgba16f_bytes: &[u8],
-) {
-    gl.active_texture(unit);
-    gl.bind_texture(glow::TEXTURE_2D, Some(tex));
-    gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 2);
-    gl.tex_image_2d(
-        glow::TEXTURE_2D,
-        0,
-        glow::RGBA16F as i32,
-        width as i32,
-        height as i32,
-        0,
-        glow::RGBA,
-        glow::HALF_FLOAT,
-        glow::PixelUnpackData::Slice(Some(rgba16f_bytes)),
-    );
-}
-
-unsafe fn upload_identity_3d_lut(gl: &glow::Context, tex: glow::Texture, unit: u32) {
-    let mut bytes = Vec::with_capacity(8 * 4 * 2);
-    for b in 0..2 {
-        for g in 0..2 {
-            for r in 0..2 {
-                let vals = [r as f32, g as f32, b as f32, 1.0f32];
-                for v in vals {
-                    bytes.extend_from_slice(&f32_to_f16(v).to_le_bytes());
-                }
-            }
-        }
+    actual_len: usize,
+    label: &str,
+) -> Result<(), RendererError> {
+    let expected = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|p| p.checked_mul(4))
+        .ok_or_else(|| RendererError::InvalidResource(format!("{label} dimensions overflow")))?;
+    if width == 0 || height == 0 || actual_len != expected {
+        return Err(RendererError::InvalidResource(format!(
+            "{label} buffer length {actual_len} does not match {width}x{height}x4"
+        )));
     }
-    gl.active_texture(unit);
-    gl.bind_texture(glow::TEXTURE_3D, Some(tex));
-    gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 2);
-    gl.tex_image_3d(
-        glow::TEXTURE_3D,
-        0,
-        glow::RGBA16F as i32,
-        2,
-        2,
-        2,
-        0,
-        glow::RGBA,
-        glow::HALF_FLOAT,
-        glow::PixelUnpackData::Slice(Some(&bytes)),
-    );
-}
-
-fn identity_curve_256x1() -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(256 * 8);
-    let one = f32_to_f16(1.0).to_le_bytes();
-    for i in 0..256 {
-        let h = f32_to_f16(i as f32 / 255.0).to_le_bytes();
-        bytes.extend_from_slice(&h);
-        bytes.extend_from_slice(&h);
-        bytes.extend_from_slice(&h);
-        bytes.extend_from_slice(&one);
-    }
-    bytes
+    Ok(())
 }

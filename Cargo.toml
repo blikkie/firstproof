@@ -4,6 +4,7 @@ members = [
     "firstproof-wasm",
     "firstproof-engine",
     "firstproof-app-core",
+    "firstproof-renderer",
     "firstproof-linux",
 ]
 default-members = [
@@ -43,6 +44,9 @@ opt-level = 2
 
 [profile.dev.package.firstproof-app-core]
 opt-level = 2
+
+[profile.dev.package.firstproof-renderer]
+opt-level = 1
 
 [profile.dev.package.firstproof-linux]
 opt-level = 1

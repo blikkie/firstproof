@@ -52,6 +52,7 @@ def check_boundary_anchoring():
         ROOT_DIR / "web" / "src" / "shaders",
         ROOT_DIR / "firstproof-engine" / "src",
         ROOT_DIR / "firstproof-engine" / "shaders",
+        ROOT_DIR / "firstproof-renderer" / "src",
         ROOT_DIR / "firstproof-linux" / "src" / "renderer",
         ROOT_DIR / "android" / "app" / "src",
     ]
@@ -561,7 +562,7 @@ def check_swift_and_rust_file_size_budgets():
         "firstproof-core/src/color/dcp.rs": 835,
         "firstproof-core/src/lut.rs": 719,
     }
-    for crate in ("firstproof-engine", "firstproof-app-core", "firstproof-core", "firstproof-wasm", "firstproof-linux"):
+    for crate in ("firstproof-engine", "firstproof-app-core", "firstproof-core", "firstproof-wasm", "firstproof-renderer", "firstproof-linux"):
         src_root = ROOT_DIR / crate / "src"
         if not src_root.exists():
             continue

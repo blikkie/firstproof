@@ -13,6 +13,7 @@ workspace = true
 firstproof-engine = { path = "../firstproof-engine" }
 firstproof-core = { path = "../firstproof-core" }
 firstproof-app-core = { path = "../firstproof-app-core" }
+firstproof-renderer = { path = "../firstproof-renderer" }
 gtk4 = { version = "0.9", features = ["v4_16"] }
 libadwaita = { version = "0.7", features = ["v1_6"] }
 glow = "0.16"
