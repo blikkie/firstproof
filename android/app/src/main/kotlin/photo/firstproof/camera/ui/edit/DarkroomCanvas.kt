@@ -40,7 +40,7 @@ import photo.firstproof.camera.core.darkroom.AgxDarkroomSurfaceView
 import photo.firstproof.camera.core.darkroom.DarkroomGeometry
 import photo.firstproof.camera.core.darkroom.DarkroomViewportZoom
 import photo.firstproof.camera.core.darkroom.NormalizedCropRect
-import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.AccentNeutral
 import photo.firstproof.camera.ui.common.TextSecondary
 import uniffi.firstproof_core.LensCorrectionCoefficientsRecord
 import uniffi.firstproof_core.clearActiveHistogramRawBuffer
@@ -426,7 +426,7 @@ fun DarkroomCanvas(
                         )
                         Text(
                             text = "LOADING OPTICAL PREVIEW...",
-                            color = AccentAmber,
+                            color = AccentNeutral,
                             fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace,
                             modifier = Modifier.padding(top = 4.dp)

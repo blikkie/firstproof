@@ -32,7 +32,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.AccentNeutral
 import photo.firstproof.camera.ui.common.PickGreen
 import photo.firstproof.camera.ui.common.SurfaceDark
 import photo.firstproof.camera.ui.common.TextPrimary
@@ -155,11 +155,11 @@ fun MetadataCategoryDeck(
             modifier = Modifier.fillMaxWidth(),
             textStyle = TextStyle(color = TextPrimary, fontSize = 12.sp, fontFamily = FontFamily.Monospace),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = AccentAmber,
+                focusedBorderColor = AccentNeutral,
                 unfocusedBorderColor = Color(0xFF333333),
-                focusedLabelColor = AccentAmber,
+                focusedLabelColor = AccentNeutral,
                 unfocusedLabelColor = TextSecondary,
-                cursorColor = AccentAmber
+                cursorColor = AccentNeutral
             ),
             singleLine = true
         )
@@ -173,11 +173,11 @@ fun MetadataCategoryDeck(
             modifier = Modifier.fillMaxWidth(),
             textStyle = TextStyle(color = TextPrimary, fontSize = 12.sp, fontFamily = FontFamily.Monospace),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = AccentAmber,
+                focusedBorderColor = AccentNeutral,
                 unfocusedBorderColor = Color(0xFF333333),
-                focusedLabelColor = AccentAmber,
+                focusedLabelColor = AccentNeutral,
                 unfocusedLabelColor = TextSecondary,
-                cursorColor = AccentAmber
+                cursorColor = AccentNeutral
             ),
             maxLines = 3
         )
@@ -191,11 +191,11 @@ fun MetadataCategoryDeck(
             modifier = Modifier.fillMaxWidth(),
             textStyle = TextStyle(color = TextPrimary, fontSize = 12.sp, fontFamily = FontFamily.Monospace),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = AccentAmber,
+                focusedBorderColor = AccentNeutral,
                 unfocusedBorderColor = Color(0xFF333333),
-                focusedLabelColor = AccentAmber,
+                focusedLabelColor = AccentNeutral,
                 unfocusedLabelColor = TextSecondary,
-                cursorColor = AccentAmber
+                cursorColor = AccentNeutral
             ),
             singleLine = true
         )
@@ -209,11 +209,11 @@ fun MetadataCategoryDeck(
             modifier = Modifier.fillMaxWidth(),
             textStyle = TextStyle(color = TextPrimary, fontSize = 12.sp, fontFamily = FontFamily.Monospace),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = AccentAmber,
+                focusedBorderColor = AccentNeutral,
                 unfocusedBorderColor = Color(0xFF333333),
-                focusedLabelColor = AccentAmber,
+                focusedLabelColor = AccentNeutral,
                 unfocusedLabelColor = TextSecondary,
-                cursorColor = AccentAmber
+                cursorColor = AccentNeutral
             ),
             singleLine = true
         )
@@ -227,11 +227,11 @@ fun MetadataCategoryDeck(
             modifier = Modifier.fillMaxWidth(),
             textStyle = TextStyle(color = TextPrimary, fontSize = 12.sp, fontFamily = FontFamily.Monospace),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = AccentAmber,
+                focusedBorderColor = AccentNeutral,
                 unfocusedBorderColor = Color(0xFF333333),
-                focusedLabelColor = AccentAmber,
+                focusedLabelColor = AccentNeutral,
                 unfocusedLabelColor = TextSecondary,
-                cursorColor = AccentAmber
+                cursorColor = AccentNeutral
             ),
             singleLine = true
         )
@@ -244,7 +244,7 @@ fun MetadataCategoryDeck(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(6.dp))
                 .background(Color(0xFF2A2A2A))
-                .border(1.dp, AccentAmber, RoundedCornerShape(6.dp))
+                .border(1.dp, AccentNeutral, RoundedCornerShape(6.dp))
                 .clickable(enabled = currentItem != null) {
                     val kwList = keywordsText
                         .split(",")
@@ -264,7 +264,7 @@ fun MetadataCategoryDeck(
         ) {
             Text(
                 text = "SAVE TO XMP SIDECAR",
-                color = AccentAmber,
+                color = AccentNeutral,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace

@@ -20,18 +20,24 @@ import androidx.compose.ui.graphics.Color
 
 //Start - Partial Color List
 
-//Light Colors
-val primaryLight = Color(0xFF00506E)
-val primaryContainerLight = Color(0xFF23759B)
-val secondaryLight = Color(0xFF486271)
-val tertiaryLight = Color(0xFF613A73)
+// Neutral slate Material3 palette aligned with firstproof-linux
+val primaryLight = Color(0xFF2D2D2D)
+val primaryContainerLight = Color(0xFFE2E2E2)
+val secondaryLight = Color(0xFF5A5A5A)
+val tertiaryLight = Color(0xFF707070)
 
-
-//Dark Colors
-val primaryDark = Color(0xFF87CFF9)
-val primaryContainerDark = Color(0xFF005C7D)
-val secondaryDark = Color(0xFFB0CADC)
-val tertiaryDark = Color(0xFFE6B5F8)
+val primaryDark = Color(0xFFE2E2E2)
+val onPrimaryDark = Color(0xFF181818)
+val primaryContainerDark = Color(0xFF343434)
+val secondaryDark = Color(0xFFB4B4B4)
+val tertiaryDark = Color(0xFF8C8C8C)
+val backgroundDark = Color(0xFF181818)
+val surfaceDark = Color(0xFF1E1E1E)
+val surfaceVariantDark = Color(0xFF242424)
+val outlineDark = Color(0xFF343434)
+val onBackgroundDark = Color(0xFFE8E8E8)
+val onSurfaceDark = Color(0xFFE8E8E8)
+val onSurfaceVariantDark = Color(0xFF8C8C8C)
 
 //End - Partial Color List
 

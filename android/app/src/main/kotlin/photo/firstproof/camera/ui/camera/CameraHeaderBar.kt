@@ -26,7 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import photo.firstproof.camera.core.capture.CameraService
-import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.AccentNeutral
 import photo.firstproof.camera.ui.common.TextSecondary
 import photo.firstproof.camera.ui.common.getEmulsionShortDisplayName
 import photo.firstproof.camera.ui.main.AppUiState
@@ -77,7 +77,7 @@ fun CameraHeaderBar(
                 // Exposure Mode Toggle (AUTO / S / M)
                 Text(
                     text = state.cameraState.exposureMode.label,
-                    color = if (state.cameraState.exposureMode == CameraService.ExposureMode.AUTO_PROGRAM) AccentAmber else Color.White,
+                    color = if (state.cameraState.exposureMode == CameraService.ExposureMode.AUTO_PROGRAM) AccentNeutral else Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
@@ -91,7 +91,7 @@ fun CameraHeaderBar(
                 // Metering Mode Pill
                 Text(
                     text = state.cameraState.meteringMode.shortLabel,
-                    color = AccentAmber,
+                    color = AccentNeutral,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
@@ -105,7 +105,7 @@ fun CameraHeaderBar(
                 // Collapsible Zone System HUD Toggle
                 Text(
                     text = if (state.isZoneSystemExpanded) "ZONES ▲" else "ZONES ▼",
-                    color = if (state.isZoneSystemExpanded) AccentAmber else TextSecondary,
+                    color = if (state.isZoneSystemExpanded) AccentNeutral else TextSecondary,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
@@ -125,7 +125,7 @@ fun CameraHeaderBar(
                     }
                     Text(
                         text = label,
-                        color = Color.Yellow,
+                        color = AccentNeutral,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
@@ -181,7 +181,7 @@ fun FilmStockMemoPill(
     ) {
         Text(
             text = "🎞️ $emulsionText",
-            color = AccentAmber,
+            color = AccentNeutral,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,

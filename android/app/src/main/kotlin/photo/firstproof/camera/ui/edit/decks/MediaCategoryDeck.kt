@@ -25,7 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.AccentNeutral
 import photo.firstproof.camera.ui.common.DarkroomFilmStocks
 import photo.firstproof.camera.ui.common.SchemaSliderRow
 import photo.firstproof.camera.ui.common.TextSecondary
@@ -90,7 +90,7 @@ fun MediaCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
                                 .background(if (selected) Color(0xFF2C2C2C) else Color(0xFF242424))
                                 .border(
                                     width = 1.dp,
-                                    color = if (selected) AccentAmber else Color(0xFF333333),
+                                    color = if (selected) AccentNeutral else Color(0xFF333333),
                                     shape = RoundedCornerShape(6.dp)
                                 )
                                 .clickable { viewModel.setRemjetBacking(mode) }
@@ -99,7 +99,7 @@ fun MediaCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
                         ) {
                             Text(
                                 text = label,
-                                color = if (selected) AccentAmber else Color.White,
+                                color = if (selected) AccentNeutral else Color.White,
                                 fontSize = 11.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                                 fontFamily = FontFamily.Monospace,

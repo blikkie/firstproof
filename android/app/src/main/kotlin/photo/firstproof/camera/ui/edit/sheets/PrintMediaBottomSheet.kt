@@ -28,7 +28,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.AccentNeutral
 import photo.firstproof.camera.ui.common.SurfaceDark
 import photo.firstproof.camera.ui.common.getPrintMediaDisplayName
 import uniffi.firstproof_engine.PrintMediaMode
@@ -57,7 +57,7 @@ fun PrintMediaBottomSheet(
                 item {
                     Text(
                         text = "FINE-ART PRINT SUBSTRATE",
-                        color = AccentAmber,
+                        color = AccentNeutral,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
@@ -80,13 +80,13 @@ fun PrintMediaBottomSheet(
                     ) {
                         Text(
                             text = getPrintMediaDisplayName(media),
-                            color = if (isSelected) AccentAmber else Color.White,
+                            color = if (isSelected) AccentNeutral else Color.White,
                             fontSize = 13.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             fontFamily = FontFamily.Monospace
                         )
                         if (isSelected) {
-                            Text("ACTIVE", color = AccentAmber, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("ACTIVE", color = AccentNeutral, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

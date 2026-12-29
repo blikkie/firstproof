@@ -24,7 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.AccentNeutral
 import photo.firstproof.camera.ui.common.SchemaSliderRow
 import photo.firstproof.camera.ui.common.SurfaceDark
 import photo.firstproof.camera.ui.common.TextPrimary
@@ -207,7 +207,7 @@ private fun OpticsToggleCard(
         }
         Text(
             text = badgeText,
-            color = if (isCalibrated && isActive) AccentAmber else Color.Gray,
+            color = if (isCalibrated && isActive) AccentNeutral else Color.Gray,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,

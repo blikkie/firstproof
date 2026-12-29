@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,11 +24,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.AccentNeutral
 import photo.firstproof.camera.ui.common.DarkBackground
 import photo.firstproof.camera.ui.common.SurfaceDark
 import photo.firstproof.camera.ui.common.TextSecondary
@@ -71,10 +71,10 @@ fun PortraitEditLayout(
         DarkroomHeaderBar(
             viewModel = viewModel,
             state = state,
-            horizontalPadding = 16.dp,
-            verticalPadding = 8.dp,
-            titleFontSize = 13.sp,
-            actionFontSize = TextUnit.Unspecified
+            horizontalPadding = 12.dp,
+            verticalPadding = 6.dp,
+            titleFontSize = 11.sp,
+            actionFontSize = 11.sp
         )
 
         Box(
@@ -226,79 +226,98 @@ private fun DarkroomHeaderBar(
             .background(SurfaceDark)
             .statusBarsPadding()
             .padding(horizontal = horizontalPadding, vertical = verticalPadding),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = "DARKROOM$indexLabel",
-            color = AccentAmber,
+            color = AccentNeutral,
             fontSize = titleFontSize,
             fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(
-                onClick = { viewModel.undoEdit() },
-                enabled = state.canUndo
-            ) {
-                Text(
-                    text = "UNDO",
-                    color = if (state.canUndo) Color.White else TextSecondary.copy(alpha = 0.45f),
-                    fontSize = actionFontSize,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
-                )
-            }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            DarkroomHeaderAction(
+                label = "UNDO",
+                color = if (state.canUndo) Color.White else TextSecondary.copy(alpha = 0.45f),
+                fontSize = actionFontSize,
+                enabled = state.canUndo,
+                bold = true,
+                onClick = { viewModel.undoEdit() }
+            )
 
-            TextButton(
-                onClick = { viewModel.redoEdit() },
-                enabled = state.canRedo
-            ) {
-                Text(
-                    text = "REDO",
-                    color = if (state.canRedo) Color.White else TextSecondary.copy(alpha = 0.45f),
-                    fontSize = actionFontSize,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
-                )
-            }
+            DarkroomHeaderAction(
+                label = "REDO",
+                color = if (state.canRedo) Color.White else TextSecondary.copy(alpha = 0.45f),
+                fontSize = actionFontSize,
+                enabled = state.canRedo,
+                bold = true,
+                onClick = { viewModel.redoEdit() }
+            )
 
-            TextButton(
-                onClick = { viewModel.resetAllEdits() },
-                enabled = currentItem != null
-            ) {
-                Text(
-                    text = "RESET",
-                    color = if (currentItem != null) Color.White else TextSecondary,
-                    fontSize = actionFontSize,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
-                )
-            }
+            DarkroomHeaderAction(
+                label = "RESET",
+                color = if (currentItem != null) Color.White else TextSecondary,
+                fontSize = actionFontSize,
+                enabled = currentItem != null,
+                bold = true,
+                onClick = { viewModel.resetAllEdits() }
+            )
 
-            TextButton(
-                onClick = { viewModel.setExportSheetOpen(true) },
-                enabled = currentItem != null && !state.isSharingProof
-            ) {
-                Text(
-                    text = if (state.isSharingProof) "SHARING..." else "SHARE",
-                    color = if (currentItem != null) AccentAmber else TextSecondary,
-                    fontSize = actionFontSize,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
-                )
-            }
+            DarkroomHeaderAction(
+                label = if (state.isSharingProof) "SHARING..." else "SHARE",
+                color = if (currentItem != null) AccentNeutral else TextSecondary,
+                fontSize = actionFontSize,
+                enabled = currentItem != null && !state.isSharingProof,
+                bold = true,
+                onClick = { viewModel.setExportSheetOpen(true) }
+            )
 
-            TextButton(onClick = { viewModel.setAppMode(AppMode.CAMERA) }) {
-                Text(
-                    text = "CAMERA",
-                    color = Color.White,
-                    fontSize = actionFontSize,
-                    fontFamily = FontFamily.Monospace
-                )
-            }
+            DarkroomHeaderAction(
+                label = "CAMERA",
+                color = Color.White,
+                fontSize = actionFontSize,
+                enabled = true,
+                bold = false,
+                onClick = { viewModel.setAppMode(AppMode.CAMERA) }
+            )
         }
+    }
+}
+
+@Composable
+private fun DarkroomHeaderAction(
+    label: String,
+    color: Color,
+    fontSize: TextUnit,
+    enabled: Boolean,
+    bold: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 5.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = color,
+            fontSize = fontSize,
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
@@ -400,7 +419,7 @@ private fun EditCategoryRibbon(
             val isSelected = selectedCategory == cat
             Text(
                 text = cat.label,
-                color = if (isSelected) AccentAmber else TextSecondary,
+                color = if (isSelected) AccentNeutral else TextSecondary,
                 fontSize = 11.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                 fontFamily = FontFamily.Monospace,

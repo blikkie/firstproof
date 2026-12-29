@@ -12,12 +12,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.AccentNeutral
+import photo.firstproof.camera.ui.common.ActiveBorder
+import photo.firstproof.camera.ui.common.ActiveSurface
+import photo.firstproof.camera.ui.common.CardSurface
+import photo.firstproof.camera.ui.common.DarkBackground
+import photo.firstproof.camera.ui.common.SubtleBorder
 import photo.firstproof.camera.ui.common.SurfaceDark
 import photo.firstproof.camera.ui.common.TextPrimary
 import photo.firstproof.camera.ui.common.TextSecondary
@@ -33,10 +37,10 @@ fun ProTabPill(
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(if (isSelected) Color(0xFF2E2E2E) else SurfaceDark)
+            .background(if (isSelected) ActiveSurface else SurfaceDark)
             .border(
                 width = 1.dp,
-                color = if (isSelected) AccentAmber else if (isManualOverride) AccentAmber.copy(alpha = 0.5f) else Color(0xFF333333),
+                color = if (isSelected) ActiveBorder else if (isManualOverride) ActiveBorder.copy(alpha = 0.5f) else SubtleBorder,
                 shape = RoundedCornerShape(6.dp)
             )
             .clickable(onClick = onClick)
@@ -45,7 +49,7 @@ fun ProTabPill(
     ) {
         Text(
             text = title,
-            color = if (isSelected || isManualOverride) AccentAmber else TextSecondary,
+            color = if (isSelected || isManualOverride) AccentNeutral else TextSecondary,
             fontSize = 10.sp,
             fontWeight = if (isSelected || isManualOverride) FontWeight.Bold else FontWeight.Normal,
             fontFamily = FontFamily.Monospace,
@@ -64,14 +68,14 @@ fun ProDialChip(
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(if (isSelected) AccentAmber else Color(0xFF262626))
+            .background(if (isSelected) AccentNeutral else CardSurface)
             .clickable(onClick = onClick)
             .padding(horizontal = 9.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            color = if (isSelected) Color.Black else TextPrimary,
+            color = if (isSelected) DarkBackground else TextPrimary,
             fontSize = 11.sp,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
             fontFamily = FontFamily.Monospace,

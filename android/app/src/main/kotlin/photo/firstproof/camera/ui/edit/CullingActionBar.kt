@@ -24,7 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import photo.firstproof.camera.core.culling.CullingItem
-import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.AccentNeutral
 import photo.firstproof.camera.ui.common.DarkBackground
 import photo.firstproof.camera.ui.common.PickGreen
 import photo.firstproof.camera.ui.common.RejectRed
@@ -125,7 +125,7 @@ fun CullingActionBar(
                     modifier = Modifier
                         .size(30.dp)
                         .clip(CircleShape)
-                        .background(if (isActive) AccentAmber.copy(alpha = 0.2f) else SurfaceDark)
+                        .background(if (isActive) AccentNeutral.copy(alpha = 0.2f) else SurfaceDark)
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             val targetRating = if (currentRating == star) 0 else star
@@ -135,7 +135,7 @@ fun CullingActionBar(
                 ) {
                     Text(
                         text = "$star",
-                        color = if (isActive) AccentAmber else TextSecondary,
+                        color = if (isActive) AccentNeutral else TextSecondary,
                         fontSize = 12.sp,
                         fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
                         fontFamily = FontFamily.Monospace

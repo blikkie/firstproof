@@ -38,7 +38,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.WarningAmber
+import photo.firstproof.camera.ui.common.WarningAmberBg
+import photo.firstproof.camera.ui.common.AccentNeutral
 import photo.firstproof.camera.ui.common.SurfaceDark
 import photo.firstproof.camera.ui.common.TextSecondary
 import uniffi.firstproof_engine.EvHistogramRecord
@@ -108,7 +110,7 @@ fun DarkroomHistogramBar(
                 val info = computeZoneReadout(activeProbe)
                 Text(
                     text = "${info.zone} • ${info.evLabel}",
-                    color = AccentAmber,
+                    color = AccentNeutral,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
@@ -156,13 +158,13 @@ fun DarkroomHistogramBar(
                 if (rolloff > 0.05f) {
                     Text(
                         text = String.format(Locale.US, "AgX %.1f%%", rolloff),
-                        color = Color(0xFFEBB359),
+                        color = WarningAmber,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0x26EBB359))
+                            .background(WarningAmberBg)
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
@@ -189,7 +191,7 @@ fun DarkroomHistogramBar(
 
                 Text(
                     text = if (isExpanded) "▲" else "▼",
-                    color = AccentAmber,
+                    color = AccentNeutral,
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
                     modifier = Modifier
@@ -261,7 +263,7 @@ fun DarkroomHistogramBar(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("−8 EV (Floor)", color = TextSecondary.copy(alpha = 0.7f), fontSize = 8.5.sp, fontFamily = FontFamily.Monospace)
-                    Text("0 EV (Zone V)", color = AccentAmber.copy(alpha = 0.9f), fontSize = 8.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    Text("0 EV (Zone V)", color = AccentNeutral.copy(alpha = 0.9f), fontSize = 8.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                     Text("+4 EV (Clip)", color = TextSecondary.copy(alpha = 0.7f), fontSize = 8.5.sp, fontFamily = FontFamily.Monospace)
                 }
             }
@@ -276,7 +278,7 @@ private fun DrawScope.drawZoneGrid() {
         val ev = -8 + stop
         when (ev) {
             0 -> drawLine(
-                color = AccentAmber.copy(alpha = 0.45f),
+                color = AccentNeutral.copy(alpha = 0.45f),
                 start = Offset(x, 0f),
                 end = Offset(x, size.height),
                 strokeWidth = 1.dp.toPx(),

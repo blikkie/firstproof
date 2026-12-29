@@ -54,7 +54,7 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import photo.firstproof.camera.core.darkroom.ToneCurveChannel
 import photo.firstproof.camera.core.darkroom.ToneCurveLutPacker
-import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.AccentNeutral
 import photo.firstproof.camera.ui.common.SurfaceDark
 import photo.firstproof.camera.ui.common.TextSecondary
 import photo.firstproof.camera.ui.main.AppUiState
@@ -143,7 +143,7 @@ fun ToneCurveDeck(viewModel: MainScreenViewModel, state: AppUiState) {
                 if (coords != null) {
                     Text(
                         text = " In:${coords.first} Out:${coords.second}",
-                        color = AccentAmber,
+                        color = AccentNeutral,
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace
                     )
@@ -177,7 +177,7 @@ fun ToneCurveDeck(viewModel: MainScreenViewModel, state: AppUiState) {
                 if (channelActive) {
                     Text(
                         text = "RESET CH",
-                        color = AccentAmber,
+                        color = AccentNeutral,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
@@ -263,7 +263,7 @@ fun ToneCurveDeck(viewModel: MainScreenViewModel, state: AppUiState) {
                             modifier = Modifier
                                 .size(4.dp)
                                 .clip(CircleShape)
-                                .background(AccentAmber)
+                                .background(AccentNeutral)
                         )
                     }
                 }

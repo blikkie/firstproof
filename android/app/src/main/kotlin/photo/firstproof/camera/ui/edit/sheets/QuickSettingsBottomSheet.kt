@@ -28,7 +28,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.AccentNeutral
 import photo.firstproof.camera.ui.common.SurfaceDark
 import photo.firstproof.camera.ui.common.TextSecondary
 import photo.firstproof.camera.ui.main.*
@@ -59,7 +59,7 @@ fun QuickSettingsBottomSheet(
             ) {
                 Text(
                     text = "CAMERA & SENSOR SETTINGS",
-                    color = AccentAmber,
+                    color = AccentNeutral,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace
@@ -99,7 +99,7 @@ fun QuickSettingsBottomSheet(
                     }
                     Text(
                         text = resInfo?.activeLabel ?: "12.5 MP",
-                        color = AccentAmber,
+                        color = AccentNeutral,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
@@ -141,7 +141,7 @@ fun QuickSettingsBottomSheet(
                     val activePrint = if (isCamera) state.cameraPresets.printMedia else state.activePrintMedia
                     Text(
                         text = getPrintMediaDisplayName(activePrint),
-                        color = if (activePrint == PrintMediaMode.NONE) photo.firstproof.camera.ui.common.TextSecondary else AccentAmber,
+                        color = if (activePrint == PrintMediaMode.NONE) photo.firstproof.camera.ui.common.TextSecondary else AccentNeutral,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
@@ -179,7 +179,7 @@ fun QuickSettingsBottomSheet(
                         }
                         Text(
                             text = if (state.cameraState.isFacePriorityEnabled) "ON" else "OFF",
-                            color = if (state.cameraState.isFacePriorityEnabled) AccentAmber else photo.firstproof.camera.ui.common.TextSecondary,
+                            color = if (state.cameraState.isFacePriorityEnabled) AccentNeutral else photo.firstproof.camera.ui.common.TextSecondary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace
@@ -228,7 +228,7 @@ fun QuickSettingsBottomSheet(
                     }
                     Text(
                         text = if (distortionOn) "ON" else "OFF",
-                        color = if (distortionOn) AccentAmber else photo.firstproof.camera.ui.common.TextSecondary,
+                        color = if (distortionOn) AccentNeutral else photo.firstproof.camera.ui.common.TextSecondary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
@@ -271,7 +271,7 @@ fun QuickSettingsBottomSheet(
                     }
                     Text(
                         text = if (tcaOn) "ON" else "OFF",
-                        color = if (tcaOn) AccentAmber else photo.firstproof.camera.ui.common.TextSecondary,
+                        color = if (tcaOn) AccentNeutral else photo.firstproof.camera.ui.common.TextSecondary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
@@ -314,7 +314,7 @@ fun QuickSettingsBottomSheet(
                     }
                     Text(
                         text = if (vignettingOn) "ON" else "OFF",
-                        color = if (vignettingOn) AccentAmber else photo.firstproof.camera.ui.common.TextSecondary,
+                        color = if (vignettingOn) AccentNeutral else photo.firstproof.camera.ui.common.TextSecondary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
@@ -342,7 +342,7 @@ fun QuickSettingsBottomSheet(
                         )
                         Text(
                             text = if (state.cameraState.isFrontFacing) "FRONT" else "REAR",
-                            color = AccentAmber,
+                            color = AccentNeutral,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace

@@ -14,7 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import photo.firstproof.camera.core.capture.CameraService
-import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.CameraReticleAmber
 
 /**
  * Live optical rangefinder reticle overlay:
@@ -92,7 +92,7 @@ fun FocusAndFaceOverlay(
 
             val (reticleColor, reticleAlpha) = when (focusPoint.state) {
                 CameraService.FocusState.SCANNING -> Pair(Color.White, pulseAlpha)
-                CameraService.FocusState.FOCUSED -> Pair(AccentAmber, 1.0f)
+                CameraService.FocusState.FOCUSED -> Pair(CameraReticleAmber, 1.0f)
                 CameraService.FocusState.UNFOCUSED -> Pair(Color(0xFFE57373), 0.9f)
                 CameraService.FocusState.IDLE -> Pair(Color.White, 0.6f)
             }

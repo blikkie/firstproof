@@ -16,16 +16,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import photo.firstproof.camera.ui.common.AccentAmber
 
 /**
  * Mechanical rangefinder shutter button with an integrated processing ring.
  *
  * In neutral state:
- *   - Pristine white mechanical boundary ring with classic amber release button.
+ *   - Pristine white mechanical boundary ring with a white release button.
  *
  * In capturing / processing state:
- *   - Subtle spinning progress ring indicator in [AccentAmber] around the inner release core,
+ *   - Subtle spinning white progress ring indicator around the inner release core,
  *     giving responsive tactile feedback that exposure capture or sensor DNG pipeline
  *     is processing, without obscuring or cluttering the camera composition.
  */
@@ -46,7 +45,7 @@ fun TactileShutterButton(
         if (isCapturing) {
             CircularProgressIndicator(
                 modifier = Modifier.fillMaxSize(),
-                color = AccentAmber,
+                color = Color.White,
                 strokeWidth = 3.dp,
                 trackColor = Color.White.copy(alpha = 0.15f)
             )
@@ -56,7 +55,7 @@ fun TactileShutterButton(
             modifier = Modifier
                 .fillMaxSize(if (isCapturing) 0.72f else 0.88f)
                 .clip(CircleShape)
-                .background(if (isCapturing) AccentAmber.copy(alpha = 0.5f) else AccentAmber)
+                .background(if (isCapturing) Color.White.copy(alpha = 0.5f) else Color.White)
                 .clickable(enabled = !isCapturing) { onClick() }
         )
     }

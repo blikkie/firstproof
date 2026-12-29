@@ -38,7 +38,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import photo.firstproof.camera.core.culling.CullingItem
 import photo.firstproof.camera.core.culling.FilmstripThumbnailCache
-import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.AccentNeutral
 import photo.firstproof.camera.ui.common.DarkBackground
 import photo.firstproof.camera.ui.common.PickGreen
 import photo.firstproof.camera.ui.common.RejectRed
@@ -145,7 +145,7 @@ fun FilmstripThumbnailCard(
             .background(SurfaceDark)
             .border(
                 width = if (isSelected) 2.dp else 1.dp,
-                color = if (isSelected) AccentAmber else Color(0xFF2C2C2C),
+                color = if (isSelected) AccentNeutral else Color(0xFF2C2C2C),
                 shape = RoundedCornerShape(4.dp)
             )
             .clickable(onClick = onClick)
@@ -207,7 +207,7 @@ fun FilmstripThumbnailCard(
             ) {
                 Text(
                     text = "★${item.rating}",
-                    color = AccentAmber,
+                    color = AccentNeutral,
                     fontSize = 8.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace
@@ -227,7 +227,7 @@ fun FilmstripThumbnailCard(
             ) {
                 Text(
                     text = "±",
-                    color = AccentAmber,
+                    color = AccentNeutral,
                     fontSize = 8.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace

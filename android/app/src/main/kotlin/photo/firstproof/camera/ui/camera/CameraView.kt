@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import photo.firstproof.camera.core.viewfinder.AgxViewfinderSurfaceView
 import photo.firstproof.camera.ui.camera.pro.ProControlDeck
-import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.AccentNeutral
 import photo.firstproof.camera.ui.common.SurfaceDark
 import photo.firstproof.camera.ui.common.TextSecondary
 import photo.firstproof.camera.ui.main.AppMode
@@ -158,11 +158,11 @@ fun PortraitCameraLayout(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 16.dp)
-                        .border(1.dp, AccentAmber.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+                        .border(1.dp, AccentNeutral.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
                 ) {
                     Text(
                         text = "100% LOUPE",
-                        color = AccentAmber,
+                        color = AccentNeutral,
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -209,7 +209,7 @@ fun PortraitCameraLayout(
                     val isSelected = state.cameraState.activePrime.id == prime.id
                     Text(
                         text = prime.displayLabel,
-                        color = if (isSelected) AccentAmber else TextSecondary,
+                        color = if (isSelected) AccentNeutral else TextSecondary,
                         fontSize = 13.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                         fontFamily = FontFamily.Monospace,
@@ -235,15 +235,14 @@ fun PortraitCameraLayout(
             )
 
             // Shutter Trigger & Auxiliary Controls Row
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(bottom = 4.dp)
             ) {
                 // Left auxiliary: Darkroom Edit & Quick Settings
                 Row(
+                    modifier = Modifier.align(Alignment.CenterStart),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -287,12 +286,14 @@ fun PortraitCameraLayout(
                 TactileShutterButton(
                     isCapturing = state.cameraState.isCapturing,
                     onClick = { viewModel.triggerShutter() },
+                    modifier = Modifier.align(Alignment.Center),
                     size = 76.dp
                 )
 
                 // Right auxiliary: AE/AF Lock Button
                 Box(
                     modifier = Modifier
+                        .align(Alignment.CenterEnd)
                         .size(50.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(SurfaceDark)
@@ -303,7 +304,7 @@ fun PortraitCameraLayout(
                     val isLocked = state.cameraState.isAeLocked || state.cameraState.isAfLocked
                     Text(
                         text = if (isLocked) "LOCKED" else "LOCK",
-                        color = if (isLocked) AccentAmber else TextSecondary,
+                        color = if (isLocked) AccentNeutral else TextSecondary,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
@@ -395,11 +396,11 @@ fun LandscapeCameraLayout(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .padding(top = 16.dp)
-                            .border(1.dp, AccentAmber.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+                            .border(1.dp, AccentNeutral.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
                     ) {
                         Text(
                             text = "100% LOUPE",
-                            color = AccentAmber,
+                            color = AccentNeutral,
                             fontSize = 10.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
@@ -447,7 +448,7 @@ fun LandscapeCameraLayout(
                     val isSelected = state.cameraState.activePrime.id == prime.id
                     Text(
                         text = prime.displayLabel,
-                        color = if (isSelected) AccentAmber else TextSecondary,
+                        color = if (isSelected) AccentNeutral else TextSecondary,
                         fontSize = 11.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                         fontFamily = FontFamily.Monospace,
@@ -469,32 +470,33 @@ fun LandscapeCameraLayout(
             )
 
             // Shutter release & controls
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Box(
                     modifier = Modifier
-                        .size(46.dp)
+                        .align(Alignment.CenterStart)
+                        .size(40.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(SurfaceDark)
                         .border(1.dp, Color(0xFF333333), RoundedCornerShape(8.dp))
                         .clickable { viewModel.setQuickSettingsOpen(true) },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(text = "⚙️", fontSize = 16.sp)
+                    Text(text = "⚙️", fontSize = 15.sp)
                 }
 
                 TactileShutterButton(
                     isCapturing = state.cameraState.isCapturing,
                     onClick = { viewModel.triggerShutter() },
+                    modifier = Modifier.align(Alignment.Center),
                     size = 72.dp
                 )
 
                 Box(
                     modifier = Modifier
-                        .size(46.dp)
+                        .align(Alignment.CenterEnd)
+                        .size(40.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(SurfaceDark)
                         .border(1.dp, Color(0xFF333333), RoundedCornerShape(8.dp))
@@ -504,8 +506,8 @@ fun LandscapeCameraLayout(
                     val isLocked = state.cameraState.isAeLocked || state.cameraState.isAfLocked
                     Text(
                         text = if (isLocked) "LOCKED" else "LOCK",
-                        color = if (isLocked) AccentAmber else TextSecondary,
-                        fontSize = 10.sp,
+                        color = if (isLocked) AccentNeutral else TextSecondary,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
                     )

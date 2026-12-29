@@ -21,8 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -43,9 +41,12 @@ import photo.firstproof.camera.core.culling.CullingItem
 import photo.firstproof.camera.core.share.ExportDimension
 import photo.firstproof.camera.core.share.ExportFormat
 import photo.firstproof.camera.core.share.ExportShareOptions
-import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.AccentNeutral
+import photo.firstproof.camera.ui.common.DarkBackground
+import photo.firstproof.camera.ui.common.FlatDarkroomSlider
 import photo.firstproof.camera.ui.common.RejectRed
 import photo.firstproof.camera.ui.common.SurfaceDark
+import photo.firstproof.camera.ui.common.TextReadout
 import photo.firstproof.camera.ui.common.TextSecondary
 import uniffi.firstproof_engine.DemosaicQuality
 import uniffi.firstproof_engine.ExportColorSpace
@@ -85,7 +86,7 @@ fun ExportShareBottomSheet(
             ) {
                 Text(
                     text = "EXPORT & SHARE",
-                    color = AccentAmber,
+                    color = AccentNeutral,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace
@@ -135,23 +136,19 @@ fun ExportShareBottomSheet(
                         )
                         Text(
                             text = "${options.jpegQuality}%",
-                            color = AccentAmber,
+                            color = TextReadout,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace
                         )
                     }
-                    Slider(
+                    FlatDarkroomSlider(
                         value = options.jpegQuality.toFloat(),
                         onValueChange = { v ->
                             onOptionsChange(options.copy(jpegQuality = v.roundToInt().coerceIn(50, 100)))
                         },
                         valueRange = 50f..100f,
-                        enabled = !isExporting && hasMasterDng,
-                        colors = SliderDefaults.colors(
-                            thumbColor = AccentAmber,
-                            activeTrackColor = AccentAmber
-                        )
+                        enabled = !isExporting && hasMasterDng
                     )
                 } else {
                     Spacer(modifier = Modifier.height(14.dp))
@@ -217,7 +214,7 @@ fun ExportShareBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (isExporting) AccentAmber.copy(alpha = 0.7f) else AccentAmber)
+                        .background(if (isExporting) AccentNeutral.copy(alpha = 0.7f) else AccentNeutral)
                         .clickable(enabled = !isExporting) { onExportAndShare() }
                         .padding(vertical = 14.dp),
                     contentAlignment = Alignment.Center
@@ -230,7 +227,7 @@ fun ExportShareBottomSheet(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(14.dp),
                                 strokeWidth = 2.dp,
-                                color = Color.Black
+                                color = DarkBackground
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                         }
@@ -279,7 +276,7 @@ private fun <T> ExportSegmentedRow(
                         .background(if (isSelected) Color(0xFF2C2C2C) else Color(0xFF242424))
                         .border(
                             width = 1.dp,
-                            color = if (isSelected) AccentAmber else Color(0xFF333333),
+                            color = if (isSelected) AccentNeutral else Color(0xFF333333),
                             shape = RoundedCornerShape(6.dp)
                         )
                         .clickable(enabled = enabled) { onSelect(value) }
@@ -288,7 +285,7 @@ private fun <T> ExportSegmentedRow(
                 ) {
                     Text(
                         text = title,
-                        color = if (isSelected) AccentAmber else Color.White,
+                        color = if (isSelected) AccentNeutral else Color.White,
                         fontSize = 11.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                         fontFamily = FontFamily.Monospace,

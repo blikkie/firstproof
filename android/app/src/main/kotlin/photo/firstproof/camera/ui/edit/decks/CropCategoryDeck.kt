@@ -28,7 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import photo.firstproof.camera.core.darkroom.CropOverlayMath
 import photo.firstproof.camera.core.darkroom.NormalizedCropRect
-import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.AccentNeutral
+import photo.firstproof.camera.ui.common.DarkBackground
 import photo.firstproof.camera.ui.common.SchemaSliderRow
 import photo.firstproof.camera.ui.common.SurfaceDark
 import photo.firstproof.camera.ui.common.TextSecondary
@@ -102,13 +103,13 @@ fun CropCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
                 )
                 Text(
                     text = "DONE",
-                    color = Color.Black,
+                    color = DarkBackground,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
-                        .background(AccentAmber)
+                        .background(AccentNeutral)
                         .clickable {
                             viewModel.commitCropGesture()
                             viewModel.exitCropMode()
@@ -165,7 +166,7 @@ fun CropCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
             )
             Text(
                 text = "FLIP ASPECT",
-                color = AccentAmber,
+                color = AccentNeutral,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
@@ -189,7 +190,7 @@ fun CropCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
                 val label = CropOverlayMath.presetDisplayLabel(preset, isPortrait)
                 Text(
                     text = label,
-                    color = if (isSelected) AccentAmber else Color.White,
+                    color = if (isSelected) AccentNeutral else Color.White,
                     fontSize = 11.sp,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                     fontFamily = FontFamily.Monospace,
@@ -198,7 +199,7 @@ fun CropCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
                         .background(if (isSelected) Color(0xFF2C2C2C) else SurfaceDark)
                         .border(
                             width = 1.dp,
-                            color = if (isSelected) AccentAmber else Color(0xFF333333),
+                            color = if (isSelected) AccentNeutral else Color(0xFF333333),
                             shape = RoundedCornerShape(6.dp)
                         )
                         .clickable { viewModel.selectCropAspectPreset(preset) }
@@ -241,7 +242,7 @@ private fun OrientationActionButton(
             .background(if (isActive) Color(0xFF2C2C2C) else SurfaceDark)
             .border(
                 width = 1.dp,
-                color = if (isActive) AccentAmber else Color(0xFF333333),
+                color = if (isActive) AccentNeutral else Color(0xFF333333),
                 shape = RoundedCornerShape(6.dp)
             )
             .clickable { onClick() }
@@ -250,7 +251,7 @@ private fun OrientationActionButton(
     ) {
         Text(
             text = label,
-            color = if (isActive) AccentAmber else Color.White,
+            color = if (isActive) AccentNeutral else Color.White,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,

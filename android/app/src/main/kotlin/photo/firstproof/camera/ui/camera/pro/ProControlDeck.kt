@@ -13,15 +13,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
@@ -31,7 +28,8 @@ import photo.firstproof.camera.core.capture.CameraService
 import photo.firstproof.camera.core.exposure.ColorTemperature
 import photo.firstproof.camera.core.exposure.ExposureLadders
 import photo.firstproof.camera.core.focus.FocusCalculator
-import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.FlatDarkroomSlider
+import photo.firstproof.camera.ui.common.TextReadout
 import photo.firstproof.camera.ui.common.TextSecondary
 import photo.firstproof.camera.ui.main.AppUiState
 import photo.firstproof.camera.ui.main.*
@@ -169,23 +167,18 @@ fun ProControlDeck(
                     ) {
                         Text(
                             text = "EV ${if (cam.exposureCompensationEv >= 0) "+" else ""}${String.format(Locale.US, "%.1f", cam.exposureCompensationEv)}",
-                            color = AccentAmber,
+                            color = TextReadout,
                             fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace,
                             modifier = Modifier.width(56.dp).rotate(uiRotationAngle)
                         )
-                        Slider(
+                        FlatDarkroomSlider(
                             value = cam.exposureCompensationEv,
                             onValueChange = {
                                 val rounded = (it * 10f).roundToInt() / 10f
                                 viewModel.setExposureCompensation(rounded)
                             },
                             valueRange = -3.0f..3.0f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = AccentAmber,
-                                activeTrackColor = AccentAmber,
-                                inactiveTrackColor = Color.DarkGray
-                            ),
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -273,12 +266,12 @@ fun ProControlDeck(
                         if (cam.isManualFocus) {
                             Text(
                                 text = FocusCalculator.formatFocusDistance(cam.manualFocusDistanceDiopters),
-                                color = AccentAmber,
+                                color = TextReadout,
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
                                 modifier = Modifier.width(44.dp).rotate(uiRotationAngle)
                             )
-                            Slider(
+                            FlatDarkroomSlider(
                                 value = cam.manualFocusDistanceDiopters,
                                 onValueChange = {
                                     viewModel.setLoupeZoomActive(true)
@@ -288,11 +281,6 @@ fun ProControlDeck(
                                     viewModel.setLoupeZoomActive(false)
                                 },
                                 valueRange = 0.0f..cam.minFocusDistanceDiopters.coerceAtLeast(1.0f),
-                                colors = SliderDefaults.colors(
-                                    thumbColor = AccentAmber,
-                                    activeTrackColor = AccentAmber,
-                                    inactiveTrackColor = Color.DarkGray
-                                ),
                                 modifier = Modifier.weight(1f)
                             )
 
@@ -351,24 +339,19 @@ fun ProControlDeck(
                         if (cam.isManualWb) {
                             Text(
                                 text = "${cam.manualKelvin}K",
-                                color = AccentAmber,
+                                color = TextReadout,
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
                                 modifier = Modifier.width(62.dp).rotate(uiRotationAngle)
                             )
                             val miredPos = ColorTemperature.kelvinToMiredNorm(cam.manualKelvin.toDouble())
-                            Slider(
+                            FlatDarkroomSlider(
                                 value = miredPos,
                                 onValueChange = { norm ->
                                     val kelvin = ColorTemperature.miredNormToKelvin(norm)
                                     viewModel.setManualWb(true, kelvin)
                                 },
                                 valueRange = 0.0f..1.0f,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = AccentAmber,
-                                    activeTrackColor = AccentAmber,
-                                    inactiveTrackColor = Color.DarkGray
-                                ),
                                 modifier = Modifier.weight(1f)
                             )
                         } else {

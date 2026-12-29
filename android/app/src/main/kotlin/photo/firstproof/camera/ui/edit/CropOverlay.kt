@@ -40,7 +40,7 @@ import photo.firstproof.camera.core.darkroom.CropDragHandle
 import photo.firstproof.camera.core.darkroom.CropOverlayMath
 import photo.firstproof.camera.core.darkroom.NormalizedCropRect
 import photo.firstproof.camera.core.darkroom.PixelRect
-import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.AccentNeutral
 import uniffi.firstproof_engine.CropAspectRatioPreset
 import uniffi.firstproof_engine.EditSettings
 import java.util.Locale
@@ -246,7 +246,7 @@ fun CropOverlay(
             ) {
                 Text(
                     text = "STRAIGHTEN $formatted",
-                    color = AccentAmber,
+                    color = AccentNeutral,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace

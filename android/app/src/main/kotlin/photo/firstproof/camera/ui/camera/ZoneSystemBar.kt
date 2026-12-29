@@ -32,7 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import photo.firstproof.camera.core.exposure.MeteringMode
 import photo.firstproof.camera.core.exposure.ZoneSystemTelemetry
-import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.AccentNeutral
+import photo.firstproof.camera.ui.common.CameraReticleAmber
 import photo.firstproof.camera.ui.common.DarkBackground
 import photo.firstproof.camera.ui.common.SurfaceDark
 import photo.firstproof.camera.ui.common.TextPrimary
@@ -86,7 +87,7 @@ fun ZoneSystemBar(
             ) {
                 Text(
                     text = "METER: ${meteringMode.shortLabel}",
-                    color = AccentAmber,
+                    color = AccentNeutral,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace
@@ -109,7 +110,7 @@ fun ZoneSystemBar(
                     val isHighClipping = telemetry.sensorClipFraction > 0.005f
                     Text(
                         text = if (isHighClipping) "CLIP ⚠️" else "HA ${if (telemetry.highlightAnchorEv >= 0) "+" else ""}${String.format(Locale.US, "%.1f", telemetry.highlightAnchorEv)} EV",
-                        color = if (isHighClipping) Color(0xFFFF5252) else AccentAmber,
+                        color = if (isHighClipping) Color(0xFFFF5252) else AccentNeutral,
                         fontSize = 10.sp,
                         fontWeight = if (isHighClipping) FontWeight.Bold else FontWeight.Normal,
                         fontFamily = FontFamily.Monospace
@@ -144,7 +145,7 @@ fun ZoneSystemBar(
                 val barColor = when {
                     isSensorClip -> Color(0xFFFF5252)
                     isShadowFloor -> Color(0xFF78909C)
-                    isMiddleGrey -> AccentAmber
+                    isMiddleGrey -> CameraReticleAmber
                     i >= 8 -> Color.White.copy(alpha = 0.9f)
                     i <= 2 -> Color.White.copy(alpha = 0.35f)
                     else -> Color.White.copy(alpha = 0.65f)
@@ -179,7 +180,7 @@ fun ZoneSystemBar(
                 val isMiddleGrey = (i == 5)
                 Text(
                     text = ZoneRomanLabels[i],
-                    color = if (isMiddleGrey) AccentAmber else TextSecondary,
+                    color = if (isMiddleGrey) CameraReticleAmber else TextSecondary,
                     fontSize = 8.sp,
                     fontWeight = if (isMiddleGrey) FontWeight.Bold else FontWeight.Normal,
                     fontFamily = FontFamily.Monospace

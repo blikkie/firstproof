@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import photo.firstproof.camera.core.culling.CullingItem
 import photo.firstproof.camera.core.darkroom.DarkroomViewportZoom
-import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.AccentNeutral
 import photo.firstproof.camera.ui.common.PickGreen
 import photo.firstproof.camera.ui.common.RejectRed
 import photo.firstproof.camera.ui.common.TextSecondary
@@ -68,7 +68,7 @@ internal fun BoxScope.DarkroomCanvasOverlays(
         ) {
             Text(
                 text = DarkroomViewportZoom.formatZoomBadge(scale),
-                color = AccentAmber,
+                color = AccentNeutral,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace
@@ -93,7 +93,7 @@ internal fun BoxScope.DarkroomCanvasOverlays(
         ) {
             Text(
                 text = "ORIGINAL",
-                color = AccentAmber,
+                color = AccentNeutral,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace
@@ -114,12 +114,12 @@ internal fun BoxScope.DarkroomCanvasOverlays(
             modifier = Modifier
                 .clip(RoundedCornerShape(4.dp))
                 .background(Color.Black.copy(alpha = 0.75f))
-                .border(1.dp, AccentAmber, RoundedCornerShape(4.dp))
+                .border(1.dp, AccentNeutral, RoundedCornerShape(4.dp))
                 .padding(horizontal = 8.dp, vertical = 4.dp)
         ) {
             Text(
                 text = "ZEBRA",
-                color = AccentAmber,
+                color = AccentNeutral,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace
@@ -137,7 +137,7 @@ internal fun BoxScope.DarkroomCanvasOverlays(
                 .background(Color.Black.copy(alpha = 0.72f))
                 .border(
                     width = 1.dp,
-                    color = if (isPeekingOriginal) AccentAmber else Color(0xFF444444),
+                    color = if (isPeekingOriginal) AccentNeutral else Color(0xFF444444),
                     shape = RoundedCornerShape(6.dp)
                 )
                 .pointerInput(item.stem) {
@@ -157,7 +157,7 @@ internal fun BoxScope.DarkroomCanvasOverlays(
         ) {
             Text(
                 text = "ORIG",
-                color = if (isPeekingOriginal) AccentAmber else TextSecondary,
+                color = if (isPeekingOriginal) AccentNeutral else TextSecondary,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace

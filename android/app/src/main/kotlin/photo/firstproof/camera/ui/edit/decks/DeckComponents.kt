@@ -29,7 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.AccentNeutral
 import photo.firstproof.camera.ui.common.SurfaceDark
 import photo.firstproof.camera.ui.common.TextSecondary
 
@@ -58,7 +58,7 @@ internal fun <T> DeckDropdownSelector(
         ) {
             Text(
                 text = selectedLabel,
-                color = if (isAccentActive) AccentAmber else Color.White,
+                color = if (isAccentActive) AccentNeutral else Color.White,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
@@ -68,7 +68,7 @@ internal fun <T> DeckDropdownSelector(
             )
             Text(
                 text = if (expanded) "▲" else "▼",
-                color = AccentAmber,
+                color = AccentNeutral,
                 fontSize = 12.sp,
                 fontFamily = FontFamily.Monospace,
                 modifier = Modifier.padding(start = 8.dp)
@@ -93,7 +93,7 @@ internal fun <T> DeckDropdownSelector(
                         ) {
                             Text(
                                 text = itemLabel(item),
-                                color = if (selected) AccentAmber else Color.White,
+                                color = if (selected) AccentNeutral else Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                                 fontFamily = FontFamily.Monospace
@@ -101,7 +101,7 @@ internal fun <T> DeckDropdownSelector(
                             if (selected) {
                                 Text(
                                     text = "✓",
-                                    color = AccentAmber,
+                                    color = AccentNeutral,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(start = 12.dp)
@@ -154,7 +154,7 @@ internal fun DeckToggleRow(
         }
         Text(
             text = if (checked) "ON" else "OFF",
-            color = if (checked) AccentAmber else Color.Gray,
+            color = if (checked) AccentNeutral else Color.Gray,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,

@@ -23,7 +23,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.AccentNeutral
 import photo.firstproof.camera.ui.common.SchemaSliderRow
 import photo.firstproof.camera.ui.common.SurfaceDark
 import photo.firstproof.camera.ui.common.TextSecondary
@@ -47,7 +47,7 @@ fun ToneCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
             )
             Text(
                 text = if (state.isComputingAutoTone) "AUTO..." else "AUTO",
-                color = if (state.isComputingAutoTone) TextSecondary else AccentAmber,
+                color = if (state.isComputingAutoTone) TextSecondary else AccentNeutral,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,

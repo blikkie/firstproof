@@ -28,7 +28,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import photo.firstproof.camera.ui.common.AccentAmber
+import photo.firstproof.camera.ui.common.AccentNeutral
 import photo.firstproof.camera.ui.common.SchemaSliderRow
 import photo.firstproof.camera.ui.common.SelectableWhiteBalancePresets
 import photo.firstproof.camera.ui.common.SurfaceDark
@@ -74,7 +74,7 @@ fun ColorCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
             )
             Text(
                 text = if (state.isComputingAutoWb) "AUTO WB..." else "AUTO WB",
-                color = if (state.isComputingAutoWb) TextSecondary else AccentAmber,
+                color = if (state.isComputingAutoWb) TextSecondary else AccentNeutral,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
@@ -169,7 +169,7 @@ fun ColorCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
                 )
                 Text(
                     text = if (hasSplitToning) "ACTIVE" else "OFF",
-                    color = if (hasSplitToning) AccentAmber else TextSecondary,
+                    color = if (hasSplitToning) AccentNeutral else TextSecondary,
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
                     modifier = Modifier.padding(start = 8.dp)
@@ -179,7 +179,7 @@ fun ColorCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
                 if (hasSplitToning) {
                     Text(
                         text = "RESET",
-                        color = AccentAmber,
+                        color = AccentNeutral,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
@@ -190,7 +190,7 @@ fun ColorCategoryDeck(viewModel: MainScreenViewModel, state: AppUiState) {
                 }
                 Text(
                     text = if (splitToningExpanded) "▲" else "▼",
-                    color = AccentAmber,
+                    color = AccentNeutral,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace
                 )

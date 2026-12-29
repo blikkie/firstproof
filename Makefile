@@ -233,16 +233,33 @@ build-android-bridge:
 		--metadata-no-deps
 
 build-android-core:
-	mkdir -p android/app/src/main/jniLibs
-	cargo ndk -t arm64-v8a -t x86_64 -o android/app/src/main/jniLibs build --release -p firstproof-core
-	@if [ -n "$$ANDROID_NDK_HOME" ] && [ -x "$$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" ]; then \
-		$$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-debug android/app/src/main/jniLibs/*/*.so; \
+	@set -e; \
+	mkdir -p android/app/src/main/jniLibs; \
+	ndk_home="$${ANDROID_NDK_HOME:-}"; \
+	if [ -z "$$ndk_home" ]; then \
+		for d in "$${ANDROID_HOME:-}" "$${ANDROID_SDK_ROOT:-}" "$$HOME/Android/Sdk" "$$HOME/Library/Android/sdk"; do \
+			if [ -n "$$d" ] && [ -d "$$d/ndk" ]; then \
+				latest="$$(ls -1 "$$d/ndk" 2>/dev/null | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)"; \
+				if [ -n "$$latest" ] && [ -d "$$d/ndk/$$latest" ]; then ndk_home="$$d/ndk/$$latest"; break; fi; \
+			fi; \
+		done; \
+	fi; \
+	if [ -n "$$ndk_home" ]; then export ANDROID_NDK_HOME="$$ndk_home"; fi; \
+	cargo ndk -t arm64-v8a -t x86_64 -o android/app/src/main/jniLibs build --release -p firstproof-core; \
+	if [ -n "$$ndk_home" ]; then \
+		for host_tag in linux-x86_64 darwin-x86_64 darwin-arm64; do \
+			strip_bin="$$ndk_home/toolchains/llvm/prebuilt/$$host_tag/bin/llvm-strip"; \
+			if [ -x "$$strip_bin" ]; then \
+				"$$strip_bin" --strip-debug android/app/src/main/jniLibs/*/*.so; \
+				break; \
+			fi; \
+		done; \
 	fi
 
 build-android: build-android-core
 	android/gradlew -p android assembleDebug
 
-install-android:
+install-android: build-android-core
 	android/gradlew -p android installDebug
 
 run-android: install-android

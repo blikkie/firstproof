@@ -52,44 +52,122 @@ android {
       it.systemProperty("jna.library.path", searchPath)
       it.systemProperty("java.library.path", searchPath)
       it.environment("LD_LIBRARY_PATH", searchPath)
-
-      val debugSo = repoRoot.resolve("target/debug/libfirstproof_core.so")
-      val releaseSo = repoRoot.resolve("target/release/libfirstproof_core.so")
-      val debugDylib = repoRoot.resolve("target/debug/libfirstproof_core.dylib")
-      val releaseDylib = repoRoot.resolve("target/release/libfirstproof_core.dylib")
-      val rustSrcDirs = listOf(
-        repoRoot.resolve("firstproof-core/src"),
-        repoRoot.resolve("firstproof-engine/src"),
-        repoRoot.resolve("firstproof-app-core/src")
-      )
-      it.doFirst {
-        val candidates = listOf(debugSo, releaseSo, debugDylib, releaseDylib).filter { f -> f.exists() }
-        if (candidates.isEmpty()) {
-          throw org.gradle.api.GradleException(
-            "Missing host native library for Android JNA tests. Run: cargo build -p firstproof-core"
-          )
-        }
-        val activeLib = candidates.first()
-        val newestRustMtime = rustSrcDirs
-          .filter { dir -> dir.exists() }
-          .flatMap { dir ->
-            dir.walkTopDown()
-              .filter { f -> f.isFile && f.extension == "rs" && !f.path.contains("/bin/") && !f.path.contains("\\bin\\") }
-              .toList()
-          }
-          .maxOfOrNull { f -> f.lastModified() } ?: 0L
-        if (newestRustMtime > activeLib.lastModified()) {
-          throw org.gradle.api.GradleException(
-            "Stale host native library (${activeLib.relativeTo(repoRoot)}) is older than Rust sources. Run: cargo build -p firstproof-core"
-          )
-        }
-      }
     }
   }
 }
 
 kotlin {
   jvmToolchain(17)
+}
+
+abstract class VerifyRustNativeLibsTask : DefaultTask() {
+  @get:org.gradle.api.tasks.Internal
+  abstract val repoRootDir: org.gradle.api.file.DirectoryProperty
+
+  @get:org.gradle.api.tasks.Internal
+  abstract val checkMode: org.gradle.api.provider.Property<String>
+
+  @org.gradle.api.tasks.TaskAction
+  fun verify() {
+    val repoRoot = repoRootDir.get().asFile
+    val crateDirs = listOf("firstproof-core", "firstproof-engine", "firstproof-app-core")
+      .map { name -> repoRoot.resolve(name) }
+
+    val srcMtime = crateDirs
+      .map { dir -> dir.resolve("src") }
+      .filter { dir -> dir.exists() }
+      .flatMap { dir ->
+        dir.walkTopDown()
+          .filter { f ->
+            f.isFile && (
+              (f.extension == "rs" && !f.path.contains("/bin/") && !f.path.contains("\\bin\\")) ||
+                f.extension == "icc"
+              )
+          }
+          .toList()
+      }
+      .maxOfOrNull { f -> f.lastModified() } ?: 0L
+
+    val shaderMtime = crateDirs
+      .map { dir -> dir.resolve("shaders") }
+      .filter { dir -> dir.exists() }
+      .flatMap { dir ->
+        dir.walkTopDown()
+          .filter { f -> f.isFile && f.extension == "wgsl" }
+          .toList()
+      }
+      .maxOfOrNull { f -> f.lastModified() } ?: 0L
+
+    val manifestMtime = (crateDirs.map { dir -> dir.resolve("Cargo.toml") } + repoRoot.resolve("Cargo.lock"))
+      .filter { f -> f.isFile }
+      .maxOfOrNull { f -> f.lastModified() } ?: 0L
+
+    val newestRustMtime = maxOf(srcMtime, shaderMtime, manifestMtime)
+
+    when (checkMode.get()) {
+      "host" -> {
+        val candidates = listOf(
+          "target/debug/libfirstproof_core.so",
+          "target/release/libfirstproof_core.so",
+          "target/debug/libfirstproof_core.dylib",
+          "target/release/libfirstproof_core.dylib"
+        ).map { rel -> repoRoot.resolve(rel) }.filter { f -> f.exists() }
+        if (candidates.isEmpty()) {
+          throw org.gradle.api.GradleException(
+            "Missing host native library for Android JNA tests. Run: cargo build -p firstproof-core"
+          )
+        }
+        val activeLib = candidates.first()
+        if (newestRustMtime > activeLib.lastModified()) {
+          throw org.gradle.api.GradleException(
+            "Stale host native library (${activeLib.relativeTo(repoRoot)}) is older than Rust sources. Run: cargo build -p firstproof-core"
+          )
+        }
+      }
+      "android" -> {
+        val jniLibsDir = repoRoot.resolve("android/app/src/main/jniLibs")
+        val nativeLibs = if (jniLibsDir.exists()) {
+          jniLibsDir.walkTopDown()
+            .filter { f -> f.isFile && f.name == "libfirstproof_core.so" }
+            .toList()
+        } else {
+          emptyList()
+        }
+        if (nativeLibs.isEmpty()) {
+          throw org.gradle.api.GradleException(
+            "Missing Android native library (android/app/src/main/jniLibs/*/libfirstproof_core.so). Run: make build-android-core"
+          )
+        }
+        val stale = nativeLibs.firstOrNull { lib -> newestRustMtime > lib.lastModified() }
+        if (stale != null) {
+          throw org.gradle.api.GradleException(
+            "Stale Android native library (${stale.relativeTo(repoRoot)}) is older than Rust sources. Run: make build-android-core"
+          )
+        }
+      }
+      else -> throw org.gradle.api.GradleException("Unknown VerifyRustNativeLibsTask mode: ${checkMode.get()}")
+    }
+  }
+}
+
+val verifyHostNativeLibs = tasks.register<VerifyRustNativeLibsTask>("verifyHostNativeLibs") {
+  repoRootDir.set(rootProject.layout.projectDirectory.dir(".."))
+  checkMode.set("host")
+  outputs.upToDateWhen { false }
+}
+
+val verifyAndroidNativeLibs = tasks.register<VerifyRustNativeLibsTask>("verifyAndroidNativeLibs") {
+  repoRootDir.set(rootProject.layout.projectDirectory.dir(".."))
+  checkMode.set("android")
+  outputs.upToDateWhen { false }
+}
+
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+  dependsOn(verifyHostNativeLibs)
+}
+
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
+  dependsOn(verifyAndroidNativeLibs)
 }
 
 dependencies {
