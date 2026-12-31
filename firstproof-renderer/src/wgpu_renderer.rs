@@ -107,8 +107,7 @@ impl WgpuDarkroomRenderer {
         let capabilities = RendererCapabilities {
             backend_name: format!("{:?}", adapter_info.backend),
             adapter_name: adapter_info.name.clone(),
-            supports_dmabuf: cfg!(target_os = "linux")
-                && adapter_info.backend == wgpu::Backend::Vulkan,
+            supports_dmabuf: false,
             supports_hdr_surface,
             max_texture_dim: limits.max_texture_dimension_2d,
         };
@@ -222,6 +221,11 @@ impl WgpuDarkroomRenderer {
             bind_group,
             bind_group_dirty: false,
         };
+
+        #[cfg(target_os = "linux")]
+        {
+            renderer.capabilities.supports_dmabuf = renderer.supports_linux_dmabuf();
+        }
 
         // Pre-compile the default SDR pipeline so first frame has zero shader-compile stall.
         let _ = renderer.ensure_pipeline(default_sdr_format());

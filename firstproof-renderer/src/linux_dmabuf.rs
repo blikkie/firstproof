@@ -218,9 +218,26 @@ impl Default for LinuxDmabufSwapRing {
 impl WgpuDarkroomRenderer {
     /// Returns `true` when the active Vulkan device supports linear `DMA_BUF_EXT` export.
     pub fn supports_linux_dmabuf(&self) -> bool {
+        self.supports_dmabuf_format(vk::Format::R8G8B8A8_UNORM)
+    }
+
+    /// Returns `true` when linear `RGBA16F` (`AB4H`) DMA-BUF export is supported.
+    pub fn supports_linux_hdr_dmabuf(&self) -> bool {
+        self.supports_dmabuf_format(vk::Format::R16G16B16A16_SFLOAT)
+    }
+
+    fn supports_dmabuf_format(&self, vk_fmt: vk::Format) -> bool {
+        // Software adapters (e.g. Mesa lavapipe) rely on `/dev/udmabuf`, which is frequently
+        // unavailable in headless containers; use GdkMemoryTexture instead.
+        if self.adapter_info().device_type == wgpu::DeviceType::Cpu {
+            return false;
+        }
         let Some(hal_dev) = (unsafe { self.device().as_hal::<wgpu::hal::api::Vulkan>() }) else {
             return false;
         };
+        if hal_dev.shared_instance().instance_api_version() < vk::API_VERSION_1_1 {
+            return false;
+        }
         let exts = hal_dev.enabled_device_extensions();
         if !exts.contains(&ash::khr::external_memory_fd::NAME)
             || !exts.contains(&ash::ext::external_memory_dma_buf::NAME)
@@ -228,35 +245,39 @@ impl WgpuDarkroomRenderer {
             return false;
         }
         let instance = hal_dev.shared_instance().raw_instance();
-        let props = unsafe {
-            instance.get_physical_device_format_properties(
-                hal_dev.raw_physical_device(),
-                vk::Format::R8G8B8A8_UNORM,
-            )
-        };
-        props
+        let phys_dev = hal_dev.raw_physical_device();
+        let props =
+            unsafe { instance.get_physical_device_format_properties(phys_dev, vk_fmt) };
+        if !props
             .linear_tiling_features
             .contains(vk::FormatFeatureFlags::TRANSFER_DST)
-    }
-
-    /// Returns `true` when linear `RGBA16F` (`AB4H`) DMA-BUF export is supported.
-    pub fn supports_linux_hdr_dmabuf(&self) -> bool {
-        if !self.supports_linux_dmabuf() {
+        {
             return false;
         }
-        let Some(hal_dev) = (unsafe { self.device().as_hal::<wgpu::hal::api::Vulkan>() }) else {
-            return false;
-        };
-        let instance = hal_dev.shared_instance().raw_instance();
-        let props = unsafe {
-            instance.get_physical_device_format_properties(
-                hal_dev.raw_physical_device(),
-                vk::Format::R16G16B16A16_SFLOAT,
+
+        let mut ext_info = vk::PhysicalDeviceExternalImageFormatInfo::default()
+            .handle_type(vk::ExternalMemoryHandleTypeFlags::DMA_BUF_EXT);
+        let format_info = vk::PhysicalDeviceImageFormatInfo2::default()
+            .push_next(&mut ext_info)
+            .format(vk_fmt)
+            .ty(vk::ImageType::TYPE_2D)
+            .tiling(vk::ImageTiling::LINEAR)
+            .usage(vk::ImageUsageFlags::TRANSFER_DST);
+        let mut ext_props = vk::ExternalImageFormatProperties::default();
+        let mut image_format_props = vk::ImageFormatProperties2::default().push_next(&mut ext_props);
+
+        let res = unsafe {
+            instance.get_physical_device_image_format_properties2(
+                phys_dev,
+                &format_info,
+                &mut image_format_props,
             )
         };
-        props
-            .linear_tiling_features
-            .contains(vk::FormatFeatureFlags::TRANSFER_DST)
+        res.is_ok()
+            && ext_props
+                .external_memory_properties
+                .external_memory_features
+                .contains(vk::ExternalMemoryFeatureFlags::EXPORTABLE)
     }
 }
 
@@ -483,7 +504,7 @@ fn pick_memory_type(props: &vk::PhysicalDeviceMemoryProperties, type_bits: u32) 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::WgpuRendererOptions;
+    use crate::{ViewportRenderer, WgpuRendererOptions};
     use firstproof_engine::{EditSettings, UniformPackContext};
 
     #[test]
@@ -491,6 +512,25 @@ mod tests {
         assert_eq!(DRM_FORMAT_ABGR8888, 0x3432_4241); // "AB24"
         assert_eq!(DRM_FORMAT_ABGR16161616F, 0x4834_4241); // "AB4H"
         assert_eq!(DRM_FORMAT_MOD_LINEAR, 0);
+    }
+
+    #[test]
+    fn cpu_fallback_adapter_reports_dmabuf_unsupported() {
+        let renderer = WgpuDarkroomRenderer::new(WgpuRendererOptions {
+            prefer_fallback_adapter: true,
+        })
+        .expect("fallback Vulkan renderer initializes");
+        if renderer.adapter_info().device_type != wgpu::DeviceType::Cpu {
+            eprintln!(
+                "Skipping CPU DMA-BUF exclusion check: fallback adapter '{}' has type {:?}",
+                renderer.adapter_info().name,
+                renderer.adapter_info().device_type
+            );
+            return;
+        }
+        assert!(!renderer.supports_linux_dmabuf());
+        assert!(!renderer.supports_linux_hdr_dmabuf());
+        assert!(!renderer.capabilities().supports_dmabuf);
     }
 
     #[test]
