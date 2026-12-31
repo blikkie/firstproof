@@ -5,6 +5,9 @@
 //!
 //! Shared across native macOS desktop (firstproof-core) and web darkroom (firstproof-wasm).
 
+mod wb;
+pub use wb::*;
+
 /// Middle grey reflectance anchor (Zone V): 16.0% (ISO 12232 / standard photographic exposure).
 pub const ZONE_V_MIDDLE_GREY: f32 = 0.16;
 
@@ -242,139 +245,4 @@ pub fn compute_auto_adjustments_from_u16_slice(
     }
 
     compute_auto_adjustments_from_luminances(lums)
-}
-
-/// Computes standalone Gray-World white balance from a 16-bit half-float RGBA slice in Linear Rec.2020 space.
-pub fn compute_auto_white_balance_from_u16_slice(
-    width: u32,
-    height: u32,
-    data: &[u16],
-) -> AutoWhiteBalanceResult {
-    let pixel_count = (width * height) as usize;
-    if pixel_count == 0 || data.len() < pixel_count * 4 {
-        return AutoWhiteBalanceResult {
-            temperature: 5500.0,
-            tint: 0.0,
-        };
-    }
-
-    let step = (pixel_count / 10_000).max(1);
-    let mut r_sum = 0.0f64;
-    let mut g_sum = 0.0f64;
-    let mut b_sum = 0.0f64;
-    let mut count = 0usize;
-
-    for i in (0..pixel_count).step_by(step) {
-        let offset = i * 4;
-        if offset + 3 > data.len() {
-            break;
-        }
-        let r = f16_to_f32(data[offset]);
-        let g = f16_to_f32(data[offset + 1]);
-        let b = f16_to_f32(data[offset + 2]);
-
-        let y = 0.2627 * r + 0.6780 * g + 0.0593 * b;
-        // Filter out extreme highlights (>0.85) and deep shadow noise (<0.02)
-        if (0.02..=0.85).contains(&y) && r > 0.0 && g > 0.0 && b > 0.0 {
-            r_sum += r as f64;
-            g_sum += g as f64;
-            b_sum += b as f64;
-            count += 1;
-        }
-    }
-
-    if count > 50 {
-        let mean_r = (r_sum / count as f64) as f32;
-        let mean_g = (g_sum / count as f64) as f32;
-        let mean_b = (b_sum / count as f64) as f32;
-        calculate_white_balance_from_sample(mean_r, mean_g, mean_b)
-    } else {
-        AutoWhiteBalanceResult {
-            temperature: 5500.0,
-            tint: 0.0,
-        }
-    }
-}
-
-/// Computes standalone Gray-World white balance from a 16-bit half-float RGBA byte buffer in Linear Rec.2020 space.
-pub fn compute_auto_white_balance_from_f16_buffer(
-    width: u32,
-    height: u32,
-    data: &[u8],
-) -> AutoWhiteBalanceResult {
-    let pixel_count = (width * height) as usize;
-    if pixel_count == 0 || data.len() < pixel_count * 8 {
-        return AutoWhiteBalanceResult {
-            temperature: 5500.0,
-            tint: 0.0,
-        };
-    }
-
-    let step = (pixel_count / 10_000).max(1);
-    let mut r_sum = 0.0f64;
-    let mut g_sum = 0.0f64;
-    let mut b_sum = 0.0f64;
-    let mut wb_count = 0usize;
-
-    for i in (0..pixel_count).step_by(step) {
-        let offset = i * 8;
-        if offset + 6 > data.len() {
-            break;
-        }
-        let r_u16 = u16::from_le_bytes([data[offset], data[offset + 1]]);
-        let g_u16 = u16::from_le_bytes([data[offset + 2], data[offset + 3]]);
-        let b_u16 = u16::from_le_bytes([data[offset + 4], data[offset + 5]]);
-
-        let r = f16_to_f32(r_u16);
-        let g = f16_to_f32(g_u16);
-        let b = f16_to_f32(b_u16);
-
-        let y = 0.2627 * r + 0.6780 * g + 0.0593 * b;
-
-        if (0.02..=0.85).contains(&y) && r > 0.0 && g > 0.0 && b > 0.0 {
-            r_sum += r as f64;
-            g_sum += g as f64;
-            b_sum += b as f64;
-            wb_count += 1;
-        }
-    }
-
-    if wb_count > 0 {
-        calculate_white_balance_from_sample(
-            (r_sum / wb_count as f64) as f32,
-            (g_sum / wb_count as f64) as f32,
-            (b_sum / wb_count as f64) as f32,
-        )
-    } else {
-        AutoWhiteBalanceResult {
-            temperature: 5500.0,
-            tint: 0.0,
-        }
-    }
-}
-
-/// Computes White Balance (Kelvin & Tint) from an averaged RGB reflectance sample in Linear Rec.2020.
-pub fn calculate_white_balance_from_sample(r: f32, g: f32, b: f32) -> AutoWhiteBalanceResult {
-    if r <= 1e-5 || g <= 1e-5 || b <= 1e-5 {
-        return AutoWhiteBalanceResult {
-            temperature: 5500.0,
-            tint: 0.0,
-        };
-    }
-
-    let temp_ratio = (b / r).max(1e-4);
-    let temp_norm = temp_ratio.powf(2.0 / 3.0);
-    let target_temp = (5500.0 * temp_norm).clamp(2000.0, 20000.0);
-
-    let r_scaled = r * temp_norm.powf(0.75);
-    let b_scaled = b * (1.0 / temp_norm).powf(0.75);
-    let rb_avg = (r_scaled + b_scaled) * 0.5;
-
-    let tint_factor = 1.0 - (rb_avg / g.max(1e-4));
-    let target_tint = (tint_factor / 0.002).clamp(-200.0, 200.0);
-
-    AutoWhiteBalanceResult {
-        temperature: (target_temp / 50.0).round() * 50.0,
-        tint: target_tint.round(),
-    }
 }

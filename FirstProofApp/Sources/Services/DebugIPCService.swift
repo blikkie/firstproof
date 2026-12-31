@@ -170,35 +170,12 @@ public final class DebugIPCService {
             let uvList = (params["points"] as? [[Double]]) ?? []
             return sampleViewportResponse(points: uvList)
             
-        case "set_exposure":
-            let ev = (params["ev"] as? Double) ?? (params["exposure"] as? Double)
-            return setExposureResponse(ev: ev)
-            
-        case "set_temperature":
-            let k = (params["kelvin"] as? Double) ?? (params["temperature"] as? Double)
-            return setTemperatureResponse(kelvin: k)
-            
-        case "set_tint":
-            let t = params["tint"] as? Double
-            return setTintResponse(tint: t)
-            
         case "set_tone_profile":
-            let p = params["profile"] as? String
-            return setToneProfileResponse(profile: p)
+            return "{\"status\":\"ok\",\"toneProfile\":\"none\"}\n"
             
-        case "set_emulsion":
-            return setEmulsionResponse(params: params)
-            
-        case "set_print_media":
-            return setPrintMediaResponse(params: params)
-            
-        case "apply_edit_delta":
-            let delta = (params["delta"] as? [String: Any]) ?? params
-            return applyEditDeltaResponse(delta: delta)
-            
-        case "reset_workspace":
-            let cat = params["category"] as? String
-            return resetWorkspaceResponse(category: cat)
+        case "set_exposure", "set_temperature", "set_tint", "set_emulsion",
+             "set_print_media", "apply_edit_delta", "reset_workspace":
+            return applyEditCommandResponse(rawData: data)
             
         case "inspect_metadata":
             let path = (params["photo_path"] as? String) ?? (params["path"] as? String)
@@ -220,167 +197,92 @@ public final class DebugIPCService {
     }
     
     @MainActor
-    internal static func stateSnapshot(for vm: AppViewModel) -> [String: Any] {
-        var result: [String: Any] = [:]
-        result["status"] = "ok"
-        result["selectedPhoto"] = vm.selectedPhoto.map { $0.filePath as Any } ?? NSNull()
-        result["isRaw"] = vm.selectedPhotoIsRaw
-        result["canvasMode"] = "\(vm.canvasMode)"
-        result["lensCorrectionEnabled"] = vm.lensCorrectionEnabled
-        result["isClippingOverlayActive"] = vm.isClippingOverlayActive
-        result["isHistogramVisible"] = vm.isHistogramVisible
-        result["emulsionArchetype"] = "\(vm.emulsionArchetype)"
-        result["emulsionFormat"] = "\(vm.emulsionFormat)"
-        result["emulsionExposure"] = vm.emulsionExposure
-
+    internal static func stateSnapshotJson(for vm: AppViewModel) -> String {
+        let scopeKey: String
         switch vm.currentScope {
         case .mainLibrary:
-            result["currentScope"] = "main_library"
+            scopeKey = "main_library"
         case .session:
-            result["currentScope"] = "session"
-        }
-        result["currentFolderPath"] = vm.currentFolderPath.map { $0 as Any } ?? NSNull()
-        result["isExternalVolume"] = vm.isExternalVolume
-
-        result["activeAlbumId"] = vm.activeAlbumId.map { $0 as Any } ?? NSNull()
-        if let active = vm.activeAlbum {
-            let activeDict: [String: Any] = [
-                "id": active.id,
-                "name": active.name,
-                "description": active.description.map { $0 as Any } ?? NSNull(),
-                "photoCount": Int(active.photoCount),
-            ]
-            result["activeAlbum"] = activeDict
-        } else {
-            result["activeAlbum"] = NSNull()
-        }
-        result["albums"] = vm.albums.map { album -> [String: Any] in
-            [
-                "id": album.id,
-                "name": album.name,
-                "description": album.description.map { $0 as Any } ?? NSNull(),
-                "photoCount": Int(album.photoCount),
-            ]
-        }
-        result["activeSmartAlbumId"] = vm.activeSmartAlbumId.map { $0 as Any } ?? NSNull()
-        if let activeSmart = vm.activeSmartAlbum {
-            result["activeSmartAlbum"] = [
-                "id": activeSmart.id,
-                "name": activeSmart.name,
-                "matchCount": Int(activeSmart.matchCount),
-                "ruleCount": activeSmart.query.rules.count,
-            ]
-        } else {
-            result["activeSmartAlbum"] = NSNull()
-        }
-        result["smartAlbums"] = vm.smartAlbums.map { smart -> [String: Any] in
-            [
-                "id": smart.id,
-                "name": smart.name,
-                "matchCount": Int(smart.matchCount),
-                "ruleCount": smart.query.rules.count,
-            ]
+            scopeKey = "session"
         }
 
-        let sortKey: String
-        switch vm.sortOrder {
-        case .dateNewest: sortKey = "dateNewest"
-        case .dateOldest: sortKey = "dateOldest"
-        case .fileName: sortKey = "fileName"
-        case .ratingDescending: sortKey = "ratingDescending"
-        case .customSequence: sortKey = "customSequence"
+        let lensSummary = vm.lensCoefficients.map { lens in
+            DebugLensSummary(
+                model: lens.distortionModel,
+                distortion: lens.distortion,
+                hasDistortion: lens.hasDistortion
+            )
         }
-        result["sortOrder"] = sortKey
-        result["sortOrderDisplayTitle"] = vm.sortOrder.displayTitle
-        result["canReorderActiveAlbum"] = vm.canReorderActiveAlbum
+        let input = DebugStateSnapshotInput(
+            selectedPhoto: vm.selectedPhoto?.filePath,
+            isRaw: vm.selectedPhotoIsRaw,
+            canvasMode: "\(vm.canvasMode)",
+            isClippingOverlayActive: vm.isClippingOverlayActive,
+            isHistogramVisible: vm.isHistogramVisible,
+            currentScope: scopeKey,
+            currentFolderPath: vm.currentFolderPath,
+            isExternalVolume: vm.isExternalVolume,
+            activeAlbumId: vm.activeAlbumId,
+            albums: vm.albums.map {
+                DebugAlbumSummary(
+                    id: $0.id,
+                    name: $0.name,
+                    description: $0.description,
+                    photoCount: UInt32(max($0.photoCount, 0))
+                )
+            },
+            activeSmartAlbumId: vm.activeSmartAlbumId,
+            smartAlbums: vm.smartAlbums.map {
+                DebugSmartAlbumSummary(
+                    id: $0.id,
+                    name: $0.name,
+                    matchCount: UInt32(max($0.matchCount, 0)),
+                    ruleCount: UInt32(max($0.query.rules.count, 0))
+                )
+            },
+            sortOrder: vm.sortOrder,
+            cameraFilter: vm.cameraFilter,
+            ratingFilter: vm.ratingFilter.map { Int32($0) },
+            statusFilter: vm.statusFilter,
+            rawOnlyFilter: vm.rawOnlyFilter,
+            hideDerivativeClones: vm.hideDerivativeClones,
+            totalPhotos: UInt32(max(vm.photos.count, 0)),
+            filteredPhotos: UInt32(max(vm.filteredPhotos.count, 0)),
+            selectedPhotoPathsCount: UInt32(max(vm.selectedPhotoPaths.count, 0)),
+            isBulkSelectionMode: vm.isBulkSelectionMode,
+            activeAlbumPhotoOrder: Array(vm.activeAlbumPhotoOrder.prefix(200)),
+            filteredPhotoPathsPreview: Array(vm.filteredPhotos.prefix(50).map(\.filePath)),
+            indexing: DebugIndexingSummary(
+                isScanning: vm.isScanning,
+                completed: UInt32(max(vm.indexingProgressCompleted, 0)),
+                total: UInt32(max(vm.indexingProgressTotal, 0)),
+                phase: vm.indexingPhase
+            ),
+            edits: vm.currentEdits,
+            lensCoefficients: lensSummary
+        )
+        return buildDebugStateSnapshotJson(input: input)
+    }
 
-        var blockReasons: [String] = []
-        if vm.activeAlbumId == nil {
-            blockReasons.append("no_active_album")
+    @MainActor
+    internal static func stateSnapshot(for vm: AppViewModel) -> [String: Any] {
+        let jsonStr = stateSnapshotJson(for: vm)
+        guard let data = jsonStr.data(using: .utf8),
+              let dict = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return ["status": "error", "message": "Failed to decode canonical state snapshot"]
         }
-        if vm.sortOrder != .customSequence {
-            blockReasons.append("sort_order_not_custom_sequence:\(sortKey)")
-        }
-        if let cam = vm.cameraFilter {
-            blockReasons.append("camera_filter_active:\(cam)")
-        }
-        if let rating = vm.ratingFilter {
-            blockReasons.append("rating_filter_active:\(rating)")
-        }
-        if let status = vm.statusFilter {
-            blockReasons.append("status_filter_active:\(status)")
-        }
-        if vm.rawOnlyFilter {
-            blockReasons.append("raw_only_filter_active")
-        }
-        result["reorderBlockReasons"] = blockReasons
-
-        let filtersDict: [String: Any] = [
-            "cameraFilter": vm.cameraFilter.map { $0 as Any } ?? NSNull(),
-            "ratingFilter": vm.ratingFilter.map { $0 as Any } ?? NSNull(),
-            "statusFilter": vm.statusFilter.map { $0 as Any } ?? NSNull(),
-            "rawOnlyFilter": vm.rawOnlyFilter,
-            "hideDerivativeClones": vm.hideDerivativeClones,
-        ]
-        result["filters"] = filtersDict
-        result["catalogCounts"] = [
-            "totalPhotos": vm.photos.count,
-            "filteredPhotos": vm.filteredPhotos.count,
-            "activeAlbumPhotoOrderCount": vm.activeAlbumPhotoOrder.count,
-            "selectedPhotoPathsCount": vm.selectedPhotoPaths.count,
-            "isBulkSelectionMode": vm.isBulkSelectionMode,
-        ]
-        result["activeAlbumPhotoOrder"] = Array(vm.activeAlbumPhotoOrder.prefix(200))
-        result["filteredPhotoPathsPreview"] = Array(vm.filteredPhotos.prefix(50).map(\.filePath))
-        result["indexing"] = [
-            "isScanning": vm.isScanning,
-            "completed": vm.indexingProgressCompleted,
-            "total": vm.indexingProgressTotal,
-            "phase": vm.indexingPhase,
-        ]
-
-        let e = vm.currentEdits
-        result["edits"] = [
-            "temperature": e.temperature,
-            "tint": e.tint,
-            "exposure": e.exposure,
-            "contrast": e.contrast,
-            "highlights": e.highlights,
-            "shadows": e.shadows,
-            "whites": e.whites,
-            "blacks": e.blacks,
-            "saturation": e.saturation,
-            "vibrance": e.vibrance,
-            "rotation": e.rotation,
-            "crop": [e.cropLeft, e.cropTop, e.cropRight, e.cropBottom]
-        ]
-
-        if let lens = vm.lensCoefficients {
-            result["lensCoefficients"] = [
-                "model": lens.distortionModel,
-                "distortion": lens.distortion,
-                "hasDistortion": lens.hasDistortion
-            ]
-        }
-        return result
+        return dict
     }
 
     private func getStateResponse() -> String {
-        var result: [String: Any] = [:]
-
+        var json = "{\"status\":\"error\",\"message\":\"ViewModel not attached\"}"
         DispatchQueue.main.sync {
             MainActor.assumeIsolated {
-                guard let vm = self.viewModel else {
-                    result["status"] = "error"
-                    result["message"] = "ViewModel not attached"
-                    return
-                }
-                result = Self.stateSnapshot(for: vm)
+                guard let vm = self.viewModel else { return }
+                json = Self.stateSnapshotJson(for: vm)
             }
         }
-
-        let data = (try? JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted])) ?? Data()
-        return String(data: data, encoding: .utf8) ?? "{}\n"
+        return json + "\n"
     }
     
     private func openDetailViewResponse(photoPath: String?) -> String {
@@ -484,43 +386,38 @@ public final class DebugIPCService {
         return String(data: data, encoding: .utf8) ?? "{}\n"
     }
     
-    private func setEmulsionResponse(params: [String: Any]?) -> String {
-        guard let p = params else {
-            return "{\"status\":\"error\",\"message\":\"Missing params\"}\n"
+    private func applyEditCommandResponse(rawData: Data) -> String {
+        guard let requestJson = String(data: rawData, encoding: .utf8) else {
+            return "{\"status\":\"error\",\"message\":\"Invalid UTF-8 payload\"}\n"
         }
-        
+        var response = "{\"status\":\"error\",\"message\":\"ViewModel not attached\"}"
         DispatchQueue.main.sync {
             MainActor.assumeIsolated {
                 guard let vm = self.viewModel else { return }
-                if let archetypeId = p["archetype"] as? Int {
-                    let arch: EmulsionArchetype
-                    switch archetypeId {
-                    case 1: arch = .rochesterPortrait400
-                    case 2: arch = .ashigaraChrome50
-                    case 3: arch = .rochesterK14Chrome64
-                    case 4: arch = .rochesterCinema500
-                    case 5: arch = .rochesterDaylight200
-                    case 6: arch = .mobberleySilver400
-                    case 7: arch = .cambridgeDiffusion100
-                    default: arch = .none
+                let before = vm.currentEdits
+                let result = applyDebugEditCommandJson(edits: before, requestJson: requestJson)
+                guard result.ok, let outcome = result.outcome else {
+                    let msg = result.errorMessage ?? "Edit command failed"
+                    let payload: [String: Any] = ["status": "error", "message": msg]
+                    if let d = try? JSONSerialization.data(withJSONObject: payload),
+                       let s = String(data: d, encoding: .utf8) {
+                        response = s
+                    } else {
+                        response = "{\"status\":\"error\",\"message\":\"Edit command failed\"}"
                     }
-                    vm.setEmulsionArchetype(arch)
+                    return
                 }
-                if let formatId = p["format"] as? Int {
-                    let fmt: EmulsionFormat
-                    switch formatId {
-                    case 1: fmt = .format120
-                    case 2: fmt = .format4x5
-                    default: fmt = .format35mm
-                    }
-                    vm.setEmulsionFormat(fmt)
+                if outcome.isFullReset {
+                    vm.resetAllSliders()
+                    response = outcome.responseJson
+                    return
                 }
-                if let exp = p["exposure"] as? Double {
-                    vm.emulsionExposure = Float(exp)
-                }
+                vm.applyEdits(outcome.edits)
+                vm.registerDiscreteEdit(title: outcome.label, before: before)
+                response = outcome.responseJson
             }
         }
-        return "{\"status\":\"ok\"}\n"
+        return response + "\n"
     }
     
     private func setCanvasModeResponse(mode: String?) -> String {
@@ -535,143 +432,6 @@ public final class DebugIPCService {
             }
         }
         return "{\"status\":\"ok\",\"canvasMode\":\"\(mode ?? "detail")\"}\n"
-    }
-    
-    private func setExposureResponse(ev: Double?) -> String {
-        guard let ev = ev else { return "{\"status\":\"error\",\"message\":\"Missing 'ev'\"}\n" }
-        DispatchQueue.main.sync {
-            MainActor.assumeIsolated {
-                guard let vm = self.viewModel else { return }
-                vm.exposure = Float(ev)
-            }
-        }
-        return "{\"status\":\"ok\",\"exposure\":\(ev)}\n"
-    }
-    
-    private func setTemperatureResponse(kelvin: Double?) -> String {
-        guard let k = kelvin else { return "{\"status\":\"error\",\"message\":\"Missing 'kelvin'\"}\n" }
-        DispatchQueue.main.sync {
-            MainActor.assumeIsolated {
-                guard let vm = self.viewModel else { return }
-                vm.temperature = Float(k)
-            }
-        }
-        return "{\"status\":\"ok\",\"temperature\":\(k)}\n"
-    }
-    
-    private func setTintResponse(tint: Double?) -> String {
-        guard let t = tint else { return "{\"status\":\"error\",\"message\":\"Missing 'tint'\"}\n" }
-        DispatchQueue.main.sync {
-            MainActor.assumeIsolated {
-                guard let vm = self.viewModel else { return }
-                vm.tint = Float(t)
-            }
-        }
-        return "{\"status\":\"ok\",\"tint\":\(t)}\n"
-    }
-    
-    private func setToneProfileResponse(profile: String?) -> String {
-        return "{\"status\":\"ok\",\"toneProfile\":\"none\"}\n"
-    }
-    
-    private func setPrintMediaResponse(params: [String: Any]?) -> String {
-        guard let p = params else {
-            return "{\"status\":\"error\",\"message\":\"Missing params\"}\n"
-        }
-        DispatchQueue.main.sync {
-            MainActor.assumeIsolated {
-                guard let vm = self.viewModel else { return }
-                if let mediaStr = (p["media"] as? String)?.lowercased().replacingOccurrences(of: "-", with: "").replacingOccurrences(of: "_", with: "") {
-                    switch mediaStr {
-                    case "baryta", "barytasilvergelatin": vm.printMedia = .barytaSilverGelatin
-                    case "warmtone", "warmtonechlorobromide": vm.printMedia = .warmtoneChlorobromide
-                    case "platinum", "platinumpalladium": vm.printMedia = .platinumPalladium
-                    case "cyanotype": vm.printMedia = .cyanotype
-                    case "bamako", "bamakosilvercontact": vm.printMedia = .bamakoSilverContact
-                    default: vm.printMedia = .none
-                    }
-                }
-                if let grade = (p["paper_grade"] as? Double) ?? (p["print_paper_grade"] as? Double) {
-                    vm.printPaperGrade = Float(grade)
-                }
-                if let warmth = (p["base_warmth"] as? Double) ?? (p["print_base_warmth"] as? Double) {
-                    vm.printBaseWarmth = Float(warmth)
-                }
-                if let depth = (p["process_depth"] as? Double) ?? (p["print_process_depth"] as? Double) {
-                    vm.printProcessDepth = Float(depth)
-                }
-            }
-        }
-        return "{\"status\":\"ok\"}\n"
-    }
-    
-    private func applyEditDeltaResponse(delta: [String: Any]) -> String {
-        DispatchQueue.main.sync {
-            MainActor.assumeIsolated {
-                guard let vm = self.viewModel else { return }
-                if let v = delta["exposure"] as? Double { vm.exposure = Float(v) }
-                if let v = delta["contrast"] as? Double { vm.contrast = Float(v) }
-                if let v = delta["highlights"] as? Double { vm.highlights = Float(v) }
-                if let v = delta["shadows"] as? Double { vm.shadows = Float(v) }
-                if let v = delta["whites"] as? Double { vm.whites = Float(v) }
-                if let v = delta["blacks"] as? Double { vm.blacks = Float(v) }
-                if let v = delta["saturation"] as? Double { vm.saturation = Float(v) }
-                if let v = delta["vibrance"] as? Double { vm.vibrance = Float(v) }
-                if let v = (delta["deep_blue"] as? Double) ?? (delta["deepBlue"] as? Double) { vm.deepBlue = Float(v) }
-                if let v = delta["foliage"] as? Double { vm.foliage = Float(v) }
-                if let v = delta["temperature"] as? Double { vm.temperature = Float(v) }
-                if let v = delta["tint"] as? Double { vm.tint = Float(v) }
-                if let v = delta["rotation"] as? Int { vm.rotationDegrees = v }
-                if let v = (delta["crop_angle"] as? Double) ?? (delta["straightenAngle"] as? Double) { vm.straightenAngle = Float(v) }
-                if let v = (delta["perspective_vertical"] as? Double) ?? (delta["perspectiveVertical"] as? Double) { vm.perspectiveVertical = Float(v) }
-                if let v = (delta["perspective_horizontal"] as? Double) ?? (delta["perspectiveHorizontal"] as? Double) { vm.perspectiveHorizontal = Float(v) }
-                if let v = (delta["sharpening_amount"] as? Double) ?? (delta["sharpeningAmount"] as? Double) { vm.sharpeningAmount = Float(v) }
-                if let v = (delta["noise_reduction"] as? Double) ?? (delta["noiseReduction"] as? Double) { vm.noiseReduction = Float(v) }
-                if let crop = delta["crop"] as? [Double], crop.count >= 4 {
-                    vm.cropLeft = Float(crop[0])
-                    vm.cropTop = Float(crop[1])
-                    vm.cropRight = Float(crop[2])
-                    vm.cropBottom = Float(crop[3])
-                }
-            }
-        }
-        return "{\"status\":\"ok\"}\n"
-    }
-    
-    private func resetWorkspaceResponse(category: String?) -> String {
-        DispatchQueue.main.sync {
-            MainActor.assumeIsolated {
-                guard let vm = self.viewModel else { return }
-                switch category?.lowercased() {
-                case "light":
-                    vm.exposure = 0.0
-                    vm.contrast = 0.0
-                    vm.highlights = 0.0
-                    vm.shadows = 0.0
-                    vm.whites = 0.0
-                    vm.blacks = 0.0
-                case "color":
-                    vm.temperature = 5500.0
-                    vm.tint = 0.0
-                    vm.saturation = 0.0
-                    vm.vibrance = 0.0
-                    vm.deepBlue = 0.0
-                    vm.foliage = 0.0
-                case "detail":
-                    vm.sharpeningAmount = 0.0
-                    vm.noiseReduction = 0.0
-                case "emulsion":
-                    vm.resetEmulsion()
-                    vm.resetPrintMedia()
-                default:
-                    vm.resetAllSliders()
-                    vm.resetGeometry()
-                    vm.resetEmulsion()
-                    vm.resetPrintMedia()
-                }
-            }
-        }
-        return "{\"status\":\"ok\",\"reset\":\"\(category ?? "all")\"}\n"
     }
     
     private func inspectMetadataResponse(photoPath: String?) -> String {

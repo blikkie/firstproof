@@ -349,3 +349,61 @@ fn grid_scroll_ipc_commands_validate_params_and_return_expected_outcomes() {
     assert_eq!(serde_json::from_str::<Value>(&r_miss).unwrap()["status"], "error");
     assert!(matches!(o_miss, IpcCommandOutcome::None));
 }
+
+#[test]
+fn debug_ipc_routes_chromogenic_silver_dye_bleach_and_extended_emulsions() {
+    use firstproof_engine::{EmulsionArchetype, EmulsionFormat, PrintMediaMode};
+
+    let mut st = DarkroomAppState::new();
+    let (r1, _) = handle_ipc_command(
+        &mut st,
+        &json!({ "command": "set_print_media", "media": "ChromogenicTypeC", "paper_grade": 1.25 }),
+    );
+    assert_eq!(serde_json::from_str::<Value>(&r1).unwrap()["status"], "ok");
+    assert_eq!(st.session.edits.print_media, PrintMediaMode::ChromogenicTypeC);
+    assert_eq!(st.session.edits.print_paper_grade, 1.25);
+
+    let (r2, _) = handle_ipc_command(
+        &mut st,
+        &json!({ "command": "set_print_media", "media": "SilverDyeBleach" }),
+    );
+    assert_eq!(serde_json::from_str::<Value>(&r2).unwrap()["status"], "ok");
+    assert_eq!(st.session.edits.print_media, PrintMediaMode::SilverDyeBleach);
+
+    for (id, expected) in [
+        (8, EmulsionArchetype::LeverkusenPortrait160),
+        (9, EmulsionArchetype::AshigaraPortrait400),
+        (10, EmulsionArchetype::LiguriaCinema80),
+        (11, EmulsionArchetype::BaodingSilver100),
+    ] {
+        let (resp, _) = handle_ipc_command(
+            &mut st,
+            &json!({ "command": "set_emulsion", "archetype": id, "format": 4 }),
+        );
+        assert_eq!(serde_json::from_str::<Value>(&resp).unwrap()["status"], "ok");
+        assert_eq!(st.session.edits.emulsion_archetype, expected);
+        assert_eq!(st.session.edits.emulsion_format, EmulsionFormat::Format16mm);
+    }
+
+    let snap = state_snapshot_json(&st);
+    assert_eq!(snap["sortOrderDisplayTitle"], "Date Oldest");
+    assert!(snap.get("activeAlbumPhotoOrder").is_some());
+
+    // Invalid reset_workspace category errors and leaves edits intact.
+    st.session.edits.exposure = 1.25;
+    st.session.as_shot_temperature = 3200.0;
+    st.session.as_shot_tint = 12.0;
+    let (bad_resp, _) = handle_ipc_command(
+        &mut st,
+        &json!({ "method": "reset_workspace", "params": { "category": "bogus" } }),
+    );
+    assert_eq!(serde_json::from_str::<Value>(&bad_resp).unwrap()["status"], "error");
+    assert_eq!(st.session.edits.exposure, 1.25);
+
+    // Full reset restores As-Shot WB rather than raw EditSettings::default() (5500K / 0).
+    let (full_resp, _) = handle_ipc_command(&mut st, &json!({ "method": "reset_workspace" }));
+    assert_eq!(serde_json::from_str::<Value>(&full_resp).unwrap()["status"], "ok");
+    assert_eq!(st.session.edits.exposure, 0.0);
+    assert_eq!(st.session.edits.temperature, 3200.0);
+    assert_eq!(st.session.edits.tint, 12.0);
+}

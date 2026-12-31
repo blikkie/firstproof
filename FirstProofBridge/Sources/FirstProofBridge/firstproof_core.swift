@@ -3075,6 +3075,68 @@ public func FfiConverterTypeDarkroomHistorySnapshot_lift(_ buf: RustBuffer) thro
 }
 
 
+/**
+ * Routes an edit-mutating Debug IPC JSON command through `firstproof_engine::command::DarkroomCommand`.
+ * Returns an explicit [`DebugEditCommandResult`] with `error_message` on invalid JSON or non-edit commands.
+ */
+public struct DebugEditCommandResult: Equatable, Hashable {
+    public var ok: Bool
+    public var errorMessage: String?
+    public var outcome: DebugEditCommandOutcome?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(ok: Bool, errorMessage: String?, outcome: DebugEditCommandOutcome?) {
+        self.ok = ok
+        self.errorMessage = errorMessage
+        self.outcome = outcome
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DebugEditCommandResult: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDebugEditCommandResult: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DebugEditCommandResult {
+        return
+            try DebugEditCommandResult(
+                ok: FfiConverterBool.read(from: &buf), 
+                errorMessage: FfiConverterOptionString.read(from: &buf), 
+                outcome: FfiConverterOptionTypeDebugEditCommandOutcome.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DebugEditCommandResult, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.ok, into: &buf)
+        FfiConverterOptionString.write(value.errorMessage, into: &buf)
+        FfiConverterOptionTypeDebugEditCommandOutcome.write(value.outcome, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDebugEditCommandResult_lift(_ buf: RustBuffer) throws -> DebugEditCommandResult {
+    return try FfiConverterTypeDebugEditCommandResult.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDebugEditCommandResult_lower(_ value: DebugEditCommandResult) -> RustBuffer {
+    return FfiConverterTypeDebugEditCommandResult.lower(value)
+}
+
+
 public struct DevelopDefaultsRecord: Equatable, Hashable {
     public var defaultAutoDistortion: Bool
     public var defaultAutoTca: Bool
@@ -6017,6 +6079,30 @@ fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeDebugEditCommandOutcome: FfiConverterRustBuffer {
+    typealias SwiftType = DebugEditCommandOutcome?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeDebugEditCommandOutcome.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeDebugEditCommandOutcome.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeAutoAdjustments: FfiConverterRustBuffer {
     typealias SwiftType = AutoAdjustments?
 
@@ -7311,6 +7397,26 @@ public func sortCatalogPhotos(photos: [PhotoRecord], sortOrder: CatalogSortOrder
     )
 })
 }
+public func applyDebugEditCommandJson(edits: EditSettings, requestJson: String) -> DebugEditCommandResult  {
+    return try!  FfiConverterTypeDebugEditCommandResult_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_apply_debug_edit_command_json(
+        FfiConverterTypeEditSettings_lower(edits),
+        FfiConverterString.lower(requestJson),uniffiCallStatus
+    )
+})
+}
+/**
+ * Builds the canonical Debug IPC `stateSnapshot` JSON string shared across macOS and Linux.
+ */
+public func buildDebugStateSnapshotJson(input: DebugStateSnapshotInput) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_build_debug_state_snapshot_json(
+        FfiConverterTypeDebugStateSnapshotInput_lower(input),uniffiCallStatus
+    )
+})
+}
 public func calculateTargetCropRatio(preset: CropAspectRatioPreset, imageAspect: Float, isPortrait: Bool) -> Float?  {
     return try!  FfiConverterOptionFloat.lift(try! rustCall() {
         uniffiCallStatus in
@@ -7589,12 +7695,60 @@ public func getWhiteBalancePresetValues(preset: WhiteBalancePreset) -> WhiteBala
     )
 })
 }
+/**
+ * Maps a relative Linear Rec.2020 white-balance result into the photo's camera Kelvin/Tint domain.
+ */
+public func mapWbToCameraDomain(wb: WhiteBalanceResult, isLinearRaw: Bool, asShotTemp: Float, asShotTint: Float) -> WhiteBalanceResult  {
+    return try!  FfiConverterTypeWhiteBalanceResult_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_map_wb_to_camera_domain(
+        FfiConverterTypeWhiteBalanceResult_lower(wb),
+        FfiConverterBool.lower(isLinearRaw),
+        FfiConverterFloat.lower(asShotTemp),
+        FfiConverterFloat.lower(asShotTint),uniffiCallStatus
+    )
+})
+}
 public func packEditUniformsBytes(edits: EditSettings, params: UniformPackParamsRecord) -> Data  {
     return try!  FfiConverterData.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_firstproof_core_fn_func_pack_edit_uniforms_bytes(
         FfiConverterTypeEditSettings_lower(edits),
         FfiConverterTypeUniformPackParamsRecord_lower(params),uniffiCallStatus
+    )
+})
+}
+/**
+ * Samples a clamped 3x3 patch from little-endian Linear Rec.2020 `RGBA16F` bytes and maps the
+ * result relative to the RAW camera As-Shot temperature/tint domain.
+ */
+public func sampleWbFromF16BytesUv(width: UInt32, height: UInt32, data: Data, u: Double, v: Double, asShotTemp: Float, asShotTint: Float) -> WhiteBalanceResult?  {
+    return try!  FfiConverterOptionTypeWhiteBalanceResult.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_sample_wb_from_f16_bytes_uv(
+        FfiConverterUInt32.lower(width),
+        FfiConverterUInt32.lower(height),
+        FfiConverterData.lower(data),
+        FfiConverterDouble.lower(u),
+        FfiConverterDouble.lower(v),
+        FfiConverterFloat.lower(asShotTemp),
+        FfiConverterFloat.lower(asShotTint),uniffiCallStatus
+    )
+})
+}
+/**
+ * Samples a clamped 3x3 patch from gamma-encoded sRGB `RGBA8` bytes (converted to Linear
+ * Rec.2020 to match `darkroom.wgsl`) and returns calibrated Kelvin temperature and tint.
+ */
+public func sampleWbFromSrgb8Uv(width: UInt32, height: UInt32, data: Data, u: Double, v: Double) -> WhiteBalanceResult?  {
+    return try!  FfiConverterOptionTypeWhiteBalanceResult.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_sample_wb_from_srgb8_uv(
+        FfiConverterUInt32.lower(width),
+        FfiConverterUInt32.lower(height),
+        FfiConverterData.lower(data),
+        FfiConverterDouble.lower(u),
+        FfiConverterDouble.lower(v),uniffiCallStatus
     )
 })
 }
@@ -7962,6 +8116,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_sort_catalog_photos() != 5178) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_func_apply_debug_edit_command_json() != 51037) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_build_debug_state_snapshot_json() != 38191) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_func_calculate_target_crop_ratio() != 10733) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8040,7 +8200,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_get_white_balance_preset_values() != 8110) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_func_map_wb_to_camera_domain() != 30409) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_func_pack_edit_uniforms_bytes() != 6881) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_sample_wb_from_f16_bytes_uv() != 28918) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_sample_wb_from_srgb8_uv() != 6338) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_set_active_histogram_raw_buffer() != 35223) {

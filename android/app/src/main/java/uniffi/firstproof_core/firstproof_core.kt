@@ -32,7 +32,11 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import uniffi.firstproof_app_core.CanvasPoint
+import uniffi.firstproof_app_core.DebugEditCommandOutcome
+import uniffi.firstproof_app_core.DebugStateSnapshotInput
 import uniffi.firstproof_app_core.FfiConverterTypeCanvasPoint
+import uniffi.firstproof_app_core.FfiConverterTypeDebugEditCommandOutcome
+import uniffi.firstproof_app_core.FfiConverterTypeDebugStateSnapshotInput
 import uniffi.firstproof_app_core.FfiConverterTypeGridDiff
 import uniffi.firstproof_app_core.FfiConverterTypeLibraryFilter
 import uniffi.firstproof_app_core.FfiConverterTypeLibraryPhotoItem
@@ -100,6 +104,8 @@ import uniffi.firstproof_engine.ToneCurvesRecord
 import uniffi.firstproof_engine.WhiteBalancePreset
 import uniffi.firstproof_engine.WhiteBalanceResult
 import uniffi.firstproof_app_core.RustBuffer as RustBufferCanvasPoint
+import uniffi.firstproof_app_core.RustBuffer as RustBufferDebugEditCommandOutcome
+import uniffi.firstproof_app_core.RustBuffer as RustBufferDebugStateSnapshotInput
 import uniffi.firstproof_app_core.RustBuffer as RustBufferGridDiff
 import uniffi.firstproof_app_core.RustBuffer as RustBufferLibraryFilter
 import uniffi.firstproof_app_core.RustBuffer as RustBufferLibraryPhotoItem
@@ -943,6 +949,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_func_sort_catalog_photos(
     ): Int
+    external fun uniffi_firstproof_core_checksum_func_apply_debug_edit_command_json(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_build_debug_state_snapshot_json(
+    ): Int
     external fun uniffi_firstproof_core_checksum_func_calculate_target_crop_ratio(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_calculate_white_balance_from_sample(
@@ -995,7 +1005,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_func_get_white_balance_preset_values(
     ): Int
+    external fun uniffi_firstproof_core_checksum_func_map_wb_to_camera_domain(
+    ): Int
     external fun uniffi_firstproof_core_checksum_func_pack_edit_uniforms_bytes(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_sample_wb_from_f16_bytes_uv(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_sample_wb_from_srgb8_uv(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_set_active_histogram_raw_buffer(
     ): Int
@@ -1613,6 +1629,10 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_sort_catalog_photos(`photos`: RustBuffer.ByValue,`sortOrder`: RustBufferCatalogSortOrder.ByValue,`customOrderPaths`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_apply_debug_edit_command_json(`edits`: RustBufferEditSettings.ByValue,`requestJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_build_debug_state_snapshot_json(`input`: RustBufferDebugStateSnapshotInput.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_calculate_target_crop_ratio(`preset`: RustBufferCropAspectRatioPreset.ByValue,`imageAspect`: Float,`isPortrait`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_calculate_white_balance_from_sample(`r`: Float,`g`: Float,`b`: Float,uniffi_out_err: Pointer, 
@@ -1665,7 +1685,13 @@ internal object UniffiLib {
     ): RustBufferSliderSpec.ByValue
     external fun uniffi_firstproof_core_fn_func_get_white_balance_preset_values(`preset`: RustBufferWhiteBalancePreset.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_map_wb_to_camera_domain(`wb`: RustBufferWhiteBalanceResult.ByValue,`isLinearRaw`: Byte,`asShotTemp`: Float,`asShotTint`: Float,uniffi_out_err: Pointer, 
+    ): RustBufferWhiteBalanceResult.ByValue
     external fun uniffi_firstproof_core_fn_func_pack_edit_uniforms_bytes(`edits`: RustBufferEditSettings.ByValue,`params`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_sample_wb_from_f16_bytes_uv(`width`: Int,`height`: Int,`data`: RustBuffer.ByValue,`u`: Double,`v`: Double,`asShotTemp`: Float,`asShotTint`: Float,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_sample_wb_from_srgb8_uv(`width`: Int,`height`: Int,`data`: RustBuffer.ByValue,`u`: Double,`v`: Double,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_set_active_histogram_raw_buffer(`width`: Int,`height`: Int,`data`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -1913,6 +1939,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_firstproof_core_checksum_func_sort_catalog_photos() and 0xFFFF) != 5178) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_firstproof_core_checksum_func_apply_debug_edit_command_json() and 0xFFFF) != 51037) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_build_debug_state_snapshot_json() and 0xFFFF) != 38191) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_firstproof_core_checksum_func_calculate_target_crop_ratio() and 0xFFFF) != 10733) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1991,7 +2023,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_firstproof_core_checksum_func_get_white_balance_preset_values() and 0xFFFF) != 8110) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_firstproof_core_checksum_func_map_wb_to_camera_domain() and 0xFFFF) != 30409) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_firstproof_core_checksum_func_pack_edit_uniforms_bytes() and 0xFFFF) != 6881) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_sample_wb_from_f16_bytes_uv() and 0xFFFF) != 28918) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_sample_wb_from_srgb8_uv() and 0xFFFF) != 6338) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_set_active_histogram_raw_buffer() and 0xFFFF) != 35223) {
@@ -6293,6 +6334,53 @@ public object FfiConverterTypeDarkroomHistorySnapshot: FfiConverterRustBuffer<Da
 
 
 
+/**
+ * Routes an edit-mutating Debug IPC JSON command through `firstproof_engine::command::DarkroomCommand`.
+ * Returns an explicit [`DebugEditCommandResult`] with `error_message` on invalid JSON or non-edit commands.
+ */
+data class DebugEditCommandResult (
+    var `ok`: kotlin.Boolean
+    , 
+    var `errorMessage`: kotlin.String?
+    , 
+    var `outcome`: DebugEditCommandOutcome?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDebugEditCommandResult: FfiConverterRustBuffer<DebugEditCommandResult> {
+    override fun read(buf: ByteBuffer): DebugEditCommandResult {
+        return DebugEditCommandResult(
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalTypeDebugEditCommandOutcome.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DebugEditCommandResult) = (
+            FfiConverterBoolean.allocationSize(value.`ok`) +
+            FfiConverterOptionalString.allocationSize(value.`errorMessage`) +
+            FfiConverterOptionalTypeDebugEditCommandOutcome.allocationSize(value.`outcome`)
+    )
+
+    override fun write(value: DebugEditCommandResult, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`ok`, buf)
+            FfiConverterOptionalString.write(value.`errorMessage`, buf)
+            FfiConverterOptionalTypeDebugEditCommandOutcome.write(value.`outcome`, buf)
+    }
+}
+
+
+
 data class DevelopDefaultsRecord (
     var `defaultAutoDistortion`: kotlin.Boolean
     , 
@@ -8787,6 +8875,38 @@ public object FfiConverterOptionalByteArray: FfiConverterRustBuffer<kotlin.ByteA
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeDebugEditCommandOutcome: FfiConverterRustBuffer<DebugEditCommandOutcome?> {
+    override fun read(buf: ByteBuffer): DebugEditCommandOutcome? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeDebugEditCommandOutcome.read(buf)
+    }
+
+    override fun allocationSize(value: DebugEditCommandOutcome?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeDebugEditCommandOutcome.allocationSize(value)
+        }
+    }
+
+    override fun write(value: DebugEditCommandOutcome?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeDebugEditCommandOutcome.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeAutoAdjustments: FfiConverterRustBuffer<AutoAdjustments?> {
     override fun read(buf: ByteBuffer): AutoAdjustments? {
         if (buf.get().toInt() == 0) {
@@ -10192,6 +10312,10 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
 
 
 
+
+
+
+
         /**
          * Evaluates the 4 channels of ToneCurvesRecord into four 256-sample LUTs (Master, Red, Green, Blue).
          */ fun `evaluateAllCurvesLut`(`curves`: ToneCurvesRecord): AllCurvesLutRecord {
@@ -10444,6 +10568,32 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
         FfiConverterSequenceTypePhotoRecord.lower(`photos`),
         FfiConverterTypeCatalogSortOrder.lower(`sortOrder`),
         FfiConverterSequenceString.lower(`customOrderPaths`),_status)
+}
+    )
+    }
+    
+ fun `applyDebugEditCommandJson`(`edits`: EditSettings, `requestJson`: kotlin.String): DebugEditCommandResult {
+            return FfiConverterTypeDebugEditCommandResult.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_apply_debug_edit_command_json(
+    
+        
+        FfiConverterTypeEditSettings.lower(`edits`),
+        FfiConverterString.lower(`requestJson`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Builds the canonical Debug IPC `stateSnapshot` JSON string shared across macOS and Linux.
+         */ fun `buildDebugStateSnapshotJson`(`input`: DebugStateSnapshotInput): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_build_debug_state_snapshot_json(
+    
+        
+        FfiConverterTypeDebugStateSnapshotInput.lower(`input`),_status)
 }
     )
     }
@@ -10804,6 +10954,23 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
     )
     }
     
+
+        /**
+         * Maps a relative Linear Rec.2020 white-balance result into the photo's camera Kelvin/Tint domain.
+         */ fun `mapWbToCameraDomain`(`wb`: WhiteBalanceResult, `isLinearRaw`: kotlin.Boolean, `asShotTemp`: kotlin.Float, `asShotTint`: kotlin.Float): WhiteBalanceResult {
+            return FfiConverterTypeWhiteBalanceResult.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_map_wb_to_camera_domain(
+    
+        
+        FfiConverterTypeWhiteBalanceResult.lower(`wb`),
+        FfiConverterBoolean.lower(`isLinearRaw`),
+        FfiConverterFloat.lower(`asShotTemp`),
+        FfiConverterFloat.lower(`asShotTint`),_status)
+}
+    )
+    }
+    
  fun `packEditUniformsBytes`(`edits`: EditSettings, `params`: UniformPackParamsRecord): kotlin.ByteArray {
             return FfiConverterByteArray.lift(
     uniffiRustCall() { _status ->
@@ -10812,6 +10979,46 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
         
         FfiConverterTypeEditSettings.lower(`edits`),
         FfiConverterTypeUniformPackParamsRecord.lower(`params`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Samples a clamped 3x3 patch from little-endian Linear Rec.2020 `RGBA16F` bytes and maps the
+         * result relative to the RAW camera As-Shot temperature/tint domain.
+         */ fun `sampleWbFromF16BytesUv`(`width`: kotlin.UInt, `height`: kotlin.UInt, `data`: kotlin.ByteArray, `u`: kotlin.Double, `v`: kotlin.Double, `asShotTemp`: kotlin.Float, `asShotTint`: kotlin.Float): WhiteBalanceResult? {
+            return FfiConverterOptionalTypeWhiteBalanceResult.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_sample_wb_from_f16_bytes_uv(
+    
+        
+        FfiConverterUInt.lower(`width`),
+        FfiConverterUInt.lower(`height`),
+        FfiConverterByteArray.lower(`data`),
+        FfiConverterDouble.lower(`u`),
+        FfiConverterDouble.lower(`v`),
+        FfiConverterFloat.lower(`asShotTemp`),
+        FfiConverterFloat.lower(`asShotTint`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Samples a clamped 3x3 patch from gamma-encoded sRGB `RGBA8` bytes (converted to Linear
+         * Rec.2020 to match `darkroom.wgsl`) and returns calibrated Kelvin temperature and tint.
+         */ fun `sampleWbFromSrgb8Uv`(`width`: kotlin.UInt, `height`: kotlin.UInt, `data`: kotlin.ByteArray, `u`: kotlin.Double, `v`: kotlin.Double): WhiteBalanceResult? {
+            return FfiConverterOptionalTypeWhiteBalanceResult.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_sample_wb_from_srgb8_uv(
+    
+        
+        FfiConverterUInt.lower(`width`),
+        FfiConverterUInt.lower(`height`),
+        FfiConverterByteArray.lower(`data`),
+        FfiConverterDouble.lower(`u`),
+        FfiConverterDouble.lower(`v`),_status)
 }
     )
     }

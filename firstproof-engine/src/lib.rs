@@ -19,7 +19,12 @@ pub mod settings;
 pub mod shader;
 pub mod xmp;
 
-pub use command::{CommandResponse, DarkroomCommand, EditDelta};
+pub use command::{
+    parse_emulsion_archetype_i64, parse_emulsion_archetype_str, parse_emulsion_format_i64,
+    parse_emulsion_format_str, parse_print_media_i64, parse_print_media_str,
+    parse_workspace_category_str, reset_workspace_category, CommandResponse, DarkroomCommand,
+    EditDelta,
+};
 
 pub use calibration::{CameraCalibration, CameraCalibrationRegistry};
 pub use catalog::{
@@ -55,7 +60,9 @@ pub use shader::{
 pub use auto::{
     calculate_white_balance_from_sample, compute_auto_adjustments_from_f16_buffer,
     compute_auto_adjustments_from_luminances, compute_auto_adjustments_from_u16_slice,
-    compute_auto_white_balance_from_u16_slice, AutoAdjustments, AutoWhiteBalanceResult,
+    compute_auto_white_balance_from_rgb_f32_slice, compute_auto_white_balance_from_u16_slice,
+    map_wb_to_camera_domain, sample_wb_from_f16_bytes_uv, sample_wb_from_f16_uv,
+    sample_wb_from_srgb8_uv, AutoAdjustments, AutoWhiteBalanceResult,
 };
 pub use curve::{
     evaluate_all_curves_lut, evaluate_curve_lut, AllCurvesLutRecord, CurvePointRecord,

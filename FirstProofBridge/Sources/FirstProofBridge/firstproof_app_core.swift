@@ -863,6 +863,466 @@ public func FfiConverterTypeCanvasRect_lift(_ buf: RustBuffer) throws -> CanvasR
 }
 
 
+public struct DebugAlbumSummary: Equatable, Hashable {
+    public var id: Int64
+    public var name: String
+    public var description: String?
+    public var photoCount: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: Int64, name: String, description: String?, photoCount: UInt32) {
+        self.id = id
+        self.name = name
+        self.description = description
+        self.photoCount = photoCount
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DebugAlbumSummary: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDebugAlbumSummary: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DebugAlbumSummary {
+        return
+            try DebugAlbumSummary(
+                id: FfiConverterInt64.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                description: FfiConverterOptionString.read(from: &buf), 
+                photoCount: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DebugAlbumSummary, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterOptionString.write(value.description, into: &buf)
+        FfiConverterUInt32.write(value.photoCount, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDebugAlbumSummary_lift(_ buf: RustBuffer) throws -> DebugAlbumSummary {
+    return try FfiConverterTypeDebugAlbumSummary.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDebugAlbumSummary_lower(_ value: DebugAlbumSummary) -> RustBuffer {
+    return FfiConverterTypeDebugAlbumSummary.lower(value)
+}
+
+
+public struct DebugEditCommandOutcome: Equatable, Hashable {
+    public var edits: EditSettings
+    public var label: String
+    public var responseJson: String
+    public var isFullReset: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(edits: EditSettings, label: String, responseJson: String, isFullReset: Bool) {
+        self.edits = edits
+        self.label = label
+        self.responseJson = responseJson
+        self.isFullReset = isFullReset
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DebugEditCommandOutcome: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDebugEditCommandOutcome: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DebugEditCommandOutcome {
+        return
+            try DebugEditCommandOutcome(
+                edits: FfiConverterTypeEditSettings.read(from: &buf), 
+                label: FfiConverterString.read(from: &buf), 
+                responseJson: FfiConverterString.read(from: &buf), 
+                isFullReset: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DebugEditCommandOutcome, into buf: inout [UInt8]) {
+        FfiConverterTypeEditSettings.write(value.edits, into: &buf)
+        FfiConverterString.write(value.label, into: &buf)
+        FfiConverterString.write(value.responseJson, into: &buf)
+        FfiConverterBool.write(value.isFullReset, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDebugEditCommandOutcome_lift(_ buf: RustBuffer) throws -> DebugEditCommandOutcome {
+    return try FfiConverterTypeDebugEditCommandOutcome.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDebugEditCommandOutcome_lower(_ value: DebugEditCommandOutcome) -> RustBuffer {
+    return FfiConverterTypeDebugEditCommandOutcome.lower(value)
+}
+
+
+public struct DebugIndexingSummary: Equatable, Hashable {
+    public var isScanning: Bool
+    public var completed: UInt32
+    public var total: UInt32
+    public var phase: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(isScanning: Bool, completed: UInt32, total: UInt32, phase: String) {
+        self.isScanning = isScanning
+        self.completed = completed
+        self.total = total
+        self.phase = phase
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DebugIndexingSummary: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDebugIndexingSummary: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DebugIndexingSummary {
+        return
+            try DebugIndexingSummary(
+                isScanning: FfiConverterBool.read(from: &buf), 
+                completed: FfiConverterUInt32.read(from: &buf), 
+                total: FfiConverterUInt32.read(from: &buf), 
+                phase: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DebugIndexingSummary, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.isScanning, into: &buf)
+        FfiConverterUInt32.write(value.completed, into: &buf)
+        FfiConverterUInt32.write(value.total, into: &buf)
+        FfiConverterString.write(value.phase, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDebugIndexingSummary_lift(_ buf: RustBuffer) throws -> DebugIndexingSummary {
+    return try FfiConverterTypeDebugIndexingSummary.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDebugIndexingSummary_lower(_ value: DebugIndexingSummary) -> RustBuffer {
+    return FfiConverterTypeDebugIndexingSummary.lower(value)
+}
+
+
+public struct DebugLensSummary: Equatable, Hashable {
+    public var model: String
+    public var distortion: [Float]
+    public var hasDistortion: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(model: String, distortion: [Float], hasDistortion: Bool) {
+        self.model = model
+        self.distortion = distortion
+        self.hasDistortion = hasDistortion
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DebugLensSummary: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDebugLensSummary: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DebugLensSummary {
+        return
+            try DebugLensSummary(
+                model: FfiConverterString.read(from: &buf), 
+                distortion: FfiConverterSequenceFloat.read(from: &buf), 
+                hasDistortion: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DebugLensSummary, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.model, into: &buf)
+        FfiConverterSequenceFloat.write(value.distortion, into: &buf)
+        FfiConverterBool.write(value.hasDistortion, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDebugLensSummary_lift(_ buf: RustBuffer) throws -> DebugLensSummary {
+    return try FfiConverterTypeDebugLensSummary.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDebugLensSummary_lower(_ value: DebugLensSummary) -> RustBuffer {
+    return FfiConverterTypeDebugLensSummary.lower(value)
+}
+
+
+public struct DebugSmartAlbumSummary: Equatable, Hashable {
+    public var id: Int64
+    public var name: String
+    public var matchCount: UInt32
+    public var ruleCount: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: Int64, name: String, matchCount: UInt32, ruleCount: UInt32) {
+        self.id = id
+        self.name = name
+        self.matchCount = matchCount
+        self.ruleCount = ruleCount
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DebugSmartAlbumSummary: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDebugSmartAlbumSummary: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DebugSmartAlbumSummary {
+        return
+            try DebugSmartAlbumSummary(
+                id: FfiConverterInt64.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                matchCount: FfiConverterUInt32.read(from: &buf), 
+                ruleCount: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DebugSmartAlbumSummary, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterUInt32.write(value.matchCount, into: &buf)
+        FfiConverterUInt32.write(value.ruleCount, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDebugSmartAlbumSummary_lift(_ buf: RustBuffer) throws -> DebugSmartAlbumSummary {
+    return try FfiConverterTypeDebugSmartAlbumSummary.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDebugSmartAlbumSummary_lower(_ value: DebugSmartAlbumSummary) -> RustBuffer {
+    return FfiConverterTypeDebugSmartAlbumSummary.lower(value)
+}
+
+
+public struct DebugStateSnapshotInput: Equatable, Hashable {
+    public var selectedPhoto: String?
+    public var isRaw: Bool
+    public var canvasMode: String
+    public var isClippingOverlayActive: Bool
+    public var isHistogramVisible: Bool
+    public var currentScope: String
+    public var currentFolderPath: String?
+    public var isExternalVolume: Bool
+    public var activeAlbumId: Int64?
+    public var albums: [DebugAlbumSummary]
+    public var activeSmartAlbumId: Int64?
+    public var smartAlbums: [DebugSmartAlbumSummary]
+    public var sortOrder: CatalogSortOrder
+    public var cameraFilter: String?
+    public var ratingFilter: Int32?
+    public var statusFilter: String?
+    public var rawOnlyFilter: Bool
+    public var hideDerivativeClones: Bool
+    public var totalPhotos: UInt32
+    public var filteredPhotos: UInt32
+    public var selectedPhotoPathsCount: UInt32
+    public var isBulkSelectionMode: Bool
+    public var activeAlbumPhotoOrder: [String]
+    public var filteredPhotoPathsPreview: [String]
+    public var indexing: DebugIndexingSummary?
+    public var edits: EditSettings
+    public var lensCoefficients: DebugLensSummary?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(selectedPhoto: String?, isRaw: Bool, canvasMode: String, isClippingOverlayActive: Bool, isHistogramVisible: Bool, currentScope: String, currentFolderPath: String?, isExternalVolume: Bool, activeAlbumId: Int64?, albums: [DebugAlbumSummary], activeSmartAlbumId: Int64?, smartAlbums: [DebugSmartAlbumSummary], sortOrder: CatalogSortOrder, cameraFilter: String?, ratingFilter: Int32?, statusFilter: String?, rawOnlyFilter: Bool, hideDerivativeClones: Bool, totalPhotos: UInt32, filteredPhotos: UInt32, selectedPhotoPathsCount: UInt32, isBulkSelectionMode: Bool, activeAlbumPhotoOrder: [String], filteredPhotoPathsPreview: [String], indexing: DebugIndexingSummary?, edits: EditSettings, lensCoefficients: DebugLensSummary?) {
+        self.selectedPhoto = selectedPhoto
+        self.isRaw = isRaw
+        self.canvasMode = canvasMode
+        self.isClippingOverlayActive = isClippingOverlayActive
+        self.isHistogramVisible = isHistogramVisible
+        self.currentScope = currentScope
+        self.currentFolderPath = currentFolderPath
+        self.isExternalVolume = isExternalVolume
+        self.activeAlbumId = activeAlbumId
+        self.albums = albums
+        self.activeSmartAlbumId = activeSmartAlbumId
+        self.smartAlbums = smartAlbums
+        self.sortOrder = sortOrder
+        self.cameraFilter = cameraFilter
+        self.ratingFilter = ratingFilter
+        self.statusFilter = statusFilter
+        self.rawOnlyFilter = rawOnlyFilter
+        self.hideDerivativeClones = hideDerivativeClones
+        self.totalPhotos = totalPhotos
+        self.filteredPhotos = filteredPhotos
+        self.selectedPhotoPathsCount = selectedPhotoPathsCount
+        self.isBulkSelectionMode = isBulkSelectionMode
+        self.activeAlbumPhotoOrder = activeAlbumPhotoOrder
+        self.filteredPhotoPathsPreview = filteredPhotoPathsPreview
+        self.indexing = indexing
+        self.edits = edits
+        self.lensCoefficients = lensCoefficients
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DebugStateSnapshotInput: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDebugStateSnapshotInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DebugStateSnapshotInput {
+        return
+            try DebugStateSnapshotInput(
+                selectedPhoto: FfiConverterOptionString.read(from: &buf), 
+                isRaw: FfiConverterBool.read(from: &buf), 
+                canvasMode: FfiConverterString.read(from: &buf), 
+                isClippingOverlayActive: FfiConverterBool.read(from: &buf), 
+                isHistogramVisible: FfiConverterBool.read(from: &buf), 
+                currentScope: FfiConverterString.read(from: &buf), 
+                currentFolderPath: FfiConverterOptionString.read(from: &buf), 
+                isExternalVolume: FfiConverterBool.read(from: &buf), 
+                activeAlbumId: FfiConverterOptionInt64.read(from: &buf), 
+                albums: FfiConverterSequenceTypeDebugAlbumSummary.read(from: &buf), 
+                activeSmartAlbumId: FfiConverterOptionInt64.read(from: &buf), 
+                smartAlbums: FfiConverterSequenceTypeDebugSmartAlbumSummary.read(from: &buf), 
+                sortOrder: FfiConverterTypeCatalogSortOrder.read(from: &buf), 
+                cameraFilter: FfiConverterOptionString.read(from: &buf), 
+                ratingFilter: FfiConverterOptionInt32.read(from: &buf), 
+                statusFilter: FfiConverterOptionString.read(from: &buf), 
+                rawOnlyFilter: FfiConverterBool.read(from: &buf), 
+                hideDerivativeClones: FfiConverterBool.read(from: &buf), 
+                totalPhotos: FfiConverterUInt32.read(from: &buf), 
+                filteredPhotos: FfiConverterUInt32.read(from: &buf), 
+                selectedPhotoPathsCount: FfiConverterUInt32.read(from: &buf), 
+                isBulkSelectionMode: FfiConverterBool.read(from: &buf), 
+                activeAlbumPhotoOrder: FfiConverterSequenceString.read(from: &buf), 
+                filteredPhotoPathsPreview: FfiConverterSequenceString.read(from: &buf), 
+                indexing: FfiConverterOptionTypeDebugIndexingSummary.read(from: &buf), 
+                edits: FfiConverterTypeEditSettings.read(from: &buf), 
+                lensCoefficients: FfiConverterOptionTypeDebugLensSummary.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DebugStateSnapshotInput, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.selectedPhoto, into: &buf)
+        FfiConverterBool.write(value.isRaw, into: &buf)
+        FfiConverterString.write(value.canvasMode, into: &buf)
+        FfiConverterBool.write(value.isClippingOverlayActive, into: &buf)
+        FfiConverterBool.write(value.isHistogramVisible, into: &buf)
+        FfiConverterString.write(value.currentScope, into: &buf)
+        FfiConverterOptionString.write(value.currentFolderPath, into: &buf)
+        FfiConverterBool.write(value.isExternalVolume, into: &buf)
+        FfiConverterOptionInt64.write(value.activeAlbumId, into: &buf)
+        FfiConverterSequenceTypeDebugAlbumSummary.write(value.albums, into: &buf)
+        FfiConverterOptionInt64.write(value.activeSmartAlbumId, into: &buf)
+        FfiConverterSequenceTypeDebugSmartAlbumSummary.write(value.smartAlbums, into: &buf)
+        FfiConverterTypeCatalogSortOrder.write(value.sortOrder, into: &buf)
+        FfiConverterOptionString.write(value.cameraFilter, into: &buf)
+        FfiConverterOptionInt32.write(value.ratingFilter, into: &buf)
+        FfiConverterOptionString.write(value.statusFilter, into: &buf)
+        FfiConverterBool.write(value.rawOnlyFilter, into: &buf)
+        FfiConverterBool.write(value.hideDerivativeClones, into: &buf)
+        FfiConverterUInt32.write(value.totalPhotos, into: &buf)
+        FfiConverterUInt32.write(value.filteredPhotos, into: &buf)
+        FfiConverterUInt32.write(value.selectedPhotoPathsCount, into: &buf)
+        FfiConverterBool.write(value.isBulkSelectionMode, into: &buf)
+        FfiConverterSequenceString.write(value.activeAlbumPhotoOrder, into: &buf)
+        FfiConverterSequenceString.write(value.filteredPhotoPathsPreview, into: &buf)
+        FfiConverterOptionTypeDebugIndexingSummary.write(value.indexing, into: &buf)
+        FfiConverterTypeEditSettings.write(value.edits, into: &buf)
+        FfiConverterOptionTypeDebugLensSummary.write(value.lensCoefficients, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDebugStateSnapshotInput_lift(_ buf: RustBuffer) throws -> DebugStateSnapshotInput {
+    return try FfiConverterTypeDebugStateSnapshotInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDebugStateSnapshotInput_lower(_ value: DebugStateSnapshotInput) -> RustBuffer {
+    return FfiConverterTypeDebugStateSnapshotInput.lower(value)
+}
+
+
 public struct DisplayColorInfo: Equatable, Hashable {
     public var isHdrCapable: Bool
     public var edrHeadroom: Float
@@ -2689,6 +3149,54 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeDebugIndexingSummary: FfiConverterRustBuffer {
+    typealias SwiftType = DebugIndexingSummary?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeDebugIndexingSummary.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeDebugIndexingSummary.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeDebugLensSummary: FfiConverterRustBuffer {
+    typealias SwiftType = DebugLensSummary?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeDebugLensSummary.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeDebugLensSummary.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCropHandle: FfiConverterRustBuffer {
     typealias SwiftType = CropHandle?
 
@@ -2730,6 +3238,31 @@ fileprivate struct FfiConverterSequenceUInt32: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterUInt32.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceFloat: FfiConverterRustBuffer {
+    typealias SwiftType = [Float]
+
+    public static func write(_ value: [Float], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterFloat.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Float] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Float]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterFloat.read(from: &buf))
         }
         return seq
     }
@@ -2805,6 +3338,56 @@ fileprivate struct FfiConverterSequenceTypeAlbumPositionEntry: FfiConverterRustB
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeAlbumPositionEntry.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeDebugAlbumSummary: FfiConverterRustBuffer {
+    typealias SwiftType = [DebugAlbumSummary]
+
+    public static func write(_ value: [DebugAlbumSummary], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDebugAlbumSummary.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DebugAlbumSummary] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DebugAlbumSummary]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDebugAlbumSummary.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeDebugSmartAlbumSummary: FfiConverterRustBuffer {
+    typealias SwiftType = [DebugSmartAlbumSummary]
+
+    public static func write(_ value: [DebugSmartAlbumSummary], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDebugSmartAlbumSummary.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DebugSmartAlbumSummary] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DebugSmartAlbumSummary]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDebugSmartAlbumSummary.read(from: &buf))
         }
         return seq
     }

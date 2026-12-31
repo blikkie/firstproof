@@ -407,10 +407,14 @@ extension AppViewModel {
     public func applyAutoWhiteBalance() {
         guard let photo = selectedPhoto else { return }
         let before = currentEdits
+        let isRaw = selectedPhotoIsRaw
+        let shotTemp = asShotTemperature
+        let shotTint = asShotTint
         
         // 1. Fast-path: Calculate from already decoded half-float preview buffer
         if let rawRecord = rawPreviewRecord {
-            if let wb = computeAutoWhiteBalanceFromBuffer(width: rawRecord.width, height: rawRecord.height, data: rawRecord.data) {
+            if let rawWb = computeAutoWhiteBalanceFromBuffer(width: rawRecord.width, height: rawRecord.height, data: rawRecord.data) {
+                let wb = mapWbToCameraDomain(wb: rawWb, isLinearRaw: isRaw, asShotTemp: shotTemp, asShotTint: shotTint)
                 withAnimation(.easeInOut(duration: 0.15)) {
                     self.temperature = wb.temperature
                     self.tint = wb.tint
@@ -423,10 +427,11 @@ extension AppViewModel {
         // 2. Background path: Decode from file
         let path = photo.filePath
         Task { [weak self] in
-            let wb = await Task.detached(priority: .userInitiated) {
+            let rawWb = await Task.detached(priority: .userInitiated) {
                 computeAutoWhiteBalance(path: path)
             }.value
-            guard let self = self, self.selectedPhoto?.filePath == path, let wb = wb else { return }
+            guard let self = self, self.selectedPhoto?.filePath == path, let rawWb = rawWb else { return }
+            let wb = mapWbToCameraDomain(wb: rawWb, isLinearRaw: isRaw, asShotTemp: shotTemp, asShotTint: shotTint)
             withAnimation(.easeInOut(duration: 0.15)) {
                 self.temperature = wb.temperature
                 self.tint = wb.tint
@@ -594,36 +599,15 @@ extension AppViewModel {
     public func applyEyedropperSample(atNormalizedUV uv: CGPoint) {
         let before = currentEdits
         if let rawRecord = rawPreviewRecord, rawRecord.width > 0, rawRecord.height > 0 {
-            let width = Int(rawRecord.width)
-            let height = Int(rawRecord.height)
-            let cx = min(max(Int(uv.x * CGFloat(width)), 0), width - 1)
-            let cy = min(max(Int(uv.y * CGFloat(height)), 0), height - 1)
-            
-            var sumR: Float = 0.0
-            var sumG: Float = 0.0
-            var sumB: Float = 0.0
-            var count: Float = 0.0
-            
-            rawRecord.data.withUnsafeBytes { rawBuffer in
-                guard let basePtr = rawBuffer.baseAddress else { return }
-                for dy in -1...1 {
-                    let y = min(max(cy + dy, 0), height - 1)
-                    for dx in -1...1 {
-                        let x = min(max(cx + dx, 0), width - 1)
-                        let offset = (y * width + x) * 8
-                        let r16 = basePtr.load(fromByteOffset: offset, as: UInt16.self)
-                        let g16 = basePtr.load(fromByteOffset: offset + 2, as: UInt16.self)
-                        let b16 = basePtr.load(fromByteOffset: offset + 4, as: UInt16.self)
-                        sumR += Float(Float16(bitPattern: r16))
-                        sumG += Float(Float16(bitPattern: g16))
-                        sumB += Float(Float16(bitPattern: b16))
-                        count += 1.0
-                    }
-                }
-            }
-            
-            if count > 0 {
-                let wb = calculateWhiteBalanceFromSample(r: sumR / count, g: sumG / count, b: sumB / count)
+            if let wb = sampleWbFromF16BytesUv(
+                width: rawRecord.width,
+                height: rawRecord.height,
+                data: rawRecord.data,
+                u: Double(uv.x),
+                v: Double(uv.y),
+                asShotTemp: asShotTemperature,
+                asShotTint: asShotTint
+            ) {
                 withAnimation(.easeInOut(duration: 0.15)) {
                     self.temperature = wb.temperature
                     self.tint = wb.tint
@@ -634,38 +618,42 @@ extension AppViewModel {
             let width = cgImage.width
             let height = cgImage.height
             guard width > 0, height > 0 else { return }
-            let cx = min(max(Int(uv.x * CGFloat(width)), 0), width - 1)
-            let cy = min(max(Int(uv.y * CGFloat(height)), 0), height - 1)
-            
+            let cx = min(max(Int((Double(uv.x) * Double(width - 1)).rounded()), 0), width - 1)
+            let cy = min(max(Int((Double(uv.y) * Double(height - 1)).rounded()), 0), height - 1)
+            let x0 = max(cx - 1, 0)
+            let x1 = min(cx + 1, width - 1)
+            let y0 = max(cy - 1, 0)
+            let y1 = min(cy + 1, height - 1)
+            let pw = x1 - x0 + 1
+            let ph = y1 - y0 + 1
+
             guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else { return }
-            var pixel = [UInt8](repeating: 0, count: 4)
+            var pixels = [UInt8](repeating: 0, count: pw * ph * 4)
             guard let context = CGContext(
-                data: &pixel,
-                width: 1,
-                height: 1,
+                data: &pixels,
+                width: pw,
+                height: ph,
                 bitsPerComponent: 8,
-                bytesPerRow: 4,
+                bytesPerRow: pw * 4,
                 space: colorSpace,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
             ) else { return }
-            
-            context.draw(cgImage, in: CGRect(x: -cx, y: -(height - 1 - cy), width: width, height: height))
-            
-            let srgbToLinear: (Float) -> Float = { c in
-                let cf = min(max(c, 0.0), 1.0)
-                return cf <= 0.04045 ? (cf / 12.92) : pow((cf + 0.055) / 1.055, 2.4)
+
+            context.draw(cgImage, in: CGRect(x: -x0, y: -(height - (y0 + ph)), width: width, height: height))
+
+            if let wb = sampleWbFromSrgb8Uv(
+                width: UInt32(pw),
+                height: UInt32(ph),
+                data: Data(pixels),
+                u: pw > 1 ? Double(cx - x0) / Double(pw - 1) : 0.0,
+                v: ph > 1 ? Double(cy - y0) / Double(ph - 1) : 0.0
+            ) {
+                withAnimation(.easeInOut(duration: 0.15)) {
+                    self.temperature = wb.temperature
+                    self.tint = wb.tint
+                }
+                registerDiscreteEdit(title: "White Balance Pick", before: before)
             }
-            
-            let linR = srgbToLinear(Float(pixel[0]) / 255.0)
-            let linG = srgbToLinear(Float(pixel[1]) / 255.0)
-            let linB = srgbToLinear(Float(pixel[2]) / 255.0)
-            
-            let wb = calculateWhiteBalanceFromSample(r: linR, g: linG, b: linB)
-            withAnimation(.easeInOut(duration: 0.15)) {
-                self.temperature = wb.temperature
-                self.tint = wb.tint
-            }
-            registerDiscreteEdit(title: "White Balance Pick", before: before)
         }
     }
     

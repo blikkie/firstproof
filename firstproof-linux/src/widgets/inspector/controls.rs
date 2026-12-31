@@ -3,12 +3,10 @@ use std::rc::Rc;
 
 use firstproof_app_core::{AppEffect, CanvasPoint};
 use firstproof_engine::auto::{
-    calculate_white_balance_from_sample, compute_auto_adjustments_from_f16_buffer,
-    compute_auto_white_balance_from_f16_buffer, AutoAdjustments,
+    compute_auto_adjustments_from_f16_buffer, compute_auto_white_balance_from_f16_buffer,
+    map_wb_to_camera_domain, sample_wb_from_f16_uv, sample_wb_from_srgb8_uv, AutoAdjustments,
 };
-use firstproof_engine::{
-    f16_to_f32, slider_spec, srgb_gamma_to_linear, AdjustmentId, SliderSpec, WhiteBalancePreset,
-};
+use firstproof_engine::{slider_spec, AdjustmentId, SliderSpec, WhiteBalancePreset};
 use gtk4::{gdk, glib};
 use gtk4::prelude::*;
 
@@ -29,17 +27,18 @@ pub fn compute_auto_tone_for_photo(photo: &LoadedPhoto) -> AutoAdjustments {
     compute_auto_adjustments_from_f16_buffer(w, h, bytes)
 }
 
-/// Computes Gray-World Auto White Balance from `histogram_f16` and maps relative shifts cleanly
+/// Computes joint luminance-weighted Auto White Balance from `histogram_f16` and maps relative shifts cleanly
 /// back into the photo's Kelvin / Tint camera domain (preventing double WB shift on RAWs).
 pub fn compute_auto_wb_for_photo(photo: &LoadedPhoto) -> (f32, f32) {
     let (w, h, ref bytes) = photo.histogram_f16;
     let wb = compute_auto_white_balance_from_f16_buffer(w, h, bytes);
-    let temp_spec = slider_spec(AdjustmentId::Temperature);
-    let tint_spec = slider_spec(AdjustmentId::Tint);
-    let temp = (photo.as_shot_temperature * (wb.temperature / 5500.0))
-        .clamp(temp_spec.min as f32, temp_spec.max as f32);
-    let tint = (photo.as_shot_tint + wb.tint).clamp(tint_spec.min as f32, tint_spec.max as f32);
-    (temp, tint)
+    let mapped = map_wb_to_camera_domain(
+        wb,
+        photo.is_linear_raw,
+        photo.as_shot_temperature,
+        photo.as_shot_tint,
+    );
+    (mapped.temperature, mapped.tint)
 }
 
 pub const WB_PRESETS: [WhiteBalancePreset; 10] = [
@@ -58,64 +57,19 @@ pub const WB_PRESETS: [WhiteBalancePreset; 10] = [
 /// Samples a 3x3 pixel patch at normalized UV `[0.0, 1.0]` from `photo.pixels` and computes
 /// calibrated Kelvin temperature and tint (mapping relative to camera As-Shot on pre-balanced RAWs).
 pub fn sample_photo_wb_at_uv(photo: &LoadedPhoto, uv: CanvasPoint) -> Option<(f32, f32)> {
-    let w = photo.width as isize;
-    let h = photo.height as isize;
-    if w <= 0 || h <= 0 {
-        return None;
-    }
-    let cx = (uv.x.clamp(0.0, 1.0) * (w - 1) as f64).round() as isize;
-    let cy = (uv.y.clamp(0.0, 1.0) * (h - 1) as f64).round() as isize;
-
-    let mut sum_r = 0.0f32;
-    let mut sum_g = 0.0f32;
-    let mut sum_b = 0.0f32;
-    let mut count = 0.0f32;
-
-    for dy in -1..=1 {
-        for dx in -1..=1 {
-            let x = (cx + dx).clamp(0, w - 1) as usize;
-            let y = (cy + dy).clamp(0, h - 1) as usize;
-            let idx = y * photo.width as usize + x;
-            match &*photo.pixels {
-                PhotoPixels::RawF16(buf) => {
-                    let off = idx * 4;
-                    if off + 2 < buf.len() {
-                        sum_r += f16_to_f32(buf[off]);
-                        sum_g += f16_to_f32(buf[off + 1]);
-                        sum_b += f16_to_f32(buf[off + 2]);
-                        count += 1.0;
-                    }
-                }
-                PhotoPixels::RasterRgba8(buf) => {
-                    let off = idx * 4;
-                    if off + 2 < buf.len() {
-                        sum_r += srgb_gamma_to_linear(buf[off] as f32 / 255.0);
-                        sum_g += srgb_gamma_to_linear(buf[off + 1] as f32 / 255.0);
-                        sum_b += srgb_gamma_to_linear(buf[off + 2] as f32 / 255.0);
-                        count += 1.0;
-                    }
-                }
-            }
+    let wb = match &*photo.pixels {
+        PhotoPixels::RawF16(buf) => sample_wb_from_f16_uv(photo.width, photo.height, buf, uv.x, uv.y)?,
+        PhotoPixels::RasterRgba8(buf) => {
+            sample_wb_from_srgb8_uv(photo.width, photo.height, buf, uv.x, uv.y)?
         }
-    }
-    if count <= 0.0 {
-        return None;
-    }
-    let wb = calculate_white_balance_from_sample(sum_r / count, sum_g / count, sum_b / count);
-    let temp_spec = slider_spec(AdjustmentId::Temperature);
-    let tint_spec = slider_spec(AdjustmentId::Tint);
-    let (temp, tint) = if photo.is_linear_raw {
-        (
-            photo.as_shot_temperature * (wb.temperature / 5500.0),
-            photo.as_shot_tint + wb.tint,
-        )
-    } else {
-        (wb.temperature, wb.tint)
     };
-    Some((
-        temp.clamp(temp_spec.min as f32, temp_spec.max as f32),
-        tint.clamp(tint_spec.min as f32, tint_spec.max as f32),
-    ))
+    let mapped = map_wb_to_camera_domain(
+        wb,
+        photo.is_linear_raw,
+        photo.as_shot_temperature,
+        photo.as_shot_tint,
+    );
+    Some((mapped.temperature, mapped.tint))
 }
 
 pub(super) fn is_split_toning_id(id: AdjustmentId) -> bool {

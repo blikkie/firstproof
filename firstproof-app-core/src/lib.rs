@@ -3,6 +3,7 @@ uniffi::setup_scaffolding!("firstproof_app_core");
 
 pub mod darkroom;
 pub mod darkroom_math;
+pub mod debug_ipc;
 pub mod library;
 pub mod platform;
 pub mod storage;
@@ -14,6 +15,12 @@ pub mod workspace;
 mod tests;
 
 pub use darkroom::{DarkroomSession, SliderScrubResult, UndoEntry};
+pub use debug_ipc::{
+    apply_debug_edit_command_json, build_debug_state_snapshot_json,
+    build_debug_state_snapshot_value, compute_reorder_block_reasons, sort_order_display_title,
+    sort_order_key, DebugAlbumSummary, DebugEditCommandOutcome, DebugIndexingSummary,
+    DebugLensSummary, DebugSmartAlbumSummary, DebugStateSnapshotInput,
+};
 pub use darkroom_math::{
     compute_print_fit_rect, ensure_pdf_extension, ev_zone_readout, hit_test_curve_point,
     hue_sat_to_wheel_xy, insert_curve_point, is_landscape_after_edits, move_curve_point,

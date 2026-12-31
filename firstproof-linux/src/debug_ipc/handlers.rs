@@ -1,14 +1,12 @@
 use std::path::PathBuf;
 
-use firstproof_app_core::{AppEffect, LibraryScope, WorkspaceScope};
-use firstproof_engine::catalog::CatalogSortOrder;
+use firstproof_app_core::{
+    apply_debug_edit_command_json, build_debug_state_snapshot_value, AppEffect, DebugAlbumSummary,
+    DebugLensSummary, DebugSmartAlbumSummary, DebugStateSnapshotInput, LibraryScope,
+    WorkspaceScope,
+};
 use firstproof_engine::{compute_ev_histogram_from_f16_buffer, EditSettings};
 use serde_json::{json, Value};
-
-use super::params::{
-    apply_edit_delta, apply_emulsion_params, apply_print_media_params, apply_reset_category,
-    finite_f32,
-};
 
 use crate::io::LoadedPhoto;
 use crate::state::{DarkroomAppState, ViewMode};
@@ -39,7 +37,7 @@ pub enum IpcCommandOutcome {
     },
 }
 
-/// Produces the JSON state snapshot matching `DebugIPCService.swift`'s `stateSnapshot(for:)`.
+/// Produces the canonical JSON state snapshot shared with macOS `DebugIPCService.swift`.
 pub fn state_snapshot_json(state: &DarkroomAppState) -> Value {
     let selected_photo = state
         .active_photo
@@ -70,41 +68,13 @@ pub fn state_snapshot_json(state: &DarkroomAppState) -> Value {
         WorkspaceScope::Session { .. } => "session",
     };
 
-    let (active_album, active_album_id, active_smart_album, active_smart_id) =
-        match state.library.scope() {
-            LibraryScope::ManualAlbum { name } => {
-                let rec = state.albums.iter().find(|a| a.name == *name);
-                let id = rec.map(|a| a.id);
-                let obj = rec.map(|a| {
-                    json!({
-                        "id": a.id,
-                        "name": a.name,
-                        "description": a.description,
-                        "photoCount": a.photo_count,
-                    })
-                });
-                (obj, id, None, None)
-            }
-            LibraryScope::SmartAlbum { id, name, query } => {
-                let rec = state.smart_albums.iter().find(|s| s.id == *id);
-                let obj = json!({
-                    "id": id,
-                    "name": name,
-                    "matchCount": rec.map(|s| s.match_count).unwrap_or(0),
-                    "ruleCount": query.rules.len(),
-                });
-                (None, None, Some(obj), Some(*id))
-            }
-            _ => (None, None, None, None),
-        };
-
-    let sort_order = state.library.sort_order();
-    let sort_key = match sort_order {
-        CatalogSortOrder::DateNewest => "dateNewest",
-        CatalogSortOrder::DateOldest => "dateOldest",
-        CatalogSortOrder::FileName => "fileName",
-        CatalogSortOrder::RatingDescending => "ratingDescending",
-        CatalogSortOrder::CustomSequence => "customSequence",
+    let (active_album_id, active_smart_album_id) = match state.library.scope() {
+        LibraryScope::ManualAlbum { name } => (
+            state.albums.iter().find(|a| a.name == *name).map(|a| a.id),
+            None,
+        ),
+        LibraryScope::SmartAlbum { id, .. } => (None, Some(*id)),
+        _ => (None, None),
     };
 
     let filter = state.library.filter();
@@ -112,116 +82,66 @@ pub fn state_snapshot_json(state: &DarkroomAppState) -> Value {
         LibraryScope::Camera { camera_name } => Some(camera_name.clone()),
         _ => None,
     };
-    let rating_filter = (filter.min_rating > 0).then_some(filter.min_rating);
-    let mut block_reasons: Vec<String> = Vec::new();
-    if active_album_id.is_none() {
-        block_reasons.push("no_active_album".to_string());
-    }
-    if sort_order != CatalogSortOrder::CustomSequence {
-        block_reasons.push(format!("sort_order_not_custom_sequence:{sort_key}"));
-    }
-    if let Some(ref cam) = camera_filter {
-        block_reasons.push(format!("camera_filter_active:{cam}"));
-    }
-    if let Some(r) = rating_filter {
-        block_reasons.push(format!("rating_filter_active:{r}"));
-    }
-    if let Some(ref s) = filter.status_filter {
-        block_reasons.push(format!("status_filter_active:{s}"));
-    }
-    if filter.raw_only {
-        block_reasons.push("raw_only_filter_active".to_string());
-    }
-    let can_reorder = block_reasons.is_empty();
-
-    let albums_json: Vec<Value> = state
-        .albums
-        .iter()
-        .map(|a| {
-            json!({
-                "id": a.id,
-                "name": a.name,
-                "description": a.description,
-                "photoCount": a.photo_count,
-            })
-        })
-        .collect();
-    let smart_albums_json: Vec<Value> = state
-        .smart_albums
-        .iter()
-        .map(|s| {
-            json!({
-                "id": s.id,
-                "name": s.name,
-                "matchCount": s.match_count,
-                "ruleCount": s.query.rules.len(),
-            })
-        })
-        .collect();
-
-    let e = &state.session.edits;
     let visible = state.library.visible_paths();
-    let mut snap = json!({
-        "status": "ok",
-        "selectedPhoto": selected_photo,
-        "isRaw": is_raw,
-        "canvasMode": canvas_mode,
-        "lensCorrectionEnabled": e.lens_correction_enabled,
-        "isClippingOverlayActive": state.clipping_overlay_active,
-        "isHistogramVisible": true,
-        "emulsionArchetype": format!("{:?}", e.emulsion_archetype),
-        "emulsionFormat": format!("{:?}", e.emulsion_format),
-        "emulsionExposure": e.emulsion_exposure,
-        "currentScope": current_scope,
-        "currentFolderPath": state.folder_root.as_ref().map(|p| p.to_string_lossy().to_string()),
-        "isExternalVolume": false,
-        "activeAlbumId": active_album_id,
-        "activeAlbum": active_album,
-        "albums": albums_json,
-        "activeSmartAlbumId": active_smart_id,
-        "activeSmartAlbum": active_smart_album,
-        "smartAlbums": smart_albums_json,
-        "sortOrder": sort_key,
-        "canReorderActiveAlbum": can_reorder,
-        "reorderBlockReasons": block_reasons,
-        "filters": {
-            "cameraFilter": camera_filter,
-            "ratingFilter": rating_filter,
-            "statusFilter": filter.status_filter,
-            "rawOnlyFilter": filter.raw_only,
-            "hideDerivativeClones": filter.hide_derivatives,
-        },
-        "catalogCounts": {
-            "totalPhotos": state.library.sidebar_counts().total,
-            "filteredPhotos": visible.len(),
-            "selectedPhotoPathsCount": state.library.selected_paths().len(),
-            "isBulkSelectionMode": state.library.is_bulk_selection_mode(),
-        },
-        "filteredPhotoPathsPreview": visible.iter().take(50).cloned().collect::<Vec<_>>(),
-        "edits": {
-            "temperature": e.temperature,
-            "tint": e.tint,
-            "exposure": e.exposure,
-            "contrast": e.contrast,
-            "highlights": e.highlights,
-            "shadows": e.shadows,
-            "whites": e.whites,
-            "blacks": e.blacks,
-            "saturation": e.saturation,
-            "vibrance": e.vibrance,
-            "rotation": e.rotation,
-            "crop": [e.crop_left, e.crop_top, e.crop_right, e.crop_bottom],
-        }
-    });
-
-    if let Some(lens) = state.active_photo.as_ref().and_then(|p| p.lens_coefficients.as_ref()) {
-        snap["lensCoefficients"] = json!({
-            "model": lens.distortion_model,
-            "distortion": lens.distortion,
-            "hasDistortion": lens.has_distortion,
-        });
-    }
-    snap
+    let input = DebugStateSnapshotInput {
+        selected_photo,
+        is_raw,
+        canvas_mode: canvas_mode.to_string(),
+        is_clipping_overlay_active: state.clipping_overlay_active,
+        is_histogram_visible: true,
+        current_scope: current_scope.to_string(),
+        current_folder_path: state
+            .folder_root
+            .as_ref()
+            .map(|p| p.to_string_lossy().to_string()),
+        is_external_volume: false,
+        active_album_id,
+        albums: state
+            .albums
+            .iter()
+            .map(|a| DebugAlbumSummary {
+                id: a.id,
+                name: a.name.clone(),
+                description: a.description.clone(),
+                photo_count: a.photo_count,
+            })
+            .collect(),
+        active_smart_album_id,
+        smart_albums: state
+            .smart_albums
+            .iter()
+            .map(|s| DebugSmartAlbumSummary {
+                id: s.id,
+                name: s.name.clone(),
+                match_count: s.match_count,
+                rule_count: s.query.rules.len() as u32,
+            })
+            .collect(),
+        sort_order: state.library.sort_order(),
+        camera_filter,
+        rating_filter: (filter.min_rating > 0).then_some(filter.min_rating),
+        status_filter: filter.status_filter.clone(),
+        raw_only_filter: filter.raw_only,
+        hide_derivative_clones: filter.hide_derivatives,
+        total_photos: state.library.sidebar_counts().total,
+        filtered_photos: visible.len() as u32,
+        selected_photo_paths_count: state.library.selected_paths().len() as u32,
+        is_bulk_selection_mode: state.library.is_bulk_selection_mode(),
+        active_album_photo_order: Vec::new(),
+        filtered_photo_paths_preview: visible.iter().take(50).cloned().collect(),
+        indexing: None,
+        edits: state.session.edits.clone(),
+        lens_coefficients: state
+            .active_photo
+            .as_ref()
+            .and_then(|p| p.lens_coefficients.as_ref())
+            .map(|lens| DebugLensSummary {
+                model: lens.distortion_model.clone(),
+                distortion: lens.distortion.clone(),
+                has_distortion: lens.has_distortion,
+            }),
+    };
+    build_debug_state_snapshot_value(&input)
 }
 
 /// Executes a parsed Debug IPC JSON command against `DarkroomAppState` without touching GTK.
@@ -320,68 +240,33 @@ pub fn handle_ipc_command(state: &mut DarkroomAppState, payload: &Value) -> (Str
                 ),
             }
         }
-        "set_exposure" => match finite_f32(params.get("ev").or_else(|| params.get("exposure"))) {
-            Some(ev) => {
-                let mut next = state.session.edits.clone();
-                next.exposure = ev;
-                let eff = state.session.commit_edits("IPC Exposure", next);
-                (json!({ "status": "ok", "exposure": ev }), IpcCommandOutcome::RefreshDevelop(eff))
-            }
-            None => (json!({ "status": "error", "message": "Missing or invalid 'ev'" }), IpcCommandOutcome::None),
-        },
-        "set_temperature" => {
-            match finite_f32(params.get("kelvin").or_else(|| params.get("temperature"))) {
-                Some(k) => {
-                    let mut next = state.session.edits.clone();
-                    next.temperature = k;
-                    let eff = state.session.commit_edits("IPC Temperature", next);
-                    (json!({ "status": "ok", "temperature": k }), IpcCommandOutcome::RefreshDevelop(eff))
+        "set_exposure"
+        | "set_temperature"
+        | "set_tint"
+        | "set_emulsion"
+        | "set_print_media"
+        | "apply_edit_delta"
+        | "reset_workspace" => match apply_debug_edit_command_json(&state.session.edits, &payload.to_string()) {
+            Ok(outcome) => {
+                let mut next = outcome.edits;
+                if outcome.is_full_reset {
+                    next.temperature = state.session.as_shot_temperature;
+                    next.tint = state.session.as_shot_tint;
                 }
-                None => (json!({ "status": "error", "message": "Missing or invalid 'kelvin'" }), IpcCommandOutcome::None),
+                let eff = state.session.commit_edits(&outcome.label, next);
+                let parsed = serde_json::from_str::<Value>(&outcome.response_json)
+                    .unwrap_or_else(|_| json!({ "status": "ok" }));
+                (parsed, IpcCommandOutcome::RefreshDevelop(eff))
             }
-        }
-        "set_tint" => match finite_f32(params.get("tint")) {
-            Some(t) => {
-                let mut next = state.session.edits.clone();
-                next.tint = t;
-                let eff = state.session.commit_edits("IPC Tint", next);
-                (json!({ "status": "ok", "tint": t }), IpcCommandOutcome::RefreshDevelop(eff))
-            }
-            None => (json!({ "status": "error", "message": "Missing or invalid 'tint'" }), IpcCommandOutcome::None),
+            Err(msg) => (
+                json!({ "status": "error", "message": msg }),
+                IpcCommandOutcome::None,
+            ),
         },
         "set_tone_profile" => (
             json!({ "status": "ok", "toneProfile": "none" }),
             IpcCommandOutcome::None,
         ),
-        "set_emulsion" => {
-            let mut next = state.session.edits.clone();
-            apply_emulsion_params(&mut next, params);
-            let eff = state.session.commit_edits("IPC Emulsion", next);
-            (json!({ "status": "ok" }), IpcCommandOutcome::RefreshDevelop(eff))
-        }
-        "set_print_media" => {
-            let mut next = state.session.edits.clone();
-            apply_print_media_params(&mut next, params);
-            let eff = state.session.commit_edits("IPC Print Media", next);
-            (json!({ "status": "ok" }), IpcCommandOutcome::RefreshDevelop(eff))
-        }
-        "apply_edit_delta" => {
-            let delta = params.get("delta").unwrap_or(params);
-            let mut next = state.session.edits.clone();
-            apply_edit_delta(&mut next, delta);
-            let eff = state.session.commit_edits("IPC Edit Delta", next);
-            (json!({ "status": "ok" }), IpcCommandOutcome::RefreshDevelop(eff))
-        }
-        "reset_workspace" => {
-            let cat = params.get("category").and_then(Value::as_str);
-            let mut next = state.session.edits.clone();
-            apply_reset_category(&mut next, cat);
-            let eff = state.session.commit_edits("IPC Reset", next);
-            (
-                json!({ "status": "ok", "reset": cat.unwrap_or("all") }),
-                IpcCommandOutcome::RefreshDevelop(eff),
-            )
-        }
         "inspect_metadata" => {
             let path = params
                 .get("photo_path")

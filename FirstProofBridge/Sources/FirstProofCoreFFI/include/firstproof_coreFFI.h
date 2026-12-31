@@ -1032,6 +1032,16 @@ RustBuffer uniffi_firstproof_core_fn_func_reorder_sequence_paths(RustBuffer curr
 RustBuffer uniffi_firstproof_core_fn_func_sort_catalog_photos(RustBuffer photos, RustBuffer sort_order, RustBuffer custom_order_paths, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_APPLY_DEBUG_EDIT_COMMAND_JSON
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_APPLY_DEBUG_EDIT_COMMAND_JSON
+RustBuffer uniffi_firstproof_core_fn_func_apply_debug_edit_command_json(RustBuffer edits, RustBuffer request_json, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_BUILD_DEBUG_STATE_SNAPSHOT_JSON
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_BUILD_DEBUG_STATE_SNAPSHOT_JSON
+RustBuffer uniffi_firstproof_core_fn_func_build_debug_state_snapshot_json(RustBuffer input, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_CALCULATE_TARGET_CROP_RATIO
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_CALCULATE_TARGET_CROP_RATIO
 RustBuffer uniffi_firstproof_core_fn_func_calculate_target_crop_ratio(RustBuffer preset, float image_aspect, int8_t is_portrait, RustCallStatus *_Nonnull out_status
@@ -1165,9 +1175,24 @@ RustBuffer uniffi_firstproof_core_fn_func_get_slider_spec(RustBuffer id, RustCal
 RustBuffer uniffi_firstproof_core_fn_func_get_white_balance_preset_values(RustBuffer preset, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_MAP_WB_TO_CAMERA_DOMAIN
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_MAP_WB_TO_CAMERA_DOMAIN
+RustBuffer uniffi_firstproof_core_fn_func_map_wb_to_camera_domain(RustBuffer wb, int8_t is_linear_raw, float as_shot_temp, float as_shot_tint, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_PACK_EDIT_UNIFORMS_BYTES
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_PACK_EDIT_UNIFORMS_BYTES
 RustBuffer uniffi_firstproof_core_fn_func_pack_edit_uniforms_bytes(RustBuffer edits, RustBuffer params, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_SAMPLE_WB_FROM_F16_BYTES_UV
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_SAMPLE_WB_FROM_F16_BYTES_UV
+RustBuffer uniffi_firstproof_core_fn_func_sample_wb_from_f16_bytes_uv(uint32_t width, uint32_t height, RustBuffer data, double u, double v, float as_shot_temp, float as_shot_tint, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_SAMPLE_WB_FROM_SRGB8_UV
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_SAMPLE_WB_FROM_SRGB8_UV
+RustBuffer uniffi_firstproof_core_fn_func_sample_wb_from_srgb8_uv(uint32_t width, uint32_t height, RustBuffer data, double u, double v, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_FN_FUNC_SET_ACTIVE_HISTOGRAM_RAW_BUFFER
@@ -1720,6 +1745,18 @@ uint16_t uniffi_firstproof_core_checksum_func_sort_catalog_photos(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_APPLY_DEBUG_EDIT_COMMAND_JSON
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_APPLY_DEBUG_EDIT_COMMAND_JSON
+uint16_t uniffi_firstproof_core_checksum_func_apply_debug_edit_command_json(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_BUILD_DEBUG_STATE_SNAPSHOT_JSON
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_BUILD_DEBUG_STATE_SNAPSHOT_JSON
+uint16_t uniffi_firstproof_core_checksum_func_build_debug_state_snapshot_json(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_CALCULATE_TARGET_CROP_RATIO
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_CALCULATE_TARGET_CROP_RATIO
 uint16_t uniffi_firstproof_core_checksum_func_calculate_target_crop_ratio(void
@@ -1876,9 +1913,27 @@ uint16_t uniffi_firstproof_core_checksum_func_get_white_balance_preset_values(vo
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_MAP_WB_TO_CAMERA_DOMAIN
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_MAP_WB_TO_CAMERA_DOMAIN
+uint16_t uniffi_firstproof_core_checksum_func_map_wb_to_camera_domain(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_PACK_EDIT_UNIFORMS_BYTES
 #define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_PACK_EDIT_UNIFORMS_BYTES
 uint16_t uniffi_firstproof_core_checksum_func_pack_edit_uniforms_bytes(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_SAMPLE_WB_FROM_F16_BYTES_UV
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_SAMPLE_WB_FROM_F16_BYTES_UV
+uint16_t uniffi_firstproof_core_checksum_func_sample_wb_from_f16_bytes_uv(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_SAMPLE_WB_FROM_SRGB8_UV
+#define UNIFFI_FFIDEF_UNIFFI_FIRSTPROOF_CORE_CHECKSUM_FUNC_SAMPLE_WB_FROM_SRGB8_UV
+uint16_t uniffi_firstproof_core_checksum_func_sample_wb_from_srgb8_uv(void
     
 );
 #endif

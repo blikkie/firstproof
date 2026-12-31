@@ -1343,6 +1343,404 @@ public object FfiConverterTypeCanvasRect: FfiConverterRustBuffer<CanvasRect> {
 
 
 
+data class DebugAlbumSummary (
+    var `id`: kotlin.Long
+    , 
+    var `name`: kotlin.String
+    , 
+    var `description`: kotlin.String?
+    , 
+    var `photoCount`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDebugAlbumSummary: FfiConverterRustBuffer<DebugAlbumSummary> {
+    override fun read(buf: ByteBuffer): DebugAlbumSummary {
+        return DebugAlbumSummary(
+            FfiConverterLong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DebugAlbumSummary) = (
+            FfiConverterLong.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalString.allocationSize(value.`description`) +
+            FfiConverterUInt.allocationSize(value.`photoCount`)
+    )
+
+    override fun write(value: DebugAlbumSummary, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`description`, buf)
+            FfiConverterUInt.write(value.`photoCount`, buf)
+    }
+}
+
+
+
+data class DebugEditCommandOutcome (
+    var `edits`: EditSettings
+    , 
+    var `label`: kotlin.String
+    , 
+    var `responseJson`: kotlin.String
+    , 
+    var `isFullReset`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDebugEditCommandOutcome: FfiConverterRustBuffer<DebugEditCommandOutcome> {
+    override fun read(buf: ByteBuffer): DebugEditCommandOutcome {
+        return DebugEditCommandOutcome(
+            FfiConverterTypeEditSettings.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DebugEditCommandOutcome) = (
+            FfiConverterTypeEditSettings.allocationSize(value.`edits`) +
+            FfiConverterString.allocationSize(value.`label`) +
+            FfiConverterString.allocationSize(value.`responseJson`) +
+            FfiConverterBoolean.allocationSize(value.`isFullReset`)
+    )
+
+    override fun write(value: DebugEditCommandOutcome, buf: ByteBuffer) {
+            FfiConverterTypeEditSettings.write(value.`edits`, buf)
+            FfiConverterString.write(value.`label`, buf)
+            FfiConverterString.write(value.`responseJson`, buf)
+            FfiConverterBoolean.write(value.`isFullReset`, buf)
+    }
+}
+
+
+
+data class DebugIndexingSummary (
+    var `isScanning`: kotlin.Boolean
+    , 
+    var `completed`: kotlin.UInt
+    , 
+    var `total`: kotlin.UInt
+    , 
+    var `phase`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDebugIndexingSummary: FfiConverterRustBuffer<DebugIndexingSummary> {
+    override fun read(buf: ByteBuffer): DebugIndexingSummary {
+        return DebugIndexingSummary(
+            FfiConverterBoolean.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DebugIndexingSummary) = (
+            FfiConverterBoolean.allocationSize(value.`isScanning`) +
+            FfiConverterUInt.allocationSize(value.`completed`) +
+            FfiConverterUInt.allocationSize(value.`total`) +
+            FfiConverterString.allocationSize(value.`phase`)
+    )
+
+    override fun write(value: DebugIndexingSummary, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`isScanning`, buf)
+            FfiConverterUInt.write(value.`completed`, buf)
+            FfiConverterUInt.write(value.`total`, buf)
+            FfiConverterString.write(value.`phase`, buf)
+    }
+}
+
+
+
+data class DebugLensSummary (
+    var `model`: kotlin.String
+    , 
+    var `distortion`: List<kotlin.Float>
+    , 
+    var `hasDistortion`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDebugLensSummary: FfiConverterRustBuffer<DebugLensSummary> {
+    override fun read(buf: ByteBuffer): DebugLensSummary {
+        return DebugLensSummary(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceFloat.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DebugLensSummary) = (
+            FfiConverterString.allocationSize(value.`model`) +
+            FfiConverterSequenceFloat.allocationSize(value.`distortion`) +
+            FfiConverterBoolean.allocationSize(value.`hasDistortion`)
+    )
+
+    override fun write(value: DebugLensSummary, buf: ByteBuffer) {
+            FfiConverterString.write(value.`model`, buf)
+            FfiConverterSequenceFloat.write(value.`distortion`, buf)
+            FfiConverterBoolean.write(value.`hasDistortion`, buf)
+    }
+}
+
+
+
+data class DebugSmartAlbumSummary (
+    var `id`: kotlin.Long
+    , 
+    var `name`: kotlin.String
+    , 
+    var `matchCount`: kotlin.UInt
+    , 
+    var `ruleCount`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDebugSmartAlbumSummary: FfiConverterRustBuffer<DebugSmartAlbumSummary> {
+    override fun read(buf: ByteBuffer): DebugSmartAlbumSummary {
+        return DebugSmartAlbumSummary(
+            FfiConverterLong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DebugSmartAlbumSummary) = (
+            FfiConverterLong.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterUInt.allocationSize(value.`matchCount`) +
+            FfiConverterUInt.allocationSize(value.`ruleCount`)
+    )
+
+    override fun write(value: DebugSmartAlbumSummary, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterUInt.write(value.`matchCount`, buf)
+            FfiConverterUInt.write(value.`ruleCount`, buf)
+    }
+}
+
+
+
+data class DebugStateSnapshotInput (
+    var `selectedPhoto`: kotlin.String?
+    , 
+    var `isRaw`: kotlin.Boolean
+    , 
+    var `canvasMode`: kotlin.String
+    , 
+    var `isClippingOverlayActive`: kotlin.Boolean
+    , 
+    var `isHistogramVisible`: kotlin.Boolean
+    , 
+    var `currentScope`: kotlin.String
+    , 
+    var `currentFolderPath`: kotlin.String?
+    , 
+    var `isExternalVolume`: kotlin.Boolean
+    , 
+    var `activeAlbumId`: kotlin.Long?
+    , 
+    var `albums`: List<DebugAlbumSummary>
+    , 
+    var `activeSmartAlbumId`: kotlin.Long?
+    , 
+    var `smartAlbums`: List<DebugSmartAlbumSummary>
+    , 
+    var `sortOrder`: CatalogSortOrder
+    , 
+    var `cameraFilter`: kotlin.String?
+    , 
+    var `ratingFilter`: kotlin.Int?
+    , 
+    var `statusFilter`: kotlin.String?
+    , 
+    var `rawOnlyFilter`: kotlin.Boolean
+    , 
+    var `hideDerivativeClones`: kotlin.Boolean
+    , 
+    var `totalPhotos`: kotlin.UInt
+    , 
+    var `filteredPhotos`: kotlin.UInt
+    , 
+    var `selectedPhotoPathsCount`: kotlin.UInt
+    , 
+    var `isBulkSelectionMode`: kotlin.Boolean
+    , 
+    var `activeAlbumPhotoOrder`: List<kotlin.String>
+    , 
+    var `filteredPhotoPathsPreview`: List<kotlin.String>
+    , 
+    var `indexing`: DebugIndexingSummary?
+    , 
+    var `edits`: EditSettings
+    , 
+    var `lensCoefficients`: DebugLensSummary?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDebugStateSnapshotInput: FfiConverterRustBuffer<DebugStateSnapshotInput> {
+    override fun read(buf: ByteBuffer): DebugStateSnapshotInput {
+        return DebugStateSnapshotInput(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterSequenceTypeDebugAlbumSummary.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterSequenceTypeDebugSmartAlbumSummary.read(buf),
+            FfiConverterTypeCatalogSortOrder.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalInt.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterOptionalTypeDebugIndexingSummary.read(buf),
+            FfiConverterTypeEditSettings.read(buf),
+            FfiConverterOptionalTypeDebugLensSummary.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DebugStateSnapshotInput) = (
+            FfiConverterOptionalString.allocationSize(value.`selectedPhoto`) +
+            FfiConverterBoolean.allocationSize(value.`isRaw`) +
+            FfiConverterString.allocationSize(value.`canvasMode`) +
+            FfiConverterBoolean.allocationSize(value.`isClippingOverlayActive`) +
+            FfiConverterBoolean.allocationSize(value.`isHistogramVisible`) +
+            FfiConverterString.allocationSize(value.`currentScope`) +
+            FfiConverterOptionalString.allocationSize(value.`currentFolderPath`) +
+            FfiConverterBoolean.allocationSize(value.`isExternalVolume`) +
+            FfiConverterOptionalLong.allocationSize(value.`activeAlbumId`) +
+            FfiConverterSequenceTypeDebugAlbumSummary.allocationSize(value.`albums`) +
+            FfiConverterOptionalLong.allocationSize(value.`activeSmartAlbumId`) +
+            FfiConverterSequenceTypeDebugSmartAlbumSummary.allocationSize(value.`smartAlbums`) +
+            FfiConverterTypeCatalogSortOrder.allocationSize(value.`sortOrder`) +
+            FfiConverterOptionalString.allocationSize(value.`cameraFilter`) +
+            FfiConverterOptionalInt.allocationSize(value.`ratingFilter`) +
+            FfiConverterOptionalString.allocationSize(value.`statusFilter`) +
+            FfiConverterBoolean.allocationSize(value.`rawOnlyFilter`) +
+            FfiConverterBoolean.allocationSize(value.`hideDerivativeClones`) +
+            FfiConverterUInt.allocationSize(value.`totalPhotos`) +
+            FfiConverterUInt.allocationSize(value.`filteredPhotos`) +
+            FfiConverterUInt.allocationSize(value.`selectedPhotoPathsCount`) +
+            FfiConverterBoolean.allocationSize(value.`isBulkSelectionMode`) +
+            FfiConverterSequenceString.allocationSize(value.`activeAlbumPhotoOrder`) +
+            FfiConverterSequenceString.allocationSize(value.`filteredPhotoPathsPreview`) +
+            FfiConverterOptionalTypeDebugIndexingSummary.allocationSize(value.`indexing`) +
+            FfiConverterTypeEditSettings.allocationSize(value.`edits`) +
+            FfiConverterOptionalTypeDebugLensSummary.allocationSize(value.`lensCoefficients`)
+    )
+
+    override fun write(value: DebugStateSnapshotInput, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`selectedPhoto`, buf)
+            FfiConverterBoolean.write(value.`isRaw`, buf)
+            FfiConverterString.write(value.`canvasMode`, buf)
+            FfiConverterBoolean.write(value.`isClippingOverlayActive`, buf)
+            FfiConverterBoolean.write(value.`isHistogramVisible`, buf)
+            FfiConverterString.write(value.`currentScope`, buf)
+            FfiConverterOptionalString.write(value.`currentFolderPath`, buf)
+            FfiConverterBoolean.write(value.`isExternalVolume`, buf)
+            FfiConverterOptionalLong.write(value.`activeAlbumId`, buf)
+            FfiConverterSequenceTypeDebugAlbumSummary.write(value.`albums`, buf)
+            FfiConverterOptionalLong.write(value.`activeSmartAlbumId`, buf)
+            FfiConverterSequenceTypeDebugSmartAlbumSummary.write(value.`smartAlbums`, buf)
+            FfiConverterTypeCatalogSortOrder.write(value.`sortOrder`, buf)
+            FfiConverterOptionalString.write(value.`cameraFilter`, buf)
+            FfiConverterOptionalInt.write(value.`ratingFilter`, buf)
+            FfiConverterOptionalString.write(value.`statusFilter`, buf)
+            FfiConverterBoolean.write(value.`rawOnlyFilter`, buf)
+            FfiConverterBoolean.write(value.`hideDerivativeClones`, buf)
+            FfiConverterUInt.write(value.`totalPhotos`, buf)
+            FfiConverterUInt.write(value.`filteredPhotos`, buf)
+            FfiConverterUInt.write(value.`selectedPhotoPathsCount`, buf)
+            FfiConverterBoolean.write(value.`isBulkSelectionMode`, buf)
+            FfiConverterSequenceString.write(value.`activeAlbumPhotoOrder`, buf)
+            FfiConverterSequenceString.write(value.`filteredPhotoPathsPreview`, buf)
+            FfiConverterOptionalTypeDebugIndexingSummary.write(value.`indexing`, buf)
+            FfiConverterTypeEditSettings.write(value.`edits`, buf)
+            FfiConverterOptionalTypeDebugLensSummary.write(value.`lensCoefficients`, buf)
+    }
+}
+
+
+
 data class DisplayColorInfo (
     var `isHdrCapable`: kotlin.Boolean
     , 
@@ -2977,6 +3375,70 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeDebugIndexingSummary: FfiConverterRustBuffer<DebugIndexingSummary?> {
+    override fun read(buf: ByteBuffer): DebugIndexingSummary? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeDebugIndexingSummary.read(buf)
+    }
+
+    override fun allocationSize(value: DebugIndexingSummary?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeDebugIndexingSummary.allocationSize(value)
+        }
+    }
+
+    override fun write(value: DebugIndexingSummary?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeDebugIndexingSummary.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeDebugLensSummary: FfiConverterRustBuffer<DebugLensSummary?> {
+    override fun read(buf: ByteBuffer): DebugLensSummary? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeDebugLensSummary.read(buf)
+    }
+
+    override fun allocationSize(value: DebugLensSummary?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeDebugLensSummary.allocationSize(value)
+        }
+    }
+
+    override fun write(value: DebugLensSummary?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeDebugLensSummary.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeCropHandle: FfiConverterRustBuffer<CropHandle?> {
     override fun read(buf: ByteBuffer): CropHandle? {
         if (buf.get().toInt() == 0) {
@@ -3027,6 +3489,34 @@ public object FfiConverterSequenceUInt: FfiConverterRustBuffer<List<kotlin.UInt>
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterUInt.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceFloat: FfiConverterRustBuffer<List<kotlin.Float>> {
+    override fun read(buf: ByteBuffer): List<kotlin.Float> {
+        val len = buf.getInt()
+        return List<kotlin.Float>(len) {
+            FfiConverterFloat.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.Float>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterFloat.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.Float>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterFloat.write(it, buf)
         }
     }
 }
@@ -3111,6 +3601,62 @@ public object FfiConverterSequenceTypeAlbumPositionEntry: FfiConverterRustBuffer
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeAlbumPositionEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeDebugAlbumSummary: FfiConverterRustBuffer<List<DebugAlbumSummary>> {
+    override fun read(buf: ByteBuffer): List<DebugAlbumSummary> {
+        val len = buf.getInt()
+        return List<DebugAlbumSummary>(len) {
+            FfiConverterTypeDebugAlbumSummary.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<DebugAlbumSummary>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeDebugAlbumSummary.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<DebugAlbumSummary>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeDebugAlbumSummary.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeDebugSmartAlbumSummary: FfiConverterRustBuffer<List<DebugSmartAlbumSummary>> {
+    override fun read(buf: ByteBuffer): List<DebugSmartAlbumSummary> {
+        val len = buf.getInt()
+        return List<DebugSmartAlbumSummary>(len) {
+            FfiConverterTypeDebugSmartAlbumSummary.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<DebugSmartAlbumSummary>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeDebugSmartAlbumSummary.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<DebugSmartAlbumSummary>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeDebugSmartAlbumSummary.write(it, buf)
         }
     }
 }

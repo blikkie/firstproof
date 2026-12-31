@@ -68,6 +68,68 @@ pub fn calculate_white_balance_from_sample(r: f32, g: f32, b: f32) -> WhiteBalan
     }
 }
 
+/// Maps a relative Linear Rec.2020 white-balance result into the photo's camera Kelvin/Tint domain.
+#[uniffi::export]
+pub fn map_wb_to_camera_domain(
+    wb: WhiteBalanceResult,
+    is_linear_raw: bool,
+    as_shot_temp: f32,
+    as_shot_tint: f32,
+) -> WhiteBalanceResult {
+    let res = firstproof_engine::auto::map_wb_to_camera_domain(
+        firstproof_engine::AutoWhiteBalanceResult {
+            temperature: wb.temperature,
+            tint: wb.tint,
+        },
+        is_linear_raw,
+        as_shot_temp,
+        as_shot_tint,
+    );
+    WhiteBalanceResult {
+        temperature: res.temperature,
+        tint: res.tint,
+    }
+}
+
+/// Samples a clamped 3x3 patch from little-endian Linear Rec.2020 `RGBA16F` bytes and maps the
+/// result relative to the RAW camera As-Shot temperature/tint domain.
+#[uniffi::export]
+pub fn sample_wb_from_f16_bytes_uv(
+    width: u32,
+    height: u32,
+    data: Vec<u8>,
+    u: f64,
+    v: f64,
+    as_shot_temp: f32,
+    as_shot_tint: f32,
+) -> Option<WhiteBalanceResult> {
+    let raw = firstproof_engine::auto::sample_wb_from_f16_bytes_uv(width, height, &data, u, v)?;
+    let mapped =
+        firstproof_engine::auto::map_wb_to_camera_domain(raw, true, as_shot_temp, as_shot_tint);
+    Some(WhiteBalanceResult {
+        temperature: mapped.temperature,
+        tint: mapped.tint,
+    })
+}
+
+/// Samples a clamped 3x3 patch from gamma-encoded sRGB `RGBA8` bytes (converted to Linear
+/// Rec.2020 to match `darkroom.wgsl`) and returns calibrated Kelvin temperature and tint.
+#[uniffi::export]
+pub fn sample_wb_from_srgb8_uv(
+    width: u32,
+    height: u32,
+    data: Vec<u8>,
+    u: f64,
+    v: f64,
+) -> Option<WhiteBalanceResult> {
+    let raw = firstproof_engine::auto::sample_wb_from_srgb8_uv(width, height, &data, u, v)?;
+    let mapped = firstproof_engine::auto::map_wb_to_camera_domain(raw, false, 5500.0, 0.0);
+    Some(WhiteBalanceResult {
+        temperature: mapped.temperature,
+        tint: mapped.tint,
+    })
+}
+
 
 #[uniffi::export]
 pub fn decode_exif_orientation(orientation: u32) -> ExifOrientationRecord {

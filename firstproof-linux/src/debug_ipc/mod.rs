@@ -1,5 +1,4 @@
 pub mod handlers;
-mod params;
 
 use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;

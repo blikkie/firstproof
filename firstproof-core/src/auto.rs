@@ -3,7 +3,7 @@
 //! Analyzes scene-referred linear Rec.2020 image luminance distributions to compute
 //! conservative, aesthetically pleasing exposure compensation (EV) and contrast adjustments.
 
-use crate::{calculate_white_balance_from_sample, WhiteBalanceResult};
+use crate::WhiteBalanceResult;
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -40,7 +40,7 @@ pub fn compute_auto_adjustments_from_f16_buffer(
     firstproof_engine::auto::compute_auto_adjustments_from_f16_buffer(width, height, data).into()
 }
 
-/// Computes standalone Gray-World white balance from a 16-bit half-float RGBA buffer in Linear Rec.2020 space.
+/// Computes joint luminance-weighted Auto White Balance with partial chromatic adaptation from a 16-bit half-float RGBA buffer in Linear Rec.2020 space.
 pub fn compute_auto_white_balance_from_f16_buffer(
     width: u32,
     height: u32,
@@ -80,51 +80,18 @@ pub fn compute_auto_adjustments_from_path<P: AsRef<Path>>(path: P) -> Option<Aut
     Some(compute_auto_adjustments_from_luminances(lums))
 }
 
-/// Computes standalone Gray-World white balance directly from an image file path.
+/// Computes joint luminance-weighted Auto White Balance with partial chromatic adaptation directly from an image file path.
 pub fn compute_auto_white_balance_from_path<P: AsRef<Path>>(path: P) -> Option<WhiteBalanceResult> {
     let demosaiced = crate::export::decode_image(path).ok()?;
-    let pixel_count = demosaiced.width * demosaiced.height;
-    if pixel_count == 0 || demosaiced.data.len() < pixel_count * 3 {
-        return None;
-    }
-
-    let step = (pixel_count / 10_000).max(1);
-    let mut r_sum = 0.0f64;
-    let mut g_sum = 0.0f64;
-    let mut b_sum = 0.0f64;
-    let mut wb_count = 0usize;
-
-    for i in (0..pixel_count).step_by(step) {
-        let offset = i * 3;
-        if offset + 3 > demosaiced.data.len() {
-            break;
-        }
-        let r = demosaiced.data[offset];
-        let g = demosaiced.data[offset + 1];
-        let b = demosaiced.data[offset + 2];
-
-        let y = 0.2627 * r + 0.6780 * g + 0.0593 * b;
-
-        if (0.02..=0.85).contains(&y) && r > 0.0 && g > 0.0 && b > 0.0 {
-            r_sum += r as f64;
-            g_sum += g as f64;
-            b_sum += b as f64;
-            wb_count += 1;
-        }
-    }
-
-    if wb_count > 0 {
-        Some(calculate_white_balance_from_sample(
-            (r_sum / wb_count as f64) as f32,
-            (g_sum / wb_count as f64) as f32,
-            (b_sum / wb_count as f64) as f32,
-        ))
-    } else {
-        Some(WhiteBalanceResult {
-            temperature: 5500.0,
-            tint: 0.0,
-        })
-    }
+    let res = firstproof_engine::auto::compute_auto_white_balance_from_rgb_f32_slice(
+        demosaiced.width as u32,
+        demosaiced.height as u32,
+        &demosaiced.data,
+    );
+    Some(WhiteBalanceResult {
+        temperature: res.temperature,
+        tint: res.tint,
+    })
 }
 
 #[cfg(test)]
