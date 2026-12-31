@@ -78,13 +78,13 @@ cargo test --manifest-path firstproof-core/Cargo.toml
 # Run zero-I/O synthetic dual-engine parity regression suite (Macbeth 24 & neutral ramp)
 make test-parity
 # or directly:
-cargo test --manifest-path firstproof-core/Cargo.toml --test dual_engine_synthetic_parity
+cargo test --manifest-path firstproof-core/Cargo.toml --test integration dual_engine_synthetic_parity
 
 # Run GPU Metal vs CPU Rust AgX parity test
-cargo test --manifest-path firstproof-core/Cargo.toml --test agx_shader_parity
+cargo test --manifest-path firstproof-core/Cargo.toml --test integration agx_shader_parity
 
 # Run camera color profile parity tests
-cargo test --manifest-path firstproof-core/Cargo.toml --test camera_profiles_parity
+cargo test --manifest-path firstproof-core/Cargo.toml --test integration camera_profiles_parity
 ```
 
 ---

@@ -136,4 +136,4 @@ Every stage must produce mathematically identical results across all three targe
 | **AgX Filmic** | `agx_default_contrast_approx` | Matching AgX shader implementation | Matching AgX shader implementation |
 | **Terminal Output** | `lcms2` / `LINEAR_REC2020_TO_SRGB` | `LINEAR_REC2020_TO_SRGB` matrix | `LINEAR_REC2020_TO_SRGB` matrix |
 
-Automated verification is enforced by `cargo test --test dual_engine_synthetic_parity` and `tests/agx_shader_parity.rs`.
+Automated verification is enforced by `cargo test -p firstproof-core --test integration dual_engine_synthetic_parity` and `tests/integration/agx_shader_parity.rs`.

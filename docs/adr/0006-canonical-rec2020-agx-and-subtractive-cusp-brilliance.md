@@ -39,4 +39,4 @@ Specifically:
 ## Implementation Links & Code Anchors
 - Core Rust implementation: [firstproof-engine/src/color/agx.rs](../../firstproof-engine/src/color/agx.rs)
 - Canonical WGSL shaders: [firstproof-engine/shaders/color_science.wgsl](../../firstproof-engine/shaders/color_science.wgsl), [firstproof-engine/shaders/constants.wgsl](../../firstproof-engine/shaders/constants.wgsl)
-- Parity & monotonicity verification: [firstproof-core/tests/agx_shader_parity.rs](../../firstproof-core/tests/agx_shader_parity.rs), [firstproof-core/tests/android_shader_parity.rs](../../firstproof-core/tests/android_shader_parity.rs)
+- Parity & monotonicity verification: [firstproof-core/tests/integration/agx_shader_parity.rs](../../firstproof-core/tests/integration/agx_shader_parity.rs), [firstproof-core/tests/integration/android_shader_parity.rs](../../firstproof-core/tests/integration/android_shader_parity.rs)

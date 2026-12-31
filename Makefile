@@ -270,7 +270,7 @@ test-android:
 	android/gradlew -p android testDebugUnitTest $(foreach t,$(TESTS),--tests "$(t)")
 
 test-parity:
-	GIT_CONFIG_GLOBAL=/dev/null cargo test -p firstproof-core --test dual_engine_synthetic_parity -- --nocapture
+	GIT_CONFIG_GLOBAL=/dev/null cargo test -p firstproof-core --test integration dual_engine_synthetic_parity -- --nocapture
 
 
 test-calibration:
@@ -295,15 +295,7 @@ clean-web:
 	@echo "✅ Web and WASM artifacts cleaned."
 
 prune:
-	@if [ -d target ]; then \
-		echo "target/ before: $$(du -sh target | cut -f1)"; \
-		cargo clean --workspace; \
-		rm -rf target/*/incremental target/*/*/incremental; \
-		echo "target/ after:  $$(du -sh target | cut -f1)"; \
-		echo "✅ Stale workspace build outputs and incremental caches pruned (dependencies kept warm)."; \
-	else \
-		echo "target/ does not exist; nothing to prune."; \
-	fi
+	$(PYTHON) scripts/prune_target.py --prune
 
 clean: clean-android clean-web
 	cargo clean

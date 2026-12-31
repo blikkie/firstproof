@@ -69,6 +69,7 @@ echo "========================================================"
 # Step 1: Architectural Anti-Slop & Invariant Sensor
 echo "==> [1/4] Running Architectural Anti-Slop & Invariant Sensor..."
 "$PYTHON" scripts/anti_slop_sensor.py
+"$PYTHON" -m unittest scripts/test_prune_target.py
 
 # Path-aware track selection
 RUN_RUST=0
@@ -415,13 +416,7 @@ else
     echo "==> [3/4] Skipping web production assets build"
 fi
 
-if [[ -d target ]]; then
-    TARGET_KB=$(du -sk target 2>/dev/null | head -n1 | cut -f1 || true)
-    if [[ "${TARGET_KB:-0}" =~ ^[0-9]+$ && "${TARGET_KB:-0}" -gt 10485760 ]]; then
-        TARGET_SIZE=$(du -sh target 2>/dev/null | head -n1 | cut -f1 || echo ">10G")
-        echo "ℹ️  Disk tip: target/ is ${TARGET_SIZE}. Run 'make prune' to remove stale workspace artifacts while keeping compiled dependencies."
-    fi
-fi
+"$PYTHON" scripts/prune_target.py --auto --threshold-gb 8 --max-age-days 3 || true
 
 echo "========================================================"
 echo "  ✅ All Pre-Flight Sensors & Linters Passed Cleanly!"

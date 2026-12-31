@@ -137,7 +137,7 @@ make build-android-bridge
 
 ## Layer 6: Verification & Dual-Engine Parity
 
-1. Add a test in `firstproof-core/tests/camera_profiles_parity.rs` or `agx_shader_parity.rs` comparing the output of the Rust CPU function against known benchmark values.
+1. Add a test in `firstproof-core/tests/integration/camera_profiles_parity.rs` or `agx_shader_parity.rs` comparing the output of the Rust CPU function against known benchmark values.
 2. Run:
 
    ```bash

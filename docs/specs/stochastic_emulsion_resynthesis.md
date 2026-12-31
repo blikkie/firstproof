@@ -131,7 +131,7 @@ pub struct EditSettings {
 ## 6. Verification Criteria
 1. **Mathematical Invariant**: In monochrome mode, neutral axis must be strictly preserved ($R = G = B \implies R' = G' = B'$).
 2. **Boundary Anchoring**: On a synthetic 21-step wedge $(-10\text{ EV}$ to $+6.5\text{ EV})$, grain amplitude must be identically $0.0$ at bounds and peak smoothly at midtone ($0\text{ EV}$).
-3. **Multi-Engine Parity**: Bit-for-bit mathematical parity across Rust CPU export, Metal GPU shader, and WebGL 2 fragment shader verified by `tests/grain_parity.rs`.
+3. **Multi-Engine Parity**: Bit-for-bit mathematical parity across Rust CPU export, Metal GPU shader, and WebGL 2 fragment shader verified by `tests/integration/grain_parity.rs`.
 
 ---
 

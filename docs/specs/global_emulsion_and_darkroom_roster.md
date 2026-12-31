@@ -118,4 +118,4 @@ $$f(x) = x + \alpha \cdot x(1-x)(2x-1) + \beta \cdot x(1-x)$$
   2. `firstproof-core/src/color/print_media.rs`
   3. `FirstProofApp/Sources/Shaders/Shaders.metal`
   4. `web/src/shaders/FragmentShader.ts`
-- Verified via `tests/dual_engine_synthetic_parity.rs` and `tests/print_media_parity.rs`.
+- Verified via `tests/integration/dual_engine_synthetic_parity.rs` and `tests/integration/print_media_parity.rs`.

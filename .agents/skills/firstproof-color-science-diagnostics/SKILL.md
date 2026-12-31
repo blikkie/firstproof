@@ -63,6 +63,6 @@ Do not rely on scalar MSE. Convert to CIELAB and inspect:
 ## 3. Automated Test Gates
 
 Before committing any tone mapping or color science change:
-1. Run `cargo test --test agx_shader_parity` (bit-level parity across Rust and Metal).
-2. Run `cargo test --test camera_profiles_parity` (Macbeth chart & curve monotonicity).
+1. Run `cargo test -p firstproof-core --test integration agx_shader_parity` (bit-level parity across Rust and Metal).
+2. Run `cargo test -p firstproof-core --test integration camera_profiles_parity` (Macbeth chart & curve monotonicity).
 3. Verify the 21-step wedge test: all 21 stops from $-10\text{ EV}$ to $+6.5\text{ EV}$ must yield strictly increasing display values without clamping.
