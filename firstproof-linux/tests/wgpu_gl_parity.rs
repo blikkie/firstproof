@@ -214,3 +214,101 @@ fn wgpu_and_gl_match_within_2_lsbs_across_wedge_curve_and_geometry() {
 
     gl_renderer.destroy();
 }
+
+#[test]
+fn wgpu_and_gl_match_on_neutral_sdr_jpeg_with_curve_and_soft_proof() {
+    let width = 4u32;
+    let height = 4u32;
+    let egl = HeadlessEgl::new(width as i32, height as i32);
+    let mut gl_renderer =
+        unsafe { GlDarkroomRenderer::new(egl.renderer_gl()) }.expect("GlDarkroomRenderer init");
+    let mut wgpu_renderer = WgpuDarkroomRenderer::new(WgpuRendererOptions {
+        prefer_fallback_adapter: true,
+    })
+    .expect("WgpuDarkroomRenderer init");
+
+    let sdr_px = [128u8, 128, 128, 255].repeat((width * height) as usize);
+    ViewportRenderer::upload_rgba8(&mut gl_renderer, width, height, &sdr_px).unwrap();
+    ViewportRenderer::upload_rgba8(&mut wgpu_renderer, width, height, &sdr_px).unwrap();
+
+    let mut edits = EditSettings::default();
+    edits.curves.master = vec![
+        CurvePointRecord { x: 0.0, y: 0.0 },
+        CurvePointRecord { x: 0.5, y: 0.8 },
+        CurvePointRecord { x: 1.0, y: 1.0 },
+    ];
+    ViewportRenderer::upload_tone_curves(&mut gl_renderer, &edits).unwrap();
+    ViewportRenderer::upload_tone_curves(&mut wgpu_renderer, &edits).unwrap();
+
+    let mut ctx = UniformPackContext::with_edits(&edits, 1.0);
+    ctx.is_linear_raw = false;
+    ctx.edr_enabled = false;
+    ctx.edr_headroom = 1.0;
+    let u = ShaderUniformsRaw::pack(&ctx);
+    let geom = RenderGeometry::default();
+
+    gl_renderer.render(width as i32, height as i32, &u, &geom);
+    let gl_px = gl_renderer.read_rgba8(width as i32, height as i32);
+    let wgpu_px = wgpu_renderer
+        .render_offscreen_rgba8(width, height, &u, &geom)
+        .expect("wgpu render");
+    assert!(
+        gl_px[0] > 128 + 20 && wgpu_px[0] > 128 + 20,
+        "neutral SDR JPEG with active master curve must lift mid-grey: gl={} wgpu={}",
+        gl_px[0],
+        wgpu_px[0]
+    );
+    let curve_diff = max_channel_diff(&gl_px, &wgpu_px);
+    assert!(
+        curve_diff <= 2,
+        "neutral SDR curve parity exceeded 2/255: max_diff={curve_diff}"
+    );
+
+    // Also verify soft-proof LUT runs on otherwise neutral SDR JPEG and matches between GL & wgpu
+    let size = 33u32;
+    let mut rgba32f = Vec::with_capacity((size.pow(3) * 16) as usize);
+    for b in 0..size {
+        for g in 0..size {
+            for r in 0..size {
+                let rf = (r as f32 / (size - 1) as f32) * 0.5;
+                let gf = g as f32 / (size - 1) as f32;
+                let bf = b as f32 / (size - 1) as f32;
+                for v in [rf, gf, bf, 1.0f32] {
+                    rgba32f.extend_from_slice(&v.to_le_bytes());
+                }
+            }
+        }
+    }
+    ViewportRenderer::upload_display_icc_lut(&mut gl_renderer, size, &rgba32f).unwrap();
+    ViewportRenderer::upload_display_icc_lut(&mut wgpu_renderer, size, &rgba32f).unwrap();
+    let red_px = [220u8, 40, 40, 255].repeat((width * height) as usize);
+    ViewportRenderer::upload_rgba8(&mut gl_renderer, width, height, &red_px).unwrap();
+    ViewportRenderer::upload_rgba8(&mut wgpu_renderer, width, height, &red_px).unwrap();
+
+    let neutral_edits = EditSettings::default();
+    let mut proof_ctx = UniformPackContext::with_edits(&neutral_edits, 1.0);
+    proof_ctx.is_linear_raw = false;
+    proof_ctx.edr_enabled = false;
+    proof_ctx.edr_headroom = 1.0;
+    let mut u_proof = ShaderUniformsRaw::pack(&proof_ctx);
+    u_proof.soft_proof_enabled = 1;
+
+    gl_renderer.render(width as i32, height as i32, &u_proof, &geom);
+    let gl_proof = gl_renderer.read_rgba8(width as i32, height as i32);
+    let wgpu_proof = wgpu_renderer
+        .render_offscreen_rgba8(width, height, &u_proof, &geom)
+        .expect("wgpu proof render");
+    assert!(
+        (gl_proof[0] as i32) + 35 < 220 && (wgpu_proof[0] as i32) + 35 < 220,
+        "neutral SDR JPEG with soft-proof LUT must attenuate red: gl={} wgpu={}",
+        gl_proof[0],
+        wgpu_proof[0]
+    );
+    let proof_diff = max_channel_diff(&gl_proof, &wgpu_proof);
+    assert!(
+        proof_diff <= 2,
+        "neutral SDR soft-proof parity exceeded 2/255: max_diff={proof_diff}"
+    );
+
+    gl_renderer.destroy();
+}

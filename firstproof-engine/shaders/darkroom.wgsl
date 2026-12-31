@@ -81,6 +81,7 @@ fn fragmentShader(in: VertexOutput) -> @location(0) vec4<f32> {
                           (abs(uniforms.splitToningShadowSat) < 0.001) &&
                           (abs(uniforms.splitToningHighlightSat) < 0.001) &&
                           (uniforms.lutEnabled == 0) &&
+                          (uniforms.hasCurves == 0) &&
                           (uniforms.sharpeningAmount == 0.0) &&
                           (uniforms.noiseReduction == 0.0) &&
                           (uniforms.defringeAmount == 0.0) &&
@@ -90,7 +91,7 @@ fn fragmentShader(in: VertexOutput) -> @location(0) vec4<f32> {
                           (uniforms.printMediaMode == 0) &&
                           (uniforms.vignettingCorrectionEnabled == 0 || uniforms.hasVignetting == 0);
     
-    if (uniforms.isLinearRaw == 0 && isNeutralEdits && uniforms.hasGainMap == 0 && (uniforms.edrEnabled == 0 || uniforms.edrHeadroom <= 1.001)) {
+    if (uniforms.isLinearRaw == 0 && isNeutralEdits && uniforms.hasGainMap == 0 && uniforms.softProofEnabled == 0 && uniforms.clippingOverlayActive == 0 && (uniforms.edrEnabled == 0 || uniforms.edrHeadroom <= 1.001)) {
         return sampledColor;
     }
     

@@ -281,3 +281,82 @@ fn hdr_rgba16f_offscreen_preserves_values_above_sdr_white() {
     let b = f16_to_f32(halfs[2]);
     assert!(r > 1.0 && g > 1.0 && b > 1.0, "expected HDR > 1.0, got ({r}, {g}, {b})");
 }
+
+#[test]
+fn neutral_sdr_jpeg_respects_curves_soft_proof_and_clipping_overlay() {
+    let mut renderer = create_test_renderer();
+
+    // 1. Untouched neutral SDR pixel still hits the fast-path verbatim
+    let grey_px = [128u8, 128, 128, 255];
+    renderer.upload_rgba8(1, 1, &grey_px).unwrap();
+    let u_neutral = raw_uniforms(false);
+    let untouched = renderer
+        .render_offscreen_rgba8(1, 1, &u_neutral, &RenderGeometry::default())
+        .unwrap();
+    assert_eq!(untouched, grey_px, "neutral SDR JPEG must bypass unchanged");
+
+    // 2. Active master tone curve on an otherwise neutral SDR JPEG lifts mid-grey
+    let mut edits = EditSettings::default();
+    edits.curves.master = vec![
+        CurvePointRecord { x: 0.0, y: 0.0 },
+        CurvePointRecord { x: 0.5, y: 0.8 },
+        CurvePointRecord { x: 1.0, y: 1.0 },
+    ];
+    renderer.upload_tone_curves(&edits).unwrap();
+    let mut u_curve = raw_uniforms(false);
+    u_curve.has_curves = 1;
+    u_curve.has_master_curve = 1;
+    let curved = renderer
+        .render_offscreen_rgba8(1, 1, &u_curve, &RenderGeometry::default())
+        .unwrap();
+    assert!(
+        curved[0] > 128 + 20,
+        "neutral SDR JPEG with active master curve should lift mid-grey: got {curved:?}"
+    );
+
+    // 3. Active 33^3 display/proof LUT attenuating red by 50% affects an otherwise neutral SDR JPEG
+    let size = 33u32;
+    let mut rgba32f = Vec::with_capacity((size.pow(3) * 16) as usize);
+    for b in 0..size {
+        for g in 0..size {
+            for r in 0..size {
+                let rf = (r as f32 / (size - 1) as f32) * 0.5;
+                let gf = g as f32 / (size - 1) as f32;
+                let bf = b as f32 / (size - 1) as f32;
+                for v in [rf, gf, bf, 1.0f32] {
+                    rgba32f.extend_from_slice(&v.to_le_bytes());
+                }
+            }
+        }
+    }
+    renderer.upload_display_icc_lut(size, &rgba32f).unwrap();
+    renderer.upload_rgba8(1, 1, &[220, 40, 40, 255]).unwrap();
+    let mut u_proof = raw_uniforms(false);
+    u_proof.soft_proof_enabled = 1;
+    let proofed = renderer
+        .render_offscreen_rgba8(1, 1, &u_proof, &RenderGeometry::default())
+        .unwrap();
+    assert!(
+        (proofed[0] as i32) + 35 < 220,
+        "neutral SDR JPEG with soft-proof LUT should attenuate red: got {proofed:?}"
+    );
+    renderer.clear_display_icc_lut().unwrap();
+
+    // 4. Clipping overlay renders red highlight zebra stripes on a neutral clipped-white SDR JPEG
+    let white_16x16 = vec![255u8; 16 * 16 * 4];
+    renderer.upload_rgba8(16, 16, &white_16x16).unwrap();
+    let mut u_clip = raw_uniforms(false);
+    u_clip.clipping_overlay_active = 1;
+    let clipped = renderer
+        .render_offscreen_rgba8(16, 16, &u_clip, &RenderGeometry::default())
+        .unwrap();
+    let has_red_zebra = clipped
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .any(|&[r, g, b, _]| r > 200 && g < 60 && b < 60);
+    assert!(
+        has_red_zebra,
+        "neutral clipped-white SDR JPEG with clippingOverlayActive must show red highlight zebras"
+    );
+}

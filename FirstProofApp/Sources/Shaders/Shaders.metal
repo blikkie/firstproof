@@ -176,10 +176,10 @@ GeometryCoordinates transformGeometryChannels(
     ShaderUniforms uniforms
 ) {
     GeometryCoordinates coords = {};
-    bool local_70 = {};
+    bool local_73 = {};
     metal::float2 uvc = {};
     float autoCropScale = 1.0;
-    bool local_71 = {};
+    bool local_74 = {};
     int i_2 = 0;
     metal::float2 g = {};
     float r_corr = {};
@@ -188,13 +188,13 @@ GeometryCoordinates transformGeometryChannels(
     float r_corr_1 = {};
     metal::float2 geom_r = {};
     metal::float2 geom_b = {};
-    bool local_72 = {};
+    bool local_75 = {};
     if (!((uniforms.isOriginal >= 0.5))) {
-        local_70 = uniforms.isIntermediate == 1;
+        local_73 = uniforms.isIntermediate == 1;
     } else {
-        local_70 = true;
+        local_73 = true;
     }
-    bool _e13 = local_70;
+    bool _e13 = local_73;
     if (_e13) {
         coords.uv = uv;
         coords.uvRed = uv;
@@ -218,11 +218,11 @@ GeometryCoordinates transformGeometryChannels(
     float cV = uniforms.perspectiveVertical * 0.005;
     float cH = uniforms.perspectiveHorizontal * 0.005;
     if (!((uniforms.cropConstrain != 0))) {
-        local_71 = uniforms.lensCorrectionEnabled != 0;
+        local_74 = uniforms.lensCorrectionEnabled != 0;
     } else {
-        local_71 = true;
+        local_74 = true;
     }
-    bool _e74 = local_71;
+    bool _e74 = local_74;
     if (_e74) {
         type_13 testPoints = type_13 {{metal::float2(A, 1.0), metal::float2(-(A), 1.0), metal::float2(A, -1.0), metal::float2(-(A), -1.0), metal::float2(A, 0.0), metal::float2(-(A), 0.0), metal::float2(0.0, 1.0), metal::float2(0.0, -1.0), metal::float2(A, 0.5), metal::float2(-(A), 0.5), metal::float2(A, -0.5), metal::float2(-(A), -0.5)}};
         uint2 loop_bound = uint2(4294967295u);
@@ -321,11 +321,11 @@ GeometryCoordinates transformGeometryChannels(
     metal::float2 _e285 = geom;
     geom_b = _e285;
     if (uniforms.tcaCorrectionEnabled != 0) {
-        local_72 = uniforms.hasTca != 0;
+        local_75 = uniforms.hasTca != 0;
     } else {
-        local_72 = false;
+        local_75 = false;
     }
-    bool _e296 = local_72;
+    bool _e296 = local_75;
     if (_e296) {
         metal::float2 _e297 = geom;
         metal::float2 _e298 = geom;
@@ -375,14 +375,14 @@ metal::float3 applyDetailAndSharpening(
     float masking,
     float noiseReduction
 ) {
-    bool local_73 = {};
+    bool local_76 = {};
     float w_edge = 1.0;
     if (amount <= 0.0) {
-        local_73 = noiseReduction <= 0.0;
+        local_76 = noiseReduction <= 0.0;
     } else {
-        local_73 = false;
+        local_76 = false;
     }
-    bool _e20 = local_73;
+    bool _e20 = local_76;
     if (_e20) {
         return color;
     }
@@ -411,7 +411,7 @@ metal::float3 applyDefringe(
     float y_max_neighbor,
     float defringeAmount
 ) {
-    bool local_74 = {};
+    bool local_77 = {};
     float hue = {};
     if (defringeAmount <= 0.0) {
         return color_1;
@@ -419,11 +419,11 @@ metal::float3 applyDefringe(
     float excess_b = color_1.z - color_1.y;
     float excess_r = color_1.x - color_1.y;
     if (!((excess_b <= 0.0))) {
-        local_74 = excess_r <= 0.0;
+        local_77 = excess_r <= 0.0;
     } else {
-        local_74 = true;
+        local_77 = true;
     }
-    bool _e20 = local_74;
+    bool _e20 = local_77;
     if (_e20) {
         return color_1;
     }
@@ -528,8 +528,8 @@ metal::float3 applyStochasticEmulsionGrain(
     float grain_amount,
     int archetype
 ) {
-    bool local_75 = {};
-    bool local_76 = {};
+    bool local_78 = {};
+    bool local_79 = {};
     if (grain_mode_1 == 0) {
         return color_2;
     }
@@ -554,17 +554,17 @@ metal::float3 applyStochasticEmulsionGrain(
     float nutting = (4.0 * y_clamped) * (1.0 - y_clamped);
     float y_pixel = metal::dot(color_2, metal::float3(0.2627, 0.678, 0.0593));
     if (!((archetype == 6))) {
-        local_75 = archetype == 10;
+        local_78 = archetype == 10;
     } else {
-        local_75 = true;
+        local_78 = true;
     }
-    bool _e105 = local_75;
+    bool _e105 = local_78;
     if (!(_e105)) {
-        local_76 = archetype == 11;
+        local_79 = archetype == 11;
     } else {
-        local_76 = true;
+        local_79 = true;
     }
-    bool is_monochrome = local_76;
+    bool is_monochrome = local_79;
     if (is_monochrome) {
         float delta_1 = ((_e83 * nutting) * 0.28) * amount_1;
         float y_res = metal::max(y_pixel * (1.0 + delta_1), 0.0);
@@ -804,9 +804,9 @@ metal::float3 applyBilateralToneRecovery(
     float whites,
     float blacks
 ) {
-    bool local_77 = {};
-    bool local_78 = {};
-    bool local_79 = {};
+    bool local_80 = {};
+    bool local_81 = {};
+    bool local_82 = {};
     float total_weight = 1.0;
     float weighted_ev_sum = {};
     int i_3 = 0;
@@ -815,23 +815,23 @@ metal::float3 applyBilateralToneRecovery(
     int i_6 = 12;
     float delta_ev = 0.0;
     if (highlights == 0.0) {
-        local_77 = shadows == 0.0;
+        local_80 = shadows == 0.0;
     } else {
-        local_77 = false;
+        local_80 = false;
     }
-    bool _e14 = local_77;
+    bool _e14 = local_80;
     if (_e14) {
-        local_78 = whites == 0.0;
+        local_81 = whites == 0.0;
     } else {
-        local_78 = false;
+        local_81 = false;
     }
-    bool _e20 = local_78;
+    bool _e20 = local_81;
     if (_e20) {
-        local_79 = blacks == 0.0;
+        local_82 = blacks == 0.0;
     } else {
-        local_79 = false;
+        local_82 = false;
     }
-    bool _e26 = local_79;
+    bool _e26 = local_82;
     if (_e26) {
         return color_3;
     }
@@ -994,30 +994,30 @@ metal::float3 applyColorAdjustments(
     float deepBlue,
     float foliage
 ) {
-    bool local_80 = {};
-    bool local_81 = {};
-    bool local_82 = {};
+    bool local_83 = {};
+    bool local_84 = {};
+    bool local_85 = {};
     metal::float3 c_9 = {};
     float skinProtect = 1.0;
     float vibGain = {};
     if (vibrance == 0.0) {
-        local_80 = saturation == 0.0;
+        local_83 = saturation == 0.0;
     } else {
-        local_80 = false;
+        local_83 = false;
     }
-    bool _e12 = local_80;
+    bool _e12 = local_83;
     if (_e12) {
-        local_81 = deepBlue == 0.0;
+        local_84 = deepBlue == 0.0;
     } else {
-        local_81 = false;
+        local_84 = false;
     }
-    bool _e18 = local_81;
+    bool _e18 = local_84;
     if (_e18) {
-        local_82 = foliage == 0.0;
+        local_85 = foliage == 0.0;
     } else {
-        local_82 = false;
+        local_85 = false;
     }
-    bool _e24 = local_82;
+    bool _e24 = local_85;
     if (_e24) {
         return rgb_1;
     }
@@ -1124,16 +1124,16 @@ metal::float3 applySplitToning(
     float highlightSat,
     float balance
 ) {
-    bool local_83 = {};
+    bool local_86 = {};
     metal::float3 delta = metal::float3(0.0);
-    bool local_84 = {};
-    bool local_85 = {};
+    bool local_87 = {};
+    bool local_88 = {};
     if (shadowSat <= 0.0) {
-        local_83 = highlightSat <= 0.0;
+        local_86 = highlightSat <= 0.0;
     } else {
-        local_83 = false;
+        local_86 = false;
     }
-    bool _e13 = local_83;
+    bool _e13 = local_86;
     if (_e13) {
         return rgb_2;
     }
@@ -1141,11 +1141,11 @@ metal::float3 applySplitToning(
     float yClamp = metal::clamp(lum_1, 0.0, 1.0);
     float t = metal::clamp(0.5 - ((balance / 100.0) * 0.25), 0.1, 0.9);
     if (shadowSat > 0.0) {
-        local_84 = yClamp < t;
+        local_87 = yClamp < t;
     } else {
-        local_84 = false;
+        local_87 = false;
     }
-    bool _e46 = local_84;
+    bool _e46 = local_87;
     if (_e46) {
         float u_s = (t - yClamp) / t;
         float w_s = ((u_s * u_s) * (3.0 - (2.0 * u_s))) * (shadowSat / 100.0);
@@ -1155,11 +1155,11 @@ metal::float3 applySplitToning(
         delta = _e73 + (metal::float3(w_s) * (_e61 - metal::float3(tLum)));
     }
     if (highlightSat > 0.0) {
-        local_85 = yClamp > t;
+        local_88 = yClamp > t;
     } else {
-        local_85 = false;
+        local_88 = false;
     }
-    bool _e85 = local_85;
+    bool _e85 = local_88;
     if (_e85) {
         float u_h = (yClamp - t) / (1.0 - t);
         float w_h = ((u_h * u_h) * (3.0 - (2.0 * u_h))) * (highlightSat / 100.0);
@@ -1590,6 +1590,9 @@ fragment fragmentShaderOutput fragmentShader(
     bool local_29 = {};
     bool local_30 = {};
     bool local_31 = {};
+    bool local_32 = {};
+    bool local_33 = {};
+    bool local_34 = {};
     float editExposure = {};
     float editTemp = {};
     float editTint = {};
@@ -1609,37 +1612,37 @@ fragment fragmentShaderOutput fragmentShader(
     float gScale = 1.0;
     float bScale = 1.0;
     float baseTemp = 5500.0;
-    bool local_32 = {};
-    float baseTint = 0.0;
-    bool local_33 = {};
-    bool local_34 = {};
-    float vigGain = 1.0;
-    float exposureGain = 1.0;
     bool local_35 = {};
+    float baseTint = 0.0;
     bool local_36 = {};
     bool local_37 = {};
-    type_11 y_neighbors = type_11 {{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}};
-    int i = 0;
-    metal::float3 c = {};
+    float vigGain = 1.0;
+    float exposureGain = 1.0;
     bool local_38 = {};
     bool local_39 = {};
     bool local_40 = {};
+    type_11 y_neighbors = type_11 {{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}};
+    int i = 0;
+    metal::float3 c = {};
+    bool local_41 = {};
+    bool local_42 = {};
+    bool local_43 = {};
     float formatMag = 1.0;
     metal::float2 halationRadius = {};
-    bool local_41 = {};
+    bool local_44 = {};
     float scatterAcc = 0.0;
     int i_1 = 0;
     metal::float3 c_1 = {};
-    bool local_42 = {};
+    bool local_45 = {};
     float editSharpening = {};
     float editNoiseReduction = {};
     int editGrainMode = {};
-    bool local_43 = {};
-    bool local_44 = {};
-    bool local_45 = {};
-    float formatMag_1 = 1.0;
     bool local_46 = {};
     bool local_47 = {};
+    bool local_48 = {};
+    float formatMag_1 = 1.0;
+    bool local_49 = {};
+    bool local_50 = {};
     float y_l = {};
     float y_r = {};
     float y_t = {};
@@ -1648,8 +1651,8 @@ fragment fragmentShaderOutput fragmentShader(
     float y_tr = {};
     float y_bl = {};
     float y_br = {};
-    bool local_48 = {};
-    bool local_49 = {};
+    bool local_51 = {};
+    bool local_52 = {};
     float gy_l = {};
     float gy_r = {};
     float gy_t = {};
@@ -1660,11 +1663,8 @@ fragment fragmentShaderOutput fragmentShader(
     float gy_br = {};
     float contrastGain = {};
     metal::float3 srgbLinearOut = {};
-    bool local_50 = {};
-    metal::float3 finalColor = {};
-    bool local_51 = {};
-    bool local_52 = {};
     bool local_53 = {};
+    metal::float3 finalColor = {};
     bool local_54 = {};
     bool local_55 = {};
     bool local_56 = {};
@@ -1681,6 +1681,9 @@ fragment fragmentShaderOutput fragmentShader(
     bool local_67 = {};
     bool local_68 = {};
     bool local_69 = {};
+    bool local_70 = {};
+    bool local_71 = {};
+    bool local_72 = {};
     ShaderUniforms _e3 = uniforms_2;
     GeometryCoordinates _e4 = transformGeometryChannels(in.texCoord, _e3);
     metal::float2 uv_2 = _e4.uv;
@@ -1839,130 +1842,151 @@ fragment fragmentShaderOutput fragmentShader(
     }
     bool _e239 = local_18;
     if (_e239) {
-        float _e244 = uniforms_2.sharpeningAmount;
-        local_19 = _e244 == 0.0;
+        int _e244 = uniforms_2.hasCurves;
+        local_19 = _e244 == 0;
     } else {
         local_19 = false;
     }
     bool _e248 = local_19;
     if (_e248) {
-        float _e253 = uniforms_2.noiseReduction;
+        float _e253 = uniforms_2.sharpeningAmount;
         local_20 = _e253 == 0.0;
     } else {
         local_20 = false;
     }
     bool _e257 = local_20;
     if (_e257) {
-        float _e262 = uniforms_2.defringeAmount;
+        float _e262 = uniforms_2.noiseReduction;
         local_21 = _e262 == 0.0;
     } else {
         local_21 = false;
     }
     bool _e266 = local_21;
     if (_e266) {
-        int _e271 = uniforms_2.emulsionArchetype;
-        local_22 = _e271 == 0;
+        float _e271 = uniforms_2.defringeAmount;
+        local_22 = _e271 == 0.0;
     } else {
         local_22 = false;
     }
     bool _e275 = local_22;
     if (_e275) {
-        int _e280 = uniforms_2.halationMode;
+        int _e280 = uniforms_2.emulsionArchetype;
         local_23 = _e280 == 0;
     } else {
         local_23 = false;
     }
     bool _e284 = local_23;
     if (_e284) {
-        int _e289 = uniforms_2.emulsionGrainMode;
+        int _e289 = uniforms_2.halationMode;
         local_24 = _e289 == 0;
     } else {
         local_24 = false;
     }
     bool _e293 = local_24;
     if (_e293) {
-        int _e298 = uniforms_2.printMediaMode;
+        int _e298 = uniforms_2.emulsionGrainMode;
         local_25 = _e298 == 0;
     } else {
         local_25 = false;
     }
     bool _e302 = local_25;
     if (_e302) {
-        int _e307 = uniforms_2.vignettingCorrectionEnabled;
-        if (!((_e307 == 0))) {
-            int _e315 = uniforms_2.hasVignetting;
-            local_27 = _e315 == 0;
-        } else {
-            local_27 = true;
-        }
-        bool _e319 = local_27;
-        local_26 = _e319;
+        int _e307 = uniforms_2.printMediaMode;
+        local_26 = _e307 == 0;
     } else {
         local_26 = false;
     }
-    bool isNeutralEdits = local_26;
-    int _e324 = uniforms_2.isLinearRaw;
-    if (_e324 == 0) {
-        local_28 = isNeutralEdits;
+    bool _e311 = local_26;
+    if (_e311) {
+        int _e316 = uniforms_2.vignettingCorrectionEnabled;
+        if (!((_e316 == 0))) {
+            int _e324 = uniforms_2.hasVignetting;
+            local_28 = _e324 == 0;
+        } else {
+            local_28 = true;
+        }
+        bool _e328 = local_28;
+        local_27 = _e328;
     } else {
-        local_28 = false;
+        local_27 = false;
     }
-    bool _e330 = local_28;
-    if (_e330) {
-        int _e335 = uniforms_2.hasGainMap;
-        local_29 = _e335 == 0;
+    bool isNeutralEdits = local_27;
+    int _e333 = uniforms_2.isLinearRaw;
+    if (_e333 == 0) {
+        local_29 = isNeutralEdits;
     } else {
         local_29 = false;
     }
     bool _e339 = local_29;
     if (_e339) {
-        int _e344 = uniforms_2.edrEnabled;
-        if (!((_e344 == 0))) {
-            float _e352 = uniforms_2.edrHeadroom;
-            local_31 = _e352 <= 1.001;
-        } else {
-            local_31 = true;
-        }
-        bool _e356 = local_31;
-        local_30 = _e356;
+        int _e344 = uniforms_2.hasGainMap;
+        local_30 = _e344 == 0;
     } else {
         local_30 = false;
     }
-    bool _e358 = local_30;
-    if (_e358) {
-        metal::float4 _e359 = sampledColor;
-        return fragmentShaderOutput { _e359 };
+    bool _e348 = local_30;
+    if (_e348) {
+        int _e353 = uniforms_2.softProofEnabled;
+        local_31 = _e353 == 0;
+    } else {
+        local_31 = false;
     }
-    float _e362 = uniforms_2.exposure;
-    editExposure = _e362;
-    float _e366 = uniforms_2.temperature;
-    editTemp = _e366;
-    float _e370 = uniforms_2.tint;
-    editTint = _e370;
-    float _e374 = uniforms_2.contrast;
-    editContrast = _e374;
-    float _e378 = uniforms_2.highlights;
-    editHighlights = _e378;
-    float _e382 = uniforms_2.shadows;
-    editShadows = _e382;
-    float _e386 = uniforms_2.whites;
-    editWhites = _e386;
-    float _e390 = uniforms_2.blacks;
-    editBlacks = _e390;
-    float _e394 = uniforms_2.vibrance;
-    editVibrance = _e394;
-    float _e398 = uniforms_2.saturation;
-    editSaturation = _e398;
-    float _e402 = uniforms_2.deepBlue;
-    editDeepBlue = _e402;
-    float _e406 = uniforms_2.foliage;
-    editFoliage = _e406;
-    float _e410 = uniforms_2.splitToningShadowSat;
-    editSplitShadowSat = _e410;
-    float _e414 = uniforms_2.splitToningHighlightSat;
-    editSplitHighlightSat = _e414;
-    float _e418 = uniforms_2.isOriginal;
-    if (_e418 > 0.5) {
+    bool _e357 = local_31;
+    if (_e357) {
+        int _e362 = uniforms_2.clippingOverlayActive;
+        local_32 = _e362 == 0;
+    } else {
+        local_32 = false;
+    }
+    bool _e366 = local_32;
+    if (_e366) {
+        int _e371 = uniforms_2.edrEnabled;
+        if (!((_e371 == 0))) {
+            float _e379 = uniforms_2.edrHeadroom;
+            local_34 = _e379 <= 1.001;
+        } else {
+            local_34 = true;
+        }
+        bool _e383 = local_34;
+        local_33 = _e383;
+    } else {
+        local_33 = false;
+    }
+    bool _e385 = local_33;
+    if (_e385) {
+        metal::float4 _e386 = sampledColor;
+        return fragmentShaderOutput { _e386 };
+    }
+    float _e389 = uniforms_2.exposure;
+    editExposure = _e389;
+    float _e393 = uniforms_2.temperature;
+    editTemp = _e393;
+    float _e397 = uniforms_2.tint;
+    editTint = _e397;
+    float _e401 = uniforms_2.contrast;
+    editContrast = _e401;
+    float _e405 = uniforms_2.highlights;
+    editHighlights = _e405;
+    float _e409 = uniforms_2.shadows;
+    editShadows = _e409;
+    float _e413 = uniforms_2.whites;
+    editWhites = _e413;
+    float _e417 = uniforms_2.blacks;
+    editBlacks = _e417;
+    float _e421 = uniforms_2.vibrance;
+    editVibrance = _e421;
+    float _e425 = uniforms_2.saturation;
+    editSaturation = _e425;
+    float _e429 = uniforms_2.deepBlue;
+    editDeepBlue = _e429;
+    float _e433 = uniforms_2.foliage;
+    editFoliage = _e433;
+    float _e437 = uniforms_2.splitToningShadowSat;
+    editSplitShadowSat = _e437;
+    float _e441 = uniforms_2.splitToningHighlightSat;
+    editSplitHighlightSat = _e441;
+    float _e445 = uniforms_2.isOriginal;
+    if (_e445 > 0.5) {
         editExposure = 0.0;
         editTemp = 5500.0;
         editTint = 0.0;
@@ -1978,127 +2002,127 @@ fragment fragmentShaderOutput fragmentShader(
         editSplitShadowSat = 0.0;
         editSplitHighlightSat = 0.0;
     }
-    int _e438 = uniforms_2.isLinearRaw;
-    if (_e438 == 1) {
-        metal::float4 _e441 = sampledColor;
-        rec2020Color = _e441.xyz;
+    int _e465 = uniforms_2.isLinearRaw;
+    if (_e465 == 1) {
+        metal::float4 _e468 = sampledColor;
+        rec2020Color = _e468.xyz;
     } else {
-        metal::float4 _e443 = sampledColor;
-        metal::float3 _e445 = srgbGammaToLinear3_(_e443.xyz);
-        rec2020Color = LINEAR_SRGB_TO_REC2020_ * _e445;
+        metal::float4 _e470 = sampledColor;
+        metal::float3 _e472 = srgbGammaToLinear3_(_e470.xyz);
+        rec2020Color = LINEAR_SRGB_TO_REC2020_ * _e472;
     }
-    int _e458 = uniforms_2.isLinearRaw;
-    if (_e458 == 1) {
-        float _e465 = uniforms_2.asShotTemperature;
-        local_32 = _e465 > 1000.0;
+    int _e485 = uniforms_2.isLinearRaw;
+    if (_e485 == 1) {
+        float _e492 = uniforms_2.asShotTemperature;
+        local_35 = _e492 > 1000.0;
     } else {
-        local_32 = false;
+        local_35 = false;
     }
-    bool _e469 = local_32;
-    if (_e469) {
-        float _e472 = uniforms_2.asShotTemperature;
-        baseTemp = _e472;
+    bool _e496 = local_35;
+    if (_e496) {
+        float _e499 = uniforms_2.asShotTemperature;
+        baseTemp = _e499;
     }
-    int _e477 = uniforms_2.isLinearRaw;
-    if (_e477 == 1) {
-        float _e482 = uniforms_2.asShotTint;
-        baseTint = _e482;
+    int _e504 = uniforms_2.isLinearRaw;
+    if (_e504 == 1) {
+        float _e509 = uniforms_2.asShotTint;
+        baseTint = _e509;
     }
-    float _e483 = editTemp;
-    float _e484 = baseTemp;
-    if (!((metal::abs(_e483 - _e484) >= 1.0))) {
-        float _e492 = editTint;
-        float _e493 = baseTint;
-        local_33 = metal::abs(_e492 - _e493) >= 0.1;
+    float _e510 = editTemp;
+    float _e511 = baseTemp;
+    if (!((metal::abs(_e510 - _e511) >= 1.0))) {
+        float _e519 = editTint;
+        float _e520 = baseTint;
+        local_36 = metal::abs(_e519 - _e520) >= 0.1;
     } else {
-        local_33 = true;
+        local_36 = true;
     }
-    bool _e499 = local_33;
-    if (_e499) {
-        float _e500 = editTemp;
-        float _e501 = baseTemp;
-        float tempNorm = metal::clamp(_e500 / _e501, 0.25, 4.0);
+    bool _e526 = local_36;
+    if (_e526) {
+        float _e527 = editTemp;
+        float _e528 = baseTemp;
+        float tempNorm = metal::clamp(_e527 / _e528, 0.25, 4.0);
         rScale = metal::pow(tempNorm, 0.75);
         bScale = metal::pow(1.0 / tempNorm, 0.75);
-        float _e512 = editTint;
-        float _e513 = baseTint;
-        float tintFactor = (_e512 - _e513) * 0.002;
+        float _e539 = editTint;
+        float _e540 = baseTint;
+        float tintFactor = (_e539 - _e540) * 0.002;
         gScale = metal::max(1.0 - tintFactor, 0.01);
-        float _e521 = rScale;
-        rScale = metal::max(_e521 + (tintFactor * 0.5), 0.01);
-        float _e527 = bScale;
-        bScale = metal::max(_e527 + (tintFactor * 0.5), 0.01);
-        float _e535 = rec2020Color.x;
-        float _e536 = rScale;
-        rec2020Color.x = _e535 * _e536;
-        float _e540 = rec2020Color.y;
-        float _e541 = gScale;
-        rec2020Color.y = _e540 * _e541;
-        float _e545 = rec2020Color.z;
-        float _e546 = bScale;
-        rec2020Color.z = _e545 * _e546;
+        float _e548 = rScale;
+        rScale = metal::max(_e548 + (tintFactor * 0.5), 0.01);
+        float _e554 = bScale;
+        bScale = metal::max(_e554 + (tintFactor * 0.5), 0.01);
+        float _e562 = rec2020Color.x;
+        float _e563 = rScale;
+        rec2020Color.x = _e562 * _e563;
+        float _e567 = rec2020Color.y;
+        float _e568 = gScale;
+        rec2020Color.y = _e567 * _e568;
+        float _e572 = rec2020Color.z;
+        float _e573 = bScale;
+        rec2020Color.z = _e572 * _e573;
     }
-    int _e550 = uniforms_2.vignettingCorrectionEnabled;
-    if (_e550 != 0) {
-        int _e557 = uniforms_2.hasVignetting;
-        local_34 = _e557 != 0;
+    int _e577 = uniforms_2.vignettingCorrectionEnabled;
+    if (_e577 != 0) {
+        int _e584 = uniforms_2.hasVignetting;
+        local_37 = _e584 != 0;
     } else {
-        local_34 = false;
+        local_37 = false;
     }
-    bool _e561 = local_34;
-    if (_e561) {
-        float _e564 = uniforms_2.aspectRatio;
-        float A_1 = metal::max(_e564, 0.01);
+    bool _e588 = local_37;
+    if (_e588) {
+        float _e591 = uniforms_2.aspectRatio;
+        float A_1 = metal::max(_e591, 0.01);
         float xc_2 = ((_e4.uv.x - 0.5) * 2.0) * A_1;
         float yc = (_e4.uv.y - 0.5) * 2.0;
         float r2_3 = ((xc_2 * xc_2) + (yc * yc)) / ((A_1 * A_1) + 1.0);
         float r4_1 = r2_3 * r2_3;
         float r6_ = r4_1 * r2_3;
         float r8_ = r4_1 * r4_1;
-        float _e590 = uniforms_2.vignettingK1_;
-        float _e596 = uniforms_2.vignettingK2_;
-        float _e601 = uniforms_2.vignettingK3_;
-        float _e606 = uniforms_2.vignettingK4_;
-        float poly_1 = (((1.0 + (_e590 * r2_3)) + (_e596 * r4_1)) + (_e601 * r6_)) + (_e606 * r8_);
+        float _e617 = uniforms_2.vignettingK1_;
+        float _e623 = uniforms_2.vignettingK2_;
+        float _e628 = uniforms_2.vignettingK3_;
+        float _e633 = uniforms_2.vignettingK4_;
+        float poly_1 = (((1.0 + (_e617 * r2_3)) + (_e623 * r4_1)) + (_e628 * r6_)) + (_e633 * r8_);
         if (poly_1 < 1.0) {
             vigGain = 1.0 / metal::max(poly_1, 0.05);
         } else {
             vigGain = poly_1;
         }
-        metal::float3 _e617 = rec2020Color;
-        float _e618 = vigGain;
-        rec2020Color = _e617 * _e618;
+        metal::float3 _e644 = rec2020Color;
+        float _e645 = vigGain;
+        rec2020Color = _e644 * _e645;
     }
     float totalExposure = editExposure;
     if (totalExposure != 0.0) {
         exposureGain = metal::pow(2.0, totalExposure);
-        metal::float3 _e627 = rec2020Color;
-        float _e628 = exposureGain;
-        rec2020Color = _e627 * _e628;
+        metal::float3 _e654 = rec2020Color;
+        float _e655 = exposureGain;
+        rec2020Color = _e654 * _e655;
     }
-    float _e630 = editHighlights;
-    if (!((_e630 != 0.0))) {
-        float _e636 = editShadows;
-        local_35 = _e636 != 0.0;
+    float _e657 = editHighlights;
+    if (!((_e657 != 0.0))) {
+        float _e663 = editShadows;
+        local_38 = _e663 != 0.0;
     } else {
-        local_35 = true;
+        local_38 = true;
     }
-    bool _e640 = local_35;
-    if (!(_e640)) {
-        float _e644 = editWhites;
-        local_36 = _e644 != 0.0;
+    bool _e667 = local_38;
+    if (!(_e667)) {
+        float _e671 = editWhites;
+        local_39 = _e671 != 0.0;
     } else {
-        local_36 = true;
+        local_39 = true;
     }
-    bool _e648 = local_36;
-    if (!(_e648)) {
-        float _e652 = editBlacks;
-        local_37 = _e652 != 0.0;
+    bool _e675 = local_39;
+    if (!(_e675)) {
+        float _e679 = editBlacks;
+        local_40 = _e679 != 0.0;
     } else {
-        local_37 = true;
+        local_40 = true;
     }
-    bool _e656 = local_37;
-    if (_e656) {
+    bool _e683 = local_40;
+    if (_e683) {
         metal::float2 texDim = static_cast<metal::float2>(metal::uint2(u_texture.get_width(), u_texture.get_height()));
         metal::float2 texelSize = metal::float2(1.0) / texDim;
         float maxDim = metal::max(texDim.x, texDim.y);
@@ -2106,13 +2130,13 @@ fragment fragmentShaderOutput fragmentShader(
         float rOuter = metal::max(24.0, metal::rint(maxDim * 0.024));
         metal::float2 stepInner = texelSize * rInner;
         metal::float2 stepOuter = texelSize * rOuter;
-        metal::float3 _e678 = rec2020Color;
-        float y_c_4 = metal::dot(_e678, metal::float3(0.2627, 0.678, 0.0593));
-        float _e684 = rScale;
-        float _e685 = gScale;
-        float _e686 = bScale;
-        float _e688 = exposureGain;
-        metal::float3 wbExposureScale = metal::float3(_e684, _e685, _e686) * _e688;
+        metal::float3 _e705 = rec2020Color;
+        float y_c_4 = metal::dot(_e705, metal::float3(0.2627, 0.678, 0.0593));
+        float _e711 = rScale;
+        float _e712 = gScale;
+        float _e713 = bScale;
+        float _e715 = exposureGain;
+        metal::float3 wbExposureScale = metal::float3(_e711, _e712, _e713) * _e715;
         metal::float4 s_l = u_texture.sample(u_sampler, uv_2 + metal::float2(-(stepInner.x), 0.0));
         metal::float4 s_r = u_texture.sample(u_sampler, uv_2 + metal::float2(stepInner.x, 0.0));
         metal::float4 s_t = u_texture.sample(u_sampler, uv_2 + metal::float2(0.0, -(stepInner.y)));
@@ -2136,119 +2160,119 @@ fragment fragmentShaderOutput fragmentShader(
             if (metal::all(loop_bound_5 == uint2(0u))) { break; }
             loop_bound_5 -= uint2(loop_bound_5.y == 0u, 1u);
             if (!loop_init_5) {
-                int _e864 = i;
-                i = as_type<int>(as_type<uint>(_e864) + as_type<uint>(1));
+                int _e891 = i;
+                i = as_type<int>(as_type<uint>(_e891) + as_type<uint>(1));
             }
             loop_init_5 = false;
-            int _e835 = i;
-            if (_e835 < 16) {
+            int _e862 = i;
+            if (_e862 < 16) {
             } else {
                 break;
             }
             {
                 c = metal::float3 {};
-                int _e842 = uniforms_2.isLinearRaw;
-                if (_e842 == 1) {
-                    int _e845 = i;
-                    c = s_neighbors.inner[_e845].xyz;
+                int _e869 = uniforms_2.isLinearRaw;
+                if (_e869 == 1) {
+                    int _e872 = i;
+                    c = s_neighbors.inner[_e872].xyz;
                 } else {
-                    int _e848 = i;
-                    metal::float3 _e851 = srgbGammaToLinear3_(s_neighbors.inner[_e848].xyz);
-                    c = LINEAR_SRGB_TO_REC2020_ * _e851;
+                    int _e875 = i;
+                    metal::float3 _e878 = srgbGammaToLinear3_(s_neighbors.inner[_e875].xyz);
+                    c = LINEAR_SRGB_TO_REC2020_ * _e878;
                 }
-                metal::float3 _e854 = c;
-                c = _e854 * wbExposureScale;
-                int _e856 = i;
-                metal::float3 _e858 = c;
-                y_neighbors.inner[_e856] = metal::dot(_e858, metal::float3(0.2627, 0.678, 0.0593));
+                metal::float3 _e881 = c;
+                c = _e881 * wbExposureScale;
+                int _e883 = i;
+                metal::float3 _e885 = c;
+                y_neighbors.inner[_e883] = metal::dot(_e885, metal::float3(0.2627, 0.678, 0.0593));
             }
         }
-        metal::float3 _e867 = rec2020Color;
-        type_11 _e868 = y_neighbors;
-        float _e869 = editHighlights;
-        float _e870 = editShadows;
-        float _e871 = editWhites;
-        float _e872 = editBlacks;
-        metal::float3 _e873 = applyBilateralToneRecovery(_e867, y_c_4, _e868, _e869, _e870, _e871, _e872);
-        rec2020Color = _e873;
+        metal::float3 _e894 = rec2020Color;
+        type_11 _e895 = y_neighbors;
+        float _e896 = editHighlights;
+        float _e897 = editShadows;
+        float _e898 = editWhites;
+        float _e899 = editBlacks;
+        metal::float3 _e900 = applyBilateralToneRecovery(_e894, y_c_4, _e895, _e896, _e897, _e898, _e899);
+        rec2020Color = _e900;
     }
-    float _e876 = uniforms_2.isOriginal;
-    if (_e876 < 0.5) {
-        int _e883 = uniforms_2.emulsionArchetype;
-        local_38 = _e883 != 0;
+    float _e903 = uniforms_2.isOriginal;
+    if (_e903 < 0.5) {
+        int _e910 = uniforms_2.emulsionArchetype;
+        local_41 = _e910 != 0;
     } else {
-        local_38 = false;
+        local_41 = false;
     }
-    bool _e887 = local_38;
-    if (_e887) {
-        metal::float3 _e888 = rec2020Color;
-        int _e891 = uniforms_2.emulsionArchetype;
-        float _e894 = uniforms_2.emulsionExposure;
-        int _e897 = uniforms_2.enlargerFilterMode;
-        metal::float3 _e898 = applyRecordingEmulsion(_e888, _e891, _e894, _e897);
-        rec2020Color = _e898;
+    bool _e914 = local_41;
+    if (_e914) {
+        metal::float3 _e915 = rec2020Color;
+        int _e918 = uniforms_2.emulsionArchetype;
+        float _e921 = uniforms_2.emulsionExposure;
+        int _e924 = uniforms_2.enlargerFilterMode;
+        metal::float3 _e925 = applyRecordingEmulsion(_e915, _e918, _e921, _e924);
+        rec2020Color = _e925;
     }
-    float _e901 = uniforms_2.isOriginal;
-    if (_e901 < 0.5) {
-        int _e908 = uniforms_2.halationMode;
-        local_39 = _e908 > 0;
+    float _e928 = uniforms_2.isOriginal;
+    if (_e928 < 0.5) {
+        int _e935 = uniforms_2.halationMode;
+        local_42 = _e935 > 0;
     } else {
-        local_39 = false;
+        local_42 = false;
     }
-    bool _e912 = local_39;
-    if (_e912) {
-        int _e917 = uniforms_2.emulsionArchetype;
-        local_40 = _e917 != 7;
+    bool _e939 = local_42;
+    if (_e939) {
+        int _e944 = uniforms_2.emulsionArchetype;
+        local_43 = _e944 != 7;
     } else {
-        local_40 = false;
+        local_43 = false;
     }
-    bool _e921 = local_40;
-    if (_e921) {
-        int _e926 = uniforms_2.emulsionFormat;
-        if (_e926 == 1) {
+    bool _e948 = local_43;
+    if (_e948) {
+        int _e953 = uniforms_2.emulsionFormat;
+        if (_e953 == 1) {
             formatMag = 0.48;
         } else {
-            int _e932 = uniforms_2.emulsionFormat;
-            if (_e932 == 2) {
+            int _e959 = uniforms_2.emulsionFormat;
+            if (_e959 == 2) {
                 formatMag = 0.28;
             } else {
-                int _e938 = uniforms_2.emulsionFormat;
-                if (_e938 == 3) {
+                int _e965 = uniforms_2.emulsionFormat;
+                if (_e965 == 3) {
                     formatMag = 7.3;
                 } else {
-                    int _e944 = uniforms_2.emulsionFormat;
-                    if (_e944 == 4) {
+                    int _e971 = uniforms_2.emulsionFormat;
+                    if (_e971 == 4) {
                         formatMag = 3.4;
                     }
                 }
             }
         }
-        float _e950 = uniforms_2.aspectRatio;
-        float aspect = metal::max(_e950, 0.01);
-        int _e956 = uniforms_2.rotation;
-        if (!((_e956 == 90))) {
-            int _e964 = uniforms_2.rotation;
-            local_41 = _e964 == 270;
+        float _e977 = uniforms_2.aspectRatio;
+        float aspect = metal::max(_e977, 0.01);
+        int _e983 = uniforms_2.rotation;
+        if (!((_e983 == 90))) {
+            int _e991 = uniforms_2.rotation;
+            local_44 = _e991 == 270;
         } else {
-            local_41 = true;
+            local_44 = true;
         }
-        bool _e968 = local_41;
-        if (_e968) {
-            float _e971 = formatMag;
-            float _e973 = formatMag;
-            halationRadius = metal::float2((0.012 * aspect) * _e971, 0.012 * _e973);
+        bool _e995 = local_44;
+        if (_e995) {
+            float _e998 = formatMag;
+            float _e1000 = formatMag;
+            halationRadius = metal::float2((0.012 * aspect) * _e998, 0.012 * _e1000);
         } else {
-            float _e979 = formatMag;
-            float _e981 = formatMag;
-            halationRadius = metal::float2((0.012 / aspect) * _e979, 0.012 * _e981);
+            float _e1006 = formatMag;
+            float _e1008 = formatMag;
+            halationRadius = metal::float2((0.012 / aspect) * _e1006, 0.012 * _e1008);
         }
-        float _e985 = rScale;
-        float _e986 = gScale;
-        float _e987 = bScale;
-        float _e989 = exposureGain;
-        metal::float3 wbExposure = metal::float3(_e985, _e986, _e987) * _e989;
-        float _e993 = ign(in.position.xy);
-        float jitter = _e993 * 6.2831855;
+        float _e1012 = rScale;
+        float _e1013 = gScale;
+        float _e1014 = bScale;
+        float _e1016 = exposureGain;
+        metal::float3 wbExposure = metal::float3(_e1012, _e1013, _e1014) * _e1016;
+        float _e1020 = ign(in.position.xy);
+        float jitter = _e1020 * 6.2831855;
         float cosJ = metal::cos(jitter);
         float sinJ = metal::sin(jitter);
         metal::float2x2 rot_1 = metal::float2x2(metal::float2(cosJ, sinJ), metal::float2(-(sinJ), cosJ));
@@ -2258,149 +2282,149 @@ fragment fragmentShaderOutput fragmentShader(
             if (metal::all(loop_bound_6 == uint2(0u))) { break; }
             loop_bound_6 -= uint2(loop_bound_6.y == 0u, 1u);
             if (!loop_init_6) {
-                int _e1053 = i_1;
-                i_1 = as_type<int>(as_type<uint>(_e1053) + as_type<uint>(1));
+                int _e1080 = i_1;
+                i_1 = as_type<int>(as_type<uint>(_e1080) + as_type<uint>(1));
             }
             loop_init_6 = false;
-            int _e1006 = i_1;
-            if (_e1006 < 16) {
+            int _e1033 = i_1;
+            if (_e1033 < 16) {
             } else {
                 break;
             }
             {
-                int _e1010 = i_1;
-                metal::float2 _e1013 = halationRadius;
-                metal::float2 rotatedOffset = (rot_1 * FERMAT_DISK.inner[_e1010]) * _e1013;
+                int _e1037 = i_1;
+                metal::float2 _e1040 = halationRadius;
+                metal::float2 rotatedOffset = (rot_1 * FERMAT_DISK.inner[_e1037]) * _e1040;
                 metal::float4 s_4 = u_texture.sample(u_sampler, uv_2 + rotatedOffset);
                 c_1 = metal::float3 {};
-                int _e1023 = uniforms_2.isLinearRaw;
-                if (_e1023 == 1) {
+                int _e1050 = uniforms_2.isLinearRaw;
+                if (_e1050 == 1) {
                     c_1 = s_4.xyz;
                 } else {
-                    metal::float3 _e1028 = srgbGammaToLinear3_(s_4.xyz);
-                    c_1 = LINEAR_SRGB_TO_REC2020_ * _e1028;
+                    metal::float3 _e1055 = srgbGammaToLinear3_(s_4.xyz);
+                    c_1 = LINEAR_SRGB_TO_REC2020_ * _e1055;
                 }
-                metal::float3 _e1031 = c_1;
-                c_1 = _e1031 * wbExposure;
-                metal::float3 _e1033 = c_1;
-                float y_tap = metal::dot(_e1033, metal::float3(0.2627, 0.678, 0.0593));
+                metal::float3 _e1058 = c_1;
+                c_1 = _e1058 * wbExposure;
+                metal::float3 _e1060 = c_1;
+                float y_tap = metal::dot(_e1060, metal::float3(0.2627, 0.678, 0.0593));
                 if (y_tap > 0.55) {
                     float diff = y_tap - 0.55;
                     float excess = (diff * diff) / (0.25 + diff);
-                    float _e1047 = scatterAcc;
-                    int _e1049 = i_1;
-                    scatterAcc = _e1047 + (excess * FERMAT_WEIGHTS.inner[_e1049]);
+                    float _e1074 = scatterAcc;
+                    int _e1076 = i_1;
+                    scatterAcc = _e1074 + (excess * FERMAT_WEIGHTS.inner[_e1076]);
                 }
             }
         }
-        float _e1056 = scatterAcc;
-        float halo = _e1056 / 3.6187;
+        float _e1083 = scatterAcc;
+        float halo = _e1083 / 3.6187;
         if (halo > 0.00001) {
-            int _e1063 = uniforms_2.halationMode;
-            if (_e1063 == 1) {
-                metal::float3 _e1066 = rec2020Color;
-                rec2020Color = _e1066 + metal::float3(halo * 0.35);
+            int _e1090 = uniforms_2.halationMode;
+            if (_e1090 == 1) {
+                metal::float3 _e1093 = rec2020Color;
+                rec2020Color = _e1093 + metal::float3(halo * 0.35);
             } else {
-                int _e1073 = uniforms_2.halationMode;
-                if (_e1073 == 2) {
-                    metal::float3 _e1076 = rec2020Color;
-                    rec2020Color = _e1076 + metal::float3(halo * 0.5, halo * 0.12, halo * 0.02);
+                int _e1100 = uniforms_2.halationMode;
+                if (_e1100 == 2) {
+                    metal::float3 _e1103 = rec2020Color;
+                    rec2020Color = _e1103 + metal::float3(halo * 0.5, halo * 0.12, halo * 0.02);
                 }
             }
         }
     }
-    int _e1087 = uniforms_2.hasCurves;
-    if (_e1087 != 0) {
-        float _e1094 = uniforms_2.isOriginal;
-        local_42 = _e1094 < 0.5;
+    int _e1114 = uniforms_2.hasCurves;
+    if (_e1114 != 0) {
+        float _e1121 = uniforms_2.isOriginal;
+        local_45 = _e1121 < 0.5;
     } else {
-        local_42 = false;
+        local_45 = false;
     }
-    bool _e1098 = local_42;
-    if (_e1098) {
-        int _e1101 = uniforms_2.hasMasterCurve;
-        if (_e1101 != 0) {
-            metal::float3 _e1104 = rec2020Color;
-            metal::float3 cm = ((metal::clamp(_e1104, metal::float3(0.0), metal::float3(1.0)) * 255.0) + metal::float3(0.5)) / metal::float3(256.0);
-            metal::float4 _e1121 = u_curve_master_lut.sample(u_curve_sampler, cm.x);
-            metal::float4 _e1126 = u_curve_master_lut.sample(u_curve_sampler, cm.y);
-            metal::float4 _e1131 = u_curve_master_lut.sample(u_curve_sampler, cm.z);
-            rec2020Color = metal::float3(_e1121.x, _e1126.x, _e1131.x);
+    bool _e1125 = local_45;
+    if (_e1125) {
+        int _e1128 = uniforms_2.hasMasterCurve;
+        if (_e1128 != 0) {
+            metal::float3 _e1131 = rec2020Color;
+            metal::float3 cm = ((metal::clamp(_e1131, metal::float3(0.0), metal::float3(1.0)) * 255.0) + metal::float3(0.5)) / metal::float3(256.0);
+            metal::float4 _e1148 = u_curve_master_lut.sample(u_curve_sampler, cm.x);
+            metal::float4 _e1153 = u_curve_master_lut.sample(u_curve_sampler, cm.y);
+            metal::float4 _e1158 = u_curve_master_lut.sample(u_curve_sampler, cm.z);
+            rec2020Color = metal::float3(_e1148.x, _e1153.x, _e1158.x);
         }
-        int _e1136 = uniforms_2.hasRgbCurves;
-        if (_e1136 != 0) {
-            metal::float3 _e1139 = rec2020Color;
-            metal::float3 crgb = ((metal::clamp(_e1139, metal::float3(0.0), metal::float3(1.0)) * 255.0) + metal::float3(0.5)) / metal::float3(256.0);
-            metal::float4 _e1156 = u_curve_rgb_lut.sample(u_curve_sampler, crgb.x);
-            metal::float4 _e1161 = u_curve_rgb_lut.sample(u_curve_sampler, crgb.y);
-            metal::float4 _e1166 = u_curve_rgb_lut.sample(u_curve_sampler, crgb.z);
-            rec2020Color = metal::float3(_e1156.x, _e1161.y, _e1166.z);
+        int _e1163 = uniforms_2.hasRgbCurves;
+        if (_e1163 != 0) {
+            metal::float3 _e1166 = rec2020Color;
+            metal::float3 crgb = ((metal::clamp(_e1166, metal::float3(0.0), metal::float3(1.0)) * 255.0) + metal::float3(0.5)) / metal::float3(256.0);
+            metal::float4 _e1183 = u_curve_rgb_lut.sample(u_curve_sampler, crgb.x);
+            metal::float4 _e1188 = u_curve_rgb_lut.sample(u_curve_sampler, crgb.y);
+            metal::float4 _e1193 = u_curve_rgb_lut.sample(u_curve_sampler, crgb.z);
+            rec2020Color = metal::float3(_e1183.x, _e1188.y, _e1193.z);
         }
     }
-    metal::float3 _e1169 = rec2020Color;
-    float _e1170 = editVibrance;
-    float _e1171 = editSaturation;
-    float _e1172 = editDeepBlue;
-    float _e1173 = editFoliage;
-    metal::float3 _e1174 = applyColorAdjustments(_e1169, _e1170, _e1171, _e1172, _e1173);
-    rec2020Color = _e1174;
-    metal::float3 _e1175 = rec2020Color;
-    float _e1178 = uniforms_2.splitToningShadowHue;
-    float _e1179 = editSplitShadowSat;
-    float _e1182 = uniforms_2.splitToningHighlightHue;
-    float _e1183 = editSplitHighlightSat;
-    float _e1186 = uniforms_2.splitToningBalance;
-    metal::float3 _e1187 = applySplitToning(_e1175, _e1178, _e1179, _e1182, _e1183, _e1186);
-    rec2020Color = _e1187;
-    float _e1190 = uniforms_2.sharpeningAmount;
-    editSharpening = _e1190;
-    float _e1194 = uniforms_2.noiseReduction;
-    editNoiseReduction = _e1194;
-    int _e1198 = uniforms_2.emulsionGrainMode;
-    editGrainMode = _e1198;
-    float _e1202 = uniforms_2.isOriginal;
-    if (_e1202 > 0.5) {
+    metal::float3 _e1196 = rec2020Color;
+    float _e1197 = editVibrance;
+    float _e1198 = editSaturation;
+    float _e1199 = editDeepBlue;
+    float _e1200 = editFoliage;
+    metal::float3 _e1201 = applyColorAdjustments(_e1196, _e1197, _e1198, _e1199, _e1200);
+    rec2020Color = _e1201;
+    metal::float3 _e1202 = rec2020Color;
+    float _e1205 = uniforms_2.splitToningShadowHue;
+    float _e1206 = editSplitShadowSat;
+    float _e1209 = uniforms_2.splitToningHighlightHue;
+    float _e1210 = editSplitHighlightSat;
+    float _e1213 = uniforms_2.splitToningBalance;
+    metal::float3 _e1214 = applySplitToning(_e1202, _e1205, _e1206, _e1209, _e1210, _e1213);
+    rec2020Color = _e1214;
+    float _e1217 = uniforms_2.sharpeningAmount;
+    editSharpening = _e1217;
+    float _e1221 = uniforms_2.noiseReduction;
+    editNoiseReduction = _e1221;
+    int _e1225 = uniforms_2.emulsionGrainMode;
+    editGrainMode = _e1225;
+    float _e1229 = uniforms_2.isOriginal;
+    if (_e1229 > 0.5) {
         editSharpening = 0.0;
         editNoiseReduction = 0.0;
         editGrainMode = 0;
     }
-    float _e1208 = editSharpening;
-    if (!((_e1208 > 0.0))) {
-        float _e1214 = editNoiseReduction;
-        local_43 = _e1214 > 0.0;
+    float _e1235 = editSharpening;
+    if (!((_e1235 > 0.0))) {
+        float _e1241 = editNoiseReduction;
+        local_46 = _e1241 > 0.0;
     } else {
-        local_43 = true;
+        local_46 = true;
     }
-    bool _e1218 = local_43;
-    if (!(_e1218)) {
-        int _e1222 = editGrainMode;
-        local_44 = _e1222 != 0;
+    bool _e1245 = local_46;
+    if (!(_e1245)) {
+        int _e1249 = editGrainMode;
+        local_47 = _e1249 != 0;
     } else {
-        local_44 = true;
+        local_47 = true;
     }
-    bool _e1226 = local_44;
-    if (!(_e1226)) {
-        float _e1232 = uniforms_2.defringeAmount;
-        local_45 = _e1232 > 0.0;
+    bool _e1253 = local_47;
+    if (!(_e1253)) {
+        float _e1259 = uniforms_2.defringeAmount;
+        local_48 = _e1259 > 0.0;
     } else {
-        local_45 = true;
+        local_48 = true;
     }
-    bool _e1236 = local_45;
-    if (_e1236) {
-        int _e1241 = uniforms_2.emulsionFormat;
-        if (_e1241 == 1) {
+    bool _e1263 = local_48;
+    if (_e1263) {
+        int _e1268 = uniforms_2.emulsionFormat;
+        if (_e1268 == 1) {
             formatMag_1 = 0.48;
         } else {
-            int _e1247 = uniforms_2.emulsionFormat;
-            if (_e1247 == 2) {
+            int _e1274 = uniforms_2.emulsionFormat;
+            if (_e1274 == 2) {
                 formatMag_1 = 0.28;
             } else {
-                int _e1253 = uniforms_2.emulsionFormat;
-                if (_e1253 == 3) {
+                int _e1280 = uniforms_2.emulsionFormat;
+                if (_e1280 == 3) {
                     formatMag_1 = 7.3;
                 } else {
-                    int _e1259 = uniforms_2.emulsionFormat;
-                    if (_e1259 == 4) {
+                    int _e1286 = uniforms_2.emulsionFormat;
+                    if (_e1286 == 4) {
                         formatMag_1 = 3.4;
                     }
                 }
@@ -2409,32 +2433,32 @@ fragment fragmentShaderOutput fragmentShader(
         metal::float2 texSize = static_cast<metal::float2>(metal::uint2(u_texture.get_width(), u_texture.get_height()));
         metal::float2 grainOffset = metal::float2(1.0) / texSize;
         metal::float2 pixelCoord = uv_2 * texSize;
-        metal::float3 _e1270 = rec2020Color;
-        float y_c_5 = metal::dot(_e1270, metal::float3(0.2627, 0.678, 0.0593));
-        float _e1276 = rScale;
-        float _e1277 = gScale;
-        float _e1278 = bScale;
-        float _e1280 = exposureGain;
-        metal::float3 wbExposureScale_1 = metal::float3(_e1276, _e1277, _e1278) * _e1280;
-        float _e1282 = editSharpening;
-        if (!((_e1282 > 0.0))) {
-            float _e1288 = editNoiseReduction;
-            local_46 = _e1288 > 0.0;
+        metal::float3 _e1297 = rec2020Color;
+        float y_c_5 = metal::dot(_e1297, metal::float3(0.2627, 0.678, 0.0593));
+        float _e1303 = rScale;
+        float _e1304 = gScale;
+        float _e1305 = bScale;
+        float _e1307 = exposureGain;
+        metal::float3 wbExposureScale_1 = metal::float3(_e1303, _e1304, _e1305) * _e1307;
+        float _e1309 = editSharpening;
+        if (!((_e1309 > 0.0))) {
+            float _e1315 = editNoiseReduction;
+            local_49 = _e1315 > 0.0;
         } else {
-            local_46 = true;
+            local_49 = true;
         }
-        bool _e1292 = local_46;
-        if (!(_e1292)) {
-            float _e1298 = uniforms_2.defringeAmount;
-            local_47 = _e1298 > 0.0;
+        bool _e1319 = local_49;
+        if (!(_e1319)) {
+            float _e1325 = uniforms_2.defringeAmount;
+            local_50 = _e1325 > 0.0;
         } else {
-            local_47 = true;
+            local_50 = true;
         }
-        bool _e1302 = local_47;
-        if (_e1302) {
-            float _e1305 = uniforms_2.sharpeningRadius;
-            float _e1308 = uniforms_2.baselineSharpness;
-            float effectiveRadius = metal::max(_e1305 * _e1308, 0.5);
+        bool _e1329 = local_50;
+        if (_e1329) {
+            float _e1332 = uniforms_2.sharpeningRadius;
+            float _e1335 = uniforms_2.baselineSharpness;
+            float effectiveRadius = metal::max(_e1332 * _e1335, 0.5);
             metal::float2 sharpenOffset = grainOffset * effectiveRadius;
             metal::float4 leftSample = u_texture.sample(u_sampler, uv_2 - metal::float2(sharpenOffset.x, 0.0));
             metal::float4 rightSample = u_texture.sample(u_sampler, uv_2 + metal::float2(sharpenOffset.x, 0.0));
@@ -2444,24 +2468,24 @@ fragment fragmentShaderOutput fragmentShader(
             metal::float4 trSample = u_texture.sample(u_sampler, uv_2 + metal::float2(sharpenOffset.x, -(sharpenOffset.y)));
             metal::float4 blSample = u_texture.sample(u_sampler, uv_2 + metal::float2(-(sharpenOffset.x), sharpenOffset.y));
             metal::float4 brSample = u_texture.sample(u_sampler, uv_2 + sharpenOffset);
-            int _e1375 = uniforms_2.isLinearRaw;
-            if (_e1375 == 0) {
-                metal::float3 _e1380 = srgbGammaToLinear3_(leftSample.xyz);
-                y_l = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1380, metal::float3(0.2627, 0.678, 0.0593));
-                metal::float3 _e1389 = srgbGammaToLinear3_(rightSample.xyz);
-                y_r = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1389, metal::float3(0.2627, 0.678, 0.0593));
-                metal::float3 _e1398 = srgbGammaToLinear3_(topSample.xyz);
-                y_t = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1398, metal::float3(0.2627, 0.678, 0.0593));
-                metal::float3 _e1407 = srgbGammaToLinear3_(bottomSample.xyz);
-                y_b = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1407, metal::float3(0.2627, 0.678, 0.0593));
-                metal::float3 _e1416 = srgbGammaToLinear3_(tlSample.xyz);
-                y_tl = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1416, metal::float3(0.2627, 0.678, 0.0593));
-                metal::float3 _e1425 = srgbGammaToLinear3_(trSample.xyz);
-                y_tr = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1425, metal::float3(0.2627, 0.678, 0.0593));
-                metal::float3 _e1434 = srgbGammaToLinear3_(blSample.xyz);
-                y_bl = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1434, metal::float3(0.2627, 0.678, 0.0593));
-                metal::float3 _e1443 = srgbGammaToLinear3_(brSample.xyz);
-                y_br = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1443, metal::float3(0.2627, 0.678, 0.0593));
+            int _e1402 = uniforms_2.isLinearRaw;
+            if (_e1402 == 0) {
+                metal::float3 _e1407 = srgbGammaToLinear3_(leftSample.xyz);
+                y_l = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1407, metal::float3(0.2627, 0.678, 0.0593));
+                metal::float3 _e1416 = srgbGammaToLinear3_(rightSample.xyz);
+                y_r = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1416, metal::float3(0.2627, 0.678, 0.0593));
+                metal::float3 _e1425 = srgbGammaToLinear3_(topSample.xyz);
+                y_t = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1425, metal::float3(0.2627, 0.678, 0.0593));
+                metal::float3 _e1434 = srgbGammaToLinear3_(bottomSample.xyz);
+                y_b = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1434, metal::float3(0.2627, 0.678, 0.0593));
+                metal::float3 _e1443 = srgbGammaToLinear3_(tlSample.xyz);
+                y_tl = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1443, metal::float3(0.2627, 0.678, 0.0593));
+                metal::float3 _e1452 = srgbGammaToLinear3_(trSample.xyz);
+                y_tr = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1452, metal::float3(0.2627, 0.678, 0.0593));
+                metal::float3 _e1461 = srgbGammaToLinear3_(blSample.xyz);
+                y_bl = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1461, metal::float3(0.2627, 0.678, 0.0593));
+                metal::float3 _e1470 = srgbGammaToLinear3_(brSample.xyz);
+                y_br = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1470, metal::float3(0.2627, 0.678, 0.0593));
             } else {
                 y_l = metal::dot(leftSample.xyz * wbExposureScale_1, metal::float3(0.2627, 0.678, 0.0593));
                 y_r = metal::dot(rightSample.xyz * wbExposureScale_1, metal::float3(0.2627, 0.678, 0.0593));
@@ -2472,56 +2496,56 @@ fragment fragmentShaderOutput fragmentShader(
                 y_bl = metal::dot(blSample.xyz * wbExposureScale_1, metal::float3(0.2627, 0.678, 0.0593));
                 y_br = metal::dot(brSample.xyz * wbExposureScale_1, metal::float3(0.2627, 0.678, 0.0593));
             }
-            float _e1506 = y_l;
-            float _e1507 = y_r;
-            float _e1509 = y_t;
-            float _e1510 = y_b;
-            float _e1513 = y_tl;
-            float _e1514 = y_tr;
-            float _e1516 = y_bl;
-            float _e1517 = y_br;
-            float y_max_neighbor_1 = metal::max(metal::max(metal::max(_e1506, _e1507), metal::max(_e1509, _e1510)), metal::max(metal::max(_e1513, _e1514), metal::max(_e1516, _e1517)));
-            float _e1523 = uniforms_2.defringeAmount;
-            if (_e1523 > 0.0) {
-                float _e1530 = uniforms_2.isOriginal;
-                local_48 = _e1530 < 0.5;
+            float _e1533 = y_l;
+            float _e1534 = y_r;
+            float _e1536 = y_t;
+            float _e1537 = y_b;
+            float _e1540 = y_tl;
+            float _e1541 = y_tr;
+            float _e1543 = y_bl;
+            float _e1544 = y_br;
+            float y_max_neighbor_1 = metal::max(metal::max(metal::max(_e1533, _e1534), metal::max(_e1536, _e1537)), metal::max(metal::max(_e1540, _e1541), metal::max(_e1543, _e1544)));
+            float _e1550 = uniforms_2.defringeAmount;
+            if (_e1550 > 0.0) {
+                float _e1557 = uniforms_2.isOriginal;
+                local_51 = _e1557 < 0.5;
             } else {
-                local_48 = false;
+                local_51 = false;
             }
-            bool _e1534 = local_48;
-            if (_e1534) {
-                metal::float3 _e1535 = rec2020Color;
-                float _e1538 = uniforms_2.defringeAmount;
-                metal::float3 _e1539 = applyDefringe(_e1535, y_c_5, y_max_neighbor_1, _e1538);
-                rec2020Color = _e1539;
+            bool _e1561 = local_51;
+            if (_e1561) {
+                metal::float3 _e1562 = rec2020Color;
+                float _e1565 = uniforms_2.defringeAmount;
+                metal::float3 _e1566 = applyDefringe(_e1562, y_c_5, y_max_neighbor_1, _e1565);
+                rec2020Color = _e1566;
             }
-            float _e1540 = editSharpening;
-            if (!((_e1540 > 0.0))) {
-                float _e1546 = editNoiseReduction;
-                local_49 = _e1546 > 0.0;
+            float _e1567 = editSharpening;
+            if (!((_e1567 > 0.0))) {
+                float _e1573 = editNoiseReduction;
+                local_52 = _e1573 > 0.0;
             } else {
-                local_49 = true;
+                local_52 = true;
             }
-            bool _e1550 = local_49;
-            if (_e1550) {
-                metal::float3 _e1551 = rec2020Color;
-                float _e1552 = y_l;
-                float _e1553 = y_r;
-                float _e1554 = y_t;
-                float _e1555 = y_b;
-                float _e1556 = y_tl;
-                float _e1557 = y_tr;
-                float _e1558 = y_bl;
-                float _e1559 = y_br;
-                float _e1560 = editSharpening;
-                float _e1563 = uniforms_2.sharpeningMasking;
-                float _e1564 = editNoiseReduction;
-                metal::float3 _e1565 = applyDetailAndSharpening(_e1551, y_c_5, _e1552, _e1553, _e1554, _e1555, _e1556, _e1557, _e1558, _e1559, _e1560, _e1563, _e1564);
-                rec2020Color = _e1565;
+            bool _e1577 = local_52;
+            if (_e1577) {
+                metal::float3 _e1578 = rec2020Color;
+                float _e1579 = y_l;
+                float _e1580 = y_r;
+                float _e1581 = y_t;
+                float _e1582 = y_b;
+                float _e1583 = y_tl;
+                float _e1584 = y_tr;
+                float _e1585 = y_bl;
+                float _e1586 = y_br;
+                float _e1587 = editSharpening;
+                float _e1590 = uniforms_2.sharpeningMasking;
+                float _e1591 = editNoiseReduction;
+                metal::float3 _e1592 = applyDetailAndSharpening(_e1578, y_c_5, _e1579, _e1580, _e1581, _e1582, _e1583, _e1584, _e1585, _e1586, _e1587, _e1590, _e1591);
+                rec2020Color = _e1592;
             }
         }
-        int _e1566 = editGrainMode;
-        if (_e1566 != 0) {
+        int _e1593 = editGrainMode;
+        if (_e1593 != 0) {
             metal::float4 leftSample_1 = u_texture.sample(u_sampler, uv_2 - metal::float2(grainOffset.x, 0.0));
             metal::float4 rightSample_1 = u_texture.sample(u_sampler, uv_2 + metal::float2(grainOffset.x, 0.0));
             metal::float4 topSample_1 = u_texture.sample(u_sampler, uv_2 - metal::float2(0.0, grainOffset.y));
@@ -2530,24 +2554,24 @@ fragment fragmentShaderOutput fragmentShader(
             metal::float4 trSample_1 = u_texture.sample(u_sampler, uv_2 + metal::float2(grainOffset.x, -(grainOffset.y)));
             metal::float4 blSample_1 = u_texture.sample(u_sampler, uv_2 + metal::float2(-(grainOffset.x), grainOffset.y));
             metal::float4 brSample_1 = u_texture.sample(u_sampler, uv_2 + grainOffset);
-            int _e1631 = uniforms_2.isLinearRaw;
-            if (_e1631 == 0) {
-                metal::float3 _e1636 = srgbGammaToLinear3_(leftSample_1.xyz);
-                gy_l = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1636, metal::float3(0.2627, 0.678, 0.0593));
-                metal::float3 _e1645 = srgbGammaToLinear3_(rightSample_1.xyz);
-                gy_r = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1645, metal::float3(0.2627, 0.678, 0.0593));
-                metal::float3 _e1654 = srgbGammaToLinear3_(topSample_1.xyz);
-                gy_t = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1654, metal::float3(0.2627, 0.678, 0.0593));
-                metal::float3 _e1663 = srgbGammaToLinear3_(bottomSample_1.xyz);
-                gy_b = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1663, metal::float3(0.2627, 0.678, 0.0593));
-                metal::float3 _e1672 = srgbGammaToLinear3_(tlSample_1.xyz);
-                gy_tl = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1672, metal::float3(0.2627, 0.678, 0.0593));
-                metal::float3 _e1681 = srgbGammaToLinear3_(trSample_1.xyz);
-                gy_tr = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1681, metal::float3(0.2627, 0.678, 0.0593));
-                metal::float3 _e1690 = srgbGammaToLinear3_(blSample_1.xyz);
-                gy_bl = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1690, metal::float3(0.2627, 0.678, 0.0593));
-                metal::float3 _e1699 = srgbGammaToLinear3_(brSample_1.xyz);
-                gy_br = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1699, metal::float3(0.2627, 0.678, 0.0593));
+            int _e1658 = uniforms_2.isLinearRaw;
+            if (_e1658 == 0) {
+                metal::float3 _e1663 = srgbGammaToLinear3_(leftSample_1.xyz);
+                gy_l = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1663, metal::float3(0.2627, 0.678, 0.0593));
+                metal::float3 _e1672 = srgbGammaToLinear3_(rightSample_1.xyz);
+                gy_r = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1672, metal::float3(0.2627, 0.678, 0.0593));
+                metal::float3 _e1681 = srgbGammaToLinear3_(topSample_1.xyz);
+                gy_t = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1681, metal::float3(0.2627, 0.678, 0.0593));
+                metal::float3 _e1690 = srgbGammaToLinear3_(bottomSample_1.xyz);
+                gy_b = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1690, metal::float3(0.2627, 0.678, 0.0593));
+                metal::float3 _e1699 = srgbGammaToLinear3_(tlSample_1.xyz);
+                gy_tl = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1699, metal::float3(0.2627, 0.678, 0.0593));
+                metal::float3 _e1708 = srgbGammaToLinear3_(trSample_1.xyz);
+                gy_tr = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1708, metal::float3(0.2627, 0.678, 0.0593));
+                metal::float3 _e1717 = srgbGammaToLinear3_(blSample_1.xyz);
+                gy_bl = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1717, metal::float3(0.2627, 0.678, 0.0593));
+                metal::float3 _e1726 = srgbGammaToLinear3_(brSample_1.xyz);
+                gy_br = metal::dot(LINEAR_SRGB_TO_REC2020_ * _e1726, metal::float3(0.2627, 0.678, 0.0593));
             } else {
                 gy_l = metal::dot(leftSample_1.xyz * wbExposureScale_1, metal::float3(0.2627, 0.678, 0.0593));
                 gy_r = metal::dot(rightSample_1.xyz * wbExposureScale_1, metal::float3(0.2627, 0.678, 0.0593));
@@ -2558,117 +2582,117 @@ fragment fragmentShaderOutput fragmentShader(
                 gy_bl = metal::dot(blSample_1.xyz * wbExposureScale_1, metal::float3(0.2627, 0.678, 0.0593));
                 gy_br = metal::dot(brSample_1.xyz * wbExposureScale_1, metal::float3(0.2627, 0.678, 0.0593));
             }
-            float _e1762 = formatMag_1;
-            float s_format = metal::sqrt(metal::max(_e1762, 0.1));
-            float _e1768 = uniforms_2.grainSize;
-            float clusterSize = metal::clamp(_e1768 * s_format, 0.5, 3.5);
-            float _e1775 = uniforms_2.grainAmount;
-            float _e1776 = formatMag_1;
-            float effectiveAmount = _e1775 * metal::pow(metal::max(_e1776, 0.1), 0.25);
-            metal::float3 _e1782 = rec2020Color;
-            float _e1783 = gy_l;
-            float _e1784 = gy_r;
-            float _e1785 = gy_t;
-            float _e1786 = gy_b;
-            float _e1787 = gy_tl;
-            float _e1788 = gy_tr;
-            float _e1789 = gy_bl;
-            float _e1790 = gy_br;
-            int _e1791 = editGrainMode;
-            int _e1794 = uniforms_2.emulsionArchetype;
-            metal::float3 _e1795 = applyStochasticEmulsionGrain(_e1782, y_c_5, _e1783, _e1784, _e1785, _e1786, _e1787, _e1788, _e1789, _e1790, pixelCoord, _e1791, clusterSize, effectiveAmount, _e1794);
-            rec2020Color = _e1795;
+            float _e1789 = formatMag_1;
+            float s_format = metal::sqrt(metal::max(_e1789, 0.1));
+            float _e1795 = uniforms_2.grainSize;
+            float clusterSize = metal::clamp(_e1795 * s_format, 0.5, 3.5);
+            float _e1802 = uniforms_2.grainAmount;
+            float _e1803 = formatMag_1;
+            float effectiveAmount = _e1802 * metal::pow(metal::max(_e1803, 0.1), 0.25);
+            metal::float3 _e1809 = rec2020Color;
+            float _e1810 = gy_l;
+            float _e1811 = gy_r;
+            float _e1812 = gy_t;
+            float _e1813 = gy_b;
+            float _e1814 = gy_tl;
+            float _e1815 = gy_tr;
+            float _e1816 = gy_bl;
+            float _e1817 = gy_br;
+            int _e1818 = editGrainMode;
+            int _e1821 = uniforms_2.emulsionArchetype;
+            metal::float3 _e1822 = applyStochasticEmulsionGrain(_e1809, y_c_5, _e1810, _e1811, _e1812, _e1813, _e1814, _e1815, _e1816, _e1817, pixelCoord, _e1818, clusterSize, effectiveAmount, _e1821);
+            rec2020Color = _e1822;
         }
     }
-    float _e1796 = editContrast;
-    contrastGain = 1.0 + (_e1796 / 100.0);
-    float _e1802 = editContrast;
-    if (_e1802 < 0.0) {
-        float _e1805 = editContrast;
-        contrastGain = 1.0 + ((_e1805 / 100.0) * 0.6);
+    float _e1823 = editContrast;
+    contrastGain = 1.0 + (_e1823 / 100.0);
+    float _e1829 = editContrast;
+    if (_e1829 < 0.0) {
+        float _e1832 = editContrast;
+        contrastGain = 1.0 + ((_e1832 / 100.0) * 0.6);
     }
-    int _e1815 = uniforms_2.isLinearRaw;
-    if (_e1815 == 0) {
-        metal::float3 _e1819 = rec2020Color;
-        metal::float3 srgb = metal::max(REC2020_TO_LINEAR_SRGB * _e1819, metal::float3(0.0));
-        float _e1824 = contrastGain;
-        if (metal::abs(_e1824 - 1.0) > 0.001) {
-            float _e1833 = contrastGain;
-            srgbLinearOut = metal::clamp(((srgb - metal::float3(0.18)) * _e1833) + metal::float3(0.18), metal::float3(0.0), metal::float3(1.0));
+    int _e1842 = uniforms_2.isLinearRaw;
+    if (_e1842 == 0) {
+        metal::float3 _e1846 = rec2020Color;
+        metal::float3 srgb = metal::max(REC2020_TO_LINEAR_SRGB * _e1846, metal::float3(0.0));
+        float _e1851 = contrastGain;
+        if (metal::abs(_e1851 - 1.0) > 0.001) {
+            float _e1860 = contrastGain;
+            srgbLinearOut = metal::clamp(((srgb - metal::float3(0.18)) * _e1860) + metal::float3(0.18), metal::float3(0.0), metal::float3(1.0));
         } else {
             srgbLinearOut = metal::clamp(srgb, metal::float3(0.0), metal::float3(1.0));
         }
     } else {
-        metal::float3 _e1848 = rec2020Color;
-        float _e1849 = contrastGain;
-        metal::float3 _e1850 = agxToneMapVivid(_e1848, _e1849);
-        srgbLinearOut = _e1850;
+        metal::float3 _e1875 = rec2020Color;
+        float _e1876 = contrastGain;
+        metal::float3 _e1877 = agxToneMapVivid(_e1875, _e1876);
+        srgbLinearOut = _e1877;
     }
-    float _e1853 = uniforms_2.isOriginal;
-    if (_e1853 < 0.5) {
-        int _e1860 = uniforms_2.printMediaMode;
-        local_50 = _e1860 != 0;
-    } else {
-        local_50 = false;
-    }
-    bool _e1864 = local_50;
-    if (_e1864) {
-        metal::float3 _e1865 = srgbLinearOut;
-        int _e1868 = uniforms_2.printMediaMode;
-        int _e1871 = uniforms_2.enlargerFilterMode;
-        float _e1874 = uniforms_2.printPaperGrade;
-        float _e1877 = uniforms_2.printProcessDepth;
-        metal::float3 _e1878 = applyPrintMedia(_e1865, _e1868, _e1871, _e1874, _e1877);
-        srgbLinearOut = _e1878;
-    }
-    metal::float3 _e1879 = srgbLinearOut;
-    finalColor = _e1879;
-    int _e1883 = uniforms_2.lutEnabled;
-    if (_e1883 != 0) {
-        float _e1890 = uniforms_2.lutIntensity;
-        local_51 = _e1890 > 0.0;
-    } else {
-        local_51 = false;
-    }
-    bool _e1894 = local_51;
-    if (_e1894) {
-        float _e1899 = uniforms_2.isOriginal;
-        local_52 = _e1899 < 0.5;
-    } else {
-        local_52 = false;
-    }
-    bool _e1903 = local_52;
-    if (_e1903) {
-        float _e1906 = uniforms_2.lutSize;
-        float size = metal::max(_e1906, 2.0);
-        metal::float3 _e1909 = finalColor;
-        metal::float3 lutCoord = ((_e1909 * (size - 1.0)) + metal::float3(0.5)) / metal::float3(size);
-        metal::float4 _e1920 = u_lut_3d.sample(u_lut_sampler, lutCoord);
-        metal::float3 lutSample = _e1920.xyz;
-        metal::float3 _e1922 = finalColor;
-        float _e1925 = uniforms_2.lutIntensity;
-        finalColor = metal::mix(_e1922, lutSample, metal::clamp(_e1925, 0.0, 1.0));
-    }
-    int _e1932 = uniforms_2.softProofEnabled;
-    if (_e1932 != 0) {
-        float _e1939 = uniforms_2.isOriginal;
-        local_53 = _e1939 < 0.5;
+    float _e1880 = uniforms_2.isOriginal;
+    if (_e1880 < 0.5) {
+        int _e1887 = uniforms_2.printMediaMode;
+        local_53 = _e1887 != 0;
     } else {
         local_53 = false;
     }
-    bool _e1943 = local_53;
-    if (_e1943) {
-        metal::float3 _e1945 = finalColor;
-        metal::float3 proofCoord = ((metal::clamp(_e1945, metal::float3(0.0), metal::float3(1.0)) * (33.0 - 1.0)) + metal::float3(0.5)) / metal::float3(33.0);
+    bool _e1891 = local_53;
+    if (_e1891) {
+        metal::float3 _e1892 = srgbLinearOut;
+        int _e1895 = uniforms_2.printMediaMode;
+        int _e1898 = uniforms_2.enlargerFilterMode;
+        float _e1901 = uniforms_2.printPaperGrade;
+        float _e1904 = uniforms_2.printProcessDepth;
+        metal::float3 _e1905 = applyPrintMedia(_e1892, _e1895, _e1898, _e1901, _e1904);
+        srgbLinearOut = _e1905;
+    }
+    metal::float3 _e1906 = srgbLinearOut;
+    finalColor = _e1906;
+    int _e1910 = uniforms_2.lutEnabled;
+    if (_e1910 != 0) {
+        float _e1917 = uniforms_2.lutIntensity;
+        local_54 = _e1917 > 0.0;
+    } else {
+        local_54 = false;
+    }
+    bool _e1921 = local_54;
+    if (_e1921) {
+        float _e1926 = uniforms_2.isOriginal;
+        local_55 = _e1926 < 0.5;
+    } else {
+        local_55 = false;
+    }
+    bool _e1930 = local_55;
+    if (_e1930) {
+        float _e1933 = uniforms_2.lutSize;
+        float size = metal::max(_e1933, 2.0);
+        metal::float3 _e1936 = finalColor;
+        metal::float3 lutCoord = ((_e1936 * (size - 1.0)) + metal::float3(0.5)) / metal::float3(size);
+        metal::float4 _e1947 = u_lut_3d.sample(u_lut_sampler, lutCoord);
+        metal::float3 lutSample = _e1947.xyz;
+        metal::float3 _e1949 = finalColor;
+        float _e1952 = uniforms_2.lutIntensity;
+        finalColor = metal::mix(_e1949, lutSample, metal::clamp(_e1952, 0.0, 1.0));
+    }
+    int _e1959 = uniforms_2.softProofEnabled;
+    if (_e1959 != 0) {
+        float _e1966 = uniforms_2.isOriginal;
+        local_56 = _e1966 < 0.5;
+    } else {
+        local_56 = false;
+    }
+    bool _e1970 = local_56;
+    if (_e1970) {
+        metal::float3 _e1972 = finalColor;
+        metal::float3 proofCoord = ((metal::clamp(_e1972, metal::float3(0.0), metal::float3(1.0)) * (33.0 - 1.0)) + metal::float3(0.5)) / metal::float3(33.0);
         metal::float4 proofSample = u_proof_lut.sample(u_proof_sampler, proofCoord);
-        int _e1964 = uniforms_2.gamutWarningEnabled;
-        if (_e1964 != 0) {
-            local_54 = proofSample.w < 0.5;
+        int _e1991 = uniforms_2.gamutWarningEnabled;
+        if (_e1991 != 0) {
+            local_57 = proofSample.w < 0.5;
         } else {
-            local_54 = false;
+            local_57 = false;
         }
-        bool _e1973 = local_54;
-        if (_e1973) {
+        bool _e2000 = local_57;
+        if (_e2000) {
             float zebra = metal::fract((in.position.x + in.position.y) / 12.0);
             if (zebra < 0.5) {
                 finalColor = metal::float3(0.0, 0.9, 1.0);
@@ -2679,224 +2703,224 @@ fragment fragmentShaderOutput fragmentShader(
             finalColor = proofSample.xyz;
         }
     }
-    int _e1995 = uniforms_2.edrEnabled;
-    if (_e1995 != 0) {
-        float _e2002 = uniforms_2.edrHeadroom;
-        local_55 = _e2002 > 1.001;
+    int _e2022 = uniforms_2.edrEnabled;
+    if (_e2022 != 0) {
+        float _e2029 = uniforms_2.edrHeadroom;
+        local_58 = _e2029 > 1.001;
     } else {
-        local_55 = false;
+        local_58 = false;
     }
-    bool _e2006 = local_55;
-    if (_e2006) {
-        float _e2009 = uniforms_2.edrHeadroom;
-        float headroom = metal::clamp(_e2009, 1.0, 4.0);
-        int _e2015 = uniforms_2.hasGainMap;
-        if (_e2015 != 0) {
-            metal::float4 _e2020 = u_gain_map.sample(u_gain_map_sampler, uv_2);
-            float g_1 = _e2020.x;
-            float _e2024 = uniforms_2.gainMapMin;
-            float _e2027 = uniforms_2.gainMapMax;
-            float _e2030 = uniforms_2.gainMapMin;
-            float gainLog2_ = _e2024 + (g_1 * (_e2027 - _e2030));
-            float _e2036 = uniforms_2.gainMapGamma;
-            float gamma_1 = metal::max(_e2036, 0.01);
+    bool _e2033 = local_58;
+    if (_e2033) {
+        float _e2036 = uniforms_2.edrHeadroom;
+        float headroom = metal::clamp(_e2036, 1.0, 4.0);
+        int _e2042 = uniforms_2.hasGainMap;
+        if (_e2042 != 0) {
+            metal::float4 _e2047 = u_gain_map.sample(u_gain_map_sampler, uv_2);
+            float g_1 = _e2047.x;
+            float _e2051 = uniforms_2.gainMapMin;
+            float _e2054 = uniforms_2.gainMapMax;
+            float _e2057 = uniforms_2.gainMapMin;
+            float gainLog2_ = _e2051 + (g_1 * (_e2054 - _e2057));
+            float _e2063 = uniforms_2.gainMapGamma;
+            float gamma_1 = metal::max(_e2063, 0.01);
             float gainFactor = metal::pow(2.0, gainLog2_ / gamma_1);
-            float _e2044 = uniforms_2.gainMapCapacityMax;
-            float maxCap = metal::max(_e2044, 1.01);
+            float _e2071 = uniforms_2.gainMapCapacityMax;
+            float maxCap = metal::max(_e2071, 1.01);
             float weight = metal::clamp((headroom - 1.0) / (maxCap - 1.0), 0.0, 1.0);
             float effectiveGain = 1.0 + ((gainFactor - 1.0) * weight);
-            metal::float3 _e2060 = finalColor;
-            finalColor = _e2060 * effectiveGain;
+            metal::float3 _e2087 = finalColor;
+            finalColor = _e2087 * effectiveGain;
         } else {
-            int _e2064 = uniforms_2.isLinearRaw;
-            if (_e2064 == 1) {
-                metal::float3 _e2067 = rec2020Color;
-                float sceneLum = metal::dot(_e2067, metal::float3(0.2627, 0.678, 0.0593));
-                metal::float3 _e2073 = finalColor;
-                float outLum = metal::dot(_e2073, metal::float3(0.2126, 0.7152, 0.0722));
+            int _e2091 = uniforms_2.isLinearRaw;
+            if (_e2091 == 1) {
+                metal::float3 _e2094 = rec2020Color;
+                float sceneLum = metal::dot(_e2094, metal::float3(0.2627, 0.678, 0.0593));
+                metal::float3 _e2100 = finalColor;
+                float outLum = metal::dot(_e2100, metal::float3(0.2126, 0.7152, 0.0722));
                 float highlightFactor = metal::smoothstep(0.85, 1.0, metal::max(outLum, metal::clamp(sceneLum - 0.15, 0.0, 1.0)));
                 if (highlightFactor > 0.0) {
                     float edrBoost = 1.0 + ((headroom - 1.0) * metal::pow(highlightFactor, 1.5));
-                    metal::float3 _e2097 = finalColor;
-                    finalColor = _e2097 * edrBoost;
+                    metal::float3 _e2124 = finalColor;
+                    finalColor = _e2124 * edrBoost;
                 }
             }
         }
-        float _e2100 = finalColor.x;
-        float _e2102 = finalColor.y;
-        float _e2104 = finalColor.z;
-        float peakC = metal::max(_e2100, metal::max(_e2102, _e2104));
+        float _e2127 = finalColor.x;
+        float _e2129 = finalColor.y;
+        float _e2131 = finalColor.z;
+        float peakC = metal::max(_e2127, metal::max(_e2129, _e2131));
         if (peakC > headroom) {
             float excess_1 = (peakC - headroom) / peakC;
-            metal::float3 _e2110 = finalColor;
-            finalColor = metal::mix(_e2110 * (headroom / peakC), metal::float3(headroom), metal::clamp(excess_1 * 1.5, 0.0, 1.0));
+            metal::float3 _e2137 = finalColor;
+            finalColor = metal::mix(_e2137 * (headroom / peakC), metal::float3(headroom), metal::clamp(excess_1 * 1.5, 0.0, 1.0));
         } else {
             if (peakC > 1.0) {
                 float desatThreshold = 1.0 + ((headroom - 1.0) * 0.8);
                 if (peakC > desatThreshold) {
                     float t_1 = (peakC - desatThreshold) / metal::max(headroom - desatThreshold, 0.0001);
-                    metal::float3 _e2134 = finalColor;
-                    finalColor = metal::mix(_e2134, metal::float3(peakC), metal::clamp(t_1 * 0.4, 0.0, 0.4));
+                    metal::float3 _e2161 = finalColor;
+                    finalColor = metal::mix(_e2161, metal::float3(peakC), metal::clamp(t_1 * 0.4, 0.0, 0.4));
                 }
             }
         }
-        metal::float3 _e2143 = finalColor;
-        finalColor = metal::max(LINEAR_SRGB_TO_DISPLAY_P3_ * _e2143, metal::float3(0.0));
-        int _e2150 = uniforms_2.clippingOverlayActive;
-        if (_e2150 != 0) {
-            float _e2157 = uniforms_2.isOriginal;
-            local_56 = _e2157 < 0.5;
+        metal::float3 _e2170 = finalColor;
+        finalColor = metal::max(LINEAR_SRGB_TO_DISPLAY_P3_ * _e2170, metal::float3(0.0));
+        int _e2177 = uniforms_2.clippingOverlayActive;
+        if (_e2177 != 0) {
+            float _e2184 = uniforms_2.isOriginal;
+            local_59 = _e2184 < 0.5;
         } else {
-            local_56 = false;
+            local_59 = false;
         }
-        bool _e2161 = local_56;
-        if (_e2161) {
-            int _e2164 = uniforms_2.isLinearRaw;
-            if (_e2164 == 1) {
-                float _e2170 = sampledColor.x;
-                if (!((_e2170 >= 1.0))) {
-                    float _e2177 = sampledColor.y;
-                    local_58 = _e2177 >= 1.0;
+        bool _e2188 = local_59;
+        if (_e2188) {
+            int _e2191 = uniforms_2.isLinearRaw;
+            if (_e2191 == 1) {
+                float _e2197 = sampledColor.x;
+                if (!((_e2197 >= 1.0))) {
+                    float _e2204 = sampledColor.y;
+                    local_61 = _e2204 >= 1.0;
                 } else {
-                    local_58 = true;
+                    local_61 = true;
                 }
-                bool _e2181 = local_58;
-                if (!(_e2181)) {
-                    float _e2186 = sampledColor.z;
-                    local_59 = _e2186 >= 1.0;
+                bool _e2208 = local_61;
+                if (!(_e2208)) {
+                    float _e2213 = sampledColor.z;
+                    local_62 = _e2213 >= 1.0;
                 } else {
-                    local_59 = true;
+                    local_62 = true;
                 }
-                bool _e2190 = local_59;
-                local_57 = _e2190;
+                bool _e2217 = local_62;
+                local_60 = _e2217;
             } else {
-                local_57 = false;
+                local_60 = false;
             }
-            bool _e2192 = local_57;
-            if (!(_e2192)) {
-                float _e2197 = finalColor.x;
-                float _e2199 = finalColor.y;
-                float _e2201 = finalColor.z;
-                local_60 = metal::max(_e2197, metal::max(_e2199, _e2201)) >= (headroom * 0.99);
+            bool _e2219 = local_60;
+            if (!(_e2219)) {
+                float _e2224 = finalColor.x;
+                float _e2226 = finalColor.y;
+                float _e2228 = finalColor.z;
+                local_63 = metal::max(_e2224, metal::max(_e2226, _e2228)) >= (headroom * 0.99);
             } else {
-                local_60 = true;
+                local_63 = true;
             }
-            bool _e2208 = local_60;
-            if (!(_e2208)) {
-                float _e2213 = rec2020Color.x;
-                float _e2215 = rec2020Color.y;
-                float _e2217 = rec2020Color.z;
-                local_61 = metal::max(_e2213, metal::max(_e2215, _e2217)) >= 2.88;
+            bool _e2235 = local_63;
+            if (!(_e2235)) {
+                float _e2240 = rec2020Color.x;
+                float _e2242 = rec2020Color.y;
+                float _e2244 = rec2020Color.z;
+                local_64 = metal::max(_e2240, metal::max(_e2242, _e2244)) >= 2.88;
             } else {
-                local_61 = true;
+                local_64 = true;
             }
-            bool isHighlightClip = local_61;
-            metal::float3 _e2224 = rec2020Color;
-            float sceneLum_1 = metal::dot(_e2224, metal::float3(0.2627, 0.678, 0.0593));
+            bool isHighlightClip = local_64;
+            metal::float3 _e2251 = rec2020Color;
+            float sceneLum_1 = metal::dot(_e2251, metal::float3(0.2627, 0.678, 0.0593));
             if (!((sceneLum_1 <= 0.0007))) {
-                float _e2236 = finalColor.x;
-                float _e2238 = finalColor.y;
-                float _e2240 = finalColor.z;
-                local_62 = metal::max(_e2236, metal::max(_e2238, _e2240)) <= 0.0005;
+                float _e2263 = finalColor.x;
+                float _e2265 = finalColor.y;
+                float _e2267 = finalColor.z;
+                local_65 = metal::max(_e2263, metal::max(_e2265, _e2267)) <= 0.0005;
             } else {
-                local_62 = true;
+                local_65 = true;
             }
-            bool isShadowClip = local_62;
+            bool isShadowClip = local_65;
             if (isHighlightClip) {
                 float zebraHighlight = metal::fract((in.position.x + in.position.y) / 14.0);
                 if (zebraHighlight < 0.5) {
-                    float _e2258 = sampledColor.w;
-                    return fragmentShaderOutput { metal::float4(1.0, 0.12, 0.12, _e2258) };
+                    float _e2285 = sampledColor.w;
+                    return fragmentShaderOutput { metal::float4(1.0, 0.12, 0.12, _e2285) };
                 }
             } else {
                 if (isShadowClip) {
                     float zebraShadow = metal::fract((in.position.x - in.position.y) / 14.0);
                     if (zebraShadow < 0.5) {
-                        float _e2274 = sampledColor.w;
-                        return fragmentShaderOutput { metal::float4(0.05, 0.4, 1.0, _e2274) };
+                        float _e2301 = sampledColor.w;
+                        return fragmentShaderOutput { metal::float4(0.05, 0.4, 1.0, _e2301) };
                     }
                 }
             }
         }
-        metal::float3 _e2279 = finalColor;
-        float _e2281 = sampledColor.w;
-        return fragmentShaderOutput { metal::float4(_e2279, _e2281) };
+        metal::float3 _e2306 = finalColor;
+        float _e2308 = sampledColor.w;
+        return fragmentShaderOutput { metal::float4(_e2306, _e2308) };
     } else {
-        metal::float3 _e2283 = finalColor;
-        metal::float3 _e2289 = linearToSrgbGamma3_(metal::clamp(_e2283, metal::float3(0.0), metal::float3(1.0)));
-        int _e2292 = uniforms_2.clippingOverlayActive;
-        if (_e2292 != 0) {
-            float _e2299 = uniforms_2.isOriginal;
-            local_63 = _e2299 < 0.5;
+        metal::float3 _e2310 = finalColor;
+        metal::float3 _e2316 = linearToSrgbGamma3_(metal::clamp(_e2310, metal::float3(0.0), metal::float3(1.0)));
+        int _e2319 = uniforms_2.clippingOverlayActive;
+        if (_e2319 != 0) {
+            float _e2326 = uniforms_2.isOriginal;
+            local_66 = _e2326 < 0.5;
         } else {
-            local_63 = false;
+            local_66 = false;
         }
-        bool _e2303 = local_63;
-        if (_e2303) {
-            int _e2306 = uniforms_2.isLinearRaw;
-            if (_e2306 == 1) {
-                float _e2312 = sampledColor.x;
-                if (!((_e2312 >= 1.0))) {
-                    float _e2319 = sampledColor.y;
-                    local_65 = _e2319 >= 1.0;
+        bool _e2330 = local_66;
+        if (_e2330) {
+            int _e2333 = uniforms_2.isLinearRaw;
+            if (_e2333 == 1) {
+                float _e2339 = sampledColor.x;
+                if (!((_e2339 >= 1.0))) {
+                    float _e2346 = sampledColor.y;
+                    local_68 = _e2346 >= 1.0;
                 } else {
-                    local_65 = true;
+                    local_68 = true;
                 }
-                bool _e2323 = local_65;
-                if (!(_e2323)) {
-                    float _e2328 = sampledColor.z;
-                    local_66 = _e2328 >= 1.0;
+                bool _e2350 = local_68;
+                if (!(_e2350)) {
+                    float _e2355 = sampledColor.z;
+                    local_69 = _e2355 >= 1.0;
                 } else {
-                    local_66 = true;
+                    local_69 = true;
                 }
-                bool _e2332 = local_66;
-                local_64 = _e2332;
+                bool _e2359 = local_69;
+                local_67 = _e2359;
             } else {
-                local_64 = false;
+                local_67 = false;
             }
-            bool _e2334 = local_64;
-            if (!(_e2334)) {
-                local_67 = metal::max(_e2289.x, metal::max(_e2289.y, _e2289.z)) >= 0.992;
+            bool _e2361 = local_67;
+            if (!(_e2361)) {
+                local_70 = metal::max(_e2316.x, metal::max(_e2316.y, _e2316.z)) >= 0.992;
             } else {
-                local_67 = true;
+                local_70 = true;
             }
-            bool _e2346 = local_67;
-            if (!(_e2346)) {
-                float _e2351 = rec2020Color.x;
-                float _e2353 = rec2020Color.y;
-                float _e2355 = rec2020Color.z;
-                local_68 = metal::max(_e2351, metal::max(_e2353, _e2355)) >= 2.88;
+            bool _e2373 = local_70;
+            if (!(_e2373)) {
+                float _e2378 = rec2020Color.x;
+                float _e2380 = rec2020Color.y;
+                float _e2382 = rec2020Color.z;
+                local_71 = metal::max(_e2378, metal::max(_e2380, _e2382)) >= 2.88;
             } else {
-                local_68 = true;
+                local_71 = true;
             }
-            bool isHighlightClip_1 = local_68;
-            metal::float3 _e2362 = rec2020Color;
-            float sceneLum_2 = metal::dot(_e2362, metal::float3(0.2627, 0.678, 0.0593));
+            bool isHighlightClip_1 = local_71;
+            metal::float3 _e2389 = rec2020Color;
+            float sceneLum_2 = metal::dot(_e2389, metal::float3(0.2627, 0.678, 0.0593));
             if (!((sceneLum_2 <= 0.0007))) {
-                local_69 = metal::max(_e2289.x, metal::max(_e2289.y, _e2289.z)) <= 0.004;
+                local_72 = metal::max(_e2316.x, metal::max(_e2316.y, _e2316.z)) <= 0.004;
             } else {
-                local_69 = true;
+                local_72 = true;
             }
-            bool isShadowClip_1 = local_69;
+            bool isShadowClip_1 = local_72;
             if (isHighlightClip_1) {
                 float zebraHighlight_1 = metal::fract((in.position.x + in.position.y) / 14.0);
                 if (zebraHighlight_1 < 0.5) {
-                    float _e2393 = sampledColor.w;
-                    return fragmentShaderOutput { metal::float4(1.0, 0.12, 0.12, _e2393) };
+                    float _e2420 = sampledColor.w;
+                    return fragmentShaderOutput { metal::float4(1.0, 0.12, 0.12, _e2420) };
                 }
             } else {
                 if (isShadowClip_1) {
                     float zebraShadow_1 = metal::fract((in.position.x - in.position.y) / 14.0);
                     if (zebraShadow_1 < 0.5) {
-                        float _e2409 = sampledColor.w;
-                        return fragmentShaderOutput { metal::float4(0.05, 0.4, 1.0, _e2409) };
+                        float _e2436 = sampledColor.w;
+                        return fragmentShaderOutput { metal::float4(0.05, 0.4, 1.0, _e2436) };
                     }
                 }
             }
         }
-        float _e2416 = ign(in.position.xy);
-        float dither = (_e2416 - 0.5) / 255.0;
-        float _e2429 = sampledColor.w;
-        return fragmentShaderOutput { metal::float4(metal::clamp(_e2289 + metal::float3(dither), metal::float3(0.0), metal::float3(1.0)), _e2429) };
+        float _e2443 = ign(in.position.xy);
+        float dither = (_e2443 - 0.5) / 255.0;
+        float _e2456 = sampledColor.w;
+        return fragmentShaderOutput { metal::float4(metal::clamp(_e2316 + metal::float3(dither), metal::float3(0.0), metal::float3(1.0)), _e2456) };
     }
 }
