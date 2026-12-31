@@ -1,4 +1,4 @@
-.PHONY: all check check-all check-uniffi anti-slop build-core build-bridge build-app build-linux run-linux run-linux-dev test-linux install-linux uninstall-linux validate-linux-packaging build-wasm build-web-app build-web dev-web lint-web test-web clean clean-android clean-web test test-swift test-all test-parity test-calibration run bundle build-cli package-dmg package-cli package harvest-hardware venv setup-hooks build-android-bridge build-android-core build-android install-android run-android test-android
+.PHONY: all check check-all check-uniffi anti-slop build-core build-bridge build-app build-linux run-linux run-linux-dev test-linux install-linux uninstall-linux validate-linux-packaging build-wasm build-web-app build-web dev-web lint-web test-web prune clean clean-android clean-web test test-swift test-all test-parity test-calibration run bundle build-cli package-dmg package-cli package harvest-hardware venv setup-hooks build-android-bridge build-android-core build-android install-android run-android test-android
 
 ARCH := $(shell uname -m)
 UNAME_S := $(shell uname -s)
@@ -57,13 +57,13 @@ shaders-check:
 
 
 build-core:
-	GIT_CONFIG_GLOBAL=/dev/null cargo build --release --target $(RUST_TARGET) -p firstproof-core
+	GIT_CONFIG_GLOBAL=/dev/null cargo build --release --target $(RUST_TARGET) -p firstproof-core --lib
 
 build-bridge: build-core
 	mkdir -p FirstProofBridge/Sources/FirstProofBridge
 	mkdir -p FirstProofBridge/Sources/FirstProofCoreFFI/include
 	mkdir -p FirstProofBridge/Sources/FirstProofShaderTypes/include
-	GIT_CONFIG_GLOBAL=/dev/null cargo run --manifest-path firstproof-core/Cargo.toml --target $(RUST_TARGET) --features uniffi/cli --bin uniffi-bindgen -- generate \
+	GIT_CONFIG_GLOBAL=/dev/null cargo run --manifest-path firstproof-core/Cargo.toml --target $(RUST_TARGET) --features uniffi-cli --bin uniffi-bindgen -- generate \
 		--library target/$(RUST_TARGET)/release/libfirstproof_core.dylib \
 		--language swift \
 		--out-dir FirstProofBridge/Sources/FirstProofBridge/ \
@@ -213,9 +213,9 @@ test-web:
 	npm --prefix web test $(if $(TEST),-- $(TEST),)
 
 check-uniffi:
-	cargo build -p firstproof-core
+	cargo build -p firstproof-core --lib
 	rm -rf /tmp/firstproof_uniffi_check
-	cargo run --manifest-path firstproof-core/Cargo.toml --features uniffi/cli --bin uniffi-bindgen -- generate \
+	cargo run --manifest-path firstproof-core/Cargo.toml --features uniffi-cli --bin uniffi-bindgen -- generate \
 		--library target/debug/libfirstproof_core.$(HOST_DYLIB_EXT) \
 		--language swift \
 		--out-dir /tmp/firstproof_uniffi_check \
@@ -224,8 +224,8 @@ check-uniffi:
 	rm -rf /tmp/firstproof_uniffi_check
 
 build-android-bridge:
-	cargo build -p firstproof-core
-	cargo run --manifest-path firstproof-core/Cargo.toml --features uniffi/cli --bin uniffi-bindgen -- generate \
+	cargo build -p firstproof-core --lib
+	cargo run --manifest-path firstproof-core/Cargo.toml --features uniffi-cli --bin uniffi-bindgen -- generate \
 		--library target/debug/libfirstproof_core.$(HOST_DYLIB_EXT) \
 		--language kotlin \
 		--out-dir android/app/src/main/java \
@@ -245,7 +245,7 @@ build-android-core:
 		done; \
 	fi; \
 	if [ -n "$$ndk_home" ]; then export ANDROID_NDK_HOME="$$ndk_home"; fi; \
-	cargo ndk -t arm64-v8a -t x86_64 -o android/app/src/main/jniLibs build --release -p firstproof-core; \
+	cargo ndk -t arm64-v8a -t x86_64 -o android/app/src/main/jniLibs build --release -p firstproof-core --lib; \
 	if [ -n "$$ndk_home" ]; then \
 		for host_tag in linux-x86_64 darwin-x86_64 darwin-arm64; do \
 			strip_bin="$$ndk_home/toolchains/llvm/prebuilt/$$host_tag/bin/llvm-strip"; \
@@ -294,8 +294,19 @@ clean-web:
 	rm -rf firstproof-wasm/pkg firstproof-wasm/pkg-node web/dist
 	@echo "✅ Web and WASM artifacts cleaned."
 
+prune:
+	@if [ -d target ]; then \
+		echo "target/ before: $$(du -sh target | cut -f1)"; \
+		cargo clean --workspace; \
+		rm -rf target/*/incremental target/*/*/incremental; \
+		echo "target/ after:  $$(du -sh target | cut -f1)"; \
+		echo "✅ Stale workspace build outputs and incremental caches pruned (dependencies kept warm)."; \
+	else \
+		echo "target/ does not exist; nothing to prune."; \
+	fi
+
 clean: clean-android clean-web
 	cargo clean
-	rm -rf FirstProofBridge/Sources/FirstProofBridge/firstproof_*.swift FirstProofBridge/Sources/FirstProofCoreFFI/include/firstproof_*FFI.h FirstProofBridge/Sources/FirstProofCoreFFI/include/module.modulemap FirstProofBridge/Sources/FirstProofCoreFFI/include/libfirstproof_core.a
+	rm -f FirstProofBridge/Sources/FirstProofCoreFFI/include/libfirstproof_core.a
 	rm -rf FirstProofApp/.build FirstProofBridge/.build dist/
 	@echo "✅ All platform artifacts, intermediate caches, and Rust target directories cleaned."

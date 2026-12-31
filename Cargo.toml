@@ -35,6 +35,15 @@ bool_assert_comparison = "allow"
 manual_range_contains = "allow"
 type_complexity = "allow"
 
+# Keep panic backtrace file:line info for workspace crates while stripping heavy DWARF
+# tables from dependencies (~2x smaller target/, ~5-6x smaller individual libs/crates;
+# override workspace crates via CARGO_PROFILE_DEV_DEBUG=2 for full local-variable symbols).
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 # Targeted optimizations for heavy mathematical & demosaicing routines in debug/test builds
 [profile.dev.package.firstproof-core]
 opt-level = 2

@@ -27,12 +27,12 @@ make bundle
 This single command automates the entire 6-step build pipeline:
 1. **Rust Core Compilation**:
    ```bash
-   cargo build --release --target aarch64-apple-darwin -p firstproof-core
+   cargo build --release --target aarch64-apple-darwin -p firstproof-core --lib
    ```
 2. **UniFFI Swift & C Header Generation**:
    ```bash
    cargo run --manifest-path firstproof-core/Cargo.toml --target aarch64-apple-darwin \
-     --features uniffi/cli --bin uniffi-bindgen -- generate \
+     --features uniffi-cli --bin uniffi-bindgen -- generate \
      --library target/aarch64-apple-darwin/release/libfirstproof_core.dylib \
      --language swift \
      --out-dir FirstProofBridge/Sources/FirstProofBridge/ \
@@ -107,7 +107,7 @@ open dist/FirstProof.app
   ```bash
   make build-android-bridge
   ```
-- **Targeted JVM unit test (Fast Inner Loop)** *(run with `BypassSandbox: true`; run `cargo build -p firstproof-core` first if Rust FFI changed)*:
+- **Targeted JVM unit test (Fast Inner Loop)** *(run with `BypassSandbox: true`; run `cargo build -p firstproof-core --lib` first if Rust FFI changed)*:
   ```bash
   android/gradlew -p android testDebugUnitTest --tests "photo.firstproof.camera.core.darkroom.DarkroomGlUniformPackerTest"
   ```

@@ -250,8 +250,8 @@ if [[ "$RUN_RUST" -eq 1 || "$RUN_WEB" -eq 1 || "$RUN_SWIFT" -eq 1 || "$RUN_ANDRO
                 else
                     HOST_DYLIB_EXT="so"
                 fi
-                cargo build -p firstproof-core --quiet
-                cargo run --manifest-path firstproof-core/Cargo.toml --features uniffi/cli --bin uniffi-bindgen -- generate \
+                cargo build -p firstproof-core --lib --quiet
+                cargo run --manifest-path firstproof-core/Cargo.toml --features uniffi-cli --bin uniffi-bindgen -- generate \
                     --library "target/debug/libfirstproof_core.${HOST_DYLIB_EXT}" \
                     --language swift \
                     --out-dir "$TMP_DIR/uniffi_swift" \
@@ -413,6 +413,14 @@ if [[ "$MODE_ALL" -eq 1 && "$RUN_BUILD" -eq 1 ]]; then
     fi
 else
     echo "==> [3/4] Skipping web production assets build"
+fi
+
+if [[ -d target ]]; then
+    TARGET_KB=$(du -sk target 2>/dev/null | head -n1 | cut -f1 || true)
+    if [[ "${TARGET_KB:-0}" =~ ^[0-9]+$ && "${TARGET_KB:-0}" -gt 10485760 ]]; then
+        TARGET_SIZE=$(du -sh target 2>/dev/null | head -n1 | cut -f1 || echo ">10G")
+        echo "ℹ️  Disk tip: target/ is ${TARGET_SIZE}. Run 'make prune' to remove stale workspace artifacts while keeping compiled dependencies."
+    fi
 fi
 
 echo "========================================================"

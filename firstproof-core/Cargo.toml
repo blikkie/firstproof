@@ -17,7 +17,7 @@ name = "firstproof_core"
 firstproof-engine = { path = "../firstproof-engine", features = ["uniffi"] }
 firstproof-app-core = { path = "../firstproof-app-core", features = ["uniffi"] }
 # Core dependencies
-uniffi = { version = "0.33", features = ["cli"] }
+uniffi = "0.33"
 rawler = "0.8"
 kamadak-exif = "0.6.2"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
@@ -35,6 +35,14 @@ lcms2 = { version = "6.3.0", features = ["static"] }
 sha2 = "0.10"
 jiff = "1.1"
 log = "0.4"
+
+[features]
+uniffi-cli = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["uniffi-cli"]
 
 [[bin]]
 name = "firstproof-cli"
