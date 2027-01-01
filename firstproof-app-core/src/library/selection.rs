@@ -110,6 +110,16 @@ impl LibrarySession {
         diff
     }
 
+    /// Moves the active/anchor focus to `path` without modifying `selected_paths` (used in bulk mode).
+    pub fn set_active_path(&mut self, path: &str) -> bool {
+        if !self.path_to_index.contains_key(path) {
+            return false;
+        }
+        self.active_path = Some(path.to_string());
+        self.anchor_path = Some(path.to_string());
+        true
+    }
+
     pub fn is_bulk_selection_mode(&self) -> bool {
         self.is_bulk_selection_mode
     }
@@ -308,5 +318,21 @@ mod tests {
         assert!(lib.selected_paths().is_empty());
         assert_eq!(lib.active_path(), None);
         assert!(!lib.can_trash_selected_rejects());
+    }
+
+    #[test]
+    fn set_active_path_preserves_bulk_selection_and_rejects_unknown() {
+        let mut lib = LibrarySession::new();
+        lib.set_photos(vec![
+            LibraryPhotoItem::from_path("/a.dng"),
+            LibraryPhotoItem::from_path("/b.dng"),
+        ]);
+        assert!(lib.select_single("/a.dng"));
+        assert!(lib.handle_spacebar_in_grid());
+        assert!(lib.set_active_path("/b.dng"));
+        assert_eq!(lib.active_path(), Some("/b.dng"));
+        assert_eq!(lib.selected_paths(), vec!["/a.dng".to_string()]);
+        assert!(!lib.set_active_path("/missing.dng"));
+        assert_eq!(lib.active_path(), Some("/b.dng"));
     }
 }

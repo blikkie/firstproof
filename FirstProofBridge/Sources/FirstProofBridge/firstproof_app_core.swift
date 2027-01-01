@@ -2241,10 +2241,14 @@ public struct WorkspacePreferences: Equatable, Hashable {
     public var lastActivePhotoPerScope: [String: String]
     public var lastScrollAnchorPerScope: [String: String]
     public var sortOrder: CatalogSortOrder
+    public var lastActiveAlbumPerScope: [String: String]
+    public var lastActiveSmartAlbumPerScope: [String: String]
+    public var autoDetectMemoryCards: Bool
+    public var originalsOnlyPerFolder: [String: Bool]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(customMainLibraryPath: String?, openedSessions: [String], lastSelectedScope: String?, rawOnly: Bool, hideDerivatives: Bool, windowWidth: Int32?, windowHeight: Int32?, windowMaximized: Bool, gridTileSize: Double, defaultAutoDistortion: Bool, defaultAutoTca: Bool, defaultAutoVignetting: Bool, defaultLookLutName: String?, defaultLookLutIntensity: Float, defaultProofProfileId: String, defaultProofIntent: String, lastActivePhotoPerScope: [String: String], lastScrollAnchorPerScope: [String: String], sortOrder: CatalogSortOrder) {
+    public init(customMainLibraryPath: String?, openedSessions: [String], lastSelectedScope: String?, rawOnly: Bool, hideDerivatives: Bool, windowWidth: Int32?, windowHeight: Int32?, windowMaximized: Bool, gridTileSize: Double, defaultAutoDistortion: Bool, defaultAutoTca: Bool, defaultAutoVignetting: Bool, defaultLookLutName: String?, defaultLookLutIntensity: Float, defaultProofProfileId: String, defaultProofIntent: String, lastActivePhotoPerScope: [String: String], lastScrollAnchorPerScope: [String: String], sortOrder: CatalogSortOrder, lastActiveAlbumPerScope: [String: String], lastActiveSmartAlbumPerScope: [String: String], autoDetectMemoryCards: Bool, originalsOnlyPerFolder: [String: Bool]) {
         self.customMainLibraryPath = customMainLibraryPath
         self.openedSessions = openedSessions
         self.lastSelectedScope = lastSelectedScope
@@ -2264,6 +2268,10 @@ public struct WorkspacePreferences: Equatable, Hashable {
         self.lastActivePhotoPerScope = lastActivePhotoPerScope
         self.lastScrollAnchorPerScope = lastScrollAnchorPerScope
         self.sortOrder = sortOrder
+        self.lastActiveAlbumPerScope = lastActiveAlbumPerScope
+        self.lastActiveSmartAlbumPerScope = lastActiveSmartAlbumPerScope
+        self.autoDetectMemoryCards = autoDetectMemoryCards
+        self.originalsOnlyPerFolder = originalsOnlyPerFolder
     }
 
     
@@ -2300,7 +2308,11 @@ public struct FfiConverterTypeWorkspacePreferences: FfiConverterRustBuffer {
                 defaultProofIntent: FfiConverterString.read(from: &buf), 
                 lastActivePhotoPerScope: FfiConverterDictionaryStringString.read(from: &buf), 
                 lastScrollAnchorPerScope: FfiConverterDictionaryStringString.read(from: &buf), 
-                sortOrder: FfiConverterTypeCatalogSortOrder.read(from: &buf)
+                sortOrder: FfiConverterTypeCatalogSortOrder.read(from: &buf), 
+                lastActiveAlbumPerScope: FfiConverterDictionaryStringString.read(from: &buf), 
+                lastActiveSmartAlbumPerScope: FfiConverterDictionaryStringString.read(from: &buf), 
+                autoDetectMemoryCards: FfiConverterBool.read(from: &buf), 
+                originalsOnlyPerFolder: FfiConverterDictionaryStringBool.read(from: &buf)
         )
     }
 
@@ -2324,6 +2336,10 @@ public struct FfiConverterTypeWorkspacePreferences: FfiConverterRustBuffer {
         FfiConverterDictionaryStringString.write(value.lastActivePhotoPerScope, into: &buf)
         FfiConverterDictionaryStringString.write(value.lastScrollAnchorPerScope, into: &buf)
         FfiConverterTypeCatalogSortOrder.write(value.sortOrder, into: &buf)
+        FfiConverterDictionaryStringString.write(value.lastActiveAlbumPerScope, into: &buf)
+        FfiConverterDictionaryStringString.write(value.lastActiveSmartAlbumPerScope, into: &buf)
+        FfiConverterBool.write(value.autoDetectMemoryCards, into: &buf)
+        FfiConverterDictionaryStringBool.write(value.originalsOnlyPerFolder, into: &buf)
     }
 }
 
@@ -4208,6 +4224,32 @@ fileprivate struct FfiConverterSequenceTypeAppEffect: FfiConverterRustBuffer {
             seq.append(try FfiConverterTypeAppEffect.read(from: &buf))
         }
         return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterDictionaryStringBool: FfiConverterRustBuffer {
+    public static func write(_ value: [String: Bool], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for (key, value) in value {
+            FfiConverterString.write(key, into: &buf)
+            FfiConverterBool.write(value, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String: Bool] {
+        let len: Int32 = try readInt(&buf)
+        var dict = [String: Bool]()
+        dict.reserveCapacity(Int(len))
+        for _ in 0..<len {
+            let key = try FfiConverterString.read(from: &buf)
+            let value = try FfiConverterBool.read(from: &buf)
+            dict[key] = value
+        }
+        return dict
     }
 }
 

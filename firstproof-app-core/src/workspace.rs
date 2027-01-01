@@ -81,6 +81,14 @@ pub struct WorkspacePreferences {
     pub last_scroll_anchor_per_scope: HashMap<String, String>,
     #[serde(default = "default_sort_order")]
     pub sort_order: CatalogSortOrder,
+    #[serde(default)]
+    pub last_active_album_per_scope: HashMap<String, String>,
+    #[serde(default)]
+    pub last_active_smart_album_per_scope: HashMap<String, String>,
+    #[serde(default = "default_true")]
+    pub auto_detect_memory_cards: bool,
+    #[serde(default)]
+    pub originals_only_per_folder: HashMap<String, bool>,
 }
 
 impl Default for WorkspacePreferences {
@@ -105,6 +113,10 @@ impl Default for WorkspacePreferences {
             last_active_photo_per_scope: HashMap::new(),
             last_scroll_anchor_per_scope: HashMap::new(),
             sort_order: default_sort_order(),
+            last_active_album_per_scope: HashMap::new(),
+            last_active_smart_album_per_scope: HashMap::new(),
+            auto_detect_memory_cards: true,
+            originals_only_per_folder: HashMap::new(),
         }
     }
 }
@@ -185,6 +197,74 @@ impl WorkspacePreferences {
 
     pub fn scroll_anchor(&self, scope_key: &str) -> Option<&str> {
         self.last_scroll_anchor_per_scope.get(scope_key).map(String::as_str)
+    }
+
+    pub fn set_last_active_album(&mut self, scope_key: &str, album_name: Option<&str>) {
+        if scope_key.is_empty() {
+            return;
+        }
+        match album_name.filter(|n| !n.is_empty()) {
+            Some(name) => {
+                self.last_active_album_per_scope
+                    .insert(scope_key.to_string(), name.to_string());
+            }
+            None => {
+                self.last_active_album_per_scope.remove(scope_key);
+            }
+        }
+    }
+
+    pub fn last_active_album(&self, scope_key: &str) -> Option<&str> {
+        self.last_active_album_per_scope.get(scope_key).map(String::as_str)
+    }
+
+    pub fn set_last_active_smart_album(
+        &mut self,
+        scope_key: &str,
+        smart_album_name: Option<&str>,
+    ) {
+        if scope_key.is_empty() {
+            return;
+        }
+        match smart_album_name.filter(|n| !n.is_empty()) {
+            Some(name) => {
+                self.last_active_smart_album_per_scope
+                    .insert(scope_key.to_string(), name.to_string());
+            }
+            None => {
+                self.last_active_smart_album_per_scope.remove(scope_key);
+            }
+        }
+    }
+
+    pub fn last_active_smart_album(&self, scope_key: &str) -> Option<&str> {
+        self.last_active_smart_album_per_scope
+            .get(scope_key)
+            .map(String::as_str)
+    }
+
+    pub fn set_originals_only(&mut self, folder_path: &str, value: bool) {
+        if !folder_path.is_empty() {
+            self.originals_only_per_folder
+                .insert(folder_path.to_string(), value);
+        }
+    }
+
+    pub fn is_originals_only(&self, folder_path: &str, fallback: bool) -> bool {
+        self.originals_only_per_folder
+            .get(folder_path)
+            .copied()
+            .unwrap_or(fallback)
+    }
+
+    pub fn apply_default_develop_preferences(&self, edits: &mut firstproof_engine::EditSettings) {
+        edits.lens_correction_enabled = self.default_auto_distortion;
+        edits.tca_correction_enabled = self.default_auto_tca;
+        edits.vignetting_correction_enabled = self.default_auto_vignetting;
+        if let Some(ref default_lut) = self.default_look_lut_name {
+            edits.lut_name = Some(default_lut.clone());
+            edits.lut_intensity = self.default_look_lut_intensity;
+        }
     }
     /// Updates persisted window geometry. Maximizing preserves the last non-maximized size.
     pub fn set_window_geometry(&mut self, width: i32, height: i32, maximized: bool) {
@@ -531,5 +611,42 @@ mod tests {
         let (active_badge, active_tip) = format_display_color_status("Display P3", &hdr, true);
         assert_eq!(active_badge, "Display P3 · HDR 2.5×");
         assert!(active_tip.contains("HDR headroom 2.5× active"));
+    }
+
+    #[test]
+    fn test_workspace_prefs_legacy_defaults_and_develop_helpers() {
+        let legacy = WorkspacePreferences::from_json(r#"{"raw_only":true}"#).expect("legacy json");
+        assert!(legacy.raw_only);
+        assert!(legacy.auto_detect_memory_cards);
+        assert!(legacy.last_active_album_per_scope.is_empty());
+        assert!(legacy.last_active_smart_album_per_scope.is_empty());
+        assert!(legacy.originals_only_per_folder.is_empty());
+
+        let mut prefs = WorkspacePreferences::default();
+        prefs.set_last_active_album("main", Some("Selects"));
+        assert_eq!(prefs.last_active_album("main"), Some("Selects"));
+        prefs.set_last_active_album("main", None);
+        assert_eq!(prefs.last_active_album("main"), None);
+
+        prefs.set_last_active_smart_album("main", Some("Five Stars"));
+        assert_eq!(prefs.last_active_smart_album("main"), Some("Five Stars"));
+        prefs.set_last_active_smart_album("main", Some(""));
+        assert_eq!(prefs.last_active_smart_album("main"), None);
+
+        assert!(prefs.is_originals_only("/session/a", true));
+        prefs.set_originals_only("/session/a", false);
+        assert!(!prefs.is_originals_only("/session/a", true));
+
+        prefs.default_auto_distortion = true;
+        prefs.default_auto_tca = false;
+        prefs.default_auto_vignetting = true;
+        prefs.set_default_look_lut(Some("Kodak 2383".to_string()), 0.65);
+        let mut edits = firstproof_engine::EditSettings::default();
+        prefs.apply_default_develop_preferences(&mut edits);
+        assert!(edits.lens_correction_enabled);
+        assert!(!edits.tca_correction_enabled);
+        assert!(edits.vignetting_correction_enabled);
+        assert_eq!(edits.lut_name.as_deref(), Some("Kodak 2383"));
+        assert!((edits.lut_intensity - 0.65).abs() < 1e-6);
     }
 }

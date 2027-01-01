@@ -1,6 +1,7 @@
 pub mod app_core;
 pub mod app_core_helpers;
 pub mod catalog;
+pub mod darkroom_math;
 pub mod debug_ipc;
 pub mod develop;
 pub mod emulsion_catalog;
@@ -8,10 +9,12 @@ pub mod metadata;
 pub mod optics_luts;
 pub mod shortcuts;
 pub mod workflows;
+pub mod workspace_prefs;
 
 pub use app_core::*;
 pub use app_core_helpers::*;
 pub use catalog::*;
+pub use darkroom_math::*;
 pub use debug_ipc::*;
 pub use develop::*;
 pub use emulsion_catalog::*;
@@ -19,3 +22,4 @@ pub use metadata::*;
 pub use optics_luts::*;
 pub use shortcuts::*;
 pub use workflows::*;
+pub use workspace_prefs::*;

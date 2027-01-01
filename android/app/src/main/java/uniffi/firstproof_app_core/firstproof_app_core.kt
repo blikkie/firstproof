@@ -2517,6 +2517,14 @@ data class WorkspacePreferences (
     var `lastScrollAnchorPerScope`: Map<kotlin.String, kotlin.String>
     , 
     var `sortOrder`: CatalogSortOrder
+    , 
+    var `lastActiveAlbumPerScope`: Map<kotlin.String, kotlin.String>
+    , 
+    var `lastActiveSmartAlbumPerScope`: Map<kotlin.String, kotlin.String>
+    , 
+    var `autoDetectMemoryCards`: kotlin.Boolean
+    , 
+    var `originalsOnlyPerFolder`: Map<kotlin.String, kotlin.Boolean>
     
 ){
     
@@ -2552,6 +2560,10 @@ public object FfiConverterTypeWorkspacePreferences: FfiConverterRustBuffer<Works
             FfiConverterMapStringString.read(buf),
             FfiConverterMapStringString.read(buf),
             FfiConverterTypeCatalogSortOrder.read(buf),
+            FfiConverterMapStringString.read(buf),
+            FfiConverterMapStringString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterMapStringBoolean.read(buf),
         )
     }
 
@@ -2574,7 +2586,11 @@ public object FfiConverterTypeWorkspacePreferences: FfiConverterRustBuffer<Works
             FfiConverterString.allocationSize(value.`defaultProofIntent`) +
             FfiConverterMapStringString.allocationSize(value.`lastActivePhotoPerScope`) +
             FfiConverterMapStringString.allocationSize(value.`lastScrollAnchorPerScope`) +
-            FfiConverterTypeCatalogSortOrder.allocationSize(value.`sortOrder`)
+            FfiConverterTypeCatalogSortOrder.allocationSize(value.`sortOrder`) +
+            FfiConverterMapStringString.allocationSize(value.`lastActiveAlbumPerScope`) +
+            FfiConverterMapStringString.allocationSize(value.`lastActiveSmartAlbumPerScope`) +
+            FfiConverterBoolean.allocationSize(value.`autoDetectMemoryCards`) +
+            FfiConverterMapStringBoolean.allocationSize(value.`originalsOnlyPerFolder`)
     )
 
     override fun write(value: WorkspacePreferences, buf: ByteBuffer) {
@@ -2597,6 +2613,10 @@ public object FfiConverterTypeWorkspacePreferences: FfiConverterRustBuffer<Works
             FfiConverterMapStringString.write(value.`lastActivePhotoPerScope`, buf)
             FfiConverterMapStringString.write(value.`lastScrollAnchorPerScope`, buf)
             FfiConverterTypeCatalogSortOrder.write(value.`sortOrder`, buf)
+            FfiConverterMapStringString.write(value.`lastActiveAlbumPerScope`, buf)
+            FfiConverterMapStringString.write(value.`lastActiveSmartAlbumPerScope`, buf)
+            FfiConverterBoolean.write(value.`autoDetectMemoryCards`, buf)
+            FfiConverterMapStringBoolean.write(value.`originalsOnlyPerFolder`, buf)
     }
 }
 
@@ -4679,6 +4699,45 @@ public object FfiConverterSequenceTypeAppEffect: FfiConverterRustBuffer<List<App
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeAppEffect.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterMapStringBoolean: FfiConverterRustBuffer<Map<kotlin.String, kotlin.Boolean>> {
+    override fun read(buf: ByteBuffer): Map<kotlin.String, kotlin.Boolean> {
+        val len = buf.getInt()
+        return buildMap<kotlin.String, kotlin.Boolean>(len) {
+            repeat(len) {
+                val k = FfiConverterString.read(buf)
+                val v = FfiConverterBoolean.read(buf)
+                this[k] = v
+            }
+        }
+    }
+
+    override fun allocationSize(value: Map<kotlin.String, kotlin.Boolean>): ULong {
+        val spaceForMapSize = 4UL
+        val spaceForChildren = value.map { (k, v) ->
+            FfiConverterString.allocationSize(k) +
+            FfiConverterBoolean.allocationSize(v)
+        }.sum()
+        return spaceForMapSize + spaceForChildren
+    }
+
+    override fun write(value: Map<kotlin.String, kotlin.Boolean>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        // The parens on `(k, v)` here ensure we're calling the right method,
+        // which is important for compatibility with older android devices.
+        // Ref https://blog.danlew.net/2017/03/16/kotlin-puzzler-whose-line-is-it-anyways/
+        value.forEach { (k, v) ->
+            FfiConverterString.write(k, buf)
+            FfiConverterBoolean.write(v, buf)
         }
     }
 }

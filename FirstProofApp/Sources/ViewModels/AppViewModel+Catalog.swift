@@ -926,8 +926,7 @@ extension AppViewModel {
     }
 
     public func reconcileSelectionAfterFilterChange() {
-        let visiblePaths = Set(filteredPhotos.map(\.filePath))
-        selectedPhotoPaths = selectedPhotoPaths.intersection(visiblePaths)
+        bumpSelectionRevision()
 
         guard let current = selectedPhoto else { return }
         if let directMatch = filteredPhotos.first(where: { $0.filePath == current.filePath }) {

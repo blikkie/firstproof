@@ -48,7 +48,7 @@ public struct HistogramView: View {
             // Line 1: Section Title & Interactive Hover Zone Readout + Collapse Button
             HStack {
                 if let frac = hoverFrac {
-                    let info = zoneReadout(for: frac)
+                    let info = evZoneReadout(frac: Double(frac))
                     HStack(spacing: 4) {
                         Text(info.zone)
                             .font(.system(size: 9.5, weight: .bold, design: .monospaced))
@@ -302,55 +302,5 @@ public struct HistogramView: View {
         .font(.system(size: 8.5, weight: .regular, design: .monospaced))
         .foregroundColor(.secondary.opacity(0.70))
         .fixedSize(horizontal: false, vertical: true)
-    }
-    
-    // MARK: - Zone System Readout Helper
-    private func zoneReadout(for frac: CGFloat) -> (zone: String, description: String, ev: String) {
-        let totalStops: Float = 12.0
-        let clampedFrac = Float(min(max(frac, 0.0), 1.0))
-        let ev = -8.0 + clampedFrac * totalStops
-        let evString = String(format: "%+.1f EV", ev)
-        
-        let zone: String
-        let desc: String
-        if ev < -5.5 {
-            zone = "Zone 0"
-            desc = "Sub-Floor / Noise"
-        } else if ev < -4.5 {
-            zone = "Zone 0"
-            desc = "Dmax Maximum Black"
-        } else if ev < -3.5 {
-            zone = "Zone I"
-            desc = "Deep Shadow"
-        } else if ev < -2.5 {
-            zone = "Zone II"
-            desc = "First Texture"
-        } else if ev < -1.5 {
-            zone = "Zone III"
-            desc = "Shadow Detail"
-        } else if ev < -0.5 {
-            zone = "Zone IV"
-            desc = "Low Midtone"
-        } else if ev <= 0.5 {
-            zone = "Zone V"
-            desc = "18% Middle Grey"
-        } else if ev <= 1.5 {
-            zone = "Zone VI"
-            desc = "Skin Midtone"
-        } else if ev <= 2.5 {
-            zone = "Zone VII"
-            desc = "Textured White"
-        } else if ev <= 3.5 {
-            zone = "Zone VIII"
-            desc = "High Texture"
-        } else if ev <= 4.0 {
-            zone = "Zone IX"
-            desc = "Blank White"
-        } else {
-            zone = "Zone X"
-            desc = "Sensor Saturation"
-        }
-        
-        return (zone, desc, evString)
     }
 }

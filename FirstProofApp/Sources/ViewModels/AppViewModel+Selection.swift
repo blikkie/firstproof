@@ -9,9 +9,12 @@ extension AppViewModel {
     public func selectPhoto(_ photo: PhotoRecord) {
         self.lastNavDirection = .neutral
         self.selectedPhoto = photo
-        if !isBulkSelectionMode {
-            self.selectedPhotoPaths = [photo.filePath]
+        if librarySession.isBulkSelectionMode() {
+            _ = librarySession.setActivePath(path: photo.filePath)
+        } else {
+            _ = librarySession.selectSingle(path: photo.filePath)
         }
+        bumpSelectionRevision()
         saveLastActivePhoto(for: currentScope, path: photo.filePath)
         loadPreview(for: photo)
     }
@@ -19,108 +22,81 @@ extension AppViewModel {
     public func setActivePhoto(_ photo: PhotoRecord) {
         self.lastNavDirection = .neutral
         self.selectedPhoto = photo
+        _ = librarySession.setActivePath(path: photo.filePath)
+        bumpSelectionRevision()
         saveLastActivePhoto(for: currentScope, path: photo.filePath)
         loadPreview(for: photo)
     }
     
     public func handleSpacebarInGrid() {
-        guard !filteredPhotos.isEmpty else { return }
-        
-        if !isBulkSelectionMode {
-            self.isBulkSelectionMode = true
-            if let current = selectedPhoto {
-                self.selectedPhotoPaths = [current.filePath]
-            } else if let first = filteredPhotos.first {
-                self.selectedPhoto = first
-                self.selectedPhotoPaths = [first.filePath]
-                loadPreview(for: first)
-            }
-        } else {
-            guard let current = selectedPhoto else { return }
-            if selectedPhotoPaths.contains(current.filePath) {
-                selectedPhotoPaths.remove(current.filePath)
-            } else {
-                selectedPhotoPaths.insert(current.filePath)
-            }
+        guard librarySession.handleSpacebarInGrid() else { return }
+        bumpSelectionRevision()
+        if let activePath = librarySession.activePath(),
+           activePath != selectedPhoto?.filePath,
+           let target = filteredPhotos.first(where: { $0.filePath == activePath }) {
+            self.selectedPhoto = target
+            loadPreview(for: target)
         }
     }
     
     public func exitBulkSelectionMode() {
-        self.isBulkSelectionMode = false
-        if let current = selectedPhoto {
-            self.selectedPhotoPaths = [current.filePath]
-        } else if let firstSelected = filteredPhotos.first(where: { selectedPhotoPaths.contains($0.filePath) }) {
-            self.selectedPhoto = firstSelected
-            self.selectedPhotoPaths = [firstSelected.filePath]
-            loadPreview(for: firstSelected)
+        librarySession.exitBulkSelectionMode()
+        bumpSelectionRevision()
+        if let activePath = librarySession.activePath(),
+           activePath != selectedPhoto?.filePath,
+           let target = filteredPhotos.first(where: { $0.filePath == activePath }) {
+            self.selectedPhoto = target
+            loadPreview(for: target)
         }
     }
     
     public func toggleBulkSelection(for photo: PhotoRecord) {
-        self.isBulkSelectionMode = true
+        guard librarySession.toggleBulkSelectionFor(path: photo.filePath) else { return }
+        bumpSelectionRevision()
         self.selectedPhoto = photo
-        if selectedPhotoPaths.contains(photo.filePath) {
-            selectedPhotoPaths.remove(photo.filePath)
-        } else {
-            selectedPhotoPaths.insert(photo.filePath)
-        }
         saveLastActivePhoto(for: currentScope, path: photo.filePath)
         loadPreview(for: photo)
     }
     
     public func togglePhotoSelection(_ photo: PhotoRecord) {
-        if selectedPhotoPaths.contains(photo.filePath) {
-            selectedPhotoPaths.remove(photo.filePath)
-            if selectedPhoto?.filePath == photo.filePath {
-                if let next = photos.first(where: { selectedPhotoPaths.contains($0.filePath) }) {
-                    self.selectedPhoto = next
-                    loadPreview(for: next)
-                } else {
-                    self.selectedPhoto = nil
-                    self.previewImage = nil
-                }
+        guard librarySession.toggleSelect(path: photo.filePath) else { return }
+        bumpSelectionRevision()
+        if let activePath = librarySession.activePath(),
+           let next = photos.first(where: { $0.filePath == activePath }) {
+            if selectedPhoto?.filePath != next.filePath {
+                self.selectedPhoto = next
+                loadPreview(for: next)
             }
         } else {
-            selectedPhotoPaths.insert(photo.filePath)
-            self.selectedPhoto = photo
-            loadPreview(for: photo)
+            self.selectedPhoto = nil
+            self.previewImage = nil
         }
     }
     
     public func selectPhotoRange(to photo: PhotoRecord) {
-        let currentList = filteredPhotos
-        guard let targetIndex = currentList.firstIndex(where: { $0.filePath == photo.filePath }) else { return }
-        let anchorIndex: Int
-        if let anchor = selectedPhoto, let idx = currentList.firstIndex(where: { $0.filePath == anchor.filePath }) {
-            anchorIndex = idx
-        } else {
-            anchorIndex = 0
-        }
-        
-        let start = min(anchorIndex, targetIndex)
-        let end = max(anchorIndex, targetIndex)
-        
-        selectedPhotoPaths.formUnion(currentList[start...end].map(\.filePath))
+        guard librarySession.selectRangeTo(targetPath: photo.filePath) else { return }
+        bumpSelectionRevision()
         self.selectedPhoto = photo
         loadPreview(for: photo)
     }
     
     public func selectAllPhotos() {
-        let currentList = filteredPhotos
-        self.selectedPhotoPaths = Set(currentList.map { $0.filePath })
-        if selectedPhoto == nil, let first = currentList.first {
+        librarySession.selectAll()
+        bumpSelectionRevision()
+        if selectedPhoto == nil, let activePath = librarySession.activePath(),
+           let first = filteredPhotos.first(where: { $0.filePath == activePath }) {
             self.selectedPhoto = first
             loadPreview(for: first)
         }
     }
     
     public func clearSelection() {
-        self.isBulkSelectionMode = false
-        if let current = selectedPhoto {
-            self.selectedPhotoPaths = [current.filePath]
+        if librarySession.activePath() != nil {
+            librarySession.exitBulkSelectionMode()
         } else {
-            self.selectedPhotoPaths.removeAll()
+            librarySession.clearSelection()
         }
+        bumpSelectionRevision()
     }
     
     public func enterDetailMode() {
@@ -144,29 +120,13 @@ extension AppViewModel {
     public func selectNextPhoto() {
         self.lastNavDirection = .forward
         resetFilmstripFollow()
-        let list = filteredPhotos
-        guard !list.isEmpty else { return }
-        guard let current = selectedPhoto, let idx = list.firstIndex(where: { $0.filePath == current.filePath }) else {
-            selectPhoto(list[0])
-            return
-        }
-        let nextIdx = min(idx + 1, list.count - 1)
-        guard nextIdx != idx else { return }
-        navigateToPhoto(at: nextIdx, in: list)
+        stepSelection(direction: .right, columns: 1)
     }
     
     public func selectPreviousPhoto() {
         self.lastNavDirection = .backward
         resetFilmstripFollow()
-        let list = filteredPhotos
-        guard !list.isEmpty else { return }
-        guard let current = selectedPhoto, let idx = list.firstIndex(where: { $0.filePath == current.filePath }) else {
-            selectPhoto(list[0])
-            return
-        }
-        let prevIdx = max(idx - 1, 0)
-        guard prevIdx != idx else { return }
-        navigateToPhoto(at: prevIdx, in: list)
+        stepSelection(direction: .left, columns: 1)
     }
     
     public func moveGridSelection(deltaX: Int, deltaY: Int) {
@@ -177,16 +137,31 @@ extension AppViewModel {
         } else {
             self.lastNavDirection = .neutral
         }
-        let list = filteredPhotos
-        guard !list.isEmpty else { return }
-        guard let current = selectedPhoto, let idx = list.firstIndex(where: { $0.filePath == current.filePath }) else {
-            selectPhoto(list[0])
+        let cols = UInt32(max(1, gridColumnCount))
+        if deltaY > 0 {
+            stepSelection(direction: .down, columns: cols)
+        } else if deltaY < 0 {
+            stepSelection(direction: .up, columns: cols)
+        } else if deltaX > 0 {
+            stepSelection(direction: .right, columns: 1)
+        } else if deltaX < 0 {
+            stepSelection(direction: .left, columns: 1)
+        }
+    }
+
+    private func stepSelection(direction: GridDirection, columns: UInt32) {
+        guard !filteredPhotos.isEmpty else { return }
+        guard let targetPath = librarySession.moveSelection(dir: direction, columns: columns, extend: false) else {
             return
         }
-        let cols = max(1, gridColumnCount)
-        let targetIdx = max(0, min(list.count - 1, idx + deltaX + (deltaY * cols)))
-        guard targetIdx != idx else { return }
-        navigateToPhoto(at: targetIdx, in: list)
+        bumpSelectionRevision()
+        guard let target = filteredPhotos.first(where: { $0.filePath == targetPath }) else { return }
+        guard target.filePath != selectedPhoto?.filePath || (previewImage == nil && rawPreviewRecord == nil) else {
+            return
+        }
+        self.selectedPhoto = target
+        saveLastActivePhoto(for: currentScope, path: target.filePath)
+        loadPreview(for: target)
     }
     
     func navigateToPhoto(at index: Int, in list: [PhotoRecord]) {
@@ -195,9 +170,12 @@ extension AppViewModel {
             return
         }
         self.selectedPhoto = target
-        if !isBulkSelectionMode {
-            self.selectedPhotoPaths = [target.filePath]
+        if librarySession.isBulkSelectionMode() {
+            _ = librarySession.setActivePath(path: target.filePath)
+        } else {
+            _ = librarySession.selectSingle(path: target.filePath)
         }
+        bumpSelectionRevision()
         saveLastActivePhoto(for: currentScope, path: target.filePath)
         loadPreview(for: target)
     }

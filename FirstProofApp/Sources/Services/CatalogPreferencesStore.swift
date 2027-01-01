@@ -2,12 +2,21 @@ import Foundation
 import FirstProofBridge
 
 public final class CatalogPreferencesStore {
+    private static let storageKey = "workspacePreferencesV1"
+
     public let defaults: UserDefaults
     private let ephemeralSuiteName: String?
+    private var state: WorkspacePreferences
 
     public init(defaults: UserDefaults = .standard, ephemeralSuiteName: String? = nil) {
         self.defaults = defaults
         self.ephemeralSuiteName = ephemeralSuiteName
+        if let json = defaults.string(forKey: Self.storageKey),
+           let decoded = decodeWorkspacePreferencesJson(json: json) {
+            self.state = decoded
+        } else {
+            self.state = Self.migrateLegacyDefaults(defaults)
+        }
     }
 
     public static func ephemeral() -> CatalogPreferencesStore {
@@ -23,109 +32,186 @@ public final class CatalogPreferencesStore {
         }
     }
 
+    private func persist() {
+        let json = encodeWorkspacePreferencesJson(prefs: state)
+        defaults.set(json, forKey: Self.storageKey)
+    }
+
+    private static func migrateLegacyDefaults(_ defaults: UserDefaults) -> WorkspacePreferences {
+        var prefs = defaultWorkspacePreferences()
+        if let custom = defaults.string(forKey: "customMainLibraryPath"), !custom.isEmpty {
+            prefs.customMainLibraryPath = custom
+        }
+        if defaults.object(forKey: "rawOnlyFilter") != nil {
+            prefs.rawOnly = defaults.bool(forKey: "rawOnlyFilter")
+        }
+        if let hide = defaults.object(forKey: "hideDerivativeClones") as? Bool {
+            prefs.hideDerivatives = hide
+        }
+        if let tileSize = defaults.object(forKey: "gridTileSize") as? Double {
+            prefs.gridTileSize = clampWorkspaceGridTileSize(size: tileSize)
+        }
+        if let folders = defaults.stringArray(forKey: "openedFolders") {
+            prefs.openedSessions = folders
+        }
+        if let scope = defaults.string(forKey: "lastSelectedScope") ?? defaults.string(forKey: "lastOpenedDirectory") {
+            prefs.lastSelectedScope = scope
+        }
+        if let autoDetect = defaults.object(forKey: "autoDetectMemoryCards") as? Bool {
+            prefs.autoDetectMemoryCards = autoDetect
+        }
+        if let dist = defaults.object(forKey: "defaultAutoDistortion") as? Bool {
+            prefs.defaultAutoDistortion = dist
+        }
+        if let tca = defaults.object(forKey: "defaultAutoTca") as? Bool {
+            prefs.defaultAutoTca = tca
+        }
+        if let vig = defaults.object(forKey: "defaultAutoVignetting") as? Bool {
+            prefs.defaultAutoVignetting = vig
+        }
+        let lutName = defaults.string(forKey: "defaultLookLutName")
+        let lutIntensity = (defaults.object(forKey: "defaultLookLutIntensity") as? NSNumber)?.floatValue ?? 1.0
+        prefs = workspacePrefsSetDefaultLookLut(prefs: prefs, name: lutName, intensity: lutIntensity)
+        let profileId = defaults.string(forKey: "defaultProofProfileId") ?? "builtin:srgb"
+        let intent = defaults.string(forKey: "defaultProofIntent") ?? "relative_colorimetric"
+        prefs = workspacePrefsSetDefaultProof(prefs: prefs, profileId: profileId, intent: intent)
+        if let photos = defaults.dictionary(forKey: "lastActivePhotoPerScope") as? [String: String] {
+            prefs.lastActivePhotoPerScope = photos
+        }
+        if let albums = defaults.dictionary(forKey: "lastActiveAlbumPerScope") as? [String: String] {
+            prefs.lastActiveAlbumPerScope = albums
+        }
+        if let smarts = defaults.dictionary(forKey: "lastActiveSmartAlbumPerScope") as? [String: String] {
+            prefs.lastActiveSmartAlbumPerScope = smarts
+        }
+        return prefs
+    }
+
     public var customMainLibraryPath: String? {
         get {
-            guard let val = defaults.string(forKey: "customMainLibraryPath"), !val.isEmpty else {
-                return nil
-            }
+            guard let val = state.customMainLibraryPath, !val.isEmpty else { return nil }
             return val
         }
         set {
-            if let val = newValue, !val.isEmpty {
-                defaults.set(val, forKey: "customMainLibraryPath")
-            } else {
-                defaults.removeObject(forKey: "customMainLibraryPath")
-            }
+            state.customMainLibraryPath = (newValue?.isEmpty == false) ? newValue : nil
+            persist()
         }
     }
 
     public var rawOnlyFilter: Bool {
-        get { defaults.bool(forKey: "rawOnlyFilter") }
-        set { defaults.set(newValue, forKey: "rawOnlyFilter") }
+        get { state.rawOnly }
+        set {
+            state.rawOnly = newValue
+            persist()
+        }
     }
 
     public var hideDerivativeClones: Bool {
-        get { defaults.object(forKey: "hideDerivativeClones") as? Bool ?? true }
-        set { defaults.set(newValue, forKey: "hideDerivativeClones") }
+        get { state.hideDerivatives }
+        set {
+            state.hideDerivatives = newValue
+            persist()
+        }
     }
 
     public var gridTileSize: Double {
-        get {
-            let stored = defaults.object(forKey: "gridTileSize") as? Double ?? 180.0
-            return min(max(stored, 100.0), 320.0)
-        }
+        get { clampWorkspaceGridTileSize(size: state.gridTileSize) }
         set {
-            defaults.set(min(max(newValue, 100.0), 320.0), forKey: "gridTileSize")
+            state.gridTileSize = clampWorkspaceGridTileSize(size: newValue)
+            persist()
         }
     }
 
     public var openedFolders: [String] {
-        get { defaults.stringArray(forKey: "openedFolders") ?? [] }
-        set { defaults.set(newValue, forKey: "openedFolders") }
+        get { state.openedSessions }
+        set {
+            state.openedSessions = newValue
+            persist()
+        }
     }
 
     public var lastSelectedScope: String? {
-        get { defaults.string(forKey: "lastSelectedScope") ?? defaults.string(forKey: "lastOpenedDirectory") }
-        set { defaults.set(newValue, forKey: "lastSelectedScope") }
+        get { state.lastSelectedScope ?? defaults.string(forKey: "lastOpenedDirectory") }
+        set {
+            state.lastSelectedScope = newValue
+            persist()
+        }
     }
 
     public var autoDetectMemoryCards: Bool {
-        get { defaults.object(forKey: "autoDetectMemoryCards") as? Bool ?? true }
-        set { defaults.set(newValue, forKey: "autoDetectMemoryCards") }
+        get { state.autoDetectMemoryCards }
+        set {
+            state.autoDetectMemoryCards = newValue
+            persist()
+        }
     }
 
     public var defaultAutoDistortion: Bool {
-        get { defaults.object(forKey: "defaultAutoDistortion") as? Bool ?? false }
-        set { defaults.set(newValue, forKey: "defaultAutoDistortion") }
+        get { state.defaultAutoDistortion }
+        set {
+            state.defaultAutoDistortion = newValue
+            persist()
+        }
     }
 
     public var defaultAutoTca: Bool {
-        get { defaults.object(forKey: "defaultAutoTca") as? Bool ?? true }
-        set { defaults.set(newValue, forKey: "defaultAutoTca") }
+        get { state.defaultAutoTca }
+        set {
+            state.defaultAutoTca = newValue
+            persist()
+        }
     }
 
     public var defaultAutoVignetting: Bool {
-        get { defaults.object(forKey: "defaultAutoVignetting") as? Bool ?? false }
-        set { defaults.set(newValue, forKey: "defaultAutoVignetting") }
+        get { state.defaultAutoVignetting }
+        set {
+            state.defaultAutoVignetting = newValue
+            persist()
+        }
     }
 
     public var defaultLookLutName: String? {
-        get {
-            guard let val = defaults.string(forKey: "defaultLookLutName"), !val.isEmpty else {
-                return nil
-            }
-            return val
-        }
+        get { state.defaultLookLutName }
         set {
-            if let val = newValue, !val.isEmpty {
-                defaults.set(val, forKey: "defaultLookLutName")
-            } else {
-                defaults.removeObject(forKey: "defaultLookLutName")
-            }
+            state = workspacePrefsSetDefaultLookLut(
+                prefs: state,
+                name: newValue,
+                intensity: state.defaultLookLutIntensity
+            )
+            persist()
         }
     }
 
     public var defaultLookLutIntensity: Float {
-        get { defaults.object(forKey: "defaultLookLutIntensity") as? Float ?? 1.0 }
-        set { defaults.set(newValue, forKey: "defaultLookLutIntensity") }
+        get { state.defaultLookLutIntensity }
+        set {
+            state = workspacePrefsSetDefaultLookLut(
+                prefs: state,
+                name: state.defaultLookLutName,
+                intensity: newValue
+            )
+            persist()
+        }
     }
 
     public var defaultProofProfileId: String {
-        get {
-            if let val = defaults.string(forKey: "defaultProofProfileId"), !val.isEmpty {
-                return val
-            }
-            return "builtin:srgb"
+        get { state.defaultProofProfileId }
+        set {
+            state = workspacePrefsSetDefaultProof(
+                prefs: state,
+                profileId: newValue,
+                intent: state.defaultProofIntent
+            )
+            persist()
         }
-        set { defaults.set(newValue, forKey: "defaultProofProfileId") }
     }
 
     public var defaultProofIntent: ProofIntent {
         get {
-            switch defaults.string(forKey: "defaultProofIntent") {
+            switch state.defaultProofIntent.lowercased() {
             case "perceptual":
                 return .perceptual
-            case "absoluteColorimetric":
+            case "absolute_colorimetric", "absolutecolorimetric":
                 return .absoluteColorimetric
             default:
                 return .relativeColorimetric
@@ -135,10 +221,15 @@ public final class CatalogPreferencesStore {
             let raw: String
             switch newValue {
             case .perceptual: raw = "perceptual"
-            case .absoluteColorimetric: raw = "absoluteColorimetric"
-            case .relativeColorimetric: raw = "relativeColorimetric"
+            case .absoluteColorimetric: raw = "absolute_colorimetric"
+            case .relativeColorimetric: raw = "relative_colorimetric"
             }
-            defaults.set(raw, forKey: "defaultProofIntent")
+            state = workspacePrefsSetDefaultProof(
+                prefs: state,
+                profileId: state.defaultProofProfileId,
+                intent: raw
+            )
+            persist()
         }
     }
 
@@ -148,6 +239,9 @@ public final class CatalogPreferencesStore {
     }
 
     public func isOriginalsOnly(for folderPath: String, fallback: Bool) -> Bool {
+        if state.originalsOnlyPerFolder[folderPath] != nil {
+            return workspacePrefsIsOriginalsOnly(prefs: state, folderPath: folderPath, fallback: fallback)
+        }
         if let val = defaults.object(forKey: "originalsOnly_\(folderPath)") as? Bool {
             return val
         }
@@ -158,57 +252,39 @@ public final class CatalogPreferencesStore {
     }
 
     public func setOriginalsOnly(_ value: Bool, for folderPath: String) {
-        defaults.set(value, forKey: "originalsOnly_\(folderPath)")
+        state = workspacePrefsSetOriginalsOnly(prefs: state, folderPath: folderPath, value: value)
+        persist()
     }
 
     public func setLastActivePhoto(scopeKey: String, path: String) {
-        var map = defaults.dictionary(forKey: "lastActivePhotoPerScope") as? [String: String] ?? [:]
-        map[scopeKey] = path
-        defaults.set(map, forKey: "lastActivePhotoPerScope")
+        guard !scopeKey.isEmpty, !path.isEmpty else { return }
+        state.lastActivePhotoPerScope[scopeKey] = path
+        persist()
     }
 
     public func lastActivePhoto(scopeKey: String) -> String? {
-        let map = defaults.dictionary(forKey: "lastActivePhotoPerScope") as? [String: String] ?? [:]
-        return map[scopeKey]
+        state.lastActivePhotoPerScope[scopeKey]
     }
 
     public func setLastActiveAlbum(scopeKey: String, albumName: String?) {
-        var map = defaults.dictionary(forKey: "lastActiveAlbumPerScope") as? [String: String] ?? [:]
-        if let albumName, !albumName.isEmpty {
-            map[scopeKey] = albumName
-        } else {
-            map.removeValue(forKey: scopeKey)
-        }
-        defaults.set(map, forKey: "lastActiveAlbumPerScope")
+        state = workspacePrefsSetLastActiveAlbum(prefs: state, scopeKey: scopeKey, albumName: albumName)
+        persist()
     }
 
     public func lastActiveAlbum(scopeKey: String) -> String? {
-        let map = defaults.dictionary(forKey: "lastActiveAlbumPerScope") as? [String: String] ?? [:]
-        return map[scopeKey]
+        state.lastActiveAlbumPerScope[scopeKey]
     }
 
     public func setLastActiveSmartAlbum(scopeKey: String, smartAlbumName: String?) {
-        var map = defaults.dictionary(forKey: "lastActiveSmartAlbumPerScope") as? [String: String] ?? [:]
-        if let smartAlbumName, !smartAlbumName.isEmpty {
-            map[scopeKey] = smartAlbumName
-        } else {
-            map.removeValue(forKey: scopeKey)
-        }
-        defaults.set(map, forKey: "lastActiveSmartAlbumPerScope")
+        state = workspacePrefsSetLastActiveSmartAlbum(prefs: state, scopeKey: scopeKey, smartAlbumName: smartAlbumName)
+        persist()
     }
 
     public func lastActiveSmartAlbum(scopeKey: String) -> String? {
-        let map = defaults.dictionary(forKey: "lastActiveSmartAlbumPerScope") as? [String: String] ?? [:]
-        return map[scopeKey]
+        state.lastActiveSmartAlbumPerScope[scopeKey]
     }
 
     public func applyDefaultDevelopPreferences(to edits: inout EditSettings) {
-        edits.lensCorrectionEnabled = defaultAutoDistortion
-        edits.tcaCorrectionEnabled = defaultAutoTca
-        edits.vignettingCorrectionEnabled = defaultAutoVignetting
-        if let defaultLut = defaultLookLutName {
-            edits.lutName = defaultLut
-            edits.lutIntensity = defaultLookLutIntensity
-        }
+        edits = workspacePrefsApplyDefaultDevelop(prefs: state, edits: edits)
     }
 }

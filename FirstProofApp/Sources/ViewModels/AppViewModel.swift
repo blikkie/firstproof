@@ -213,12 +213,21 @@ public final class AppViewModel {
     public internal(set) var filteredPhotos: [PhotoRecord] = []
     public internal(set) var cachedOriginalPhotos: [PhotoRecord] = []
     public var selectedPhoto: PhotoRecord? = nil
-    public var selectedPhotoPaths: Set<String> = [] {
-        didSet {
-            syncSelectionToLibrarySession()
+    internal var selectionRevision: Int = 0
+    public var selectedPhotoPaths: Set<String> {
+        get {
+            _ = selectionRevision
+            return Set(librarySession.selectedPaths())
+        }
+        set {
+            librarySession.syncSelectedPaths(paths: Array(newValue))
+            selectionRevision += 1
         }
     }
-    public var isBulkSelectionMode: Bool = false
+    public var isBulkSelectionMode: Bool {
+        _ = selectionRevision
+        return librarySession.isBulkSelectionMode()
+    }
     public var previewImage: NSImage? = nil
     public var rawPreviewRecord: RawPreviewRecord? = nil
     public var binnedRawRecord: RawPreviewRecord? = nil

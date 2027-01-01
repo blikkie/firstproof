@@ -1836,6 +1836,8 @@ public protocol LibrarySessionHandleProtocol: AnyObject, Sendable {
     
     func isInRejectsFilter()  -> Bool
     
+    func moveSelection(dir: GridDirection, columns: UInt32, extend: Bool)  -> String?
+    
     func redoCatalog()  -> CatalogUndoOutcomeRecord?
     
     func removeTrashedPaths(paths: [String])  -> GridDiff
@@ -1849,6 +1851,8 @@ public protocol LibrarySessionHandleProtocol: AnyObject, Sendable {
     func selectedPaths()  -> [String]
     
     func selectedRejectPaths()  -> [String]
+    
+    func setActivePath(path: String)  -> Bool
     
     func setFilter(filter: LibraryFilter)  -> GridDiff
     
@@ -2080,6 +2084,18 @@ open func isInRejectsFilter() -> Bool  {
 })
 }
     
+open func moveSelection(dir: GridDirection, columns: UInt32, extend: Bool) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_move_selection(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeGridDirection_lower(dir),
+        FfiConverterUInt32.lower(columns),
+        FfiConverterBool.lower(extend),uniffiCallStatus
+    )
+})
+}
+    
 open func redoCatalog() -> CatalogUndoOutcomeRecord?  {
     return try!  FfiConverterOptionTypeCatalogUndoOutcomeRecord.lift(try! rustCall() {
         uniffiCallStatus in
@@ -2141,6 +2157,16 @@ open func selectedRejectPaths() -> [String]  {
         uniffiCallStatus in
     uniffi_firstproof_core_fn_method_librarysessionhandle_selected_reject_paths(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func setActivePath(path: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_method_librarysessionhandle_set_active_path(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),uniffiCallStatus
     )
 })
 }
@@ -2963,6 +2989,114 @@ public func FfiConverterTypeCatalogUndoOutcomeRecord_lift(_ buf: RustBuffer) thr
 }
 
 
+public struct ColorWheelPointRecord: Equatable, Hashable {
+    public var x: Double
+    public var y: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(x: Double, y: Double) {
+        self.x = x
+        self.y = y
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ColorWheelPointRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeColorWheelPointRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ColorWheelPointRecord {
+        return
+            try ColorWheelPointRecord(
+                x: FfiConverterDouble.read(from: &buf), 
+                y: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ColorWheelPointRecord, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.x, into: &buf)
+        FfiConverterDouble.write(value.y, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeColorWheelPointRecord_lift(_ buf: RustBuffer) throws -> ColorWheelPointRecord {
+    return try FfiConverterTypeColorWheelPointRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeColorWheelPointRecord_lower(_ value: ColorWheelPointRecord) -> RustBuffer {
+    return FfiConverterTypeColorWheelPointRecord.lower(value)
+}
+
+
+public struct ColorWheelPolarRecord: Equatable, Hashable {
+    public var hue: Float
+    public var saturation: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(hue: Float, saturation: Float) {
+        self.hue = hue
+        self.saturation = saturation
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ColorWheelPolarRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeColorWheelPolarRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ColorWheelPolarRecord {
+        return
+            try ColorWheelPolarRecord(
+                hue: FfiConverterFloat.read(from: &buf), 
+                saturation: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ColorWheelPolarRecord, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.hue, into: &buf)
+        FfiConverterFloat.write(value.saturation, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeColorWheelPolarRecord_lift(_ buf: RustBuffer) throws -> ColorWheelPolarRecord {
+    return try FfiConverterTypeColorWheelPolarRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeColorWheelPolarRecord_lower(_ value: ColorWheelPolarRecord) -> RustBuffer {
+    return FfiConverterTypeColorWheelPolarRecord.lower(value)
+}
+
+
 public struct CubeLutRecord: Equatable, Hashable {
     public var title: String
     public var size: UInt32
@@ -3018,6 +3152,60 @@ public func FfiConverterTypeCubeLutRecord_lift(_ buf: RustBuffer) throws -> Cube
 #endif
 @Sendable public func FfiConverterTypeCubeLutRecord_lower(_ value: CubeLutRecord) -> RustBuffer {
     return FfiConverterTypeCubeLutRecord.lower(value)
+}
+
+
+public struct CurveInsertOutcomeRecord: Equatable, Hashable {
+    public var points: [CurvePointRecord]
+    public var insertedIndex: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(points: [CurvePointRecord], insertedIndex: UInt32) {
+        self.points = points
+        self.insertedIndex = insertedIndex
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CurveInsertOutcomeRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCurveInsertOutcomeRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CurveInsertOutcomeRecord {
+        return
+            try CurveInsertOutcomeRecord(
+                points: FfiConverterSequenceTypeCurvePointRecord.read(from: &buf), 
+                insertedIndex: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CurveInsertOutcomeRecord, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeCurvePointRecord.write(value.points, into: &buf)
+        FfiConverterUInt32.write(value.insertedIndex, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCurveInsertOutcomeRecord_lift(_ buf: RustBuffer) throws -> CurveInsertOutcomeRecord {
+    return try FfiConverterTypeCurveInsertOutcomeRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCurveInsertOutcomeRecord_lower(_ value: CurveInsertOutcomeRecord) -> RustBuffer {
+    return FfiConverterTypeCurveInsertOutcomeRecord.lower(value)
 }
 
 
@@ -3480,6 +3668,64 @@ public func FfiConverterTypeDuplicateClusterRecord_lift(_ buf: RustBuffer) throw
 #endif
 @Sendable public func FfiConverterTypeDuplicateClusterRecord_lower(_ value: DuplicateClusterRecord) -> RustBuffer {
     return FfiConverterTypeDuplicateClusterRecord.lower(value)
+}
+
+
+public struct EvZoneReadoutRecord: Equatable, Hashable {
+    public var zone: String
+    public var ev: String
+    public var description: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(zone: String, ev: String, description: String) {
+        self.zone = zone
+        self.ev = ev
+        self.description = description
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension EvZoneReadoutRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEvZoneReadoutRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EvZoneReadoutRecord {
+        return
+            try EvZoneReadoutRecord(
+                zone: FfiConverterString.read(from: &buf), 
+                ev: FfiConverterString.read(from: &buf), 
+                description: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: EvZoneReadoutRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.zone, into: &buf)
+        FfiConverterString.write(value.ev, into: &buf)
+        FfiConverterString.write(value.description, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEvZoneReadoutRecord_lift(_ buf: RustBuffer) throws -> EvZoneReadoutRecord {
+    return try FfiConverterTypeEvZoneReadoutRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeEvZoneReadoutRecord_lower(_ value: EvZoneReadoutRecord) -> RustBuffer {
+    return FfiConverterTypeEvZoneReadoutRecord.lower(value)
 }
 
 
@@ -6103,6 +6349,30 @@ fileprivate struct FfiConverterOptionTypeDebugEditCommandOutcome: FfiConverterRu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeWorkspacePreferences: FfiConverterRustBuffer {
+    typealias SwiftType = WorkspacePreferences?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeWorkspacePreferences.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeWorkspacePreferences.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeAutoAdjustments: FfiConverterRustBuffer {
     typealias SwiftType = AutoAdjustments?
 
@@ -7546,6 +7816,92 @@ public func sortCatalogPhotos(photos: [PhotoRecord], sortOrder: CatalogSortOrder
     )
 })
 }
+public func deleteOrResetCurvePoint(points: [CurvePointRecord], index: UInt32) -> [CurvePointRecord]  {
+    return try!  FfiConverterSequenceTypeCurvePointRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_delete_or_reset_curve_point(
+        FfiConverterSequenceTypeCurvePointRecord.lower(points),
+        FfiConverterUInt32.lower(index),uniffiCallStatus
+    )
+})
+}
+public func evZoneReadout(frac: Double) -> EvZoneReadoutRecord  {
+    return try!  FfiConverterTypeEvZoneReadoutRecord_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_ev_zone_readout(
+        FfiConverterDouble.lower(frac),uniffiCallStatus
+    )
+})
+}
+public func hitTestCurvePoint(points: [CurvePointRecord], px: Double, py: Double, width: Double, height: Double, radiusPx: Double) -> UInt32?  {
+    return try!  FfiConverterOptionUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_hit_test_curve_point(
+        FfiConverterSequenceTypeCurvePointRecord.lower(points),
+        FfiConverterDouble.lower(px),
+        FfiConverterDouble.lower(py),
+        FfiConverterDouble.lower(width),
+        FfiConverterDouble.lower(height),
+        FfiConverterDouble.lower(radiusPx),uniffiCallStatus
+    )
+})
+}
+public func hueSatToWheelXy(hue: Float, saturation: Float, width: Double, height: Double, insetPx: Double, clockwise: Bool) -> ColorWheelPointRecord  {
+    return try!  FfiConverterTypeColorWheelPointRecord_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_hue_sat_to_wheel_xy(
+        FfiConverterFloat.lower(hue),
+        FfiConverterFloat.lower(saturation),
+        FfiConverterDouble.lower(width),
+        FfiConverterDouble.lower(height),
+        FfiConverterDouble.lower(insetPx),
+        FfiConverterBool.lower(clockwise),uniffiCallStatus
+    )
+})
+}
+public func insertCurvePoint(points: [CurvePointRecord], x: Float, y: Float) -> CurveInsertOutcomeRecord  {
+    return try!  FfiConverterTypeCurveInsertOutcomeRecord_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_insert_curve_point(
+        FfiConverterSequenceTypeCurvePointRecord.lower(points),
+        FfiConverterFloat.lower(x),
+        FfiConverterFloat.lower(y),uniffiCallStatus
+    )
+})
+}
+public func moveCurvePoint(points: [CurvePointRecord], index: UInt32, nx: Float, ny: Float) -> [CurvePointRecord]  {
+    return try!  FfiConverterSequenceTypeCurvePointRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_move_curve_point(
+        FfiConverterSequenceTypeCurvePointRecord.lower(points),
+        FfiConverterUInt32.lower(index),
+        FfiConverterFloat.lower(nx),
+        FfiConverterFloat.lower(ny),uniffiCallStatus
+    )
+})
+}
+public func removeCurvePoint(points: [CurvePointRecord], index: UInt32) -> [CurvePointRecord]  {
+    return try!  FfiConverterSequenceTypeCurvePointRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_remove_curve_point(
+        FfiConverterSequenceTypeCurvePointRecord.lower(points),
+        FfiConverterUInt32.lower(index),uniffiCallStatus
+    )
+})
+}
+public func wheelXyToHueSat(x: Double, y: Double, width: Double, height: Double, insetPx: Double, clockwise: Bool) -> ColorWheelPolarRecord  {
+    return try!  FfiConverterTypeColorWheelPolarRecord_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_wheel_xy_to_hue_sat(
+        FfiConverterDouble.lower(x),
+        FfiConverterDouble.lower(y),
+        FfiConverterDouble.lower(width),
+        FfiConverterDouble.lower(height),
+        FfiConverterDouble.lower(insetPx),
+        FfiConverterBool.lower(clockwise),uniffiCallStatus
+    )
+})
+}
 public func applyDebugEditCommandJson(edits: EditSettings, requestJson: String) -> DebugEditCommandResult  {
     return try!  FfiConverterTypeDebugEditCommandResult_lift(try! rustCall() {
         uniffiCallStatus in
@@ -8366,6 +8722,106 @@ public func resolveCatalogPath(folderPath: String, portable: Bool) -> String  {
     )
 })
 }
+public func clampWorkspaceGridTileSize(size: Double) -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_clamp_workspace_grid_tile_size(
+        FfiConverterDouble.lower(size),uniffiCallStatus
+    )
+})
+}
+public func decodeWorkspacePreferencesJson(json: String) -> WorkspacePreferences?  {
+    return try!  FfiConverterOptionTypeWorkspacePreferences.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_decode_workspace_preferences_json(
+        FfiConverterString.lower(json),uniffiCallStatus
+    )
+})
+}
+public func defaultWorkspacePreferences() -> WorkspacePreferences  {
+    return try!  FfiConverterTypeWorkspacePreferences_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_default_workspace_preferences(uniffiCallStatus
+    )
+})
+}
+public func encodeWorkspacePreferencesJson(prefs: WorkspacePreferences) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_encode_workspace_preferences_json(
+        FfiConverterTypeWorkspacePreferences_lower(prefs),uniffiCallStatus
+    )
+})
+}
+public func workspacePrefsApplyDefaultDevelop(prefs: WorkspacePreferences, edits: EditSettings) -> EditSettings  {
+    return try!  FfiConverterTypeEditSettings_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_workspace_prefs_apply_default_develop(
+        FfiConverterTypeWorkspacePreferences_lower(prefs),
+        FfiConverterTypeEditSettings_lower(edits),uniffiCallStatus
+    )
+})
+}
+public func workspacePrefsIsOriginalsOnly(prefs: WorkspacePreferences, folderPath: String, fallback: Bool) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_workspace_prefs_is_originals_only(
+        FfiConverterTypeWorkspacePreferences_lower(prefs),
+        FfiConverterString.lower(folderPath),
+        FfiConverterBool.lower(fallback),uniffiCallStatus
+    )
+})
+}
+public func workspacePrefsSetDefaultLookLut(prefs: WorkspacePreferences, name: String?, intensity: Float) -> WorkspacePreferences  {
+    return try!  FfiConverterTypeWorkspacePreferences_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_workspace_prefs_set_default_look_lut(
+        FfiConverterTypeWorkspacePreferences_lower(prefs),
+        FfiConverterOptionString.lower(name),
+        FfiConverterFloat.lower(intensity),uniffiCallStatus
+    )
+})
+}
+public func workspacePrefsSetDefaultProof(prefs: WorkspacePreferences, profileId: String, intent: String) -> WorkspacePreferences  {
+    return try!  FfiConverterTypeWorkspacePreferences_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_workspace_prefs_set_default_proof(
+        FfiConverterTypeWorkspacePreferences_lower(prefs),
+        FfiConverterString.lower(profileId),
+        FfiConverterString.lower(intent),uniffiCallStatus
+    )
+})
+}
+public func workspacePrefsSetLastActiveAlbum(prefs: WorkspacePreferences, scopeKey: String, albumName: String?) -> WorkspacePreferences  {
+    return try!  FfiConverterTypeWorkspacePreferences_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_workspace_prefs_set_last_active_album(
+        FfiConverterTypeWorkspacePreferences_lower(prefs),
+        FfiConverterString.lower(scopeKey),
+        FfiConverterOptionString.lower(albumName),uniffiCallStatus
+    )
+})
+}
+public func workspacePrefsSetLastActiveSmartAlbum(prefs: WorkspacePreferences, scopeKey: String, smartAlbumName: String?) -> WorkspacePreferences  {
+    return try!  FfiConverterTypeWorkspacePreferences_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_workspace_prefs_set_last_active_smart_album(
+        FfiConverterTypeWorkspacePreferences_lower(prefs),
+        FfiConverterString.lower(scopeKey),
+        FfiConverterOptionString.lower(smartAlbumName),uniffiCallStatus
+    )
+})
+}
+public func workspacePrefsSetOriginalsOnly(prefs: WorkspacePreferences, folderPath: String, value: Bool) -> WorkspacePreferences  {
+    return try!  FfiConverterTypeWorkspacePreferences_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_workspace_prefs_set_originals_only(
+        FfiConverterTypeWorkspacePreferences_lower(prefs),
+        FfiConverterString.lower(folderPath),
+        FfiConverterBool.lower(value),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -8443,6 +8899,30 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_sort_catalog_photos() != 5178) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_delete_or_reset_curve_point() != 2803) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_ev_zone_readout() != 30573) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_hit_test_curve_point() != 47942) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_hue_sat_to_wheel_xy() != 7152) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_insert_curve_point() != 63260) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_move_curve_point() != 48155) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_remove_curve_point() != 51143) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_wheel_xy_to_hue_sat() != 28627) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_apply_debug_edit_command_json() != 51037) {
@@ -8703,6 +9183,39 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_resolve_catalog_path() != 22348) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_func_clamp_workspace_grid_tile_size() != 22078) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_decode_workspace_preferences_json() != 14992) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_default_workspace_preferences() != 40910) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_encode_workspace_preferences_json() != 38561) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_workspace_prefs_apply_default_develop() != 33773) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_workspace_prefs_is_originals_only() != 38898) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_workspace_prefs_set_default_look_lut() != 3572) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_workspace_prefs_set_default_proof() != 34108) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_workspace_prefs_set_last_active_album() != 17466) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_workspace_prefs_set_last_active_smart_album() != 58180) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_workspace_prefs_set_originals_only() != 52808) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_method_darkroomsessionhandle_begin_scrub() != 58003) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8838,6 +9351,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_method_librarysessionhandle_is_in_rejects_filter() != 60843) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_move_selection() != 43782) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_method_librarysessionhandle_redo_catalog() != 33359) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8857,6 +9373,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_librarysessionhandle_selected_reject_paths() != 20047) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_method_librarysessionhandle_set_active_path() != 15247) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_method_librarysessionhandle_set_filter() != 46017) {

@@ -95,12 +95,22 @@ pub fn resolve_soft_proof_toggles(
 }
 
 /// Converts pointer coordinates inside a `w × h` color wheel into `(hue_deg, sat_pct)`.
-pub fn wheel_xy_to_hue_sat(x: f64, y: f64, w: f64, h: f64) -> (f32, f32) {
+///
+/// `clockwise == false` matches Cairo's counter-clockwise math (`dy = cy - y`);
+/// `clockwise == true` matches SwiftUI's `AngularGradient` (`dy = y - cy`).
+pub fn wheel_xy_to_hue_sat_with_options(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    inset_px: f64,
+    clockwise: bool,
+) -> (f32, f32) {
     let cx = w * 0.5;
     let cy = h * 0.5;
-    let radius = (w.min(h) * 0.5 - 5.0).max(1.0);
+    let radius = (w.min(h) * 0.5 - inset_px).max(1.0);
     let dx = x - cx;
-    let dy = cy - y;
+    let dy = if clockwise { y - cy } else { cy - y };
     let dist = (dx * dx + dy * dy).sqrt().min(radius);
     let sat = ((dist / radius) * 100.0).clamp(0.0, 100.0) as f32;
     let mut deg = dy.atan2(dx).to_degrees();
@@ -110,14 +120,39 @@ pub fn wheel_xy_to_hue_sat(x: f64, y: f64, w: f64, h: f64) -> (f32, f32) {
     (deg as f32, sat)
 }
 
+/// Converts pointer coordinates inside a `w × h` color wheel into `(hue_deg, sat_pct)`.
+pub fn wheel_xy_to_hue_sat(x: f64, y: f64, w: f64, h: f64) -> (f32, f32) {
+    wheel_xy_to_hue_sat_with_options(x, y, w, h, 5.0, false)
+}
+
 /// Converts `(hue_deg, sat_pct)` into canvas `(x, y)` coordinates inside a `w × h` color wheel.
-pub fn hue_sat_to_wheel_xy(hue: f32, sat: f32, w: f64, h: f64) -> (f64, f64) {
+///
+/// `clockwise == false` matches Cairo's counter-clockwise math (`cy - r * sin`);
+/// `clockwise == true` matches SwiftUI's `AngularGradient` (`cy + r * sin`).
+pub fn hue_sat_to_wheel_xy_with_options(
+    hue: f32,
+    sat: f32,
+    w: f64,
+    h: f64,
+    inset_px: f64,
+    clockwise: bool,
+) -> (f64, f64) {
     let cx = w * 0.5;
     let cy = h * 0.5;
-    let radius = (w.min(h) * 0.5 - 5.0).max(1.0);
+    let radius = (w.min(h) * 0.5 - inset_px).max(1.0);
     let r = (sat.clamp(0.0, 100.0) as f64 / 100.0) * radius;
     let rad = (hue as f64).to_radians();
-    (cx + r * rad.cos(), cy - r * rad.sin())
+    let py = if clockwise {
+        cy + r * rad.sin()
+    } else {
+        cy - r * rad.sin()
+    };
+    (cx + r * rad.cos(), py)
+}
+
+/// Converts `(hue_deg, sat_pct)` into canvas `(x, y)` coordinates inside a `w × h` color wheel.
+pub fn hue_sat_to_wheel_xy(hue: f32, sat: f32, w: f64, h: f64) -> (f64, f64) {
+    hue_sat_to_wheel_xy_with_options(hue, sat, w, h, 5.0, false)
 }
 
 /// Finds the closest tone-curve control point within `radius_px` of `(px, py)`.
@@ -187,6 +222,22 @@ pub fn remove_curve_point(pts: &mut Vec<CurvePointRecord>, idx: usize) -> bool {
         return false;
     }
     pts.remove(idx);
+    true
+}
+
+/// Deletes an interior tone-curve point or resets the black/white endpoint back to `(0, 0)` / `(1, 1)`.
+pub fn delete_or_reset_curve_point(pts: &mut Vec<CurvePointRecord>, idx: usize) -> bool {
+    if idx >= pts.len() {
+        return false;
+    }
+    if idx == 0 {
+        pts[0] = CurvePointRecord { x: 0.0, y: 0.0 };
+    } else if idx + 1 == pts.len() {
+        let last = pts.len() - 1;
+        pts[last] = CurvePointRecord { x: 1.0, y: 1.0 };
+    } else {
+        pts.remove(idx);
+    }
     true
 }
 
@@ -302,6 +353,13 @@ mod tests {
         let (_h_clamped, s_clamped) = wheel_xy_to_hue_sat(400.0, 400.0, 120.0, 120.0);
         assert!((s_clamped - 100.0).abs() < 1e-4);
         assert_eq!(SPLIT_TONING_PRESETS.len(), 6);
+
+        // SwiftUI clockwise coordinate system (inset 6px)
+        let (cx, cy) = hue_sat_to_wheel_xy_with_options(90.0, 50.0, 120.0, 120.0, 6.0, true);
+        assert!(cy > 60.0, "90° clockwise sits below center in screen coordinates");
+        let (ch, cs) = wheel_xy_to_hue_sat_with_options(cx, cy, 120.0, 120.0, 6.0, true);
+        assert!((ch - 90.0).abs() < 0.25);
+        assert!((cs - 50.0).abs() < 0.25);
     }
 
     #[test]
@@ -326,6 +384,20 @@ mod tests {
         assert!(!remove_curve_point(&mut pts, 0));
         assert!(!remove_curve_point(&mut pts, 2));
         assert!(remove_curve_point(&mut pts, 1));
+        assert_eq!(pts.len(), 2);
+
+        // delete_or_reset resets endpoints and removes interior points
+        pts = vec![
+            CurvePointRecord { x: 0.0, y: 0.2 },
+            CurvePointRecord { x: 0.5, y: 0.6 },
+            CurvePointRecord { x: 1.0, y: 0.85 },
+        ];
+        assert!(!delete_or_reset_curve_point(&mut pts, 5));
+        assert!(delete_or_reset_curve_point(&mut pts, 0));
+        assert_eq!(pts[0], CurvePointRecord { x: 0.0, y: 0.0 });
+        assert!(delete_or_reset_curve_point(&mut pts, 2));
+        assert_eq!(pts[2], CurvePointRecord { x: 1.0, y: 1.0 });
+        assert!(delete_or_reset_curve_point(&mut pts, 1));
         assert_eq!(pts.len(), 2);
     }
 

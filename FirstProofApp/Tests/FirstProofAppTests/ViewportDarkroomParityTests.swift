@@ -162,4 +162,38 @@ struct ViewportDarkroomParityTests {
         #expect(vm.viewportController.camera().zoomScale == 1.0)
         #expect(vm.viewportController.camera().panX == 0.0)
     }
+
+    @Test("Shared darkroom_math helpers cover clockwise color wheel, tone curve editing, and EV zone readout")
+    func testSharedDarkroomMathFfiParity() {
+        let pt = hueSatToWheelXy(hue: 90, saturation: 50, width: 120, height: 120, insetPx: 6.0, clockwise: true)
+        #expect(pt.y > 60.0)
+        let polar = wheelXyToHueSat(x: pt.x, y: pt.y, width: 120, height: 120, insetPx: 6.0, clockwise: true)
+        #expect(abs(polar.hue - 90.0) < 0.25)
+        #expect(abs(polar.saturation - 50.0) < 0.25)
+
+        let base = [CurvePointRecord(x: 0.0, y: 0.0), CurvePointRecord(x: 1.0, y: 1.0)]
+        let inserted = insertCurvePoint(points: base, x: 0.5, y: 0.35)
+        #expect(inserted.points.count == 3)
+        #expect(inserted.insertedIndex == 1)
+
+        let hit = hitTestCurvePoint(points: inserted.points, px: 100, py: 130, width: 200, height: 200, radiusPx: 20)
+        #expect(hit == 1)
+
+        let moved = moveCurvePoint(points: inserted.points, index: 1, nx: 0.6, ny: 0.7)
+        #expect(abs(moved[1].x - 0.6) < 1e-4)
+        #expect(abs(moved[1].y - 0.7) < 1e-4)
+
+        let deleted = deleteOrResetCurvePoint(points: moved, index: 1)
+        #expect(deleted.count == 2)
+
+        let resetStart = deleteOrResetCurvePoint(
+            points: [CurvePointRecord(x: 0.0, y: 0.2), CurvePointRecord(x: 1.0, y: 1.0)],
+            index: 0
+        )
+        #expect(resetStart[0].y == 0.0)
+
+        let zoneMid = evZoneReadout(frac: 8.0 / 12.0)
+        #expect(zoneMid.zone == "Zone V")
+        #expect(zoneMid.ev == "+0.0 EV")
+    }
 }

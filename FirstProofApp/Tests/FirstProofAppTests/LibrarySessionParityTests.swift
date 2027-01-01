@@ -314,4 +314,83 @@ struct LibrarySessionParityTests {
         #expect(resolve(200, 400, 600) == 0)
         #expect(resolve(100, 600, 600) == 0)
     }
+
+    @Test("CatalogPreferencesStore persists expanded WorkspacePreferences fields across instances")
+    func testWorkspacePreferencesRoundtripPersistence() {
+        let suiteName = "photo.firstproof.tests.prefs.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store1 = CatalogPreferencesStore(defaults: defaults)
+        store1.autoDetectMemoryCards = false
+        store1.setLastActiveAlbum(scopeKey: "main", albumName: "Selects")
+        store1.setLastActiveSmartAlbum(scopeKey: "main", smartAlbumName: "Five Stars")
+        store1.setOriginalsOnly(false, for: "/session/a")
+        store1.defaultAutoDistortion = true
+        store1.defaultAutoTca = false
+        store1.defaultAutoVignetting = true
+        store1.defaultLookLutName = "Kodak 2383"
+        store1.defaultLookLutIntensity = 0.75
+        store1.defaultProofIntent = .absoluteColorimetric
+
+        let store2 = CatalogPreferencesStore(defaults: defaults)
+        #expect(store2.autoDetectMemoryCards == false)
+        #expect(store2.lastActiveAlbum(scopeKey: "main") == "Selects")
+        #expect(store2.lastActiveSmartAlbum(scopeKey: "main") == "Five Stars")
+        #expect(store2.isOriginalsOnly(for: "/session/a", fallback: true) == false)
+        #expect(store2.defaultProofIntent == .absoluteColorimetric)
+
+        var edits = EditSettings.defaultIdentity
+        store2.applyDefaultDevelopPreferences(to: &edits)
+        #expect(edits.lensCorrectionEnabled == true)
+        #expect(edits.tcaCorrectionEnabled == false)
+        #expect(edits.vignettingCorrectionEnabled == true)
+        #expect(edits.lutName == "Kodak 2383")
+        #expect(abs(edits.lutIntensity - 0.75) < 1e-5)
+    }
+
+    @Test("LibrarySessionHandle moveSelection and setActivePath support grid and bulk navigation")
+    func testLibrarySessionMoveSelectionAndSetActivePath() {
+        let session = LibrarySessionHandle()
+        _ = session.setPhotos(items: [
+            makeItem("/tmp/0.dng"),
+            makeItem("/tmp/1.dng"),
+            makeItem("/tmp/2.dng"),
+            makeItem("/tmp/3.dng"),
+        ])
+        #expect(session.selectSingle(path: "/tmp/0.dng"))
+        #expect(session.moveSelection(dir: .right, columns: 2, extend: false) == "/tmp/1.dng")
+        #expect(session.moveSelection(dir: .down, columns: 2, extend: false) == "/tmp/3.dng")
+        #expect(session.moveSelection(dir: .left, columns: 2, extend: false) == "/tmp/2.dng")
+        #expect(session.moveSelection(dir: .up, columns: 2, extend: false) == "/tmp/0.dng")
+
+        #expect(session.handleSpacebarInGrid())
+        #expect(session.setActivePath(path: "/tmp/2.dng"))
+        #expect(session.activePath() == "/tmp/2.dng")
+        #expect(session.selectedPaths() == ["/tmp/0.dng"])
+        #expect(!session.setActivePath(path: "/tmp/missing.dng"))
+    }
+
+    @Test("Leaving customSequence manual album preserves selection when resetting scope before setPhotos")
+    @MainActor
+    func testLeavingCustomSequencePreservesSelection() {
+        let vm = AppViewModel(startCatalogScan: false, preferences: CatalogPreferencesStore.ephemeral())
+        let p0 = PhotoRecord.mock(id: 1, path: "/tmp/a.dng")
+        let p1 = PhotoRecord.mock(id: 2, path: "/tmp/b.dng")
+        vm.photos = [p0, p1]
+        vm.sortOrder = .customSequence
+        vm.activeAlbumPhotoOrder = [p1.filePath, p0.filePath]
+        vm.applyDisplayFilters()
+        #expect(vm.filteredPhotos.map(\.filePath) == [p1.filePath, p0.filePath])
+
+        vm.selectPhoto(p1)
+        #expect(vm.selectedPhotoPaths == [p1.filePath])
+
+        // Transition out of manual album custom sequence back to all-photos dateNewest
+        vm.sortOrder = .dateNewest
+        vm.activeAlbumPhotoOrder = []
+        vm.applyDisplayFilters()
+        #expect(vm.selectedPhotoPaths == [p1.filePath])
+        #expect(vm.librarySession.activePath() == p1.filePath)
+    }
 }

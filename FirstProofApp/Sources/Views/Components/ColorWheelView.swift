@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import FirstProofBridge
 
 public struct ColorWheelView: View {
     public let title: String
@@ -45,12 +46,16 @@ public struct ColorWheelView: View {
                     let size = min(geo.size.width, geo.size.height)
                     let radius = size / 2.0
                     let center = CGPoint(x: geo.size.width / 2.0, y: geo.size.height / 2.0)
-                    
-                    let angleRad = Double(hue) * .pi / 180.0
-                    let maxR = Double(radius - 6.0)
-                    let r = Double(saturation) / 100.0 * maxR
-                    let puckX = center.x + CGFloat(cos(angleRad) * r)
-                    let puckY = center.y + CGFloat(sin(angleRad) * r)
+                    let puck = hueSatToWheelXy(
+                        hue: hue,
+                        saturation: saturation,
+                        width: Double(geo.size.width),
+                        height: Double(geo.size.height),
+                        insetPx: 6.0,
+                        clockwise: true
+                    )
+                    let puckX = CGFloat(puck.x)
+                    let puckY = CGFloat(puck.y)
                     
                     ZStack {
                         // 1. Angular chromatic hue gradient
@@ -126,18 +131,18 @@ public struct ColorWheelView: View {
                                             onEditingChanged?(true)
                                         }
                                         
-                                        let dx = value.location.x - center.x
-                                        let dy = value.location.y - center.y
-                                        let dist = sqrt(dx * dx + dy * dy)
-                                        let sat = min(max(Float(dist / CGFloat(maxR)) * 100.0, 0.0), 100.0)
-                                        
-                                        var deg = Float(atan2(dy, dx) * 180.0 / .pi)
-                                        if deg < 0 { deg += 360.0 }
-                                        
-                                        if sat > 1.0 {
-                                            self.hue = deg
+                                        let polar = wheelXyToHueSat(
+                                            x: Double(value.location.x),
+                                            y: Double(value.location.y),
+                                            width: Double(geo.size.width),
+                                            height: Double(geo.size.height),
+                                            insetPx: 6.0,
+                                            clockwise: true
+                                        )
+                                        if polar.saturation > 1.0 {
+                                            self.hue = polar.hue
                                         }
-                                        self.saturation = sat
+                                        self.saturation = polar.saturation
                                     }
                                     .onEnded { _ in
                                         isDragging = false

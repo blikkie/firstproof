@@ -5,7 +5,8 @@ extension AppViewModel {
     public func startDngConversionFlow(targetPhoto: PhotoRecord? = nil) {
         if let target = targetPhoto, target.isProprietaryRaw {
             selectedPhoto = target
-            selectedPhotoPaths = [target.filePath]
+            _ = librarySession.selectSingle(path: target.filePath)
+            bumpSelectionRevision()
         }
         dngWorkflow.present(candidateCount: convertibleRawPhotosSelected.count)
     }
@@ -38,6 +39,7 @@ extension AppViewModel {
             NotificationCenter.default.post(name: .thumbnailDidChange, object: item.dngPath)
         }
 
+        let previousSelection = selectedPhotoPaths
         let now = Int64(Date().timeIntervalSince1970)
         if deleteOriginal {
             self.photos = self.photos.map { photo in
@@ -78,8 +80,11 @@ extension AppViewModel {
             currentlyLoadedPhotoPath = newPath
         }
 
-        if !selectedPhotoPaths.isEmpty {
-            selectedPhotoPaths = Set(selectedPhotoPaths.map { pathMapping[$0] ?? $0 })
+        if !previousSelection.isEmpty {
+            selectedPhotoPaths = Set(previousSelection.map { pathMapping[$0] ?? $0 })
+        } else if let cur = selectedPhoto {
+            _ = librarySession.setActivePath(path: cur.filePath)
+            bumpSelectionRevision()
         }
     }
 }

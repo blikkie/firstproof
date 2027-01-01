@@ -14,8 +14,8 @@ extension AppViewModel {
     func handleStatusFilterChanged(from oldValue: String?) {
         if statusFilter == "reject" && oldValue != "reject" {
             // Entering Rejects requires fresh explicit selection before Trash is enabled.
-            selectedPhotoPaths.removeAll()
-            isBulkSelectionMode = false
+            librarySession.clearSelection()
+            bumpSelectionRevision()
         }
         applyDisplayFilters()
     }
@@ -81,12 +81,7 @@ extension AppViewModel {
         let trashedSet = Set(trashedPaths)
         _ = librarySession.removeTrashedPaths(paths: trashedPaths)
         photos.removeAll { trashedSet.contains($0.filePath) }
-        let visiblePaths = Set(filteredPhotos.map(\.filePath))
-        selectedPhotoPaths.subtract(trashedSet)
-        selectedPhotoPaths.formIntersection(visiblePaths)
-        if selectedPhotoPaths.isEmpty {
-            isBulkSelectionMode = false
-        }
+        bumpSelectionRevision()
 
         for path in trashedPaths {
             ThumbnailCache.shared.removeImage(for: path)
@@ -96,7 +91,8 @@ extension AppViewModel {
             if let next = filteredPhotos.first {
                 selectedPhoto = next
                 if !isInRejectsFilter && selectedPhotoPaths.isEmpty && !isBulkSelectionMode {
-                    selectedPhotoPaths = [next.filePath]
+                    _ = librarySession.selectSingle(path: next.filePath)
+                    bumpSelectionRevision()
                 }
                 loadPreview(for: next)
             } else {

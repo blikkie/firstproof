@@ -23,10 +23,12 @@ pub use debug_ipc::{
     DebugLensSummary, DebugSmartAlbumSummary, DebugStateSnapshotInput,
 };
 pub use darkroom_math::{
-    compute_print_fit_rect, ensure_pdf_extension, ev_zone_readout, hit_test_curve_point,
-    hue_sat_to_wheel_xy, insert_curve_point, is_landscape_after_edits, move_curve_point,
-    remove_curve_point, resolve_soft_proof_toggles, suggest_print_pdf_basename,
-    suggest_print_pdf_path, wheel_xy_to_hue_sat, SplitToningPreset, SPLIT_TONING_PRESETS,
+    compute_print_fit_rect, delete_or_reset_curve_point, ensure_pdf_extension, ev_zone_readout,
+    hit_test_curve_point, hue_sat_to_wheel_xy, hue_sat_to_wheel_xy_with_options,
+    insert_curve_point, is_landscape_after_edits, move_curve_point, remove_curve_point,
+    resolve_soft_proof_toggles, suggest_print_pdf_basename, suggest_print_pdf_path,
+    wheel_xy_to_hue_sat, wheel_xy_to_hue_sat_with_options, SplitToningPreset,
+    SPLIT_TONING_PRESETS,
 };
 pub use library::{
     align_tile_top_scroll_y, compute_sidebar_counts, grid_scroll_scope_key,

@@ -336,81 +336,47 @@ public struct ToneCurveView: View {
         
         activeCoordinates = (input: Int((normX * 255.0).rounded()), output: Int((normY * 255.0).rounded()))
         
-        var pts = currentPoints
+        let pts = currentPoints
         
         // 1. If dragging an existing point
         if let idx = draggingPointIndex, idx < pts.count {
-            updatePointPosition(at: idx, normX: normX, normY: normY, in: &pts)
-            setPoints(pts)
+            let updated = moveCurvePoint(points: pts, index: UInt32(idx), nx: normX, ny: normY)
+            setPoints(updated)
             return
         }
         
         // 2. Find closest existing point within touch hit radius (20pt)
-        let hitRadius: CGFloat = 20.0
-        var closestIndex: Int? = nil
-        var minDistance: CGFloat = .infinity
-        
-        for (idx, pt) in pts.enumerated() {
-            let px = CGFloat(pt.x) * size.width
-            let py = (1.0 - CGFloat(pt.y)) * size.height
-            let d = hypot(location.x - px, location.y - py)
-            if d < hitRadius && d < minDistance {
-                minDistance = d
-                closestIndex = idx
-            }
-        }
-        
-        if let idx = closestIndex {
+        if let hit = hitTestCurvePoint(
+            points: pts,
+            px: Double(location.x),
+            py: Double(location.y),
+            width: Double(size.width),
+            height: Double(size.height),
+            radiusPx: 20.0
+        ) {
+            let idx = Int(hit)
             draggingPointIndex = idx
-            updatePointPosition(at: idx, normX: normX, normY: normY, in: &pts)
-            setPoints(pts)
+            let updated = moveCurvePoint(points: pts, index: hit, nx: normX, ny: normY)
+            setPoints(updated)
         } else {
             // 3. Clicked in empty space on the graph: add a new control point!
             // Do not add point too close to an existing point in X
             let canAdd = !pts.contains { abs($0.x - normX) < 0.04 }
             if canAdd && pts.count < 16 {
-                let newPoint = CurvePointRecord(x: normX, y: normY)
-                pts.append(newPoint)
-                pts.sort { $0.x < $1.x }
-                if let newIdx = pts.firstIndex(of: newPoint) {
-                    draggingPointIndex = newIdx
-                }
-                setPoints(pts)
+                let outcome = insertCurvePoint(points: pts, x: normX, y: normY)
+                draggingPointIndex = Int(outcome.insertedIndex)
+                setPoints(outcome.points)
             }
-        }
-    }
-    
-    private func updatePointPosition(at idx: Int, normX: Float, normY: Float, in pts: inout [CurvePointRecord]) {
-        if idx == 0 {
-            // Start endpoint: fixed at x = 0, y can be lifted/dropped
-            pts[idx].x = 0.0
-            pts[idx].y = normY
-        } else if idx == pts.count - 1 {
-            // End endpoint: fixed at x = 1, y can be lifted/dropped
-            pts[idx].x = 1.0
-            pts[idx].y = normY
-        } else {
-            // Interior midtone point: constrain x between neighbors with a small margin
-            let minX = pts[idx - 1].x + 0.02
-            let maxX = pts[idx + 1].x - 0.02
-            pts[idx].x = normX.clamped(to: minX...maxX)
-            pts[idx].y = normY
         }
     }
     
     private func deleteOrResetPoint(at idx: Int) {
         let before = viewModel.currentEdits
-        var pts = currentPoints
-        guard idx < pts.count else { return }
+        let pts = currentPoints
+        guard idx >= 0, idx < pts.count else { return }
         
-        if idx == 0 {
-            pts[0].y = 0.0
-        } else if idx == pts.count - 1 {
-            pts[pts.count - 1].y = 1.0
-        } else {
-            pts.remove(at: idx)
-        }
-        setPoints(pts)
+        let updated = deleteOrResetCurvePoint(points: pts, index: UInt32(idx))
+        setPoints(updated)
         draggingPointIndex = nil
         hoveredPointIndex = nil
         viewModel.registerDiscreteEdit(title: "Delete Tone Curve Point", before: before)

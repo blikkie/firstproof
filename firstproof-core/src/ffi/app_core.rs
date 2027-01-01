@@ -1,9 +1,9 @@
 use std::sync::{Arc, Mutex};
 
 use firstproof_app_core::{
-    CanvasPoint, CatalogUndoOutcome, DarkroomSession, GridDiff, LibraryFilter, LibraryPhotoItem,
-    LibraryScope, LibrarySession, SidebarCounts, SliderScrubResult, UndoEntry as DarkroomUndoEntry,
-    ViewportCameraState, ViewportController,
+    CanvasPoint, CatalogUndoOutcome, DarkroomSession, GridDiff, GridDirection, LibraryFilter,
+    LibraryPhotoItem, LibraryScope, LibrarySession, SidebarCounts, SliderScrubResult,
+    UndoEntry as DarkroomUndoEntry, ViewportCameraState, ViewportController,
 };
 use firstproof_engine::{AdjustmentId, CatalogSortOrder, EditSettings, SmartAlbumRecord};
 
@@ -503,6 +503,17 @@ impl LibrarySessionHandle {
 
     pub fn clear_selection(&self) {
         self.inner.lock().unwrap().clear_selection();
+    }
+
+    pub fn set_active_path(&self, path: String) -> bool {
+        self.inner.lock().unwrap().set_active_path(&path)
+    }
+
+    pub fn move_selection(&self, dir: GridDirection, columns: u32, extend: bool) -> Option<String> {
+        self.inner
+            .lock()
+            .unwrap()
+            .move_selection(dir, columns as usize, extend)
     }
 
     pub fn sync_selected_paths(&self, paths: Vec<String>) {

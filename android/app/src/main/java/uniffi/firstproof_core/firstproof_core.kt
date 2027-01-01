@@ -38,6 +38,7 @@ import uniffi.firstproof_app_core.FfiConverterTypeCanvasPoint
 import uniffi.firstproof_app_core.FfiConverterTypeDebugEditCommandOutcome
 import uniffi.firstproof_app_core.FfiConverterTypeDebugStateSnapshotInput
 import uniffi.firstproof_app_core.FfiConverterTypeGridDiff
+import uniffi.firstproof_app_core.FfiConverterTypeGridDirection
 import uniffi.firstproof_app_core.FfiConverterTypeLibraryFilter
 import uniffi.firstproof_app_core.FfiConverterTypeLibraryPhotoItem
 import uniffi.firstproof_app_core.FfiConverterTypeLibraryScope
@@ -50,7 +51,9 @@ import uniffi.firstproof_app_core.FfiConverterTypeSliderScrubResult
 import uniffi.firstproof_app_core.FfiConverterTypeUndoEntry
 import uniffi.firstproof_app_core.FfiConverterTypeUndoStackTarget
 import uniffi.firstproof_app_core.FfiConverterTypeViewportCameraState
+import uniffi.firstproof_app_core.FfiConverterTypeWorkspacePreferences
 import uniffi.firstproof_app_core.GridDiff
+import uniffi.firstproof_app_core.GridDirection
 import uniffi.firstproof_app_core.LibraryFilter
 import uniffi.firstproof_app_core.LibraryPhotoItem
 import uniffi.firstproof_app_core.LibraryScope
@@ -63,6 +66,7 @@ import uniffi.firstproof_app_core.SliderScrubResult
 import uniffi.firstproof_app_core.UndoEntry
 import uniffi.firstproof_app_core.UndoStackTarget
 import uniffi.firstproof_app_core.ViewportCameraState
+import uniffi.firstproof_app_core.WorkspacePreferences
 import uniffi.firstproof_engine.AdjustmentId
 import uniffi.firstproof_engine.AlbumRecord
 import uniffi.firstproof_engine.AllCurvesLutRecord
@@ -133,6 +137,7 @@ import uniffi.firstproof_app_core.RustBuffer as RustBufferCanvasPoint
 import uniffi.firstproof_app_core.RustBuffer as RustBufferDebugEditCommandOutcome
 import uniffi.firstproof_app_core.RustBuffer as RustBufferDebugStateSnapshotInput
 import uniffi.firstproof_app_core.RustBuffer as RustBufferGridDiff
+import uniffi.firstproof_app_core.RustBuffer as RustBufferGridDirection
 import uniffi.firstproof_app_core.RustBuffer as RustBufferLibraryFilter
 import uniffi.firstproof_app_core.RustBuffer as RustBufferLibraryPhotoItem
 import uniffi.firstproof_app_core.RustBuffer as RustBufferLibraryScope
@@ -145,6 +150,7 @@ import uniffi.firstproof_app_core.RustBuffer as RustBufferSliderScrubResult
 import uniffi.firstproof_app_core.RustBuffer as RustBufferUndoEntry
 import uniffi.firstproof_app_core.RustBuffer as RustBufferUndoStackTarget
 import uniffi.firstproof_app_core.RustBuffer as RustBufferViewportCameraState
+import uniffi.firstproof_app_core.RustBuffer as RustBufferWorkspacePreferences
 import uniffi.firstproof_engine.RustBuffer as RustBufferAdjustmentId
 import uniffi.firstproof_engine.RustBuffer as RustBufferAlbumRecord
 import uniffi.firstproof_engine.RustBuffer as RustBufferAllCurvesLutRecord
@@ -988,6 +994,22 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_func_sort_catalog_photos(
     ): Int
+    external fun uniffi_firstproof_core_checksum_func_delete_or_reset_curve_point(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_ev_zone_readout(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_hit_test_curve_point(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_hue_sat_to_wheel_xy(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_insert_curve_point(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_move_curve_point(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_remove_curve_point(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_wheel_xy_to_hue_sat(
+    ): Int
     external fun uniffi_firstproof_core_checksum_func_apply_debug_edit_command_json(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_build_debug_state_snapshot_json(
@@ -1160,6 +1182,28 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_func_resolve_catalog_path(
     ): Int
+    external fun uniffi_firstproof_core_checksum_func_clamp_workspace_grid_tile_size(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_decode_workspace_preferences_json(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_default_workspace_preferences(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_encode_workspace_preferences_json(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_workspace_prefs_apply_default_develop(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_workspace_prefs_is_originals_only(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_workspace_prefs_set_default_look_lut(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_workspace_prefs_set_default_proof(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_workspace_prefs_set_last_active_album(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_workspace_prefs_set_last_active_smart_album(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_workspace_prefs_set_originals_only(
+    ): Int
     external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_begin_scrub(
     ): Int
     external fun uniffi_firstproof_core_checksum_method_darkroomsessionhandle_can_redo(
@@ -1250,6 +1294,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_is_in_rejects_filter(
     ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_move_selection(
+    ): Int
     external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_redo_catalog(
     ): Int
     external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_remove_trashed_paths(
@@ -1263,6 +1309,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_selected_paths(
     ): Int
     external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_selected_reject_paths(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_set_active_path(
     ): Int
     external fun uniffi_firstproof_core_checksum_method_librarysessionhandle_set_filter(
     ): Int
@@ -1520,6 +1568,8 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_firstproof_core_fn_method_librarysessionhandle_is_in_rejects_filter(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_move_selection(`ptr`: Long,`dir`: RustBufferGridDirection.ByValue,`columns`: Int,`extend`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_method_librarysessionhandle_redo_catalog(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_method_librarysessionhandle_remove_trashed_paths(`ptr`: Long,`paths`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1534,6 +1584,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_method_librarysessionhandle_selected_reject_paths(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_method_librarysessionhandle_set_active_path(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_firstproof_core_fn_method_librarysessionhandle_set_filter(`ptr`: Long,`filter`: RustBufferLibraryFilter.ByValue,uniffi_out_err: Pointer, 
     ): RustBufferGridDiff.ByValue
     external fun uniffi_firstproof_core_fn_method_librarysessionhandle_set_photos(`ptr`: Long,`items`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1712,6 +1764,22 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_sort_catalog_photos(`photos`: RustBuffer.ByValue,`sortOrder`: RustBufferCatalogSortOrder.ByValue,`customOrderPaths`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_delete_or_reset_curve_point(`points`: RustBuffer.ByValue,`index`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_ev_zone_readout(`frac`: Double,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_hit_test_curve_point(`points`: RustBuffer.ByValue,`px`: Double,`py`: Double,`width`: Double,`height`: Double,`radiusPx`: Double,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_hue_sat_to_wheel_xy(`hue`: Float,`saturation`: Float,`width`: Double,`height`: Double,`insetPx`: Double,`clockwise`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_insert_curve_point(`points`: RustBuffer.ByValue,`x`: Float,`y`: Float,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_move_curve_point(`points`: RustBuffer.ByValue,`index`: Int,`nx`: Float,`ny`: Float,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_remove_curve_point(`points`: RustBuffer.ByValue,`index`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_wheel_xy_to_hue_sat(`x`: Double,`y`: Double,`width`: Double,`height`: Double,`insetPx`: Double,`clockwise`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_apply_debug_edit_command_json(`edits`: RustBufferEditSettings.ByValue,`requestJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_build_debug_state_snapshot_json(`input`: RustBufferDebugStateSnapshotInput.ByValue,uniffi_out_err: Pointer, 
@@ -1884,6 +1952,28 @@ internal object UniffiLib {
     ): Int
     external fun uniffi_firstproof_core_fn_func_resolve_catalog_path(`folderPath`: RustBuffer.ByValue,`portable`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_clamp_workspace_grid_tile_size(`size`: Double,uniffi_out_err: Pointer, 
+    ): Double
+    external fun uniffi_firstproof_core_fn_func_decode_workspace_preferences_json(`json`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_default_workspace_preferences(uniffi_out_err: Pointer, 
+    ): RustBufferWorkspacePreferences.ByValue
+    external fun uniffi_firstproof_core_fn_func_encode_workspace_preferences_json(`prefs`: RustBufferWorkspacePreferences.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_workspace_prefs_apply_default_develop(`prefs`: RustBufferWorkspacePreferences.ByValue,`edits`: RustBufferEditSettings.ByValue,uniffi_out_err: Pointer, 
+    ): RustBufferEditSettings.ByValue
+    external fun uniffi_firstproof_core_fn_func_workspace_prefs_is_originals_only(`prefs`: RustBufferWorkspacePreferences.ByValue,`folderPath`: RustBuffer.ByValue,`fallback`: Byte,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_firstproof_core_fn_func_workspace_prefs_set_default_look_lut(`prefs`: RustBufferWorkspacePreferences.ByValue,`name`: RustBuffer.ByValue,`intensity`: Float,uniffi_out_err: Pointer, 
+    ): RustBufferWorkspacePreferences.ByValue
+    external fun uniffi_firstproof_core_fn_func_workspace_prefs_set_default_proof(`prefs`: RustBufferWorkspacePreferences.ByValue,`profileId`: RustBuffer.ByValue,`intent`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBufferWorkspacePreferences.ByValue
+    external fun uniffi_firstproof_core_fn_func_workspace_prefs_set_last_active_album(`prefs`: RustBufferWorkspacePreferences.ByValue,`scopeKey`: RustBuffer.ByValue,`albumName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBufferWorkspacePreferences.ByValue
+    external fun uniffi_firstproof_core_fn_func_workspace_prefs_set_last_active_smart_album(`prefs`: RustBufferWorkspacePreferences.ByValue,`scopeKey`: RustBuffer.ByValue,`smartAlbumName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBufferWorkspacePreferences.ByValue
+    external fun uniffi_firstproof_core_fn_func_workspace_prefs_set_originals_only(`prefs`: RustBufferWorkspacePreferences.ByValue,`folderPath`: RustBuffer.ByValue,`value`: Byte,uniffi_out_err: Pointer, 
+    ): RustBufferWorkspacePreferences.ByValue
     external fun ffi_firstproof_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_firstproof_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
@@ -2064,6 +2154,30 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_sort_catalog_photos() and 0xFFFF) != 5178) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_delete_or_reset_curve_point() and 0xFFFF) != 2803) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_ev_zone_readout() and 0xFFFF) != 30573) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_hit_test_curve_point() and 0xFFFF) != 47942) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_hue_sat_to_wheel_xy() and 0xFFFF) != 7152) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_insert_curve_point() and 0xFFFF) != 63260) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_move_curve_point() and 0xFFFF) != 48155) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_remove_curve_point() and 0xFFFF) != 51143) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_wheel_xy_to_hue_sat() and 0xFFFF) != 28627) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_apply_debug_edit_command_json() and 0xFFFF) != 51037) {
@@ -2324,6 +2438,39 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_firstproof_core_checksum_func_resolve_catalog_path() and 0xFFFF) != 22348) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_firstproof_core_checksum_func_clamp_workspace_grid_tile_size() and 0xFFFF) != 22078) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_decode_workspace_preferences_json() and 0xFFFF) != 14992) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_default_workspace_preferences() and 0xFFFF) != 40910) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_encode_workspace_preferences_json() and 0xFFFF) != 38561) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_workspace_prefs_apply_default_develop() and 0xFFFF) != 33773) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_workspace_prefs_is_originals_only() and 0xFFFF) != 38898) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_workspace_prefs_set_default_look_lut() and 0xFFFF) != 3572) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_workspace_prefs_set_default_proof() and 0xFFFF) != 34108) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_workspace_prefs_set_last_active_album() and 0xFFFF) != 17466) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_workspace_prefs_set_last_active_smart_album() and 0xFFFF) != 58180) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_workspace_prefs_set_originals_only() and 0xFFFF) != 52808) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_firstproof_core_checksum_method_darkroomsessionhandle_begin_scrub() and 0xFFFF) != 58003) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2459,6 +2606,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_is_in_rejects_filter() and 0xFFFF) != 60843) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_move_selection() and 0xFFFF) != 43782) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_redo_catalog() and 0xFFFF) != 33359) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2478,6 +2628,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_selected_reject_paths() and 0xFFFF) != 20047) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_set_active_path() and 0xFFFF) != 15247) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_method_librarysessionhandle_set_filter() and 0xFFFF) != 46017) {
@@ -5038,6 +5191,8 @@ public interface LibrarySessionHandleInterface {
     
     fun `isInRejectsFilter`(): kotlin.Boolean
     
+    fun `moveSelection`(`dir`: GridDirection, `columns`: kotlin.UInt, `extend`: kotlin.Boolean): kotlin.String?
+    
     fun `redoCatalog`(): CatalogUndoOutcomeRecord?
     
     fun `removeTrashedPaths`(`paths`: List<kotlin.String>): GridDiff
@@ -5051,6 +5206,8 @@ public interface LibrarySessionHandleInterface {
     fun `selectedPaths`(): List<kotlin.String>
     
     fun `selectedRejectPaths`(): List<kotlin.String>
+    
+    fun `setActivePath`(`path`: kotlin.String): kotlin.Boolean
     
     fun `setFilter`(`filter`: LibraryFilter): GridDiff
     
@@ -5401,6 +5558,22 @@ open class LibrarySessionHandle: Disposable, AutoCloseable, LibrarySessionHandle
     }
     
 
+    override fun `moveSelection`(`dir`: GridDirection, `columns`: kotlin.UInt, `extend`: kotlin.Boolean): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_move_selection(
+        it,
+        
+        FfiConverterTypeGridDirection.lower(`dir`),
+        FfiConverterUInt.lower(`columns`),
+        FfiConverterBoolean.lower(`extend`),_status)
+}
+    }
+    )
+    }
+    
+
     override fun `redoCatalog`(): CatalogUndoOutcomeRecord? {
             return FfiConverterOptionalTypeCatalogUndoOutcomeRecord.lift(
     callWithHandle {
@@ -5488,6 +5661,20 @@ open class LibrarySessionHandle: Disposable, AutoCloseable, LibrarySessionHandle
     UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_selected_reject_paths(
         it,
         _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `setActivePath`(`path`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_method_librarysessionhandle_set_active_path(
+        it,
+        
+        FfiConverterString.lower(`path`),_status)
 }
     }
     )
@@ -6446,6 +6633,82 @@ public object FfiConverterTypeCatalogUndoOutcomeRecord: FfiConverterRustBuffer<C
 
 
 
+data class ColorWheelPointRecord (
+    var `x`: kotlin.Double
+    , 
+    var `y`: kotlin.Double
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeColorWheelPointRecord: FfiConverterRustBuffer<ColorWheelPointRecord> {
+    override fun read(buf: ByteBuffer): ColorWheelPointRecord {
+        return ColorWheelPointRecord(
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ColorWheelPointRecord) = (
+            FfiConverterDouble.allocationSize(value.`x`) +
+            FfiConverterDouble.allocationSize(value.`y`)
+    )
+
+    override fun write(value: ColorWheelPointRecord, buf: ByteBuffer) {
+            FfiConverterDouble.write(value.`x`, buf)
+            FfiConverterDouble.write(value.`y`, buf)
+    }
+}
+
+
+
+data class ColorWheelPolarRecord (
+    var `hue`: kotlin.Float
+    , 
+    var `saturation`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeColorWheelPolarRecord: FfiConverterRustBuffer<ColorWheelPolarRecord> {
+    override fun read(buf: ByteBuffer): ColorWheelPolarRecord {
+        return ColorWheelPolarRecord(
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ColorWheelPolarRecord) = (
+            FfiConverterFloat.allocationSize(value.`hue`) +
+            FfiConverterFloat.allocationSize(value.`saturation`)
+    )
+
+    override fun write(value: ColorWheelPolarRecord, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`hue`, buf)
+            FfiConverterFloat.write(value.`saturation`, buf)
+    }
+}
+
+
+
 data class CubeLutRecord (
     var `title`: kotlin.String
     , 
@@ -6484,6 +6747,44 @@ public object FfiConverterTypeCubeLutRecord: FfiConverterRustBuffer<CubeLutRecor
             FfiConverterString.write(value.`title`, buf)
             FfiConverterUInt.write(value.`size`, buf)
             FfiConverterByteArray.write(value.`dataRgba32f`, buf)
+    }
+}
+
+
+
+data class CurveInsertOutcomeRecord (
+    var `points`: List<CurvePointRecord>
+    , 
+    var `insertedIndex`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCurveInsertOutcomeRecord: FfiConverterRustBuffer<CurveInsertOutcomeRecord> {
+    override fun read(buf: ByteBuffer): CurveInsertOutcomeRecord {
+        return CurveInsertOutcomeRecord(
+            FfiConverterSequenceTypeCurvePointRecord.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CurveInsertOutcomeRecord) = (
+            FfiConverterSequenceTypeCurvePointRecord.allocationSize(value.`points`) +
+            FfiConverterUInt.allocationSize(value.`insertedIndex`)
+    )
+
+    override fun write(value: CurveInsertOutcomeRecord, buf: ByteBuffer) {
+            FfiConverterSequenceTypeCurvePointRecord.write(value.`points`, buf)
+            FfiConverterUInt.write(value.`insertedIndex`, buf)
     }
 }
 
@@ -6854,6 +7155,49 @@ public object FfiConverterTypeDuplicateClusterRecord: FfiConverterRustBuffer<Dup
     override fun write(value: DuplicateClusterRecord, buf: ByteBuffer) {
             FfiConverterTypePhotoRecord.write(value.`original`, buf)
             FfiConverterSequenceTypePhotoRecord.write(value.`duplicates`, buf)
+    }
+}
+
+
+
+data class EvZoneReadoutRecord (
+    var `zone`: kotlin.String
+    , 
+    var `ev`: kotlin.String
+    , 
+    var `description`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEvZoneReadoutRecord: FfiConverterRustBuffer<EvZoneReadoutRecord> {
+    override fun read(buf: ByteBuffer): EvZoneReadoutRecord {
+        return EvZoneReadoutRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: EvZoneReadoutRecord) = (
+            FfiConverterString.allocationSize(value.`zone`) +
+            FfiConverterString.allocationSize(value.`ev`) +
+            FfiConverterString.allocationSize(value.`description`)
+    )
+
+    override fun write(value: EvZoneReadoutRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`zone`, buf)
+            FfiConverterString.write(value.`ev`, buf)
+            FfiConverterString.write(value.`description`, buf)
     }
 }
 
@@ -9100,6 +9444,38 @@ public object FfiConverterOptionalTypeDebugEditCommandOutcome: FfiConverterRustB
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeWorkspacePreferences: FfiConverterRustBuffer<WorkspacePreferences?> {
+    override fun read(buf: ByteBuffer): WorkspacePreferences? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeWorkspacePreferences.read(buf)
+    }
+
+    override fun allocationSize(value: WorkspacePreferences?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeWorkspacePreferences.allocationSize(value)
+        }
+    }
+
+    override fun write(value: WorkspacePreferences?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeWorkspacePreferences.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeAutoAdjustments: FfiConverterRustBuffer<AutoAdjustments?> {
     override fun read(buf: ByteBuffer): AutoAdjustments? {
         if (buf.get().toInt() == 0) {
@@ -10707,6 +11083,10 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
 
 
 
+
+
+
+
         /**
          * Evaluates the 4 channels of ToneCurvesRecord into four 256-sample LUTs (Master, Red, Green, Blue).
          */ fun `evaluateAllCurvesLut`(`curves`: ToneCurvesRecord): AllCurvesLutRecord {
@@ -10959,6 +11339,116 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
         FfiConverterSequenceTypePhotoRecord.lower(`photos`),
         FfiConverterTypeCatalogSortOrder.lower(`sortOrder`),
         FfiConverterSequenceString.lower(`customOrderPaths`),_status)
+}
+    )
+    }
+    
+ fun `deleteOrResetCurvePoint`(`points`: List<CurvePointRecord>, `index`: kotlin.UInt): List<CurvePointRecord> {
+            return FfiConverterSequenceTypeCurvePointRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_delete_or_reset_curve_point(
+    
+        
+        FfiConverterSequenceTypeCurvePointRecord.lower(`points`),
+        FfiConverterUInt.lower(`index`),_status)
+}
+    )
+    }
+    
+ fun `evZoneReadout`(`frac`: kotlin.Double): EvZoneReadoutRecord {
+            return FfiConverterTypeEvZoneReadoutRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_ev_zone_readout(
+    
+        
+        FfiConverterDouble.lower(`frac`),_status)
+}
+    )
+    }
+    
+ fun `hitTestCurvePoint`(`points`: List<CurvePointRecord>, `px`: kotlin.Double, `py`: kotlin.Double, `width`: kotlin.Double, `height`: kotlin.Double, `radiusPx`: kotlin.Double): kotlin.UInt? {
+            return FfiConverterOptionalUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_hit_test_curve_point(
+    
+        
+        FfiConverterSequenceTypeCurvePointRecord.lower(`points`),
+        FfiConverterDouble.lower(`px`),
+        FfiConverterDouble.lower(`py`),
+        FfiConverterDouble.lower(`width`),
+        FfiConverterDouble.lower(`height`),
+        FfiConverterDouble.lower(`radiusPx`),_status)
+}
+    )
+    }
+    
+ fun `hueSatToWheelXy`(`hue`: kotlin.Float, `saturation`: kotlin.Float, `width`: kotlin.Double, `height`: kotlin.Double, `insetPx`: kotlin.Double, `clockwise`: kotlin.Boolean): ColorWheelPointRecord {
+            return FfiConverterTypeColorWheelPointRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_hue_sat_to_wheel_xy(
+    
+        
+        FfiConverterFloat.lower(`hue`),
+        FfiConverterFloat.lower(`saturation`),
+        FfiConverterDouble.lower(`width`),
+        FfiConverterDouble.lower(`height`),
+        FfiConverterDouble.lower(`insetPx`),
+        FfiConverterBoolean.lower(`clockwise`),_status)
+}
+    )
+    }
+    
+ fun `insertCurvePoint`(`points`: List<CurvePointRecord>, `x`: kotlin.Float, `y`: kotlin.Float): CurveInsertOutcomeRecord {
+            return FfiConverterTypeCurveInsertOutcomeRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_insert_curve_point(
+    
+        
+        FfiConverterSequenceTypeCurvePointRecord.lower(`points`),
+        FfiConverterFloat.lower(`x`),
+        FfiConverterFloat.lower(`y`),_status)
+}
+    )
+    }
+    
+ fun `moveCurvePoint`(`points`: List<CurvePointRecord>, `index`: kotlin.UInt, `nx`: kotlin.Float, `ny`: kotlin.Float): List<CurvePointRecord> {
+            return FfiConverterSequenceTypeCurvePointRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_move_curve_point(
+    
+        
+        FfiConverterSequenceTypeCurvePointRecord.lower(`points`),
+        FfiConverterUInt.lower(`index`),
+        FfiConverterFloat.lower(`nx`),
+        FfiConverterFloat.lower(`ny`),_status)
+}
+    )
+    }
+    
+ fun `removeCurvePoint`(`points`: List<CurvePointRecord>, `index`: kotlin.UInt): List<CurvePointRecord> {
+            return FfiConverterSequenceTypeCurvePointRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_remove_curve_point(
+    
+        
+        FfiConverterSequenceTypeCurvePointRecord.lower(`points`),
+        FfiConverterUInt.lower(`index`),_status)
+}
+    )
+    }
+    
+ fun `wheelXyToHueSat`(`x`: kotlin.Double, `y`: kotlin.Double, `width`: kotlin.Double, `height`: kotlin.Double, `insetPx`: kotlin.Double, `clockwise`: kotlin.Boolean): ColorWheelPolarRecord {
+            return FfiConverterTypeColorWheelPolarRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_wheel_xy_to_hue_sat(
+    
+        
+        FfiConverterDouble.lower(`x`),
+        FfiConverterDouble.lower(`y`),
+        FfiConverterDouble.lower(`width`),
+        FfiConverterDouble.lower(`height`),
+        FfiConverterDouble.lower(`insetPx`),
+        FfiConverterBoolean.lower(`clockwise`),_status)
 }
     )
     }
@@ -12047,6 +12537,139 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
         
         FfiConverterString.lower(`folderPath`),
         FfiConverterBoolean.lower(`portable`),_status)
+}
+    )
+    }
+    
+ fun `clampWorkspaceGridTileSize`(`size`: kotlin.Double): kotlin.Double {
+            return FfiConverterDouble.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_clamp_workspace_grid_tile_size(
+    
+        
+        FfiConverterDouble.lower(`size`),_status)
+}
+    )
+    }
+    
+ fun `decodeWorkspacePreferencesJson`(`json`: kotlin.String): WorkspacePreferences? {
+            return FfiConverterOptionalTypeWorkspacePreferences.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_decode_workspace_preferences_json(
+    
+        
+        FfiConverterString.lower(`json`),_status)
+}
+    )
+    }
+    
+ fun `defaultWorkspacePreferences`(): WorkspacePreferences {
+            return FfiConverterTypeWorkspacePreferences.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_default_workspace_preferences(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `encodeWorkspacePreferencesJson`(`prefs`: WorkspacePreferences): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_encode_workspace_preferences_json(
+    
+        
+        FfiConverterTypeWorkspacePreferences.lower(`prefs`),_status)
+}
+    )
+    }
+    
+ fun `workspacePrefsApplyDefaultDevelop`(`prefs`: WorkspacePreferences, `edits`: EditSettings): EditSettings {
+            return FfiConverterTypeEditSettings.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_workspace_prefs_apply_default_develop(
+    
+        
+        FfiConverterTypeWorkspacePreferences.lower(`prefs`),
+        FfiConverterTypeEditSettings.lower(`edits`),_status)
+}
+    )
+    }
+    
+ fun `workspacePrefsIsOriginalsOnly`(`prefs`: WorkspacePreferences, `folderPath`: kotlin.String, `fallback`: kotlin.Boolean): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_workspace_prefs_is_originals_only(
+    
+        
+        FfiConverterTypeWorkspacePreferences.lower(`prefs`),
+        FfiConverterString.lower(`folderPath`),
+        FfiConverterBoolean.lower(`fallback`),_status)
+}
+    )
+    }
+    
+ fun `workspacePrefsSetDefaultLookLut`(`prefs`: WorkspacePreferences, `name`: kotlin.String?, `intensity`: kotlin.Float): WorkspacePreferences {
+            return FfiConverterTypeWorkspacePreferences.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_workspace_prefs_set_default_look_lut(
+    
+        
+        FfiConverterTypeWorkspacePreferences.lower(`prefs`),
+        FfiConverterOptionalString.lower(`name`),
+        FfiConverterFloat.lower(`intensity`),_status)
+}
+    )
+    }
+    
+ fun `workspacePrefsSetDefaultProof`(`prefs`: WorkspacePreferences, `profileId`: kotlin.String, `intent`: kotlin.String): WorkspacePreferences {
+            return FfiConverterTypeWorkspacePreferences.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_workspace_prefs_set_default_proof(
+    
+        
+        FfiConverterTypeWorkspacePreferences.lower(`prefs`),
+        FfiConverterString.lower(`profileId`),
+        FfiConverterString.lower(`intent`),_status)
+}
+    )
+    }
+    
+ fun `workspacePrefsSetLastActiveAlbum`(`prefs`: WorkspacePreferences, `scopeKey`: kotlin.String, `albumName`: kotlin.String?): WorkspacePreferences {
+            return FfiConverterTypeWorkspacePreferences.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_workspace_prefs_set_last_active_album(
+    
+        
+        FfiConverterTypeWorkspacePreferences.lower(`prefs`),
+        FfiConverterString.lower(`scopeKey`),
+        FfiConverterOptionalString.lower(`albumName`),_status)
+}
+    )
+    }
+    
+ fun `workspacePrefsSetLastActiveSmartAlbum`(`prefs`: WorkspacePreferences, `scopeKey`: kotlin.String, `smartAlbumName`: kotlin.String?): WorkspacePreferences {
+            return FfiConverterTypeWorkspacePreferences.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_workspace_prefs_set_last_active_smart_album(
+    
+        
+        FfiConverterTypeWorkspacePreferences.lower(`prefs`),
+        FfiConverterString.lower(`scopeKey`),
+        FfiConverterOptionalString.lower(`smartAlbumName`),_status)
+}
+    )
+    }
+    
+ fun `workspacePrefsSetOriginalsOnly`(`prefs`: WorkspacePreferences, `folderPath`: kotlin.String, `value`: kotlin.Boolean): WorkspacePreferences {
+            return FfiConverterTypeWorkspacePreferences.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_workspace_prefs_set_originals_only(
+    
+        
+        FfiConverterTypeWorkspacePreferences.lower(`prefs`),
+        FfiConverterString.lower(`folderPath`),
+        FfiConverterBoolean.lower(`value`),_status)
 }
     )
     }
