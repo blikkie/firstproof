@@ -548,37 +548,52 @@ public final class AppViewModel {
     public var scrubStartEdits: EditSettings? = nil
     public var scrubPhotoPath: String? = nil
 
+    private var undoMode: ShortcutAppMode {
+        canvasMode == .detail ? .detail : .grid
+    }
     public var canUndo: Bool {
-        if canvasMode == .detail {
-            _ = darkroomHistoryRevision
-            return darkroomSession.canUndo()
-        }
+        _ = darkroomHistoryRevision
         _ = libraryHistoryRevision
-        return librarySession.canUndoCatalog()
+        return resolveUndoStackTarget(
+            mode: undoMode,
+            canDarkroom: darkroomSession.canUndo(),
+            canCatalog: librarySession.canUndoCatalog()
+        ) != .none
     }
     public var canRedo: Bool {
-        if canvasMode == .detail {
-            _ = darkroomHistoryRevision
-            return darkroomSession.canRedo()
-        }
+        _ = darkroomHistoryRevision
         _ = libraryHistoryRevision
-        return librarySession.canRedoCatalog()
+        return resolveUndoStackTarget(
+            mode: undoMode,
+            canDarkroom: darkroomSession.canRedo(),
+            canCatalog: librarySession.canRedoCatalog()
+        ) != .none
     }
     public var undoActionTitle: String {
-        if canvasMode == .detail {
-            _ = darkroomHistoryRevision
-            return darkroomSession.undoTitle() ?? "Undo"
-        }
+        _ = darkroomHistoryRevision
         _ = libraryHistoryRevision
-        return librarySession.catalogUndoTitle() ?? "Undo"
+        switch resolveUndoStackTarget(
+            mode: undoMode,
+            canDarkroom: darkroomSession.canUndo(),
+            canCatalog: librarySession.canUndoCatalog()
+        ) {
+        case .darkroom: return darkroomSession.undoTitle() ?? "Undo"
+        case .catalog: return librarySession.catalogUndoTitle() ?? "Undo"
+        case .none: return "Undo"
+        }
     }
     public var redoActionTitle: String {
-        if canvasMode == .detail {
-            _ = darkroomHistoryRevision
-            return darkroomSession.redoTitle() ?? "Redo"
-        }
+        _ = darkroomHistoryRevision
         _ = libraryHistoryRevision
-        return librarySession.catalogRedoTitle() ?? "Redo"
+        switch resolveUndoStackTarget(
+            mode: undoMode,
+            canDarkroom: darkroomSession.canRedo(),
+            canCatalog: librarySession.canRedoCatalog()
+        ) {
+        case .darkroom: return darkroomSession.redoTitle() ?? "Redo"
+        case .catalog: return librarySession.catalogRedoTitle() ?? "Redo"
+        case .none: return "Redo"
+        }
     }
     
     // MARK: - Viewport Zoom & Pan

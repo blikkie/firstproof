@@ -926,6 +926,60 @@ public func FfiConverterTypeAutocompleteOption_lift(_ buf: RustBuffer) throws ->
 }
 
 
+public struct CalibratedGrainDefaults: Equatable, Hashable {
+    public var size: Float
+    public var amount: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(size: Float, amount: Float) {
+        self.size = size
+        self.amount = amount
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CalibratedGrainDefaults: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCalibratedGrainDefaults: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CalibratedGrainDefaults {
+        return
+            try CalibratedGrainDefaults(
+                size: FfiConverterFloat.read(from: &buf), 
+                amount: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CalibratedGrainDefaults, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.size, into: &buf)
+        FfiConverterFloat.write(value.amount, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCalibratedGrainDefaults_lift(_ buf: RustBuffer) throws -> CalibratedGrainDefaults {
+    return try FfiConverterTypeCalibratedGrainDefaults.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCalibratedGrainDefaults_lower(_ value: CalibratedGrainDefaults) -> RustBuffer {
+    return FfiConverterTypeCalibratedGrainDefaults.lower(value)
+}
+
+
 public struct CameraCountRecord: Equatable, Hashable {
     public var cameraName: String
     public var count: UInt32
@@ -1339,6 +1393,208 @@ public func FfiConverterTypeEditSettings_lift(_ buf: RustBuffer) throws -> EditS
 #endif
 @Sendable public func FfiConverterTypeEditSettings_lower(_ value: EditSettings) -> RustBuffer {
     return FfiConverterTypeEditSettings.lower(value)
+}
+
+
+public struct EmulsionCatalogEntry: Equatable, Hashable {
+    public var archetype: EmulsionArchetype
+    public var group: EmulsionCatalogGroup
+    public var pickerLabel: String
+    public var displayName: String
+    public var description: String
+    public var isMonochrome: Bool
+    public var isInstant: Bool
+    public var supportsRemjet: Bool
+    public var grainSize: Float
+    public var grainAmount: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(archetype: EmulsionArchetype, group: EmulsionCatalogGroup, pickerLabel: String, displayName: String, description: String, isMonochrome: Bool, isInstant: Bool, supportsRemjet: Bool, grainSize: Float, grainAmount: Float) {
+        self.archetype = archetype
+        self.group = group
+        self.pickerLabel = pickerLabel
+        self.displayName = displayName
+        self.description = description
+        self.isMonochrome = isMonochrome
+        self.isInstant = isInstant
+        self.supportsRemjet = supportsRemjet
+        self.grainSize = grainSize
+        self.grainAmount = grainAmount
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension EmulsionCatalogEntry: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEmulsionCatalogEntry: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EmulsionCatalogEntry {
+        return
+            try EmulsionCatalogEntry(
+                archetype: FfiConverterTypeEmulsionArchetype.read(from: &buf), 
+                group: FfiConverterTypeEmulsionCatalogGroup.read(from: &buf), 
+                pickerLabel: FfiConverterString.read(from: &buf), 
+                displayName: FfiConverterString.read(from: &buf), 
+                description: FfiConverterString.read(from: &buf), 
+                isMonochrome: FfiConverterBool.read(from: &buf), 
+                isInstant: FfiConverterBool.read(from: &buf), 
+                supportsRemjet: FfiConverterBool.read(from: &buf), 
+                grainSize: FfiConverterFloat.read(from: &buf), 
+                grainAmount: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: EmulsionCatalogEntry, into buf: inout [UInt8]) {
+        FfiConverterTypeEmulsionArchetype.write(value.archetype, into: &buf)
+        FfiConverterTypeEmulsionCatalogGroup.write(value.group, into: &buf)
+        FfiConverterString.write(value.pickerLabel, into: &buf)
+        FfiConverterString.write(value.displayName, into: &buf)
+        FfiConverterString.write(value.description, into: &buf)
+        FfiConverterBool.write(value.isMonochrome, into: &buf)
+        FfiConverterBool.write(value.isInstant, into: &buf)
+        FfiConverterBool.write(value.supportsRemjet, into: &buf)
+        FfiConverterFloat.write(value.grainSize, into: &buf)
+        FfiConverterFloat.write(value.grainAmount, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEmulsionCatalogEntry_lift(_ buf: RustBuffer) throws -> EmulsionCatalogEntry {
+    return try FfiConverterTypeEmulsionCatalogEntry.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeEmulsionCatalogEntry_lower(_ value: EmulsionCatalogEntry) -> RustBuffer {
+    return FfiConverterTypeEmulsionCatalogEntry.lower(value)
+}
+
+
+public struct EmulsionFormatEntry: Equatable, Hashable {
+    public var format: EmulsionFormat
+    public var label: String
+    public var magnification: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(format: EmulsionFormat, label: String, magnification: Float) {
+        self.format = format
+        self.label = label
+        self.magnification = magnification
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension EmulsionFormatEntry: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEmulsionFormatEntry: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EmulsionFormatEntry {
+        return
+            try EmulsionFormatEntry(
+                format: FfiConverterTypeEmulsionFormat.read(from: &buf), 
+                label: FfiConverterString.read(from: &buf), 
+                magnification: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: EmulsionFormatEntry, into buf: inout [UInt8]) {
+        FfiConverterTypeEmulsionFormat.write(value.format, into: &buf)
+        FfiConverterString.write(value.label, into: &buf)
+        FfiConverterFloat.write(value.magnification, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEmulsionFormatEntry_lift(_ buf: RustBuffer) throws -> EmulsionFormatEntry {
+    return try FfiConverterTypeEmulsionFormatEntry.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeEmulsionFormatEntry_lower(_ value: EmulsionFormatEntry) -> RustBuffer {
+    return FfiConverterTypeEmulsionFormatEntry.lower(value)
+}
+
+
+public struct EnlargerFilterEntry: Equatable, Hashable {
+    public var filter: EnlargerFilterMode
+    public var label: String
+    public var shortLabel: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(filter: EnlargerFilterMode, label: String, shortLabel: String) {
+        self.filter = filter
+        self.label = label
+        self.shortLabel = shortLabel
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension EnlargerFilterEntry: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEnlargerFilterEntry: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EnlargerFilterEntry {
+        return
+            try EnlargerFilterEntry(
+                filter: FfiConverterTypeEnlargerFilterMode.read(from: &buf), 
+                label: FfiConverterString.read(from: &buf), 
+                shortLabel: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: EnlargerFilterEntry, into buf: inout [UInt8]) {
+        FfiConverterTypeEnlargerFilterMode.write(value.filter, into: &buf)
+        FfiConverterString.write(value.label, into: &buf)
+        FfiConverterString.write(value.shortLabel, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEnlargerFilterEntry_lift(_ buf: RustBuffer) throws -> EnlargerFilterEntry {
+    return try FfiConverterTypeEnlargerFilterEntry.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeEnlargerFilterEntry_lower(_ value: EnlargerFilterEntry) -> RustBuffer {
+    return FfiConverterTypeEnlargerFilterEntry.lower(value)
 }
 
 
@@ -1805,6 +2061,76 @@ public func FfiConverterTypePreviewResultRecord_lift(_ buf: RustBuffer) throws -
 }
 
 
+public struct PrintMediaCatalogEntry: Equatable, Hashable {
+    public var media: PrintMediaMode
+    public var group: PrintMediaGroup
+    public var pickerLabel: String
+    public var displayName: String
+    public var description: String
+    public var isMonochrome: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(media: PrintMediaMode, group: PrintMediaGroup, pickerLabel: String, displayName: String, description: String, isMonochrome: Bool) {
+        self.media = media
+        self.group = group
+        self.pickerLabel = pickerLabel
+        self.displayName = displayName
+        self.description = description
+        self.isMonochrome = isMonochrome
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PrintMediaCatalogEntry: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePrintMediaCatalogEntry: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PrintMediaCatalogEntry {
+        return
+            try PrintMediaCatalogEntry(
+                media: FfiConverterTypePrintMediaMode.read(from: &buf), 
+                group: FfiConverterTypePrintMediaGroup.read(from: &buf), 
+                pickerLabel: FfiConverterString.read(from: &buf), 
+                displayName: FfiConverterString.read(from: &buf), 
+                description: FfiConverterString.read(from: &buf), 
+                isMonochrome: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PrintMediaCatalogEntry, into buf: inout [UInt8]) {
+        FfiConverterTypePrintMediaMode.write(value.media, into: &buf)
+        FfiConverterTypePrintMediaGroup.write(value.group, into: &buf)
+        FfiConverterString.write(value.pickerLabel, into: &buf)
+        FfiConverterString.write(value.displayName, into: &buf)
+        FfiConverterString.write(value.description, into: &buf)
+        FfiConverterBool.write(value.isMonochrome, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePrintMediaCatalogEntry_lift(_ buf: RustBuffer) throws -> PrintMediaCatalogEntry {
+    return try FfiConverterTypePrintMediaCatalogEntry.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePrintMediaCatalogEntry_lower(_ value: PrintMediaCatalogEntry) -> RustBuffer {
+    return FfiConverterTypePrintMediaCatalogEntry.lower(value)
+}
+
+
 public struct RawLinearResultRecord: Equatable, Hashable {
     public var linearOffset: UInt64
     public var linearLen: UInt64
@@ -1880,6 +2206,60 @@ public func FfiConverterTypeRawLinearResultRecord_lift(_ buf: RustBuffer) throws
 #endif
 @Sendable public func FfiConverterTypeRawLinearResultRecord_lower(_ value: RawLinearResultRecord) -> RustBuffer {
     return FfiConverterTypeRawLinearResultRecord.lower(value)
+}
+
+
+public struct RemjetBackingEntry: Equatable, Hashable {
+    public var mode: RemjetBackingMode
+    public var label: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(mode: RemjetBackingMode, label: String) {
+        self.mode = mode
+        self.label = label
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RemjetBackingEntry: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRemjetBackingEntry: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RemjetBackingEntry {
+        return
+            try RemjetBackingEntry(
+                mode: FfiConverterTypeRemjetBackingMode.read(from: &buf), 
+                label: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RemjetBackingEntry, into buf: inout [UInt8]) {
+        FfiConverterTypeRemjetBackingMode.write(value.mode, into: &buf)
+        FfiConverterString.write(value.label, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRemjetBackingEntry_lift(_ buf: RustBuffer) throws -> RemjetBackingEntry {
+    return try FfiConverterTypeRemjetBackingEntry.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeRemjetBackingEntry_lower(_ value: RemjetBackingEntry) -> RustBuffer {
+    return FfiConverterTypeRemjetBackingEntry.lower(value)
 }
 
 
@@ -2997,6 +3377,86 @@ public func FfiConverterTypeEmulsionArchetype_lift(_ buf: RustBuffer) throws -> 
 
 
 
+public enum EmulsionCatalogGroup: Equatable, Hashable {
+    
+    case none
+    case colorNegative
+    case colorReversal
+    case monochromeAndDiffusion
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension EmulsionCatalogGroup: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEmulsionCatalogGroup: FfiConverterRustBuffer {
+    typealias SwiftType = EmulsionCatalogGroup
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EmulsionCatalogGroup {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .none
+        
+        case 2: return .colorNegative
+        
+        case 3: return .colorReversal
+        
+        case 4: return .monochromeAndDiffusion
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: EmulsionCatalogGroup, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .none:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .colorNegative:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .colorReversal:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .monochromeAndDiffusion:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEmulsionCatalogGroup_lift(_ buf: RustBuffer) throws -> EmulsionCatalogGroup {
+    return try FfiConverterTypeEmulsionCatalogGroup.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeEmulsionCatalogGroup_lower(_ value: EmulsionCatalogGroup) -> RustBuffer {
+    return FfiConverterTypeEmulsionCatalogGroup.lower(value)
+}
+
+
+
+
 public enum EmulsionFormat: Equatable, Hashable {
     
     case format35mm
@@ -3750,6 +4210,79 @@ public func FfiConverterTypePredicateRule_lift(_ buf: RustBuffer) throws -> Pred
 #endif
 @Sendable public func FfiConverterTypePredicateRule_lower(_ value: PredicateRule) -> RustBuffer {
     return FfiConverterTypePredicateRule.lower(value)
+}
+
+
+
+
+public enum PrintMediaGroup: Equatable, Hashable {
+    
+    case none
+    case colorPrint
+    case monochromeArchival
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PrintMediaGroup: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePrintMediaGroup: FfiConverterRustBuffer {
+    typealias SwiftType = PrintMediaGroup
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PrintMediaGroup {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .none
+        
+        case 2: return .colorPrint
+        
+        case 3: return .monochromeArchival
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PrintMediaGroup, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .none:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .colorPrint:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .monochromeArchival:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePrintMediaGroup_lift(_ buf: RustBuffer) throws -> PrintMediaGroup {
+    return try FfiConverterTypePrintMediaGroup.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePrintMediaGroup_lower(_ value: PrintMediaGroup) -> RustBuffer {
+    return FfiConverterTypePrintMediaGroup.lower(value)
 }
 
 

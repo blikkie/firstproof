@@ -6,6 +6,7 @@ pub mod darkroom_math;
 pub mod debug_ipc;
 pub mod library;
 pub mod platform;
+pub mod shortcuts;
 pub mod storage;
 pub mod viewport;
 pub mod workflows;
@@ -35,6 +36,10 @@ pub use library::{
     StatusTransition, MAX_CATALOG_HISTORY,
 };
 pub use platform::{AlbumPositionEntry, AppEffect, DisplayColorInfo, PlatformHost};
+pub use shortcuts::{
+    resolve_shortcut_action, resolve_undo_stack_target, ShortcutAction, ShortcutAppMode,
+    ShortcutFocusContext, ShortcutKeyInput, ShortcutStatus, UndoStackTarget,
+};
 pub use storage::{portable_catalog_path, resolve_storage_paths, StorageEnv, StoragePaths, TargetOs};
 pub use viewport::{
     effective_display_dimensions, CanvasPoint, CanvasRect, CropHandle, OverlayPrimitives,

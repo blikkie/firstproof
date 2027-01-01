@@ -250,20 +250,8 @@ pub fn reset_workspace_category(edits: &mut EditSettings, category: Option<Works
             edits.noise_reduction = 0.0;
         }
         Some(WorkspaceCategory::Emulsion) => {
-            let d = EditSettings::default();
-            edits.emulsion_archetype = d.emulsion_archetype;
-            edits.emulsion_format = d.emulsion_format;
-            edits.emulsion_exposure = d.emulsion_exposure;
-            edits.remjet_backing = d.remjet_backing;
-            edits.emulsion_grain_mode = d.emulsion_grain_mode;
-            edits.grain_scale = d.grain_scale;
-            edits.grain_size = d.grain_size;
-            edits.grain_amount = d.grain_amount;
-            edits.print_media = d.print_media;
-            edits.enlarger_filter = d.enlarger_filter;
-            edits.print_paper_grade = d.print_paper_grade;
-            edits.print_base_warmth = d.print_base_warmth;
-            edits.print_process_depth = d.print_process_depth;
+            crate::emulsion_catalog::reset_emulsion_edits(edits);
+            crate::emulsion_catalog::reset_print_media_edits(edits);
         }
         None => {
             *edits = EditSettings::default();

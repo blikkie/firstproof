@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import FirstProofBridge
 
 @MainActor
 struct MainView: View {
@@ -234,168 +235,153 @@ struct MainView: View {
                 return event
             }
             
-            // Backslash (\): Hold for Original in Detail mode
-            if event.keyCode == 42 || event.characters == "\\" {
-                if viewModel.canvasMode == .detail {
-                    if event.type == .keyDown {
-                        if !event.isARepeat {
-                            viewModel.isShowingOriginal = true
-                        }
-                    } else if event.type == .keyUp {
-                        viewModel.isShowingOriginal = false
-                    }
+            // Backslash (\): Hold for Original in Detail mode (keyUp release)
+            if event.type == .keyUp {
+                if (event.keyCode == 42 || event.characters == "\\") && viewModel.canvasMode == .detail {
+                    viewModel.isShowingOriginal = false
                     return nil
                 }
-            }
-            
-            if event.type == .keyUp {
                 return event
             }
             
+            // Spacebar in Detail mode is silently consumed so AppKit does not beep
+            if event.keyCode == 49 && viewModel.canvasMode == .detail {
+                return nil
+            }
+            
+            let keyName: String
             switch event.keyCode {
-            case 36: // Return / Enter: switch to Detail mode or commit Crop mode
-                if viewModel.isCropToolActive {
-                    viewModel.commitCrop()
-                    return nil
-                } else if viewModel.canvasMode == .grid {
-                    viewModel.enterDetailMode()
-                    return nil
+            case 36: keyName = "return"
+            case 53: keyName = "escape"
+            case 49: keyName = "space"
+            case 42: keyName = "\\"
+            case 123: keyName = "left"
+            case 124: keyName = "right"
+            case 125: keyName = "down"
+            case 126: keyName = "up"
+            default: keyName = event.charactersIgnoringModifiers ?? ""
+            }
+            guard !keyName.isEmpty else { return event }
+            
+            let mode: ShortcutAppMode = viewModel.canvasMode == .detail ? .detail : .grid
+            let focus = ShortcutFocusContext(
+                textInput: false,
+                popoverOpen: false,
+                interactiveControl: false,
+                activeSliderScrub: viewModel.hasActiveSliderScrub,
+                cropActive: viewModel.isCropToolActive,
+                wbEyedropperActive: viewModel.isEyedropperActive,
+                bulkSelectionActive: viewModel.isBulkSelectionMode,
+                hasSelectedPhotos: !viewModel.selectedPhotoPaths.isEmpty
+            )
+            let input = ShortcutKeyInput(
+                key: keyName,
+                primaryMod: false,
+                shift: event.modifierFlags.contains(.shift),
+                alt: event.modifierFlags.contains(.option),
+                superMod: event.modifierFlags.contains(.command)
+            )
+            guard let action = resolveShortcutAction(input: input, focus: focus, mode: mode) else {
+                return event
+            }
+            
+            switch action {
+            case .toggleOriginal:
+                if !event.isARepeat {
+                    viewModel.isShowingOriginal = true
                 }
-            case 53: // Escape: rollback slider scrub, cancel Crop mode, return to Grid mode, or exit bulk selection mode
-                if viewModel.hasActiveSliderScrub {
-                    viewModel.cancelSliderScrub()
-                    return nil
-                } else if viewModel.isCropToolActive {
-                    viewModel.cancelCrop()
-                    return nil
-                } else if viewModel.canvasMode == .detail {
-                    viewModel.enterGridMode()
-                    return nil
-                } else if viewModel.isBulkSelectionMode {
-                    viewModel.exitBulkSelectionMode()
-                    return nil
-                } else if !viewModel.selectedPhotoPaths.isEmpty {
-                    viewModel.clearSelection()
-                    return nil
-                }
-            case 49: // Spacebar: toggle bulk selection in Grid mode, inert in Detail mode
-                if viewModel.canvasMode == .grid {
-                    viewModel.handleSpacebarInGrid()
-                    return nil
-                } else {
-                    return nil
-                }
-            case 123: // Left Arrow
+                return nil
+            case .commitCrop:
+                viewModel.commitCrop()
+                return nil
+            case .cancelSliderScrub:
+                viewModel.cancelSliderScrub()
+                return nil
+            case .cancelWbEyedropper:
+                viewModel.isEyedropperActive = false
+                return nil
+            case .cancelCrop:
+                viewModel.cancelCrop()
+                return nil
+            case .exitBulkSelection:
+                viewModel.exitBulkSelectionMode()
+                return nil
+            case .clearSelection:
+                viewModel.clearSelection()
+                return nil
+            case .toggleBulkSelect:
+                viewModel.handleSpacebarInGrid()
+                return nil
+            case .prevPhoto:
                 if viewModel.canvasMode == .detail {
                     viewModel.resetFilmstripFollow()
                     viewModel.selectPreviousPhoto()
-                    return nil
                 } else {
                     viewModel.moveGridSelection(deltaX: -1, deltaY: 0)
-                    return nil
                 }
-            case 124: // Right Arrow
+                return nil
+            case .nextPhoto:
                 if viewModel.canvasMode == .detail {
                     viewModel.resetFilmstripFollow()
                     viewModel.selectNextPhoto()
-                    return nil
                 } else {
                     viewModel.moveGridSelection(deltaX: 1, deltaY: 0)
-                    return nil
                 }
-            case 125: // Down Arrow (Grid row down)
+                return nil
+            case .moveDown:
                 if viewModel.canvasMode == .grid {
                     viewModel.moveGridSelection(deltaX: 0, deltaY: 1)
-                    return nil
                 } else {
                     viewModel.resetFilmstripFollow()
-                    return nil
                 }
-            case 126: // Up Arrow (Grid row up)
+                return nil
+            case .moveUp:
                 if viewModel.canvasMode == .grid {
                     viewModel.moveGridSelection(deltaX: 0, deltaY: -1)
-                    return nil
                 } else {
                     viewModel.resetFilmstripFollow()
-                    return nil
                 }
+                return nil
+            case .viewGrid:
+                viewModel.enterGridMode()
+                return nil
+            case .viewDetail:
+                viewModel.enterDetailMode()
+                return nil
+            case .toggleZoom100:
+                viewModel.toggleZoom()
+                return nil
+            case .toggleCrop:
+                viewModel.toggleCropTool()
+                return nil
+            case .toggleHistogram:
+                viewModel.toggleHistogram()
+                return nil
+            case .toggleClippingOverlay:
+                viewModel.toggleClippingOverlay()
+                return nil
+            case .setRating(let rating):
+                viewModel.setRating(rating == 0 ? nil : Int(rating))
+                return nil
+            case .flipCropOrientation:
+                viewModel.flipCropOrientation()
+                return nil
+            case .setStatus(let status):
+                switch status {
+                case .pick: viewModel.setStatus("pick")
+                case .reject: viewModel.setStatus("reject")
+                case .none: viewModel.setStatus("none")
+                }
+                return nil
+            case .rotateCcw:
+                viewModel.rotateCounterClockwise()
+                return nil
+            case .rotateCw:
+                viewModel.rotateClockwise()
+                return nil
             default:
-                break
+                return event
             }
-            
-            // Single-key professional muscle memory & culling (G, E, D, C, Z, 1-5, 0, P, X, U)
-            if let chars = event.charactersIgnoringModifiers {
-                switch chars {
-                case "g", "G":
-                    viewModel.enterGridMode()
-                    return nil
-                case "e", "E", "d", "D":
-                    viewModel.enterDetailMode()
-                    return nil
-                case "z", "Z":
-                    if viewModel.canvasMode == .detail {
-                        viewModel.toggleZoom()
-                        return nil
-                    }
-                case "c", "C":
-                    if viewModel.canvasMode == .detail {
-                        viewModel.toggleCropTool()
-                        return nil
-                    }
-                case "h", "H":
-                    if viewModel.canvasMode == .detail {
-                        viewModel.toggleHistogram()
-                        return nil
-                    }
-                case "j", "J":
-                    if viewModel.canvasMode == .detail {
-                        viewModel.toggleClippingOverlay()
-                        return nil
-                    }
-                case "1":
-                    viewModel.setRating(1)
-                    return nil
-                case "2":
-                    viewModel.setRating(2)
-                    return nil
-                case "3":
-                    viewModel.setRating(3)
-                    return nil
-                case "4":
-                    viewModel.setRating(4)
-                    return nil
-                case "5":
-                    viewModel.setRating(5)
-                    return nil
-                case "0":
-                    viewModel.setRating(nil)
-                    return nil
-                case "p", "P":
-                    viewModel.setStatus("pick")
-                    return nil
-                case "x", "X":
-                    if viewModel.isCropToolActive {
-                        viewModel.flipCropOrientation()
-                        return nil
-                    } else {
-                        viewModel.setStatus("reject")
-                        return nil
-                    }
-                case "u", "U":
-                    viewModel.setStatus("none")
-                    return nil
-                case "[":
-                    viewModel.rotateCounterClockwise()
-                    return nil
-                case "]":
-                    viewModel.rotateClockwise()
-                    return nil
-                default:
-                    break
-                }
-            }
-            
-            return event
         }
     }
     

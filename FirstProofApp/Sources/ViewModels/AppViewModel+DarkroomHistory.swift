@@ -109,30 +109,46 @@ extension AppViewModel {
     }
 
     public func undo() {
-        if canvasMode == .detail {
+        let mode: ShortcutAppMode = canvasMode == .detail ? .detail : .grid
+        switch resolveUndoStackTarget(
+            mode: mode,
+            canDarkroom: darkroomSession.canUndo(),
+            canCatalog: librarySession.canUndoCatalog()
+        ) {
+        case .darkroom:
             if let next = darkroomSession.undo() {
                 applyEdits(next)
                 darkroomHistoryRevision += 1
                 saveCurrentEdits()
             }
-            return
-        }
-        if let outcome = librarySession.undoCatalog() {
-            applyCatalogUndoOutcome(outcome)
+        case .catalog:
+            if let outcome = librarySession.undoCatalog() {
+                applyCatalogUndoOutcome(outcome)
+            }
+        case .none:
+            break
         }
     }
 
     public func redo() {
-        if canvasMode == .detail {
+        let mode: ShortcutAppMode = canvasMode == .detail ? .detail : .grid
+        switch resolveUndoStackTarget(
+            mode: mode,
+            canDarkroom: darkroomSession.canRedo(),
+            canCatalog: librarySession.canRedoCatalog()
+        ) {
+        case .darkroom:
             if let next = darkroomSession.redo() {
                 applyEdits(next)
                 darkroomHistoryRevision += 1
                 saveCurrentEdits()
             }
-            return
-        }
-        if let outcome = librarySession.redoCatalog() {
-            applyCatalogUndoOutcome(outcome)
+        case .catalog:
+            if let outcome = librarySession.redoCatalog() {
+                applyCatalogUndoOutcome(outcome)
+            }
+        case .none:
+            break
         }
     }
 

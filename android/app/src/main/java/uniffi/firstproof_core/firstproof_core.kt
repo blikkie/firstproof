@@ -41,21 +41,32 @@ import uniffi.firstproof_app_core.FfiConverterTypeGridDiff
 import uniffi.firstproof_app_core.FfiConverterTypeLibraryFilter
 import uniffi.firstproof_app_core.FfiConverterTypeLibraryPhotoItem
 import uniffi.firstproof_app_core.FfiConverterTypeLibraryScope
+import uniffi.firstproof_app_core.FfiConverterTypeShortcutAction
+import uniffi.firstproof_app_core.FfiConverterTypeShortcutAppMode
+import uniffi.firstproof_app_core.FfiConverterTypeShortcutFocusContext
+import uniffi.firstproof_app_core.FfiConverterTypeShortcutKeyInput
 import uniffi.firstproof_app_core.FfiConverterTypeSidebarCounts
 import uniffi.firstproof_app_core.FfiConverterTypeSliderScrubResult
 import uniffi.firstproof_app_core.FfiConverterTypeUndoEntry
+import uniffi.firstproof_app_core.FfiConverterTypeUndoStackTarget
 import uniffi.firstproof_app_core.FfiConverterTypeViewportCameraState
 import uniffi.firstproof_app_core.GridDiff
 import uniffi.firstproof_app_core.LibraryFilter
 import uniffi.firstproof_app_core.LibraryPhotoItem
 import uniffi.firstproof_app_core.LibraryScope
+import uniffi.firstproof_app_core.ShortcutAction
+import uniffi.firstproof_app_core.ShortcutAppMode
+import uniffi.firstproof_app_core.ShortcutFocusContext
+import uniffi.firstproof_app_core.ShortcutKeyInput
 import uniffi.firstproof_app_core.SidebarCounts
 import uniffi.firstproof_app_core.SliderScrubResult
 import uniffi.firstproof_app_core.UndoEntry
+import uniffi.firstproof_app_core.UndoStackTarget
 import uniffi.firstproof_app_core.ViewportCameraState
 import uniffi.firstproof_engine.AdjustmentId
 import uniffi.firstproof_engine.AlbumRecord
 import uniffi.firstproof_engine.AllCurvesLutRecord
+import uniffi.firstproof_engine.CalibratedGrainDefaults
 import uniffi.firstproof_engine.CameraCountRecord
 import uniffi.firstproof_engine.CatalogSortOrder
 import uniffi.firstproof_engine.CollectionMembership
@@ -64,6 +75,11 @@ import uniffi.firstproof_engine.CurvePointRecord
 import uniffi.firstproof_engine.DemosaicQuality
 import uniffi.firstproof_engine.EditSettings
 import uniffi.firstproof_engine.EmulsionArchetype
+import uniffi.firstproof_engine.EmulsionCatalogEntry
+import uniffi.firstproof_engine.EmulsionFormat
+import uniffi.firstproof_engine.EmulsionFormatEntry
+import uniffi.firstproof_engine.EnlargerFilterEntry
+import uniffi.firstproof_engine.EnlargerFilterMode
 import uniffi.firstproof_engine.EvHistogramRecord
 import uniffi.firstproof_engine.ExifOrientationRecord
 import uniffi.firstproof_engine.ExportColorSpace
@@ -71,6 +87,7 @@ import uniffi.firstproof_engine.ExportRenderingIntent
 import uniffi.firstproof_engine.FfiConverterTypeAdjustmentId
 import uniffi.firstproof_engine.FfiConverterTypeAlbumRecord
 import uniffi.firstproof_engine.FfiConverterTypeAllCurvesLutRecord
+import uniffi.firstproof_engine.FfiConverterTypeCalibratedGrainDefaults
 import uniffi.firstproof_engine.FfiConverterTypeCameraCountRecord
 import uniffi.firstproof_engine.FfiConverterTypeCatalogSortOrder
 import uniffi.firstproof_engine.FfiConverterTypeCollectionMembership
@@ -79,12 +96,19 @@ import uniffi.firstproof_engine.FfiConverterTypeCurvePointRecord
 import uniffi.firstproof_engine.FfiConverterTypeDemosaicQuality
 import uniffi.firstproof_engine.FfiConverterTypeEditSettings
 import uniffi.firstproof_engine.FfiConverterTypeEmulsionArchetype
+import uniffi.firstproof_engine.FfiConverterTypeEmulsionCatalogEntry
+import uniffi.firstproof_engine.FfiConverterTypeEmulsionFormat
+import uniffi.firstproof_engine.FfiConverterTypeEmulsionFormatEntry
+import uniffi.firstproof_engine.FfiConverterTypeEnlargerFilterEntry
+import uniffi.firstproof_engine.FfiConverterTypeEnlargerFilterMode
 import uniffi.firstproof_engine.FfiConverterTypeEvHistogramRecord
 import uniffi.firstproof_engine.FfiConverterTypeExifOrientationRecord
 import uniffi.firstproof_engine.FfiConverterTypeExportColorSpace
 import uniffi.firstproof_engine.FfiConverterTypeExportRenderingIntent
 import uniffi.firstproof_engine.FfiConverterTypeLensCorrectionCoefficients
+import uniffi.firstproof_engine.FfiConverterTypePrintMediaCatalogEntry
 import uniffi.firstproof_engine.FfiConverterTypePrintMediaMode
+import uniffi.firstproof_engine.FfiConverterTypeRemjetBackingEntry
 import uniffi.firstproof_engine.FfiConverterTypeRemjetBackingMode
 import uniffi.firstproof_engine.FfiConverterTypeRenderTier
 import uniffi.firstproof_engine.FfiConverterTypeSliderSpec
@@ -94,7 +118,9 @@ import uniffi.firstproof_engine.FfiConverterTypeToneCurvesRecord
 import uniffi.firstproof_engine.FfiConverterTypeWhiteBalancePreset
 import uniffi.firstproof_engine.FfiConverterTypeWhiteBalanceResult
 import uniffi.firstproof_engine.LensCorrectionCoefficients
+import uniffi.firstproof_engine.PrintMediaCatalogEntry
 import uniffi.firstproof_engine.PrintMediaMode
+import uniffi.firstproof_engine.RemjetBackingEntry
 import uniffi.firstproof_engine.RemjetBackingMode
 import uniffi.firstproof_engine.RenderTier
 import uniffi.firstproof_engine.SliderSpec
@@ -110,13 +136,19 @@ import uniffi.firstproof_app_core.RustBuffer as RustBufferGridDiff
 import uniffi.firstproof_app_core.RustBuffer as RustBufferLibraryFilter
 import uniffi.firstproof_app_core.RustBuffer as RustBufferLibraryPhotoItem
 import uniffi.firstproof_app_core.RustBuffer as RustBufferLibraryScope
+import uniffi.firstproof_app_core.RustBuffer as RustBufferShortcutAction
+import uniffi.firstproof_app_core.RustBuffer as RustBufferShortcutAppMode
+import uniffi.firstproof_app_core.RustBuffer as RustBufferShortcutFocusContext
+import uniffi.firstproof_app_core.RustBuffer as RustBufferShortcutKeyInput
 import uniffi.firstproof_app_core.RustBuffer as RustBufferSidebarCounts
 import uniffi.firstproof_app_core.RustBuffer as RustBufferSliderScrubResult
 import uniffi.firstproof_app_core.RustBuffer as RustBufferUndoEntry
+import uniffi.firstproof_app_core.RustBuffer as RustBufferUndoStackTarget
 import uniffi.firstproof_app_core.RustBuffer as RustBufferViewportCameraState
 import uniffi.firstproof_engine.RustBuffer as RustBufferAdjustmentId
 import uniffi.firstproof_engine.RustBuffer as RustBufferAlbumRecord
 import uniffi.firstproof_engine.RustBuffer as RustBufferAllCurvesLutRecord
+import uniffi.firstproof_engine.RustBuffer as RustBufferCalibratedGrainDefaults
 import uniffi.firstproof_engine.RustBuffer as RustBufferCameraCountRecord
 import uniffi.firstproof_engine.RustBuffer as RustBufferCatalogSortOrder
 import uniffi.firstproof_engine.RustBuffer as RustBufferCollectionMembership
@@ -125,12 +157,19 @@ import uniffi.firstproof_engine.RustBuffer as RustBufferCurvePointRecord
 import uniffi.firstproof_engine.RustBuffer as RustBufferDemosaicQuality
 import uniffi.firstproof_engine.RustBuffer as RustBufferEditSettings
 import uniffi.firstproof_engine.RustBuffer as RustBufferEmulsionArchetype
+import uniffi.firstproof_engine.RustBuffer as RustBufferEmulsionCatalogEntry
+import uniffi.firstproof_engine.RustBuffer as RustBufferEmulsionFormat
+import uniffi.firstproof_engine.RustBuffer as RustBufferEmulsionFormatEntry
+import uniffi.firstproof_engine.RustBuffer as RustBufferEnlargerFilterEntry
+import uniffi.firstproof_engine.RustBuffer as RustBufferEnlargerFilterMode
 import uniffi.firstproof_engine.RustBuffer as RustBufferEvHistogramRecord
 import uniffi.firstproof_engine.RustBuffer as RustBufferExifOrientationRecord
 import uniffi.firstproof_engine.RustBuffer as RustBufferExportColorSpace
 import uniffi.firstproof_engine.RustBuffer as RustBufferExportRenderingIntent
 import uniffi.firstproof_engine.RustBuffer as RustBufferLensCorrectionCoefficients
+import uniffi.firstproof_engine.RustBuffer as RustBufferPrintMediaCatalogEntry
 import uniffi.firstproof_engine.RustBuffer as RustBufferPrintMediaMode
+import uniffi.firstproof_engine.RustBuffer as RustBufferRemjetBackingEntry
 import uniffi.firstproof_engine.RustBuffer as RustBufferRemjetBackingMode
 import uniffi.firstproof_engine.RustBuffer as RustBufferRenderTier
 import uniffi.firstproof_engine.RustBuffer as RustBufferSliderSpec
@@ -1021,6 +1060,46 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_firstproof_core_checksum_func_slider_value_to_norm(
     ): Int
+    external fun uniffi_firstproof_core_checksum_func_apply_emulsion_archetype_to_edits(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_clamp_emulsion_format(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_emulsion_calibrated_grain_defaults(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_emulsion_description_text(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_format_emulsion_format_history_title(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_format_emulsion_history_title(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_format_enlarger_filter_history_title(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_format_print_media_history_title(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_format_remjet_history_title(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_get_emulsion_catalog(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_get_emulsion_formats_for_archetype(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_get_enlarger_filter_catalog(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_get_print_media_catalog(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_get_remjet_backing_catalog(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_has_active_emulsion_edits(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_has_active_print_edits(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_is_monochrome_active(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_print_media_description_text(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_reset_emulsion_in_edits(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_reset_print_media_in_edits(
+    ): Int
     external fun uniffi_firstproof_core_checksum_func_extract_metadata(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_extract_preview(
@@ -1054,6 +1133,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_firstproof_core_checksum_func_rename_global_lut(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_resolve_cube_lut(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_resolve_shortcut_action(
+    ): Int
+    external fun uniffi_firstproof_core_checksum_func_resolve_undo_stack_target(
     ): Int
     external fun uniffi_firstproof_core_checksum_func_batch_convert_catalog_to_dng(
     ): Int
@@ -1701,6 +1784,46 @@ internal object UniffiLib {
     ): Double
     external fun uniffi_firstproof_core_fn_func_slider_value_to_norm(`id`: RustBufferAdjustmentId.ByValue,`value`: Double,uniffi_out_err: Pointer, 
     ): Double
+    external fun uniffi_firstproof_core_fn_func_apply_emulsion_archetype_to_edits(`edits`: RustBufferEditSettings.ByValue,`archetype`: RustBufferEmulsionArchetype.ByValue,uniffi_out_err: Pointer, 
+    ): RustBufferEditSettings.ByValue
+    external fun uniffi_firstproof_core_fn_func_clamp_emulsion_format(`archetype`: RustBufferEmulsionArchetype.ByValue,`format`: RustBufferEmulsionFormat.ByValue,uniffi_out_err: Pointer, 
+    ): RustBufferEmulsionFormat.ByValue
+    external fun uniffi_firstproof_core_fn_func_emulsion_calibrated_grain_defaults(`archetype`: RustBufferEmulsionArchetype.ByValue,uniffi_out_err: Pointer, 
+    ): RustBufferCalibratedGrainDefaults.ByValue
+    external fun uniffi_firstproof_core_fn_func_emulsion_description_text(`archetype`: RustBufferEmulsionArchetype.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_format_emulsion_format_history_title(`archetype`: RustBufferEmulsionArchetype.ByValue,`format`: RustBufferEmulsionFormat.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_format_emulsion_history_title(`archetype`: RustBufferEmulsionArchetype.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_format_enlarger_filter_history_title(`filter`: RustBufferEnlargerFilterMode.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_format_print_media_history_title(`media`: RustBufferPrintMediaMode.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_format_remjet_history_title(`mode`: RustBufferRemjetBackingMode.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_get_emulsion_catalog(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_get_emulsion_formats_for_archetype(`archetype`: RustBufferEmulsionArchetype.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_get_enlarger_filter_catalog(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_get_print_media_catalog(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_get_remjet_backing_catalog(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_has_active_emulsion_edits(`edits`: RustBufferEditSettings.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_firstproof_core_fn_func_has_active_print_edits(`edits`: RustBufferEditSettings.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_firstproof_core_fn_func_is_monochrome_active(`emulsion`: RustBufferEmulsionArchetype.ByValue,`printMedia`: RustBufferPrintMediaMode.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_firstproof_core_fn_func_print_media_description_text(`media`: RustBufferPrintMediaMode.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_reset_emulsion_in_edits(`edits`: RustBufferEditSettings.ByValue,uniffi_out_err: Pointer, 
+    ): RustBufferEditSettings.ByValue
+    external fun uniffi_firstproof_core_fn_func_reset_print_media_in_edits(`edits`: RustBufferEditSettings.ByValue,uniffi_out_err: Pointer, 
+    ): RustBufferEditSettings.ByValue
     external fun uniffi_firstproof_core_fn_func_extract_metadata(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_extract_preview(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1735,6 +1858,10 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_resolve_cube_lut(`nameOrPath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_resolve_shortcut_action(`input`: RustBufferShortcutKeyInput.ByValue,`focus`: RustBufferShortcutFocusContext.ByValue,`mode`: RustBufferShortcutAppMode.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_firstproof_core_fn_func_resolve_undo_stack_target(`mode`: RustBufferShortcutAppMode.ByValue,`canDarkroom`: Byte,`canCatalog`: Byte,uniffi_out_err: Pointer, 
+    ): RustBufferUndoStackTarget.ByValue
     external fun uniffi_firstproof_core_fn_func_batch_convert_catalog_to_dng(`catalogFolder`: RustBuffer.ByValue,`photoPaths`: RustBuffer.ByValue,`deleteOriginal`: Byte,`progress`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_firstproof_core_fn_func_companion_sidecar_paths(`masterPath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -2047,6 +2174,66 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_firstproof_core_checksum_func_slider_value_to_norm() and 0xFFFF) != 18210) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_firstproof_core_checksum_func_apply_emulsion_archetype_to_edits() and 0xFFFF) != 840) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_clamp_emulsion_format() and 0xFFFF) != 5401) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_emulsion_calibrated_grain_defaults() and 0xFFFF) != 33058) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_emulsion_description_text() and 0xFFFF) != 32273) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_format_emulsion_format_history_title() and 0xFFFF) != 25590) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_format_emulsion_history_title() and 0xFFFF) != 56588) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_format_enlarger_filter_history_title() and 0xFFFF) != 32666) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_format_print_media_history_title() and 0xFFFF) != 23589) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_format_remjet_history_title() and 0xFFFF) != 29199) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_get_emulsion_catalog() and 0xFFFF) != 41823) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_get_emulsion_formats_for_archetype() and 0xFFFF) != 35519) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_get_enlarger_filter_catalog() and 0xFFFF) != 40545) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_get_print_media_catalog() and 0xFFFF) != 14615) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_get_remjet_backing_catalog() and 0xFFFF) != 18390) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_has_active_emulsion_edits() and 0xFFFF) != 18344) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_has_active_print_edits() and 0xFFFF) != 62226) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_is_monochrome_active() and 0xFFFF) != 51926) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_print_media_description_text() and 0xFFFF) != 40107) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_reset_emulsion_in_edits() and 0xFFFF) != 52313) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_reset_print_media_in_edits() and 0xFFFF) != 47176) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_firstproof_core_checksum_func_extract_metadata() and 0xFFFF) != 33068) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2096,6 +2283,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_resolve_cube_lut() and 0xFFFF) != 35495) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_resolve_shortcut_action() and 0xFFFF) != 24213) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_firstproof_core_checksum_func_resolve_undo_stack_target() and 0xFFFF) != 31772) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_firstproof_core_checksum_func_batch_convert_catalog_to_dng() and 0xFFFF) != 14159) {
@@ -9355,6 +9548,38 @@ public object FfiConverterOptionalTypeWhiteBalanceResult: FfiConverterRustBuffer
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeShortcutAction: FfiConverterRustBuffer<ShortcutAction?> {
+    override fun read(buf: ByteBuffer): ShortcutAction? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeShortcutAction.read(buf)
+    }
+
+    override fun allocationSize(value: ShortcutAction?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeShortcutAction.allocationSize(value)
+        }
+    }
+
+    override fun write(value: ShortcutAction?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeShortcutAction.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeDemosaicQuality: FfiConverterRustBuffer<DemosaicQuality?> {
     override fun read(buf: ByteBuffer): DemosaicQuality? {
         if (buf.get().toInt() == 0) {
@@ -10195,6 +10420,146 @@ public object FfiConverterSequenceTypeCurvePointRecord: FfiConverterRustBuffer<L
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeEmulsionCatalogEntry: FfiConverterRustBuffer<List<EmulsionCatalogEntry>> {
+    override fun read(buf: ByteBuffer): List<EmulsionCatalogEntry> {
+        val len = buf.getInt()
+        return List<EmulsionCatalogEntry>(len) {
+            FfiConverterTypeEmulsionCatalogEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<EmulsionCatalogEntry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeEmulsionCatalogEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<EmulsionCatalogEntry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeEmulsionCatalogEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeEmulsionFormatEntry: FfiConverterRustBuffer<List<EmulsionFormatEntry>> {
+    override fun read(buf: ByteBuffer): List<EmulsionFormatEntry> {
+        val len = buf.getInt()
+        return List<EmulsionFormatEntry>(len) {
+            FfiConverterTypeEmulsionFormatEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<EmulsionFormatEntry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeEmulsionFormatEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<EmulsionFormatEntry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeEmulsionFormatEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeEnlargerFilterEntry: FfiConverterRustBuffer<List<EnlargerFilterEntry>> {
+    override fun read(buf: ByteBuffer): List<EnlargerFilterEntry> {
+        val len = buf.getInt()
+        return List<EnlargerFilterEntry>(len) {
+            FfiConverterTypeEnlargerFilterEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<EnlargerFilterEntry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeEnlargerFilterEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<EnlargerFilterEntry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeEnlargerFilterEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypePrintMediaCatalogEntry: FfiConverterRustBuffer<List<PrintMediaCatalogEntry>> {
+    override fun read(buf: ByteBuffer): List<PrintMediaCatalogEntry> {
+        val len = buf.getInt()
+        return List<PrintMediaCatalogEntry>(len) {
+            FfiConverterTypePrintMediaCatalogEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<PrintMediaCatalogEntry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypePrintMediaCatalogEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<PrintMediaCatalogEntry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypePrintMediaCatalogEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeRemjetBackingEntry: FfiConverterRustBuffer<List<RemjetBackingEntry>> {
+    override fun read(buf: ByteBuffer): List<RemjetBackingEntry> {
+        val len = buf.getInt()
+        return List<RemjetBackingEntry>(len) {
+            FfiConverterTypeRemjetBackingEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<RemjetBackingEntry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeRemjetBackingEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<RemjetBackingEntry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeRemjetBackingEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeSliderSpec: FfiConverterRustBuffer<List<SliderSpec>> {
     override fun read(buf: ByteBuffer): List<SliderSpec> {
         val len = buf.getInt()
@@ -10244,6 +10609,32 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
         }
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -11071,6 +11462,226 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
     )
     }
     
+ fun `applyEmulsionArchetypeToEdits`(`edits`: EditSettings, `archetype`: EmulsionArchetype): EditSettings {
+            return FfiConverterTypeEditSettings.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_apply_emulsion_archetype_to_edits(
+    
+        
+        FfiConverterTypeEditSettings.lower(`edits`),
+        FfiConverterTypeEmulsionArchetype.lower(`archetype`),_status)
+}
+    )
+    }
+    
+ fun `clampEmulsionFormat`(`archetype`: EmulsionArchetype, `format`: EmulsionFormat): EmulsionFormat {
+            return FfiConverterTypeEmulsionFormat.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_clamp_emulsion_format(
+    
+        
+        FfiConverterTypeEmulsionArchetype.lower(`archetype`),
+        FfiConverterTypeEmulsionFormat.lower(`format`),_status)
+}
+    )
+    }
+    
+ fun `emulsionCalibratedGrainDefaults`(`archetype`: EmulsionArchetype): CalibratedGrainDefaults {
+            return FfiConverterTypeCalibratedGrainDefaults.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_emulsion_calibrated_grain_defaults(
+    
+        
+        FfiConverterTypeEmulsionArchetype.lower(`archetype`),_status)
+}
+    )
+    }
+    
+ fun `emulsionDescriptionText`(`archetype`: EmulsionArchetype): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_emulsion_description_text(
+    
+        
+        FfiConverterTypeEmulsionArchetype.lower(`archetype`),_status)
+}
+    )
+    }
+    
+ fun `formatEmulsionFormatHistoryTitle`(`archetype`: EmulsionArchetype, `format`: EmulsionFormat): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_format_emulsion_format_history_title(
+    
+        
+        FfiConverterTypeEmulsionArchetype.lower(`archetype`),
+        FfiConverterTypeEmulsionFormat.lower(`format`),_status)
+}
+    )
+    }
+    
+ fun `formatEmulsionHistoryTitle`(`archetype`: EmulsionArchetype): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_format_emulsion_history_title(
+    
+        
+        FfiConverterTypeEmulsionArchetype.lower(`archetype`),_status)
+}
+    )
+    }
+    
+ fun `formatEnlargerFilterHistoryTitle`(`filter`: EnlargerFilterMode): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_format_enlarger_filter_history_title(
+    
+        
+        FfiConverterTypeEnlargerFilterMode.lower(`filter`),_status)
+}
+    )
+    }
+    
+ fun `formatPrintMediaHistoryTitle`(`media`: PrintMediaMode): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_format_print_media_history_title(
+    
+        
+        FfiConverterTypePrintMediaMode.lower(`media`),_status)
+}
+    )
+    }
+    
+ fun `formatRemjetHistoryTitle`(`mode`: RemjetBackingMode): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_format_remjet_history_title(
+    
+        
+        FfiConverterTypeRemjetBackingMode.lower(`mode`),_status)
+}
+    )
+    }
+    
+ fun `getEmulsionCatalog`(): List<EmulsionCatalogEntry> {
+            return FfiConverterSequenceTypeEmulsionCatalogEntry.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_get_emulsion_catalog(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `getEmulsionFormatsForArchetype`(`archetype`: EmulsionArchetype): List<EmulsionFormatEntry> {
+            return FfiConverterSequenceTypeEmulsionFormatEntry.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_get_emulsion_formats_for_archetype(
+    
+        
+        FfiConverterTypeEmulsionArchetype.lower(`archetype`),_status)
+}
+    )
+    }
+    
+ fun `getEnlargerFilterCatalog`(): List<EnlargerFilterEntry> {
+            return FfiConverterSequenceTypeEnlargerFilterEntry.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_get_enlarger_filter_catalog(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `getPrintMediaCatalog`(): List<PrintMediaCatalogEntry> {
+            return FfiConverterSequenceTypePrintMediaCatalogEntry.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_get_print_media_catalog(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `getRemjetBackingCatalog`(): List<RemjetBackingEntry> {
+            return FfiConverterSequenceTypeRemjetBackingEntry.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_get_remjet_backing_catalog(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `hasActiveEmulsionEdits`(`edits`: EditSettings): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_has_active_emulsion_edits(
+    
+        
+        FfiConverterTypeEditSettings.lower(`edits`),_status)
+}
+    )
+    }
+    
+ fun `hasActivePrintEdits`(`edits`: EditSettings): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_has_active_print_edits(
+    
+        
+        FfiConverterTypeEditSettings.lower(`edits`),_status)
+}
+    )
+    }
+    
+ fun `isMonochromeActive`(`emulsion`: EmulsionArchetype, `printMedia`: PrintMediaMode): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_is_monochrome_active(
+    
+        
+        FfiConverterTypeEmulsionArchetype.lower(`emulsion`),
+        FfiConverterTypePrintMediaMode.lower(`printMedia`),_status)
+}
+    )
+    }
+    
+ fun `printMediaDescriptionText`(`media`: PrintMediaMode): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_print_media_description_text(
+    
+        
+        FfiConverterTypePrintMediaMode.lower(`media`),_status)
+}
+    )
+    }
+    
+ fun `resetEmulsionInEdits`(`edits`: EditSettings): EditSettings {
+            return FfiConverterTypeEditSettings.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_reset_emulsion_in_edits(
+    
+        
+        FfiConverterTypeEditSettings.lower(`edits`),_status)
+}
+    )
+    }
+    
+ fun `resetPrintMediaInEdits`(`edits`: EditSettings): EditSettings {
+            return FfiConverterTypeEditSettings.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_reset_print_media_in_edits(
+    
+        
+        FfiConverterTypeEditSettings.lower(`edits`),_status)
+}
+    )
+    }
+    
  fun `extractMetadata`(`path`: kotlin.String): ImageMetadata? {
             return FfiConverterOptionalTypeImageMetadata.lift(
     uniffiRustCall() { _status ->
@@ -11262,6 +11873,32 @@ public object FfiConverterSequenceTypeSmartAlbumRecord: FfiConverterRustBuffer<L
     
         
         FfiConverterString.lower(`nameOrPath`),_status)
+}
+    )
+    }
+    
+ fun `resolveShortcutAction`(`input`: ShortcutKeyInput, `focus`: ShortcutFocusContext, `mode`: ShortcutAppMode): ShortcutAction? {
+            return FfiConverterOptionalTypeShortcutAction.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_resolve_shortcut_action(
+    
+        
+        FfiConverterTypeShortcutKeyInput.lower(`input`),
+        FfiConverterTypeShortcutFocusContext.lower(`focus`),
+        FfiConverterTypeShortcutAppMode.lower(`mode`),_status)
+}
+    )
+    }
+    
+ fun `resolveUndoStackTarget`(`mode`: ShortcutAppMode, `canDarkroom`: kotlin.Boolean, `canCatalog`: kotlin.Boolean): UndoStackTarget {
+            return FfiConverterTypeUndoStackTarget.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_firstproof_core_fn_func_resolve_undo_stack_target(
+    
+        
+        FfiConverterTypeShortcutAppMode.lower(`mode`),
+        FfiConverterBoolean.lower(`canDarkroom`),
+        FfiConverterBoolean.lower(`canCatalog`),_status)
 }
     )
     }

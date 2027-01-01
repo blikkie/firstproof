@@ -6439,6 +6439,30 @@ fileprivate struct FfiConverterOptionTypeWhiteBalanceResult: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeShortcutAction: FfiConverterRustBuffer {
+    typealias SwiftType = ShortcutAction?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeShortcutAction.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeShortcutAction.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeDemosaicQuality: FfiConverterRustBuffer {
     typealias SwiftType = DemosaicQuality?
 
@@ -7157,6 +7181,131 @@ fileprivate struct FfiConverterSequenceTypeCurvePointRecord: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeEmulsionCatalogEntry: FfiConverterRustBuffer {
+    typealias SwiftType = [EmulsionCatalogEntry]
+
+    public static func write(_ value: [EmulsionCatalogEntry], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeEmulsionCatalogEntry.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [EmulsionCatalogEntry] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [EmulsionCatalogEntry]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeEmulsionCatalogEntry.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeEmulsionFormatEntry: FfiConverterRustBuffer {
+    typealias SwiftType = [EmulsionFormatEntry]
+
+    public static func write(_ value: [EmulsionFormatEntry], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeEmulsionFormatEntry.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [EmulsionFormatEntry] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [EmulsionFormatEntry]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeEmulsionFormatEntry.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeEnlargerFilterEntry: FfiConverterRustBuffer {
+    typealias SwiftType = [EnlargerFilterEntry]
+
+    public static func write(_ value: [EnlargerFilterEntry], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeEnlargerFilterEntry.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [EnlargerFilterEntry] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [EnlargerFilterEntry]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeEnlargerFilterEntry.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePrintMediaCatalogEntry: FfiConverterRustBuffer {
+    typealias SwiftType = [PrintMediaCatalogEntry]
+
+    public static func write(_ value: [PrintMediaCatalogEntry], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePrintMediaCatalogEntry.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PrintMediaCatalogEntry] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PrintMediaCatalogEntry]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePrintMediaCatalogEntry.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeRemjetBackingEntry: FfiConverterRustBuffer {
+    typealias SwiftType = [RemjetBackingEntry]
+
+    public static func write(_ value: [RemjetBackingEntry], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeRemjetBackingEntry.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [RemjetBackingEntry] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [RemjetBackingEntry]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeRemjetBackingEntry.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeSliderSpec: FfiConverterRustBuffer {
     typealias SwiftType = [SliderSpec]
 
@@ -7788,6 +7937,166 @@ public func sliderValueToNorm(id: AdjustmentId, value: Double) -> Double  {
     )
 })
 }
+public func applyEmulsionArchetypeToEdits(edits: EditSettings, archetype: EmulsionArchetype) -> EditSettings  {
+    return try!  FfiConverterTypeEditSettings_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_apply_emulsion_archetype_to_edits(
+        FfiConverterTypeEditSettings_lower(edits),
+        FfiConverterTypeEmulsionArchetype_lower(archetype),uniffiCallStatus
+    )
+})
+}
+public func clampEmulsionFormat(archetype: EmulsionArchetype, format: EmulsionFormat) -> EmulsionFormat  {
+    return try!  FfiConverterTypeEmulsionFormat_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_clamp_emulsion_format(
+        FfiConverterTypeEmulsionArchetype_lower(archetype),
+        FfiConverterTypeEmulsionFormat_lower(format),uniffiCallStatus
+    )
+})
+}
+public func emulsionCalibratedGrainDefaults(archetype: EmulsionArchetype) -> CalibratedGrainDefaults  {
+    return try!  FfiConverterTypeCalibratedGrainDefaults_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_emulsion_calibrated_grain_defaults(
+        FfiConverterTypeEmulsionArchetype_lower(archetype),uniffiCallStatus
+    )
+})
+}
+public func emulsionDescriptionText(archetype: EmulsionArchetype) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_emulsion_description_text(
+        FfiConverterTypeEmulsionArchetype_lower(archetype),uniffiCallStatus
+    )
+})
+}
+public func formatEmulsionFormatHistoryTitle(archetype: EmulsionArchetype, format: EmulsionFormat) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_format_emulsion_format_history_title(
+        FfiConverterTypeEmulsionArchetype_lower(archetype),
+        FfiConverterTypeEmulsionFormat_lower(format),uniffiCallStatus
+    )
+})
+}
+public func formatEmulsionHistoryTitle(archetype: EmulsionArchetype) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_format_emulsion_history_title(
+        FfiConverterTypeEmulsionArchetype_lower(archetype),uniffiCallStatus
+    )
+})
+}
+public func formatEnlargerFilterHistoryTitle(filter: EnlargerFilterMode) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_format_enlarger_filter_history_title(
+        FfiConverterTypeEnlargerFilterMode_lower(filter),uniffiCallStatus
+    )
+})
+}
+public func formatPrintMediaHistoryTitle(media: PrintMediaMode) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_format_print_media_history_title(
+        FfiConverterTypePrintMediaMode_lower(media),uniffiCallStatus
+    )
+})
+}
+public func formatRemjetHistoryTitle(mode: RemjetBackingMode) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_format_remjet_history_title(
+        FfiConverterTypeRemjetBackingMode_lower(mode),uniffiCallStatus
+    )
+})
+}
+public func getEmulsionCatalog() -> [EmulsionCatalogEntry]  {
+    return try!  FfiConverterSequenceTypeEmulsionCatalogEntry.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_get_emulsion_catalog(uniffiCallStatus
+    )
+})
+}
+public func getEmulsionFormatsForArchetype(archetype: EmulsionArchetype) -> [EmulsionFormatEntry]  {
+    return try!  FfiConverterSequenceTypeEmulsionFormatEntry.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_get_emulsion_formats_for_archetype(
+        FfiConverterTypeEmulsionArchetype_lower(archetype),uniffiCallStatus
+    )
+})
+}
+public func getEnlargerFilterCatalog() -> [EnlargerFilterEntry]  {
+    return try!  FfiConverterSequenceTypeEnlargerFilterEntry.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_get_enlarger_filter_catalog(uniffiCallStatus
+    )
+})
+}
+public func getPrintMediaCatalog() -> [PrintMediaCatalogEntry]  {
+    return try!  FfiConverterSequenceTypePrintMediaCatalogEntry.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_get_print_media_catalog(uniffiCallStatus
+    )
+})
+}
+public func getRemjetBackingCatalog() -> [RemjetBackingEntry]  {
+    return try!  FfiConverterSequenceTypeRemjetBackingEntry.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_get_remjet_backing_catalog(uniffiCallStatus
+    )
+})
+}
+public func hasActiveEmulsionEdits(edits: EditSettings) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_has_active_emulsion_edits(
+        FfiConverterTypeEditSettings_lower(edits),uniffiCallStatus
+    )
+})
+}
+public func hasActivePrintEdits(edits: EditSettings) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_has_active_print_edits(
+        FfiConverterTypeEditSettings_lower(edits),uniffiCallStatus
+    )
+})
+}
+public func isMonochromeActive(emulsion: EmulsionArchetype, printMedia: PrintMediaMode) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_is_monochrome_active(
+        FfiConverterTypeEmulsionArchetype_lower(emulsion),
+        FfiConverterTypePrintMediaMode_lower(printMedia),uniffiCallStatus
+    )
+})
+}
+public func printMediaDescriptionText(media: PrintMediaMode) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_print_media_description_text(
+        FfiConverterTypePrintMediaMode_lower(media),uniffiCallStatus
+    )
+})
+}
+public func resetEmulsionInEdits(edits: EditSettings) -> EditSettings  {
+    return try!  FfiConverterTypeEditSettings_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_reset_emulsion_in_edits(
+        FfiConverterTypeEditSettings_lower(edits),uniffiCallStatus
+    )
+})
+}
+public func resetPrintMediaInEdits(edits: EditSettings) -> EditSettings  {
+    return try!  FfiConverterTypeEditSettings_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_reset_print_media_in_edits(
+        FfiConverterTypeEditSettings_lower(edits),uniffiCallStatus
+    )
+})
+}
 public func extractMetadata(path: String) -> ImageMetadata?  {
     return try!  FfiConverterOptionTypeImageMetadata.lift(try! rustCall() {
         uniffiCallStatus in
@@ -7924,6 +8233,26 @@ public func resolveCubeLut(nameOrPath: String) -> CubeLutRecord?  {
         uniffiCallStatus in
     uniffi_firstproof_core_fn_func_resolve_cube_lut(
         FfiConverterString.lower(nameOrPath),uniffiCallStatus
+    )
+})
+}
+public func resolveShortcutAction(input: ShortcutKeyInput, focus: ShortcutFocusContext, mode: ShortcutAppMode) -> ShortcutAction?  {
+    return try!  FfiConverterOptionTypeShortcutAction.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_resolve_shortcut_action(
+        FfiConverterTypeShortcutKeyInput_lower(input),
+        FfiConverterTypeShortcutFocusContext_lower(focus),
+        FfiConverterTypeShortcutAppMode_lower(mode),uniffiCallStatus
+    )
+})
+}
+public func resolveUndoStackTarget(mode: ShortcutAppMode, canDarkroom: Bool, canCatalog: Bool) -> UndoStackTarget  {
+    return try!  FfiConverterTypeUndoStackTarget_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_firstproof_core_fn_func_resolve_undo_stack_target(
+        FfiConverterTypeShortcutAppMode_lower(mode),
+        FfiConverterBool.lower(canDarkroom),
+        FfiConverterBool.lower(canCatalog),uniffiCallStatus
     )
 })
 }
@@ -8224,6 +8553,66 @@ private let initializationResult: InitializationResult = {
     if (uniffi_firstproof_core_checksum_func_slider_value_to_norm() != 18210) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_firstproof_core_checksum_func_apply_emulsion_archetype_to_edits() != 840) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_clamp_emulsion_format() != 5401) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_emulsion_calibrated_grain_defaults() != 33058) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_emulsion_description_text() != 32273) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_format_emulsion_format_history_title() != 25590) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_format_emulsion_history_title() != 56588) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_format_enlarger_filter_history_title() != 32666) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_format_print_media_history_title() != 23589) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_format_remjet_history_title() != 29199) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_get_emulsion_catalog() != 41823) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_get_emulsion_formats_for_archetype() != 35519) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_get_enlarger_filter_catalog() != 40545) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_get_print_media_catalog() != 14615) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_get_remjet_backing_catalog() != 18390) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_has_active_emulsion_edits() != 18344) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_has_active_print_edits() != 62226) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_is_monochrome_active() != 51926) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_print_media_description_text() != 40107) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_reset_emulsion_in_edits() != 52313) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_reset_print_media_in_edits() != 47176) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_firstproof_core_checksum_func_extract_metadata() != 33068) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8273,6 +8662,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_resolve_cube_lut() != 35495) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_resolve_shortcut_action() != 24213) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_firstproof_core_checksum_func_resolve_undo_stack_target() != 31772) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_firstproof_core_checksum_func_batch_convert_catalog_to_dng() != 14159) {

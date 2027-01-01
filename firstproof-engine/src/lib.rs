@@ -8,6 +8,7 @@ pub mod color;
 pub mod command;
 pub mod container;
 pub mod curve;
+pub mod emulsion_catalog;
 pub mod histogram;
 pub mod lensfun;
 pub mod modes;
@@ -67,6 +68,17 @@ pub use auto::{
 pub use curve::{
     evaluate_all_curves_lut, evaluate_curve_lut, AllCurvesLutRecord, CurvePointRecord,
     ToneCurvesRecord,
+};
+pub use emulsion_catalog::{
+    apply_emulsion_archetype, clamp_emulsion_format, emulsion_calibrated_grain_defaults,
+    emulsion_catalog, emulsion_description, emulsion_formats_for_archetype,
+    enlarger_filter_catalog, format_emulsion_format_history_title, format_emulsion_history_title,
+    format_enlarger_filter_history_title, format_print_media_history_title,
+    format_remjet_history_title, has_active_emulsion_edits, has_active_print_edits,
+    is_monochrome_active, print_media_catalog, print_media_description, remjet_backing_catalog,
+    reset_emulsion_edits, reset_print_media_edits, CalibratedGrainDefaults, EmulsionCatalogEntry,
+    EmulsionCatalogGroup, EmulsionFormatEntry, EnlargerFilterEntry, PrintMediaCatalogEntry,
+    PrintMediaGroup, RemjetBackingEntry,
 };
 pub use histogram::{
     compute_ev_histogram_from_f16_buffer, EvHistogramRecord, EV_MAX, EV_MIN, MIDDLE_GREY_LUM,

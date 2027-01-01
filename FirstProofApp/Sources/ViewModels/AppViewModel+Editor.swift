@@ -758,18 +758,7 @@ extension AppViewModel {
         guard self.printMedia != media else { return }
         let before = currentEdits
         self.printMedia = media
-        let title: String
-        switch media {
-        case .none: title = "Print Media: None (Display)"
-        case .chromogenicTypeC: title = "Print Media: Chromogenic Type-C"
-        case .silverDyeBleach: title = "Print Media: Silver Dye-Bleach"
-        case .barytaSilverGelatin: title = "Print Media: Baryta Silver Gelatin"
-        case .warmtoneChlorobromide: title = "Print Media: Warmtone Chlorobromide"
-        case .platinumPalladium: title = "Print Media: Platinum/Palladium"
-        case .cyanotype: title = "Print Media: Historic Cyanotype"
-        case .bamakoSilverContact: title = "Print Media: Bamako Silver Contact"
-        }
-        registerDiscreteEdit(title: title, before: before)
+        registerDiscreteEdit(title: formatPrintMediaHistoryTitle(media: media), before: before)
         notifyThumbnailChanged()
     }
     
@@ -777,26 +766,13 @@ extension AppViewModel {
         guard self.enlargerFilter != filter else { return }
         let before = currentEdits
         self.enlargerFilter = filter
-        let title: String
-        switch filter {
-        case .neutralPanchromatic: title = "Enlarger Filter: Neutral"
-        case .yellowK2: title = "Enlarger Filter: Yellow (K2)"
-        case .orange16: title = "Enlarger Filter: Orange (16)"
-        case .red25A: title = "Enlarger Filter: Red (25A)"
-        case .greenX1: title = "Enlarger Filter: Green (X1)"
-        case .orthochromatic: title = "Enlarger Filter: Orthochromatic"
-        }
-        registerDiscreteEdit(title: title, before: before)
+        registerDiscreteEdit(title: formatEnlargerFilterHistoryTitle(filter: filter), before: before)
         notifyThumbnailChanged()
     }
     
     public func resetPrintMedia() {
         let before = currentEdits
-        self.printMedia = .none
-        self.enlargerFilter = .neutralPanchromatic
-        self.printPaperGrade = 0.0
-        self.printBaseWarmth = 0.0
-        self.printProcessDepth = 100.0
+        applyEdits(resetPrintMediaInEdits(edits: before))
         registerDiscreteEdit(title: "Reset Print Media", before: before)
         notifyThumbnailChanged()
     }
@@ -805,58 +781,19 @@ extension AppViewModel {
     public func setEmulsionArchetype(_ archetype: EmulsionArchetype) {
         guard self.emulsionArchetype != archetype else { return }
         let before = currentEdits
-        self.emulsionArchetype = archetype
-        if archetype != .none {
-            let defaults = archetype.calibratedGrainDefaults
-            self.grainSize = defaults.size
-            self.grainAmount = defaults.amount
-        }
-        if archetype == .cambridgeDiffusion100 && (self.emulsionFormat == .super8 || self.emulsionFormat == .format16mm) {
-            self.emulsionFormat = .format35mm
-        }
-        let title: String
-        switch archetype {
-        case .none: title = "Emulsion: Clean Sensor"
-        case .rochesterPortrait400: title = "Emulsion: Rochester Portrait 400"
-        case .ashigaraChrome50: title = "Emulsion: Ashigara Chrome 50"
-        case .rochesterK14Chrome64: title = "Emulsion: Rochester K-14 Chrome 64"
-        case .rochesterCinema500: title = "Emulsion: Rochester Cinema 500"
-        case .rochesterDaylight200: title = "Emulsion: Rochester Daylight 200"
-        case .mobberleySilver400: title = "Emulsion: Mobberley Silver 400"
-        case .cambridgeDiffusion100: title = "Emulsion: Cambridge Diffusion 100"
-        case .leverkusenPortrait160: title = "Emulsion: Leverkusen Portrait 160"
-        case .ashigaraPortrait400: title = "Emulsion: Ashigara Portrait 400"
-        case .liguriaCinema80: title = "Emulsion: Liguria Cinema 80"
-        case .baodingSilver100: title = "Emulsion: Baoding Silver 100"
-        }
-        registerDiscreteEdit(title: title, before: before)
+        applyEdits(applyEmulsionArchetypeToEdits(edits: before, archetype: archetype))
+        registerDiscreteEdit(title: formatEmulsionHistoryTitle(archetype: archetype), before: before)
         notifyThumbnailChanged()
     }
     
     public func setEmulsionFormat(_ format: EmulsionFormat) {
         guard self.emulsionFormat != format else { return }
         let before = currentEdits
-        self.emulsionFormat = format
-        let title: String
-        switch format {
-        case .super8:
-            title = "Film Format: Super 8 (7.3x Magnification)"
-        case .format16mm:
-            title = "Film Format: 16mm Cinema (3.4x Magnification)"
-        case .format35mm:
-            title = self.emulsionArchetype == .cambridgeDiffusion100
-                ? "Print Format: Standard Frame (SX-70 / 600 / Packfilm)"
-                : "Film Format: 35mm (1.0x Baseline)"
-        case .format120:
-            title = self.emulsionArchetype == .cambridgeDiffusion100
-                ? "Print Format: 4x5 Large Format Sheet (Type 59)"
-                : "Film Format: 120 (0.48x)"
-        case .format4x5:
-            title = self.emulsionArchetype == .cambridgeDiffusion100
-                ? "Print Format: 8x10 Studio Sheet (Type 809)"
-                : "Film Format: 4x5 (0.28x)"
-        }
-        registerDiscreteEdit(title: title, before: before)
+        self.emulsionFormat = clampEmulsionFormat(archetype: self.emulsionArchetype, format: format)
+        registerDiscreteEdit(
+            title: formatEmulsionFormatHistoryTitle(archetype: self.emulsionArchetype, format: self.emulsionFormat),
+            before: before
+        )
         notifyThumbnailChanged()
     }
     
@@ -882,25 +819,13 @@ extension AppViewModel {
         guard self.remjetBacking != mode else { return }
         let before = currentEdits
         self.remjetBacking = mode
-        let title: String
-        switch mode {
-        case .intact: title = "Rem-Jet: Intact (Studio ECN-2)"
-        case .stripped: title = "Rem-Jet: Stripped (Halation)"
-        }
-        registerDiscreteEdit(title: title, before: before)
+        registerDiscreteEdit(title: formatRemjetHistoryTitle(mode: mode), before: before)
         notifyThumbnailChanged()
     }
     
     public func resetEmulsion() {
         let before = currentEdits
-        self.emulsionArchetype = .none
-        self.emulsionFormat = .format35mm
-        self.emulsionExposure = 0.0
-        self.remjetBacking = .intact
-        self.emulsionGrainMode = .off
-        self.grainScale = 1.0
-        self.grainSize = 1.0
-        self.grainAmount = 1.0
+        applyEdits(resetEmulsionInEdits(edits: before))
         registerDiscreteEdit(title: "Reset Film Emulsion", before: before)
         notifyThumbnailChanged()
     }
@@ -908,23 +833,10 @@ extension AppViewModel {
 
 // MARK: - Emulsion Archetype Grain Defaults
 extension EmulsionArchetype {
-    /// Returns the science-calibrated default `(edits.grainSize, edits.grainAmount)` for this emulsion archetype,
-    /// derived from published ANSI/ISO 10505 diffuse RMS granularity measurements at D = 1.0.
+    /// Returns the science-calibrated default `(edits.grainSize, edits.grainAmount)` from `firstproof-engine`.
     public var calibratedGrainDefaults: (size: Float, amount: Float) {
-        switch self {
-        case .ashigaraChrome50: return (0.55, 0.45)
-        case .rochesterK14Chrome64: return (0.70, 0.60)
-        case .liguriaCinema80: return (0.75, 0.65)
-        case .leverkusenPortrait160: return (0.80, 0.70)
-        case .cambridgeDiffusion100: return (0.85, 0.50)
-        case .rochesterDaylight200: return (0.90, 0.75)
-        case .ashigaraPortrait400: return (0.95, 0.75)
-        case .rochesterPortrait400: return (1.00, 0.80)
-        case .baodingSilver100: return (1.05, 1.00)
-        case .rochesterCinema500: return (1.25, 1.10)
-        case .mobberleySilver400: return (1.35, 1.20)
-        default: return (1.00, 1.00)
-        }
+        let defaults = emulsionCalibratedGrainDefaults(archetype: self)
+        return (defaults.size, defaults.amount)
     }
 }
 

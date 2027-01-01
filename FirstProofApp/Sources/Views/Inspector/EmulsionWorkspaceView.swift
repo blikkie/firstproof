@@ -6,31 +6,27 @@ public struct EmulsionWorkspaceView: View {
     
     public init() {}
     
+    private var emulsionEntries: [EmulsionCatalogEntry] {
+        getEmulsionCatalog()
+    }
+    
+    private var printMediaEntries: [PrintMediaCatalogEntry] {
+        getPrintMediaCatalog()
+    }
+    
     private var hasActiveEmulsionEdits: Bool {
-        viewModel.emulsionArchetype != .none ||
-        abs(viewModel.emulsionExposure) > 0.001 ||
-        viewModel.remjetBacking != .intact ||
-        viewModel.emulsionGrainMode != .off ||
-        viewModel.grainSize != 1.0 ||
-        viewModel.grainAmount != 1.0
+        FirstProofBridge.hasActiveEmulsionEdits(edits: viewModel.currentEdits)
     }
     
     private var isMonochromeActive: Bool {
-        switch viewModel.printMedia {
-        case .barytaSilverGelatin, .warmtoneChlorobromide, .platinumPalladium, .cyanotype, .bamakoSilverContact:
-            return true
-        default:
-            return viewModel.emulsionArchetype == .mobberleySilver400 ||
-                   viewModel.emulsionArchetype == .liguriaCinema80 ||
-                   viewModel.emulsionArchetype == .baodingSilver100
-        }
+        FirstProofBridge.isMonochromeActive(
+            emulsion: viewModel.emulsionArchetype,
+            printMedia: viewModel.printMedia
+        )
     }
     
     private var hasActivePrintEdits: Bool {
-        viewModel.printMedia != .none ||
-        viewModel.enlargerFilter != .neutralPanchromatic ||
-        viewModel.printPaperGrade != 0.0 ||
-        viewModel.printProcessDepth != 100.0
+        FirstProofBridge.hasActivePrintEdits(edits: viewModel.currentEdits)
     }
     
     public var body: some View {
@@ -66,28 +62,28 @@ public struct EmulsionWorkspaceView: View {
                         get: { viewModel.emulsionArchetype },
                         set: { viewModel.setEmulsionArchetype($0) }
                     )) {
-                        Text("None (Linear Sensor Raw)").tag(EmulsionArchetype.none)
+                        ForEach(emulsionEntries.filter { $0.group == .none }, id: \.archetype) { entry in
+                            Text(entry.pickerLabel).tag(entry.archetype)
+                        }
                         
                         Divider()
                         
                         Section("Color Negative (C-41 & Cinema)") {
-                            Text("Rochester Portrait 400 (C-41)").tag(EmulsionArchetype.rochesterPortrait400)
-                            Text("Leverkusen Portrait 160 (C-41)").tag(EmulsionArchetype.leverkusenPortrait160)
-                            Text("Ashigara Portrait 400 (4th-Layer C-41)").tag(EmulsionArchetype.ashigaraPortrait400)
-                            Text("Rochester Cinema 500 (ECN-2)").tag(EmulsionArchetype.rochesterCinema500)
-                            Text("Rochester Daylight 200 (C-41)").tag(EmulsionArchetype.rochesterDaylight200)
+                            ForEach(emulsionEntries.filter { $0.group == .colorNegative }, id: \.archetype) { entry in
+                                Text(entry.pickerLabel).tag(entry.archetype)
+                            }
                         }
                         
                         Section("Color Reversal / Slide (E-6 & K-14)") {
-                            Text("Ashigara Chrome 50 (E-6)").tag(EmulsionArchetype.ashigaraChrome50)
-                            Text("Rochester K-14 Chrome 64").tag(EmulsionArchetype.rochesterK14Chrome64)
+                            ForEach(emulsionEntries.filter { $0.group == .colorReversal }, id: \.archetype) { entry in
+                                Text(entry.pickerLabel).tag(entry.archetype)
+                            }
                         }
                         
                         Section("Monochrome Silver & Diffusion") {
-                            Text("Mobberley Silver 400 (Panchromatic)").tag(EmulsionArchetype.mobberleySilver400)
-                            Text("Liguria Cinema 80 (Cinema Monochrome)").tag(EmulsionArchetype.liguriaCinema80)
-                            Text("Baoding Silver 100 (Halation Bloom)").tag(EmulsionArchetype.baodingSilver100)
-                            Text("Cambridge Diffusion 100 (Instant)").tag(EmulsionArchetype.cambridgeDiffusion100)
+                            ForEach(emulsionEntries.filter { $0.group == .monochromeAndDiffusion }, id: \.archetype) { entry in
+                                Text(entry.pickerLabel).tag(entry.archetype)
+                            }
                         }
                     }
                     .labelsHidden()
@@ -101,7 +97,7 @@ public struct EmulsionWorkspaceView: View {
                             .font(.system(size: 11))
                             .foregroundColor(.accentColor)
                             .padding(.top, 1)
-                        Text(emulsionDescription(for: viewModel.emulsionArchetype))
+                        Text(emulsionDescriptionText(archetype: viewModel.emulsionArchetype))
                             .font(.caption2)
                             .foregroundColor(.secondary)
                             .lineLimit(nil)
@@ -118,31 +114,16 @@ public struct EmulsionWorkspaceView: View {
                             .font(.system(size: 10, weight: .medium))
                             .foregroundColor(.secondary)
                         
-                        if viewModel.emulsionArchetype == .cambridgeDiffusion100 {
-                            Picker("", selection: Binding<EmulsionFormat>(
-                                get: { viewModel.emulsionFormat },
-                                set: { viewModel.setEmulsionFormat($0) }
-                            )) {
-                                Text("Standard Frame (SX-70 / 600 / Packfilm)").tag(EmulsionFormat.format35mm)
-                                Text("4x5 Large Format Sheet (Type 59)").tag(EmulsionFormat.format120)
-                                Text("8x10 Studio Sheet (Type 809)").tag(EmulsionFormat.format4x5)
+                        Picker("", selection: Binding<EmulsionFormat>(
+                            get: { viewModel.emulsionFormat },
+                            set: { viewModel.setEmulsionFormat($0) }
+                        )) {
+                            ForEach(getEmulsionFormatsForArchetype(archetype: viewModel.emulsionArchetype), id: \.format) { entry in
+                                Text(entry.label).tag(entry.format)
                             }
-                            .labelsHidden()
-                            .pickerStyle(.menu)
-                        } else {
-                            Picker("", selection: Binding<EmulsionFormat>(
-                                get: { viewModel.emulsionFormat },
-                                set: { viewModel.setEmulsionFormat($0) }
-                            )) {
-                                Text("Super 8 (7.3x Magnification)").tag(EmulsionFormat.super8)
-                                Text("16mm Cinema (3.4x Magnification)").tag(EmulsionFormat.format16mm)
-                                Text("35mm Still Frame (1.0x Baseline)").tag(EmulsionFormat.format35mm)
-                                Text("120 Medium Format / 6x7 (0.48x)").tag(EmulsionFormat.format120)
-                                Text("4x5 Large Format Sheet (0.28x)").tag(EmulsionFormat.format4x5)
-                            }
-                            .labelsHidden()
-                            .pickerStyle(.menu)
                         }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
                     }
                     
                     // Carbon Rem-Jet Anti-Halation Layer (Rochester Cinema 500)
@@ -156,8 +137,9 @@ public struct EmulsionWorkspaceView: View {
                                 get: { viewModel.remjetBacking },
                                 set: { viewModel.setRemjetBacking($0) }
                             )) {
-                                Text("Intact (Studio ECN-2)").tag(RemjetBackingMode.intact)
-                                Text("Stripped (Halation Scatter)").tag(RemjetBackingMode.stripped)
+                                ForEach(getRemjetBackingCatalog(), id: \.mode) { entry in
+                                    Text(entry.label).tag(entry.mode)
+                                }
                             }
                             .labelsHidden()
                             .pickerStyle(.menu)
@@ -246,21 +228,22 @@ public struct EmulsionWorkspaceView: View {
                         get: { viewModel.printMedia },
                         set: { viewModel.setPrintMedia($0) }
                     )) {
-                        Text("None (Clean Digital Display)").tag(PrintMediaMode.none)
+                        ForEach(printMediaEntries.filter { $0.group == .none }, id: \.media) { entry in
+                            Text(entry.pickerLabel).tag(entry.media)
+                        }
                         
                         Divider()
                         
                         Section("Color Print Media") {
-                            Text("Gallery Chromogenic Type-C (RA-4)").tag(PrintMediaMode.chromogenicTypeC)
-                            Text("Silver Dye-Bleach Classic (Azo Reversal)").tag(PrintMediaMode.silverDyeBleach)
+                            ForEach(printMediaEntries.filter { $0.group == .colorPrint }, id: \.media) { entry in
+                                Text(entry.pickerLabel).tag(entry.media)
+                            }
                         }
                         
                         Section("Monochrome Media & Archival Chemistry") {
-                            Text("Baryta Silver Gelatin FB").tag(PrintMediaMode.barytaSilverGelatin)
-                            Text("Warmtone Chlorobromide (Selenium Toned)").tag(PrintMediaMode.warmtoneChlorobromide)
-                            Text("Platinum / Palladium (Hand-Coated Rag)").tag(PrintMediaMode.platinumPalladium)
-                            Text("Historic Cyanotype (Prussian Blue)").tag(PrintMediaMode.cyanotype)
-                            Text("Bamako Silver Contact (Ferrotype)").tag(PrintMediaMode.bamakoSilverContact)
+                            ForEach(printMediaEntries.filter { $0.group == .monochromeArchival }, id: \.media) { entry in
+                                Text(entry.pickerLabel).tag(entry.media)
+                            }
                         }
                     }
                     .labelsHidden()
@@ -273,7 +256,7 @@ public struct EmulsionWorkspaceView: View {
                         Image(systemName: isMonochromeActive ? "moon.stars.fill" : "paintpalette.fill")
                             .font(.system(size: 11))
                             .foregroundColor(.accentColor)
-                        Text(printArchetypeDescription(for: viewModel.printMedia))
+                        Text(printMediaDescriptionText(media: viewModel.printMedia))
                             .font(.caption2)
                             .foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -300,12 +283,9 @@ public struct EmulsionWorkspaceView: View {
                             get: { viewModel.enlargerFilter },
                             set: { viewModel.setEnlargerFilter($0) }
                         )) {
-                            Text("Neutral Panchromatic (Standard)").tag(EnlargerFilterMode.neutralPanchromatic)
-                            Text("Yellow Filter (K2) — Subtle Contrast & Sky").tag(EnlargerFilterMode.yellowK2)
-                            Text("Orange Filter (16) — Moderate Contrast").tag(EnlargerFilterMode.orange16)
-                            Text("Red Filter (25A) — High Drama & Deep Skies").tag(EnlargerFilterMode.red25A)
-                            Text("Green Filter (X1) — Foliage & Flora Separation").tag(EnlargerFilterMode.greenX1)
-                            Text("Orthochromatic (Vintage) — Blue/Green Sensitive").tag(EnlargerFilterMode.orthochromatic)
+                            ForEach(getEnlargerFilterCatalog(), id: \.filter) { entry in
+                                Text(entry.label).tag(entry.filter)
+                            }
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
@@ -382,55 +362,5 @@ public struct EmulsionWorkspaceView: View {
             }
         }
         .padding(.top, 4)
-    }
-    
-    private func emulsionDescription(for archetype: EmulsionArchetype) -> String {
-        switch archetype {
-        case .none:
-            return "Linear sensor raw passthrough without film sensitometry."
-        case .rochesterPortrait400:
-            return "C-41 Color Negative: Gentle S-curve shoulder, warm skin tone fidelity, active DIR cyan-boosted shadow contrast, and pastel highlight separation."
-        case .ashigaraChrome50:
-            return "E-6 Color Reversal: High saturation, steep D-log H midtones, deep Dmax, and clean neutral shadows."
-        case .rochesterK14Chrome64:
-            return "K-14 Non-Substantive Reversal: Iconic warm-golden highlight cast, high optical acutance, and punchy archival shadow density."
-        case .rochesterCinema500:
-            return "ECN-2 Cinema Negative: Soft highlight shoulder, extreme 14+ stop latitude, and low-contrast linear grading foundation."
-        case .rochesterDaylight200:
-            return "C-41 Golden Daylight Negative: Clean, balanced primary color fidelity, golden daylight warmth, and restrained blue density."
-        case .mobberleySilver400:
-            return "Panchromatic Silver Halide: Pure monochromatic collapse in linear Rec.2020, linear midtone acutance, and rich shadow micro-contrast."
-        case .cambridgeDiffusion100:
-            return "Instant Dye Diffusion Reversal: Instant peel-apart chemistry, soft highlight roll-off, and pastel greens."
-        case .leverkusenPortrait160:
-            return "C-41 Color Negative: Earthy ochre skin tones, restrained saturation, pastel greens, and gentle highlight roll-off."
-        case .ashigaraPortrait400:
-            return "4th-Layer C-41 Color Negative: Patented cyan-sensitive inter-layer suppressing fluorescent green casts, airy pastels, and luminous skin tones."
-        case .liguriaCinema80:
-            return "1960s Neorealist Cinema Monochrome: Pure metallic silver high-acutance emulsion with deep Dmax and crisp edge acutance."
-        case .baodingSilver100:
-            return "Cubic Silver Halide Monochrome: Authentic domestic Chinese formulation with distinct specular halation bloom and gritty micro-contrast."
-        }
-    }
-    
-    private func printArchetypeDescription(for media: PrintMediaMode) -> String {
-        switch media {
-        case .none:
-            return "Clean digital display rendering."
-        case .chromogenicTypeC:
-            return "Classic gallery C-print standard (RA-4). The historical baseline for modern color expectations—intentionally subtle by default, with creamy highlight roll-off and organic CMY dye weight. Shape character with Paper Grade and Warmth."
-        case .silverDyeBleach:
-            return "High-gloss reversal print with pure azo dyes. Ultra-deep shadow density (Dmax > 3.0), punchy micro-contrast, and glowing gem tones."
-        case .barytaSilverGelatin:
-            return "Neutral barium sulfate (BaSO4) fiber base. Deep Dmax ≈ 2.2, crisp midtone silver separation, and pure neutral silver blacks."
-        case .warmtoneChlorobromide:
-            return "Warm fiber base chlorobromide with archival selenium toning. Cool plum-black shadow depths, warm charcoal midtones, and delicate highlights."
-        case .platinumPalladium:
-            return "Noble metal hand-coated on cotton rag. Delicate long midtone graduation, luminous open shadow toe, and rich colloidal palladium warmth."
-        case .cyanotype:
-            return "1842 Sir John Herschel Prussian blue iron-salt process. Rich cyan-blue shadow density and slight warm ivory highlight base."
-        case .bamakoSilverContact:
-            return "West African studio contact printing paper (Malick Sidibé / Seydou Keïta). High-silver emulsion ferrotyped onto glass: deep rich Zone III–V shadow separation on deep skin tones, crisp high-key textile acutance, and neutral silver blacks."
-        }
     }
 }

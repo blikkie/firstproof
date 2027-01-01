@@ -1,7 +1,10 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use firstproof_app_core::{CatalogUndoOutcome, GridDirection};
+use firstproof_app_core::{
+    resolve_undo_stack_target, CatalogUndoOutcome, GridDirection, ShortcutAction, ShortcutAppMode,
+    UndoStackTarget, ViewportTool,
+};
 use firstproof_engine::EditSettings;
 use gtk4::glib;
 use gtk4::prelude::*;
@@ -16,10 +19,17 @@ use crate::catalog::{
     spawn_batch_status_xmp_writes,
 };
 use crate::shortcuts::{
-    classify_shortcut_with_focus, inspect_focus_context, is_text_input_focused, ShortcutAction,
+    classify_shortcut_with_context, inspect_focus_context, is_text_input_focused,
 };
 use crate::state::{DarkroomAppState, ViewMode};
 use gtk4::gdk;
+
+fn app_mode_for_view(mode: ViewMode) -> ShortcutAppMode {
+    match mode {
+        ViewMode::Empty | ViewMode::Grid => ShortcutAppMode::Grid,
+        ViewMode::Detail => ShortcutAppMode::Detail,
+    }
+}
 
 pub(crate) fn attach_window_key_controller(
     handles: &Rc<UiHandles>,
@@ -39,7 +49,16 @@ pub(crate) fn attach_window_key_controller(
         if pop_keys.upgrade().is_some_and(|p| p.is_visible()) {
             focus.popover_open = true;
         }
-        let Some(action) = classify_shortcut_with_focus(key, mods, focus) else {
+        focus.crop_active = h_keys.crop_toggle.is_active();
+        let mode = {
+            let st = st_keys.borrow();
+            focus.active_slider_scrub = st.session.is_scrubbing();
+            focus.wb_eyedropper_active = st.viewport.tool == ViewportTool::WhiteBalanceEyedropper;
+            focus.bulk_selection_active = st.library.is_bulk_selection_mode();
+            focus.has_selected_photos = !st.library.selected_paths().is_empty();
+            app_mode_for_view(st.view_mode)
+        };
+        let Some(action) = classify_shortcut_with_context(key, mods, focus, mode) else {
             return glib::Propagation::Proceed;
         };
         handle_shortcut(action, &h_keys, &st_keys);
@@ -110,14 +129,15 @@ pub(crate) fn handle_shortcut(
 ) {
     let is_detail = state.borrow().view_mode == ViewMode::Detail;
     match action {
-        ShortcutAction::SetRating(r) => apply_batch_rating(r, handles, state),
-        ShortcutAction::SetStatus("Reject") if is_detail && handles.crop_toggle.is_active() => {
-            handles.crop_hud.flip_orientation();
+        ShortcutAction::SetRating { rating } => apply_batch_rating(rating, handles, state),
+        ShortcutAction::FlipCropOrientation => handles.crop_hud.flip_orientation(),
+        ShortcutAction::SetStatus { status } => {
+            apply_batch_status(status.as_title_str(), handles, state);
         }
-        ShortcutAction::SetStatus(s) => apply_batch_status(s, handles, state),
         ShortcutAction::ToggleCrop if is_detail => {
             handles.crop_toggle.set_active(!handles.crop_toggle.is_active());
         }
+        ShortcutAction::CommitCrop => handles.crop_hud.commit_and_exit(),
         ShortcutAction::ToggleZoom100 if is_detail => {
             handles.zoom_toggle.set_active(!handles.zoom_toggle.is_active());
         }
@@ -247,46 +267,37 @@ pub(crate) fn handle_shortcut(
         ShortcutAction::OpenFolder => prompt_open_folder(handles, state),
         ShortcutAction::ViewGrid => switch_view_mode(ViewMode::Grid, handles, state),
         ShortcutAction::ViewDetail => switch_view_mode(ViewMode::Detail, handles, state),
-        ShortcutAction::ConfirmEnter => {
-            let mode = state.borrow().view_mode;
-            if mode == ViewMode::Grid {
-                switch_view_mode(ViewMode::Detail, handles, state);
-            } else if mode == ViewMode::Detail && handles.crop_toggle.is_active() {
-                handles.crop_hud.commit_and_exit();
-            }
-        }
         ShortcutAction::ToggleLibrarySidebar => {
             handles
                 .library_toggle
                 .set_active(!handles.library_toggle.is_active());
         }
-        ShortcutAction::CancelEscape => {
-            if is_text_input_focused(&handles.window) {
-                gtk4::prelude::GtkWindowExt::set_focus(&handles.window, None::<&gtk4::Widget>);
-            } else if state.borrow().session.is_scrubbing() {
-                let mut st = state.borrow_mut();
-                st.ignore_scrub_until_release = true;
-                st.session.cancel_scrub();
-                drop(st);
-                handles.inspector.sync_from_current();
-                handles.viewport.queue_redraw();
-            } else if state.borrow().viewport.tool
-                == firstproof_app_core::ViewportTool::WhiteBalanceEyedropper
-            {
-                state.borrow_mut().viewport.tool = firstproof_app_core::ViewportTool::None;
-                handles.inspector.sync_from_current();
-                handles.viewport.queue_redraw();
-            } else if handles.crop_toggle.is_active() {
-                handles.crop_hud.cancel_and_exit();
-            } else if state.borrow().view_mode == ViewMode::Grid
-                && state.borrow().library.is_bulk_selection_mode()
-            {
-                state.borrow_mut().library.exit_bulk_selection_mode();
-                handles.grid.refresh_all_bound();
-                refresh_chrome(handles, state);
-            } else if state.borrow().view_mode == ViewMode::Detail {
-                switch_view_mode(ViewMode::Grid, handles, state);
-            }
+        ShortcutAction::BlurTextInput => {
+            gtk4::prelude::GtkWindowExt::set_focus(&handles.window, None::<&gtk4::Widget>);
+        }
+        ShortcutAction::CancelSliderScrub => {
+            let mut st = state.borrow_mut();
+            st.ignore_scrub_until_release = true;
+            st.session.cancel_scrub();
+            drop(st);
+            handles.inspector.sync_from_current();
+            handles.viewport.queue_redraw();
+        }
+        ShortcutAction::CancelWbEyedropper => {
+            state.borrow_mut().viewport.tool = ViewportTool::None;
+            handles.inspector.sync_from_current();
+            handles.viewport.queue_redraw();
+        }
+        ShortcutAction::CancelCrop => handles.crop_hud.cancel_and_exit(),
+        ShortcutAction::ExitBulkSelection => {
+            state.borrow_mut().library.exit_bulk_selection_mode();
+            handles.grid.refresh_all_bound();
+            refresh_chrome(handles, state);
+        }
+        ShortcutAction::ClearSelection => {
+            state.borrow_mut().library.clear_selection();
+            handles.grid.refresh_all_bound();
+            refresh_chrome(handles, state);
         }
         ShortcutAction::PrevPhoto => step_library_selection(GridDirection::Left, handles, state),
         ShortcutAction::NextPhoto => step_library_selection(GridDirection::Right, handles, state),
@@ -313,46 +324,62 @@ fn rotate_active(delta: i32, handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
 }
 
 pub(crate) fn apply_undo(handles: &Rc<UiHandles>, state: &Rc<RefCell<DarkroomAppState>>) {
-    let run_darkroom = {
+    let target = {
         let st = state.borrow();
-        st.view_mode == ViewMode::Detail && st.session.can_undo()
+        resolve_undo_stack_target(
+            app_mode_for_view(st.view_mode),
+            st.session.can_undo(),
+            st.library.can_undo_catalog(),
+        )
     };
-    if run_darkroom {
-        let effects = state.borrow_mut().session.undo().unwrap_or_default();
-        let thumb_path = process_effects(state, &effects);
-        handles.inspector.sync_from_current();
-        if let Some(p) = thumb_path {
-            handles.grid.refresh_tile_for_path(&p);
+    match target {
+        UndoStackTarget::Darkroom => {
+            let effects = state.borrow_mut().session.undo().unwrap_or_default();
+            let thumb_path = process_effects(state, &effects);
+            handles.inspector.sync_from_current();
+            if let Some(p) = thumb_path {
+                handles.grid.refresh_tile_for_path(&p);
+            }
+            handles.viewport.queue_redraw();
+            refresh_chrome(handles, state);
         }
-        handles.viewport.queue_redraw();
-        refresh_chrome(handles, state);
-    } else {
-        let outcome = state.borrow_mut().library.undo_catalog();
-        if let Some(outcome) = outcome {
-            apply_catalog_undo_outcome(outcome, true, handles, state);
+        UndoStackTarget::Catalog => {
+            let outcome = state.borrow_mut().library.undo_catalog();
+            if let Some(outcome) = outcome {
+                apply_catalog_undo_outcome(outcome, true, handles, state);
+            }
         }
+        UndoStackTarget::None => {}
     }
 }
 
 pub(crate) fn apply_redo(handles: &Rc<UiHandles>, state: &Rc<RefCell<DarkroomAppState>>) {
-    let run_darkroom = {
+    let target = {
         let st = state.borrow();
-        st.view_mode == ViewMode::Detail && st.session.can_redo()
+        resolve_undo_stack_target(
+            app_mode_for_view(st.view_mode),
+            st.session.can_redo(),
+            st.library.can_redo_catalog(),
+        )
     };
-    if run_darkroom {
-        let effects = state.borrow_mut().session.redo().unwrap_or_default();
-        let thumb_path = process_effects(state, &effects);
-        handles.inspector.sync_from_current();
-        if let Some(p) = thumb_path {
-            handles.grid.refresh_tile_for_path(&p);
+    match target {
+        UndoStackTarget::Darkroom => {
+            let effects = state.borrow_mut().session.redo().unwrap_or_default();
+            let thumb_path = process_effects(state, &effects);
+            handles.inspector.sync_from_current();
+            if let Some(p) = thumb_path {
+                handles.grid.refresh_tile_for_path(&p);
+            }
+            handles.viewport.queue_redraw();
+            refresh_chrome(handles, state);
         }
-        handles.viewport.queue_redraw();
-        refresh_chrome(handles, state);
-    } else {
-        let outcome = state.borrow_mut().library.redo_catalog();
-        if let Some(outcome) = outcome {
-            apply_catalog_undo_outcome(outcome, false, handles, state);
+        UndoStackTarget::Catalog => {
+            let outcome = state.borrow_mut().library.redo_catalog();
+            if let Some(outcome) = outcome {
+                apply_catalog_undo_outcome(outcome, false, handles, state);
+            }
         }
+        UndoStackTarget::None => {}
     }
 }
 

@@ -1,6 +1,6 @@
 # Technical Specification: Thin-Shell Client Consolidation (Epic `#28`)
 
-- **Status**: Approved — Phase 1 (`#30`) In Progress
+- **Status**: Approved — Phase 1 (`#30`) Complete, Phase 2 (`#31`) In Progress
 - **Tracking**: GitHub Epic [`#28`](https://github.com/blikkie/firstproof/issues/28) — Sub-Issues [`#30`](https://github.com/blikkie/firstproof/issues/30), [`#31`](https://github.com/blikkie/firstproof/issues/31), [`#32`](https://github.com/blikkie/firstproof/issues/32), [`#27`](https://github.com/blikkie/firstproof/issues/27), [`#29`](https://github.com/blikkie/firstproof/issues/29)
 - **Related ADRs**: [ADR-0002](../adr/0002-linear-rec2020-working-gamut-and-terminal-rgb-encoding.md), [ADR-0005](../adr/0005-xmp-sidecars-archival-truth-sqlite-ephemeral-index.md), [ADR-0008](../adr/0008-modular-catalog-and-observable-domain-stores.md), [ADR-0009](../adr/0009-native-linux-gtk4-and-shared-app-core.md)
 - **Prior Art**: [`macos_wave7_shared_core_adoption.md`](macos_wave7_shared_core_adoption.md), [`native_linux_and_cross_desktop_architecture.md`](native_linux_and_cross_desktop_architecture.md)

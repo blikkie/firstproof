@@ -1405,6 +1405,44 @@ public object FfiConverterTypeAutocompleteOption: FfiConverterRustBuffer<Autocom
 
 
 
+data class CalibratedGrainDefaults (
+    var `size`: kotlin.Float
+    , 
+    var `amount`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCalibratedGrainDefaults: FfiConverterRustBuffer<CalibratedGrainDefaults> {
+    override fun read(buf: ByteBuffer): CalibratedGrainDefaults {
+        return CalibratedGrainDefaults(
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CalibratedGrainDefaults) = (
+            FfiConverterFloat.allocationSize(value.`size`) +
+            FfiConverterFloat.allocationSize(value.`amount`)
+    )
+
+    override fun write(value: CalibratedGrainDefaults, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`size`, buf)
+            FfiConverterFloat.write(value.`amount`, buf)
+    }
+}
+
+
+
 data class CameraCountRecord (
     var `cameraName`: kotlin.String
     , 
@@ -1802,6 +1840,170 @@ public object FfiConverterTypeEditSettings: FfiConverterRustBuffer<EditSettings>
             FfiConverterBoolean.write(value.`lensCorrectionEnabled`, buf)
             FfiConverterBoolean.write(value.`tcaCorrectionEnabled`, buf)
             FfiConverterBoolean.write(value.`vignettingCorrectionEnabled`, buf)
+    }
+}
+
+
+
+data class EmulsionCatalogEntry (
+    var `archetype`: EmulsionArchetype
+    , 
+    var `group`: EmulsionCatalogGroup
+    , 
+    var `pickerLabel`: kotlin.String
+    , 
+    var `displayName`: kotlin.String
+    , 
+    var `description`: kotlin.String
+    , 
+    var `isMonochrome`: kotlin.Boolean
+    , 
+    var `isInstant`: kotlin.Boolean
+    , 
+    var `supportsRemjet`: kotlin.Boolean
+    , 
+    var `grainSize`: kotlin.Float
+    , 
+    var `grainAmount`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEmulsionCatalogEntry: FfiConverterRustBuffer<EmulsionCatalogEntry> {
+    override fun read(buf: ByteBuffer): EmulsionCatalogEntry {
+        return EmulsionCatalogEntry(
+            FfiConverterTypeEmulsionArchetype.read(buf),
+            FfiConverterTypeEmulsionCatalogGroup.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: EmulsionCatalogEntry) = (
+            FfiConverterTypeEmulsionArchetype.allocationSize(value.`archetype`) +
+            FfiConverterTypeEmulsionCatalogGroup.allocationSize(value.`group`) +
+            FfiConverterString.allocationSize(value.`pickerLabel`) +
+            FfiConverterString.allocationSize(value.`displayName`) +
+            FfiConverterString.allocationSize(value.`description`) +
+            FfiConverterBoolean.allocationSize(value.`isMonochrome`) +
+            FfiConverterBoolean.allocationSize(value.`isInstant`) +
+            FfiConverterBoolean.allocationSize(value.`supportsRemjet`) +
+            FfiConverterFloat.allocationSize(value.`grainSize`) +
+            FfiConverterFloat.allocationSize(value.`grainAmount`)
+    )
+
+    override fun write(value: EmulsionCatalogEntry, buf: ByteBuffer) {
+            FfiConverterTypeEmulsionArchetype.write(value.`archetype`, buf)
+            FfiConverterTypeEmulsionCatalogGroup.write(value.`group`, buf)
+            FfiConverterString.write(value.`pickerLabel`, buf)
+            FfiConverterString.write(value.`displayName`, buf)
+            FfiConverterString.write(value.`description`, buf)
+            FfiConverterBoolean.write(value.`isMonochrome`, buf)
+            FfiConverterBoolean.write(value.`isInstant`, buf)
+            FfiConverterBoolean.write(value.`supportsRemjet`, buf)
+            FfiConverterFloat.write(value.`grainSize`, buf)
+            FfiConverterFloat.write(value.`grainAmount`, buf)
+    }
+}
+
+
+
+data class EmulsionFormatEntry (
+    var `format`: EmulsionFormat
+    , 
+    var `label`: kotlin.String
+    , 
+    var `magnification`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEmulsionFormatEntry: FfiConverterRustBuffer<EmulsionFormatEntry> {
+    override fun read(buf: ByteBuffer): EmulsionFormatEntry {
+        return EmulsionFormatEntry(
+            FfiConverterTypeEmulsionFormat.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: EmulsionFormatEntry) = (
+            FfiConverterTypeEmulsionFormat.allocationSize(value.`format`) +
+            FfiConverterString.allocationSize(value.`label`) +
+            FfiConverterFloat.allocationSize(value.`magnification`)
+    )
+
+    override fun write(value: EmulsionFormatEntry, buf: ByteBuffer) {
+            FfiConverterTypeEmulsionFormat.write(value.`format`, buf)
+            FfiConverterString.write(value.`label`, buf)
+            FfiConverterFloat.write(value.`magnification`, buf)
+    }
+}
+
+
+
+data class EnlargerFilterEntry (
+    var `filter`: EnlargerFilterMode
+    , 
+    var `label`: kotlin.String
+    , 
+    var `shortLabel`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEnlargerFilterEntry: FfiConverterRustBuffer<EnlargerFilterEntry> {
+    override fun read(buf: ByteBuffer): EnlargerFilterEntry {
+        return EnlargerFilterEntry(
+            FfiConverterTypeEnlargerFilterMode.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: EnlargerFilterEntry) = (
+            FfiConverterTypeEnlargerFilterMode.allocationSize(value.`filter`) +
+            FfiConverterString.allocationSize(value.`label`) +
+            FfiConverterString.allocationSize(value.`shortLabel`)
+    )
+
+    override fun write(value: EnlargerFilterEntry, buf: ByteBuffer) {
+            FfiConverterTypeEnlargerFilterMode.write(value.`filter`, buf)
+            FfiConverterString.write(value.`label`, buf)
+            FfiConverterString.write(value.`shortLabel`, buf)
     }
 }
 
@@ -2208,6 +2410,64 @@ public object FfiConverterTypePreviewResultRecord: FfiConverterRustBuffer<Previe
 
 
 
+data class PrintMediaCatalogEntry (
+    var `media`: PrintMediaMode
+    , 
+    var `group`: PrintMediaGroup
+    , 
+    var `pickerLabel`: kotlin.String
+    , 
+    var `displayName`: kotlin.String
+    , 
+    var `description`: kotlin.String
+    , 
+    var `isMonochrome`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePrintMediaCatalogEntry: FfiConverterRustBuffer<PrintMediaCatalogEntry> {
+    override fun read(buf: ByteBuffer): PrintMediaCatalogEntry {
+        return PrintMediaCatalogEntry(
+            FfiConverterTypePrintMediaMode.read(buf),
+            FfiConverterTypePrintMediaGroup.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PrintMediaCatalogEntry) = (
+            FfiConverterTypePrintMediaMode.allocationSize(value.`media`) +
+            FfiConverterTypePrintMediaGroup.allocationSize(value.`group`) +
+            FfiConverterString.allocationSize(value.`pickerLabel`) +
+            FfiConverterString.allocationSize(value.`displayName`) +
+            FfiConverterString.allocationSize(value.`description`) +
+            FfiConverterBoolean.allocationSize(value.`isMonochrome`)
+    )
+
+    override fun write(value: PrintMediaCatalogEntry, buf: ByteBuffer) {
+            FfiConverterTypePrintMediaMode.write(value.`media`, buf)
+            FfiConverterTypePrintMediaGroup.write(value.`group`, buf)
+            FfiConverterString.write(value.`pickerLabel`, buf)
+            FfiConverterString.write(value.`displayName`, buf)
+            FfiConverterString.write(value.`description`, buf)
+            FfiConverterBoolean.write(value.`isMonochrome`, buf)
+    }
+}
+
+
+
 data class RawLinearResultRecord (
     var `linearOffset`: kotlin.ULong
     , 
@@ -2271,6 +2531,44 @@ public object FfiConverterTypeRawLinearResultRecord: FfiConverterRustBuffer<RawL
             FfiConverterTypeImageMetadataRecord.write(value.`metadata`, buf)
             FfiConverterOptionalFloat.write(value.`asShotTemperature`, buf)
             FfiConverterOptionalFloat.write(value.`asShotTint`, buf)
+    }
+}
+
+
+
+data class RemjetBackingEntry (
+    var `mode`: RemjetBackingMode
+    , 
+    var `label`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRemjetBackingEntry: FfiConverterRustBuffer<RemjetBackingEntry> {
+    override fun read(buf: ByteBuffer): RemjetBackingEntry {
+        return RemjetBackingEntry(
+            FfiConverterTypeRemjetBackingMode.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RemjetBackingEntry) = (
+            FfiConverterTypeRemjetBackingMode.allocationSize(value.`mode`) +
+            FfiConverterString.allocationSize(value.`label`)
+    )
+
+    override fun write(value: RemjetBackingEntry, buf: ByteBuffer) {
+            FfiConverterTypeRemjetBackingMode.write(value.`mode`, buf)
+            FfiConverterString.write(value.`label`, buf)
     }
 }
 
@@ -2876,6 +3174,42 @@ public object FfiConverterTypeEmulsionArchetype: FfiConverterRustBuffer<Emulsion
 
 
 
+enum class EmulsionCatalogGroup {
+    
+    NONE,
+    COLOR_NEGATIVE,
+    COLOR_REVERSAL,
+    MONOCHROME_AND_DIFFUSION;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEmulsionCatalogGroup: FfiConverterRustBuffer<EmulsionCatalogGroup> {
+    override fun read(buf: ByteBuffer) = try {
+        EmulsionCatalogGroup.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: EmulsionCatalogGroup) = 4UL
+
+    override fun write(value: EmulsionCatalogGroup, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
 enum class EmulsionFormat {
     
     FORMAT35MM,
@@ -3457,6 +3791,41 @@ public object FfiConverterTypePredicateRule : FfiConverterRustBuffer<PredicateRu
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+
+enum class PrintMediaGroup {
+    
+    NONE,
+    COLOR_PRINT,
+    MONOCHROME_ARCHIVAL;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePrintMediaGroup: FfiConverterRustBuffer<PrintMediaGroup> {
+    override fun read(buf: ByteBuffer) = try {
+        PrintMediaGroup.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PrintMediaGroup) = 4UL
+
+    override fun write(value: PrintMediaGroup, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
     }
 }
 

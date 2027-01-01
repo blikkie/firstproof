@@ -1,26 +1,33 @@
-mod catalog;
-
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use firstproof_app_core::AppEffect;
 use firstproof_engine::{
-    slider_spec, AdjustmentId, EditSettings, EmulsionArchetype, EmulsionFormat, EmulsionGrainMode,
-    EnlargerFilterMode, PrintMediaMode, RemjetBackingMode,
+    apply_emulsion_archetype, emulsion_catalog, emulsion_description,
+    emulsion_formats_for_archetype, enlarger_filter_catalog, format_emulsion_format_history_title,
+    format_emulsion_history_title, format_enlarger_filter_history_title,
+    format_print_media_history_title, format_remjet_history_title, has_active_emulsion_edits,
+    has_active_print_edits, is_monochrome_active, print_media_catalog, print_media_description,
+    remjet_backing_catalog, reset_emulsion_edits, reset_print_media_edits, slider_spec,
+    AdjustmentId, EditSettings, EmulsionArchetype, EmulsionCatalogEntry, EmulsionFormatEntry,
+    EmulsionGrainMode, EnlargerFilterEntry, PrintMediaCatalogEntry, PrintMediaMode,
+    RemjetBackingEntry,
 };
 use gtk4::glib;
 use gtk4::prelude::*;
 
-use self::catalog::{
-    emulsion_description, print_archetype_description, EMULSION_ARCHETYPES, ENLARGER_FILTERS,
-    FILM_FORMATS, INSTANT_FORMATS, PRINT_MEDIA, REMJET_MODES,
-};
 use super::inspector::controls::{append_section_heading, build_slider_row, SliderRow};
 use super::inspector::InspectorCallbacks;
 use crate::state::DarkroomAppState;
 
 /// Emulsion & Darkroom Print Media workspace tab matching macOS `EmulsionWorkspaceView`.
 pub struct EmulsionPanel {
+    archetypes: Vec<EmulsionCatalogEntry>,
+    film_formats: Vec<EmulsionFormatEntry>,
+    instant_formats: Vec<EmulsionFormatEntry>,
+    remjet_modes: Vec<RemjetBackingEntry>,
+    print_media: Vec<PrintMediaCatalogEntry>,
+    enlarger_filters: Vec<EnlargerFilterEntry>,
     reset_emulsion_btn: gtk4::Button,
     archetype_dd: gtk4::DropDown,
     emulsion_desc_card: gtk4::Box,
@@ -58,13 +65,21 @@ impl EmulsionPanel {
         let is_syncing = Rc::new(Cell::new(false));
         let mut rows = Vec::new();
 
+        let archetypes = emulsion_catalog();
+        let film_formats = emulsion_formats_for_archetype(EmulsionArchetype::None);
+        let instant_formats =
+            emulsion_formats_for_archetype(EmulsionArchetype::CambridgeDiffusion100);
+        let remjet_modes = remjet_backing_catalog();
+        let print_media = print_media_catalog();
+        let enlarger_filters = enlarger_filter_catalog();
+
         // --- SECTION 1: RECORDING EMULSION ---
         let (em_hdr, reset_emulsion_btn) =
             build_section_header_with_reset("RECORDING EMULSION", "Reset Recording Emulsion");
         container.append(&em_hdr);
 
         append_caption(container, "Film Stock Archetype");
-        let archetype_labels: Vec<&str> = EMULSION_ARCHETYPES.iter().map(|(_, l)| *l).collect();
+        let archetype_labels: Vec<&str> = archetypes.iter().map(|e| e.picker_label.as_str()).collect();
         let archetype_dd = gtk4::DropDown::from_strings(&archetype_labels);
         container.append(&archetype_dd);
 
@@ -77,18 +92,18 @@ impl EmulsionPanel {
         format_lbl.add_css_class("slider-readout");
         emulsion_active_box.append(&format_lbl);
 
-        let film_fmt_labels: Vec<&str> = FILM_FORMATS.iter().map(|(_, l)| *l).collect();
+        let film_fmt_labels: Vec<&str> = film_formats.iter().map(|e| e.label.as_str()).collect();
         let film_format_dd = gtk4::DropDown::from_strings(&film_fmt_labels);
         emulsion_active_box.append(&film_format_dd);
 
-        let inst_fmt_labels: Vec<&str> = INSTANT_FORMATS.iter().map(|(_, l)| *l).collect();
+        let inst_fmt_labels: Vec<&str> = instant_formats.iter().map(|e| e.label.as_str()).collect();
         let instant_format_dd = gtk4::DropDown::from_strings(&inst_fmt_labels);
         instant_format_dd.set_visible(false);
         emulsion_active_box.append(&instant_format_dd);
 
         let remjet_box = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
         append_caption(&remjet_box, "Carbon Rem-Jet Backing");
-        let remjet_labels: Vec<&str> = REMJET_MODES.iter().map(|(_, l)| *l).collect();
+        let remjet_labels: Vec<&str> = remjet_modes.iter().map(|e| e.label.as_str()).collect();
         let remjet_dd = gtk4::DropDown::from_strings(&remjet_labels);
         remjet_box.append(&remjet_dd);
         emulsion_active_box.append(&remjet_box);
@@ -140,7 +155,7 @@ impl EmulsionPanel {
         container.append(&pr_hdr);
 
         append_caption(container, "Print Medium Archetype");
-        let print_labels: Vec<&str> = PRINT_MEDIA.iter().map(|(_, l)| *l).collect();
+        let print_labels: Vec<&str> = print_media.iter().map(|e| e.picker_label.as_str()).collect();
         let print_media_dd = gtk4::DropDown::from_strings(&print_labels);
         container.append(&print_media_dd);
 
@@ -150,7 +165,7 @@ impl EmulsionPanel {
         let enlarger_box = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
         enlarger_box.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
         append_section_heading(&enlarger_box, "ENLARGER SPECTRAL FILTRATION");
-        let enl_labels: Vec<&str> = ENLARGER_FILTERS.iter().map(|(_, l)| *l).collect();
+        let enl_labels: Vec<&str> = enlarger_filters.iter().map(|e| e.label.as_str()).collect();
         let enlarger_dd = gtk4::DropDown::from_strings(&enl_labels);
         enlarger_box.append(&enlarger_dd);
         append_caption(
@@ -203,6 +218,12 @@ impl EmulsionPanel {
         container.append(&print_passthrough_card);
 
         let panel = Rc::new(Self {
+            archetypes,
+            film_formats,
+            instant_formats,
+            remjet_modes,
+            print_media,
+            enlarger_filters,
             reset_emulsion_btn: reset_emulsion_btn.clone(),
             archetype_dd: archetype_dd.clone(),
             emulsion_desc_card,
@@ -266,14 +287,7 @@ impl EmulsionPanel {
         let pw = Rc::downgrade(self);
         reset_emulsion_btn.connect_clicked(move |_| {
             if let Some(p) = pw.upgrade() {
-                p.commit_edit("Reset Recording Emulsion", |e| {
-                    e.emulsion_archetype = EmulsionArchetype::None;
-                    e.emulsion_exposure = 0.0;
-                    e.remjet_backing = RemjetBackingMode::Intact;
-                    e.emulsion_grain_mode = EmulsionGrainMode::Off;
-                    e.grain_size = 1.0;
-                    e.grain_amount = 1.0;
-                });
+                p.commit_edit("Reset Recording Emulsion", reset_emulsion_edits);
             }
         });
 
@@ -283,26 +297,12 @@ impl EmulsionPanel {
             if p.is_syncing.get() {
                 return;
             }
-            let Some(&(arch, _)) = EMULSION_ARCHETYPES.get(dd.selected() as usize) else {
+            let Some(entry) = p.archetypes.get(dd.selected() as usize) else {
                 return;
             };
-            let label = format!("Emulsion: {}", arch.display_name());
-            p.commit_edit(&label, |e| {
-                e.emulsion_archetype = arch;
-                if arch != EmulsionArchetype::None {
-                    let (sz, amt) = arch.calibrated_grain_defaults();
-                    e.grain_size = sz;
-                    e.grain_amount = amt;
-                }
-                if arch == EmulsionArchetype::CambridgeDiffusion100
-                    && matches!(
-                        e.emulsion_format,
-                        EmulsionFormat::Super8 | EmulsionFormat::Format16mm
-                    )
-                {
-                    e.emulsion_format = EmulsionFormat::Format35mm;
-                }
-            });
+            let arch = entry.archetype;
+            let label = format_emulsion_history_title(arch);
+            p.commit_edit(&label, |e| apply_emulsion_archetype(e, arch));
         });
 
         let pw = Rc::downgrade(self);
@@ -311,10 +311,11 @@ impl EmulsionPanel {
             if p.is_syncing.get() {
                 return;
             }
-            if let Some(&(fmt, lbl)) = FILM_FORMATS.get(dd.selected() as usize) {
-                p.commit_edit(&format!("Film Format: {lbl}"), |e| {
-                    e.emulsion_format = fmt;
-                });
+            if let Some(entry) = p.film_formats.get(dd.selected() as usize) {
+                let fmt = entry.format;
+                let arch = p.state.borrow().session.edits.emulsion_archetype;
+                let label = format_emulsion_format_history_title(arch, fmt);
+                p.commit_edit(&label, |e| e.emulsion_format = fmt);
             }
         });
 
@@ -324,10 +325,11 @@ impl EmulsionPanel {
             if p.is_syncing.get() {
                 return;
             }
-            if let Some(&(fmt, lbl)) = INSTANT_FORMATS.get(dd.selected() as usize) {
-                p.commit_edit(&format!("Print Format: {lbl}"), |e| {
-                    e.emulsion_format = fmt;
-                });
+            if let Some(entry) = p.instant_formats.get(dd.selected() as usize) {
+                let fmt = entry.format;
+                let arch = p.state.borrow().session.edits.emulsion_archetype;
+                let label = format_emulsion_format_history_title(arch, fmt);
+                p.commit_edit(&label, |e| e.emulsion_format = fmt);
             }
         });
 
@@ -337,10 +339,10 @@ impl EmulsionPanel {
             if p.is_syncing.get() {
                 return;
             }
-            if let Some(&(mode, lbl)) = REMJET_MODES.get(dd.selected() as usize) {
-                p.commit_edit(&format!("Rem-Jet: {lbl}"), |e| {
-                    e.remjet_backing = mode;
-                });
+            if let Some(entry) = p.remjet_modes.get(dd.selected() as usize) {
+                let mode = entry.mode;
+                let label = format_remjet_history_title(mode);
+                p.commit_edit(&label, |e| e.remjet_backing = mode);
             }
         });
 
@@ -362,21 +364,14 @@ impl EmulsionPanel {
             } else {
                 "Emulsion Grain: Off"
             };
-            p.commit_edit(label, |e| {
-                e.emulsion_grain_mode = mode;
-            });
+            p.commit_edit(label, |e| e.emulsion_grain_mode = mode);
             glib::Propagation::Proceed
         });
 
         let pw = Rc::downgrade(self);
         reset_print_btn.connect_clicked(move |_| {
             if let Some(p) = pw.upgrade() {
-                p.commit_edit("Reset Print Media", |e| {
-                    e.print_media = PrintMediaMode::None;
-                    e.enlarger_filter = EnlargerFilterMode::NeutralPanchromatic;
-                    e.print_paper_grade = 0.0;
-                    e.print_process_depth = 100.0;
-                });
+                p.commit_edit("Reset Print Media", reset_print_media_edits);
             }
         });
 
@@ -386,10 +381,10 @@ impl EmulsionPanel {
             if p.is_syncing.get() {
                 return;
             }
-            if let Some(&(media, _)) = PRINT_MEDIA.get(dd.selected() as usize) {
-                p.commit_edit(&format!("Print Media: {}", media.display_name()), |e| {
-                    e.print_media = media;
-                });
+            if let Some(entry) = p.print_media.get(dd.selected() as usize) {
+                let media = entry.media;
+                let label = format_print_media_history_title(media);
+                p.commit_edit(&label, |e| e.print_media = media);
             }
         });
 
@@ -399,10 +394,10 @@ impl EmulsionPanel {
             if p.is_syncing.get() {
                 return;
             }
-            if let Some(&(flt, lbl)) = ENLARGER_FILTERS.get(dd.selected() as usize) {
-                p.commit_edit(&format!("Enlarger Filter: {lbl}"), |e| {
-                    e.enlarger_filter = flt;
-                });
+            if let Some(entry) = p.enlarger_filters.get(dd.selected() as usize) {
+                let flt = entry.filter;
+                let label = format_enlarger_filter_history_title(flt);
+                p.commit_edit(&label, |e| e.enlarger_filter = flt);
             }
         });
     }
@@ -439,53 +434,53 @@ impl EmulsionPanel {
         let is_remjet = e.emulsion_archetype == EmulsionArchetype::RochesterCinema500;
         let grain_on = e.emulsion_grain_mode != EmulsionGrainMode::Off;
         let has_print = e.print_media != PrintMediaMode::None;
-        let is_mono = e.print_media.is_monochrome() || e.emulsion_archetype.is_monochrome();
-
-        let has_emulsion_edits = has_emulsion
-            || e.emulsion_exposure.abs() > 0.001
-            || e.remjet_backing != RemjetBackingMode::Intact
-            || grain_on
-            || (e.grain_size - 1.0).abs() > 0.001
-            || (e.grain_amount - 1.0).abs() > 0.001;
-        let has_print_edits = has_print
-            || e.enlarger_filter != EnlargerFilterMode::NeutralPanchromatic
-            || e.print_paper_grade.abs() > 0.001
-            || (e.print_process_depth - 100.0).abs() > 0.001;
+        let is_mono = is_monochrome_active(e.emulsion_archetype, e.print_media);
 
         self.is_syncing.set(true);
-        self.reset_emulsion_btn.set_sensitive(has_emulsion_edits);
-        self.reset_print_btn.set_sensitive(has_print_edits);
+        self.reset_emulsion_btn
+            .set_sensitive(has_active_emulsion_edits(&e));
+        self.reset_print_btn
+            .set_sensitive(has_active_print_edits(&e));
 
-        if let Some(idx) = EMULSION_ARCHETYPES
+        if let Some(idx) = self
+            .archetypes
             .iter()
-            .position(|(a, _)| *a == e.emulsion_archetype)
+            .position(|entry| entry.archetype == e.emulsion_archetype)
         {
             self.archetype_dd.set_selected(idx as u32);
         }
-        if let Some(idx) = FILM_FORMATS
+        if let Some(idx) = self
+            .film_formats
             .iter()
-            .position(|(f, _)| *f == e.emulsion_format)
+            .position(|entry| entry.format == e.emulsion_format)
         {
             self.film_format_dd.set_selected(idx as u32);
         }
-        if let Some(idx) = INSTANT_FORMATS
+        if let Some(idx) = self
+            .instant_formats
             .iter()
-            .position(|(f, _)| *f == e.emulsion_format)
+            .position(|entry| entry.format == e.emulsion_format)
         {
             self.instant_format_dd.set_selected(idx as u32);
         }
-        if let Some(idx) = REMJET_MODES
+        if let Some(idx) = self
+            .remjet_modes
             .iter()
-            .position(|(m, _)| *m == e.remjet_backing)
+            .position(|entry| entry.mode == e.remjet_backing)
         {
             self.remjet_dd.set_selected(idx as u32);
         }
-        if let Some(idx) = PRINT_MEDIA.iter().position(|(m, _)| *m == e.print_media) {
+        if let Some(idx) = self
+            .print_media
+            .iter()
+            .position(|entry| entry.media == e.print_media)
+        {
             self.print_media_dd.set_selected(idx as u32);
         }
-        if let Some(idx) = ENLARGER_FILTERS
+        if let Some(idx) = self
+            .enlarger_filters
             .iter()
-            .position(|(f, _)| *f == e.enlarger_filter)
+            .position(|entry| entry.filter == e.enlarger_filter)
         {
             self.enlarger_dd.set_selected(idx as u32);
         }
@@ -512,7 +507,7 @@ impl EmulsionPanel {
         self.grain_sliders_box.set_visible(grain_on);
 
         self.print_desc_lbl
-            .set_text(print_archetype_description(e.print_media));
+            .set_text(print_media_description(e.print_media));
         self.print_desc_card.set_visible(has_print);
         self.enlarger_box.set_visible(is_mono);
         self.print_sliders_box.set_visible(has_print);

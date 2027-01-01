@@ -1693,6 +1693,150 @@ public func FfiConverterTypeOverlayPrimitives_lift(_ buf: RustBuffer) throws -> 
 }
 
 
+public struct ShortcutFocusContext: Equatable, Hashable {
+    public var textInput: Bool
+    public var popoverOpen: Bool
+    public var interactiveControl: Bool
+    public var activeSliderScrub: Bool
+    public var cropActive: Bool
+    public var wbEyedropperActive: Bool
+    public var bulkSelectionActive: Bool
+    public var hasSelectedPhotos: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(textInput: Bool, popoverOpen: Bool, interactiveControl: Bool, activeSliderScrub: Bool, cropActive: Bool, wbEyedropperActive: Bool, bulkSelectionActive: Bool, hasSelectedPhotos: Bool) {
+        self.textInput = textInput
+        self.popoverOpen = popoverOpen
+        self.interactiveControl = interactiveControl
+        self.activeSliderScrub = activeSliderScrub
+        self.cropActive = cropActive
+        self.wbEyedropperActive = wbEyedropperActive
+        self.bulkSelectionActive = bulkSelectionActive
+        self.hasSelectedPhotos = hasSelectedPhotos
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ShortcutFocusContext: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeShortcutFocusContext: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ShortcutFocusContext {
+        return
+            try ShortcutFocusContext(
+                textInput: FfiConverterBool.read(from: &buf), 
+                popoverOpen: FfiConverterBool.read(from: &buf), 
+                interactiveControl: FfiConverterBool.read(from: &buf), 
+                activeSliderScrub: FfiConverterBool.read(from: &buf), 
+                cropActive: FfiConverterBool.read(from: &buf), 
+                wbEyedropperActive: FfiConverterBool.read(from: &buf), 
+                bulkSelectionActive: FfiConverterBool.read(from: &buf), 
+                hasSelectedPhotos: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ShortcutFocusContext, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.textInput, into: &buf)
+        FfiConverterBool.write(value.popoverOpen, into: &buf)
+        FfiConverterBool.write(value.interactiveControl, into: &buf)
+        FfiConverterBool.write(value.activeSliderScrub, into: &buf)
+        FfiConverterBool.write(value.cropActive, into: &buf)
+        FfiConverterBool.write(value.wbEyedropperActive, into: &buf)
+        FfiConverterBool.write(value.bulkSelectionActive, into: &buf)
+        FfiConverterBool.write(value.hasSelectedPhotos, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeShortcutFocusContext_lift(_ buf: RustBuffer) throws -> ShortcutFocusContext {
+    return try FfiConverterTypeShortcutFocusContext.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeShortcutFocusContext_lower(_ value: ShortcutFocusContext) -> RustBuffer {
+    return FfiConverterTypeShortcutFocusContext.lower(value)
+}
+
+
+public struct ShortcutKeyInput: Equatable, Hashable {
+    public var key: String
+    public var primaryMod: Bool
+    public var shift: Bool
+    public var alt: Bool
+    public var superMod: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(key: String, primaryMod: Bool, shift: Bool, alt: Bool, superMod: Bool) {
+        self.key = key
+        self.primaryMod = primaryMod
+        self.shift = shift
+        self.alt = alt
+        self.superMod = superMod
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ShortcutKeyInput: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeShortcutKeyInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ShortcutKeyInput {
+        return
+            try ShortcutKeyInput(
+                key: FfiConverterString.read(from: &buf), 
+                primaryMod: FfiConverterBool.read(from: &buf), 
+                shift: FfiConverterBool.read(from: &buf), 
+                alt: FfiConverterBool.read(from: &buf), 
+                superMod: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ShortcutKeyInput, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.key, into: &buf)
+        FfiConverterBool.write(value.primaryMod, into: &buf)
+        FfiConverterBool.write(value.shift, into: &buf)
+        FfiConverterBool.write(value.alt, into: &buf)
+        FfiConverterBool.write(value.superMod, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeShortcutKeyInput_lift(_ buf: RustBuffer) throws -> ShortcutKeyInput {
+    return try FfiConverterTypeShortcutKeyInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeShortcutKeyInput_lower(_ value: ShortcutKeyInput) -> RustBuffer {
+    return FfiConverterTypeShortcutKeyInput.lower(value)
+}
+
+
 public struct SidebarCounts: Equatable, Hashable {
     public var total: UInt32
     public var rawCount: UInt32
@@ -2719,6 +2863,532 @@ public func FfiConverterTypeSequenceBlock_lift(_ buf: RustBuffer) throws -> Sequ
 
 
 
+public enum ShortcutAction: Equatable, Hashable {
+    
+    case setRating(rating: Int32
+    )
+    case setStatus(status: ShortcutStatus
+    )
+    case flipCropOrientation
+    case toggleCrop
+    case commitCrop
+    case toggleZoom100
+    case zoomFit
+    case zoomIn
+    case zoomOut
+    case rotateCcw
+    case rotateCw
+    case toggleOriginal
+    case undo
+    case redo
+    case resetAllEdits
+    case autoTone
+    case copyEdits
+    case pasteEdits
+    case selectAll
+    case deselectAll
+    case toggleBulkSelect
+    case openPhoto
+    case openFolder
+    case importFolder
+    case openPreferences
+    case toggleFullscreen
+    case viewGrid
+    case viewDetail
+    case toggleLibrarySidebar
+    case toggleHistogram
+    case toggleClippingOverlay
+    case toggleSoftProof
+    case toggleGamutWarning
+    case export
+    case exportPortable
+    case print
+    case printPdf
+    case blurTextInput
+    case cancelSliderScrub
+    case cancelWbEyedropper
+    case cancelCrop
+    case exitBulkSelection
+    case clearSelection
+    case prevPhoto
+    case nextPhoto
+    case moveUp
+    case moveDown
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ShortcutAction: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeShortcutAction: FfiConverterRustBuffer {
+    typealias SwiftType = ShortcutAction
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ShortcutAction {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .setRating(rating: try FfiConverterInt32.read(from: &buf)
+        )
+        
+        case 2: return .setStatus(status: try FfiConverterTypeShortcutStatus.read(from: &buf)
+        )
+        
+        case 3: return .flipCropOrientation
+        
+        case 4: return .toggleCrop
+        
+        case 5: return .commitCrop
+        
+        case 6: return .toggleZoom100
+        
+        case 7: return .zoomFit
+        
+        case 8: return .zoomIn
+        
+        case 9: return .zoomOut
+        
+        case 10: return .rotateCcw
+        
+        case 11: return .rotateCw
+        
+        case 12: return .toggleOriginal
+        
+        case 13: return .undo
+        
+        case 14: return .redo
+        
+        case 15: return .resetAllEdits
+        
+        case 16: return .autoTone
+        
+        case 17: return .copyEdits
+        
+        case 18: return .pasteEdits
+        
+        case 19: return .selectAll
+        
+        case 20: return .deselectAll
+        
+        case 21: return .toggleBulkSelect
+        
+        case 22: return .openPhoto
+        
+        case 23: return .openFolder
+        
+        case 24: return .importFolder
+        
+        case 25: return .openPreferences
+        
+        case 26: return .toggleFullscreen
+        
+        case 27: return .viewGrid
+        
+        case 28: return .viewDetail
+        
+        case 29: return .toggleLibrarySidebar
+        
+        case 30: return .toggleHistogram
+        
+        case 31: return .toggleClippingOverlay
+        
+        case 32: return .toggleSoftProof
+        
+        case 33: return .toggleGamutWarning
+        
+        case 34: return .export
+        
+        case 35: return .exportPortable
+        
+        case 36: return .print
+        
+        case 37: return .printPdf
+        
+        case 38: return .blurTextInput
+        
+        case 39: return .cancelSliderScrub
+        
+        case 40: return .cancelWbEyedropper
+        
+        case 41: return .cancelCrop
+        
+        case 42: return .exitBulkSelection
+        
+        case 43: return .clearSelection
+        
+        case 44: return .prevPhoto
+        
+        case 45: return .nextPhoto
+        
+        case 46: return .moveUp
+        
+        case 47: return .moveDown
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ShortcutAction, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .setRating(rating):
+            writeInt(&buf, Int32(1))
+            FfiConverterInt32.write(rating, into: &buf)
+            
+        
+        case let .setStatus(status):
+            writeInt(&buf, Int32(2))
+            FfiConverterTypeShortcutStatus.write(status, into: &buf)
+            
+        
+        case .flipCropOrientation:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .toggleCrop:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .commitCrop:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .toggleZoom100:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .zoomFit:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .zoomIn:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .zoomOut:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .rotateCcw:
+            writeInt(&buf, Int32(10))
+        
+        
+        case .rotateCw:
+            writeInt(&buf, Int32(11))
+        
+        
+        case .toggleOriginal:
+            writeInt(&buf, Int32(12))
+        
+        
+        case .undo:
+            writeInt(&buf, Int32(13))
+        
+        
+        case .redo:
+            writeInt(&buf, Int32(14))
+        
+        
+        case .resetAllEdits:
+            writeInt(&buf, Int32(15))
+        
+        
+        case .autoTone:
+            writeInt(&buf, Int32(16))
+        
+        
+        case .copyEdits:
+            writeInt(&buf, Int32(17))
+        
+        
+        case .pasteEdits:
+            writeInt(&buf, Int32(18))
+        
+        
+        case .selectAll:
+            writeInt(&buf, Int32(19))
+        
+        
+        case .deselectAll:
+            writeInt(&buf, Int32(20))
+        
+        
+        case .toggleBulkSelect:
+            writeInt(&buf, Int32(21))
+        
+        
+        case .openPhoto:
+            writeInt(&buf, Int32(22))
+        
+        
+        case .openFolder:
+            writeInt(&buf, Int32(23))
+        
+        
+        case .importFolder:
+            writeInt(&buf, Int32(24))
+        
+        
+        case .openPreferences:
+            writeInt(&buf, Int32(25))
+        
+        
+        case .toggleFullscreen:
+            writeInt(&buf, Int32(26))
+        
+        
+        case .viewGrid:
+            writeInt(&buf, Int32(27))
+        
+        
+        case .viewDetail:
+            writeInt(&buf, Int32(28))
+        
+        
+        case .toggleLibrarySidebar:
+            writeInt(&buf, Int32(29))
+        
+        
+        case .toggleHistogram:
+            writeInt(&buf, Int32(30))
+        
+        
+        case .toggleClippingOverlay:
+            writeInt(&buf, Int32(31))
+        
+        
+        case .toggleSoftProof:
+            writeInt(&buf, Int32(32))
+        
+        
+        case .toggleGamutWarning:
+            writeInt(&buf, Int32(33))
+        
+        
+        case .export:
+            writeInt(&buf, Int32(34))
+        
+        
+        case .exportPortable:
+            writeInt(&buf, Int32(35))
+        
+        
+        case .print:
+            writeInt(&buf, Int32(36))
+        
+        
+        case .printPdf:
+            writeInt(&buf, Int32(37))
+        
+        
+        case .blurTextInput:
+            writeInt(&buf, Int32(38))
+        
+        
+        case .cancelSliderScrub:
+            writeInt(&buf, Int32(39))
+        
+        
+        case .cancelWbEyedropper:
+            writeInt(&buf, Int32(40))
+        
+        
+        case .cancelCrop:
+            writeInt(&buf, Int32(41))
+        
+        
+        case .exitBulkSelection:
+            writeInt(&buf, Int32(42))
+        
+        
+        case .clearSelection:
+            writeInt(&buf, Int32(43))
+        
+        
+        case .prevPhoto:
+            writeInt(&buf, Int32(44))
+        
+        
+        case .nextPhoto:
+            writeInt(&buf, Int32(45))
+        
+        
+        case .moveUp:
+            writeInt(&buf, Int32(46))
+        
+        
+        case .moveDown:
+            writeInt(&buf, Int32(47))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeShortcutAction_lift(_ buf: RustBuffer) throws -> ShortcutAction {
+    return try FfiConverterTypeShortcutAction.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeShortcutAction_lower(_ value: ShortcutAction) -> RustBuffer {
+    return FfiConverterTypeShortcutAction.lower(value)
+}
+
+
+
+
+public enum ShortcutAppMode: Equatable, Hashable {
+    
+    case grid
+    case detail
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ShortcutAppMode: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeShortcutAppMode: FfiConverterRustBuffer {
+    typealias SwiftType = ShortcutAppMode
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ShortcutAppMode {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .grid
+        
+        case 2: return .detail
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ShortcutAppMode, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .grid:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .detail:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeShortcutAppMode_lift(_ buf: RustBuffer) throws -> ShortcutAppMode {
+    return try FfiConverterTypeShortcutAppMode.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeShortcutAppMode_lower(_ value: ShortcutAppMode) -> RustBuffer {
+    return FfiConverterTypeShortcutAppMode.lower(value)
+}
+
+
+
+
+public enum ShortcutStatus: Equatable, Hashable {
+    
+    case pick
+    case reject
+    case none
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ShortcutStatus: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeShortcutStatus: FfiConverterRustBuffer {
+    typealias SwiftType = ShortcutStatus
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ShortcutStatus {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .pick
+        
+        case 2: return .reject
+        
+        case 3: return .none
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ShortcutStatus, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .pick:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .reject:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .none:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeShortcutStatus_lift(_ buf: RustBuffer) throws -> ShortcutStatus {
+    return try FfiConverterTypeShortcutStatus.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeShortcutStatus_lower(_ value: ShortcutStatus) -> RustBuffer {
+    return FfiConverterTypeShortcutStatus.lower(value)
+}
+
+
+
+
 public enum TargetOs: Equatable, Hashable {
     
     case macOs
@@ -2787,6 +3457,79 @@ public func FfiConverterTypeTargetOs_lift(_ buf: RustBuffer) throws -> TargetOs 
 #endif
 @Sendable public func FfiConverterTypeTargetOs_lower(_ value: TargetOs) -> RustBuffer {
     return FfiConverterTypeTargetOs.lower(value)
+}
+
+
+
+
+public enum UndoStackTarget: Equatable, Hashable {
+    
+    case darkroom
+    case catalog
+    case none
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension UndoStackTarget: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUndoStackTarget: FfiConverterRustBuffer {
+    typealias SwiftType = UndoStackTarget
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UndoStackTarget {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .darkroom
+        
+        case 2: return .catalog
+        
+        case 3: return .none
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: UndoStackTarget, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .darkroom:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .catalog:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .none:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUndoStackTarget_lift(_ buf: RustBuffer) throws -> UndoStackTarget {
+    return try FfiConverterTypeUndoStackTarget.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeUndoStackTarget_lower(_ value: UndoStackTarget) -> RustBuffer {
+    return FfiConverterTypeUndoStackTarget.lower(value)
 }
 
 

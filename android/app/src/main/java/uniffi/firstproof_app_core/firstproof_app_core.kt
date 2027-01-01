@@ -2056,6 +2056,127 @@ public object FfiConverterTypeOverlayPrimitives: FfiConverterRustBuffer<OverlayP
 
 
 
+data class ShortcutFocusContext (
+    var `textInput`: kotlin.Boolean
+    , 
+    var `popoverOpen`: kotlin.Boolean
+    , 
+    var `interactiveControl`: kotlin.Boolean
+    , 
+    var `activeSliderScrub`: kotlin.Boolean
+    , 
+    var `cropActive`: kotlin.Boolean
+    , 
+    var `wbEyedropperActive`: kotlin.Boolean
+    , 
+    var `bulkSelectionActive`: kotlin.Boolean
+    , 
+    var `hasSelectedPhotos`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeShortcutFocusContext: FfiConverterRustBuffer<ShortcutFocusContext> {
+    override fun read(buf: ByteBuffer): ShortcutFocusContext {
+        return ShortcutFocusContext(
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ShortcutFocusContext) = (
+            FfiConverterBoolean.allocationSize(value.`textInput`) +
+            FfiConverterBoolean.allocationSize(value.`popoverOpen`) +
+            FfiConverterBoolean.allocationSize(value.`interactiveControl`) +
+            FfiConverterBoolean.allocationSize(value.`activeSliderScrub`) +
+            FfiConverterBoolean.allocationSize(value.`cropActive`) +
+            FfiConverterBoolean.allocationSize(value.`wbEyedropperActive`) +
+            FfiConverterBoolean.allocationSize(value.`bulkSelectionActive`) +
+            FfiConverterBoolean.allocationSize(value.`hasSelectedPhotos`)
+    )
+
+    override fun write(value: ShortcutFocusContext, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`textInput`, buf)
+            FfiConverterBoolean.write(value.`popoverOpen`, buf)
+            FfiConverterBoolean.write(value.`interactiveControl`, buf)
+            FfiConverterBoolean.write(value.`activeSliderScrub`, buf)
+            FfiConverterBoolean.write(value.`cropActive`, buf)
+            FfiConverterBoolean.write(value.`wbEyedropperActive`, buf)
+            FfiConverterBoolean.write(value.`bulkSelectionActive`, buf)
+            FfiConverterBoolean.write(value.`hasSelectedPhotos`, buf)
+    }
+}
+
+
+
+data class ShortcutKeyInput (
+    var `key`: kotlin.String
+    , 
+    var `primaryMod`: kotlin.Boolean
+    , 
+    var `shift`: kotlin.Boolean
+    , 
+    var `alt`: kotlin.Boolean
+    , 
+    var `superMod`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeShortcutKeyInput: FfiConverterRustBuffer<ShortcutKeyInput> {
+    override fun read(buf: ByteBuffer): ShortcutKeyInput {
+        return ShortcutKeyInput(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ShortcutKeyInput) = (
+            FfiConverterString.allocationSize(value.`key`) +
+            FfiConverterBoolean.allocationSize(value.`primaryMod`) +
+            FfiConverterBoolean.allocationSize(value.`shift`) +
+            FfiConverterBoolean.allocationSize(value.`alt`) +
+            FfiConverterBoolean.allocationSize(value.`superMod`)
+    )
+
+    override fun write(value: ShortcutKeyInput, buf: ByteBuffer) {
+            FfiConverterString.write(value.`key`, buf)
+            FfiConverterBoolean.write(value.`primaryMod`, buf)
+            FfiConverterBoolean.write(value.`shift`, buf)
+            FfiConverterBoolean.write(value.`alt`, buf)
+            FfiConverterBoolean.write(value.`superMod`, buf)
+    }
+}
+
+
+
 data class SidebarCounts (
     var `total`: kotlin.UInt
     , 
@@ -3056,6 +3177,788 @@ public object FfiConverterTypeSequenceBlock : FfiConverterRustBuffer<SequenceBlo
 
 
 
+sealed class ShortcutAction {
+    
+    data class SetRating(
+        val `rating`: kotlin.Int) : ShortcutAction()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class SetStatus(
+        val `status`: uniffi.firstproof_app_core.ShortcutStatus) : ShortcutAction()
+        
+    {
+        
+
+        companion object
+    }
+    
+    object FlipCropOrientation : ShortcutAction()
+    
+    
+    object ToggleCrop : ShortcutAction()
+    
+    
+    object CommitCrop : ShortcutAction()
+    
+    
+    object ToggleZoom100 : ShortcutAction()
+    
+    
+    object ZoomFit : ShortcutAction()
+    
+    
+    object ZoomIn : ShortcutAction()
+    
+    
+    object ZoomOut : ShortcutAction()
+    
+    
+    object RotateCcw : ShortcutAction()
+    
+    
+    object RotateCw : ShortcutAction()
+    
+    
+    object ToggleOriginal : ShortcutAction()
+    
+    
+    object Undo : ShortcutAction()
+    
+    
+    object Redo : ShortcutAction()
+    
+    
+    object ResetAllEdits : ShortcutAction()
+    
+    
+    object AutoTone : ShortcutAction()
+    
+    
+    object CopyEdits : ShortcutAction()
+    
+    
+    object PasteEdits : ShortcutAction()
+    
+    
+    object SelectAll : ShortcutAction()
+    
+    
+    object DeselectAll : ShortcutAction()
+    
+    
+    object ToggleBulkSelect : ShortcutAction()
+    
+    
+    object OpenPhoto : ShortcutAction()
+    
+    
+    object OpenFolder : ShortcutAction()
+    
+    
+    object ImportFolder : ShortcutAction()
+    
+    
+    object OpenPreferences : ShortcutAction()
+    
+    
+    object ToggleFullscreen : ShortcutAction()
+    
+    
+    object ViewGrid : ShortcutAction()
+    
+    
+    object ViewDetail : ShortcutAction()
+    
+    
+    object ToggleLibrarySidebar : ShortcutAction()
+    
+    
+    object ToggleHistogram : ShortcutAction()
+    
+    
+    object ToggleClippingOverlay : ShortcutAction()
+    
+    
+    object ToggleSoftProof : ShortcutAction()
+    
+    
+    object ToggleGamutWarning : ShortcutAction()
+    
+    
+    object Export : ShortcutAction()
+    
+    
+    object ExportPortable : ShortcutAction()
+    
+    
+    object Print : ShortcutAction()
+    
+    
+    object PrintPdf : ShortcutAction()
+    
+    
+    object BlurTextInput : ShortcutAction()
+    
+    
+    object CancelSliderScrub : ShortcutAction()
+    
+    
+    object CancelWbEyedropper : ShortcutAction()
+    
+    
+    object CancelCrop : ShortcutAction()
+    
+    
+    object ExitBulkSelection : ShortcutAction()
+    
+    
+    object ClearSelection : ShortcutAction()
+    
+    
+    object PrevPhoto : ShortcutAction()
+    
+    
+    object NextPhoto : ShortcutAction()
+    
+    
+    object MoveUp : ShortcutAction()
+    
+    
+    object MoveDown : ShortcutAction()
+    
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeShortcutAction : FfiConverterRustBuffer<ShortcutAction>{
+    override fun read(buf: ByteBuffer): ShortcutAction {
+        return when(buf.getInt()) {
+            1 -> ShortcutAction.SetRating(
+                FfiConverterInt.read(buf),
+                )
+            2 -> ShortcutAction.SetStatus(
+                FfiConverterTypeShortcutStatus.read(buf),
+                )
+            3 -> ShortcutAction.FlipCropOrientation
+            4 -> ShortcutAction.ToggleCrop
+            5 -> ShortcutAction.CommitCrop
+            6 -> ShortcutAction.ToggleZoom100
+            7 -> ShortcutAction.ZoomFit
+            8 -> ShortcutAction.ZoomIn
+            9 -> ShortcutAction.ZoomOut
+            10 -> ShortcutAction.RotateCcw
+            11 -> ShortcutAction.RotateCw
+            12 -> ShortcutAction.ToggleOriginal
+            13 -> ShortcutAction.Undo
+            14 -> ShortcutAction.Redo
+            15 -> ShortcutAction.ResetAllEdits
+            16 -> ShortcutAction.AutoTone
+            17 -> ShortcutAction.CopyEdits
+            18 -> ShortcutAction.PasteEdits
+            19 -> ShortcutAction.SelectAll
+            20 -> ShortcutAction.DeselectAll
+            21 -> ShortcutAction.ToggleBulkSelect
+            22 -> ShortcutAction.OpenPhoto
+            23 -> ShortcutAction.OpenFolder
+            24 -> ShortcutAction.ImportFolder
+            25 -> ShortcutAction.OpenPreferences
+            26 -> ShortcutAction.ToggleFullscreen
+            27 -> ShortcutAction.ViewGrid
+            28 -> ShortcutAction.ViewDetail
+            29 -> ShortcutAction.ToggleLibrarySidebar
+            30 -> ShortcutAction.ToggleHistogram
+            31 -> ShortcutAction.ToggleClippingOverlay
+            32 -> ShortcutAction.ToggleSoftProof
+            33 -> ShortcutAction.ToggleGamutWarning
+            34 -> ShortcutAction.Export
+            35 -> ShortcutAction.ExportPortable
+            36 -> ShortcutAction.Print
+            37 -> ShortcutAction.PrintPdf
+            38 -> ShortcutAction.BlurTextInput
+            39 -> ShortcutAction.CancelSliderScrub
+            40 -> ShortcutAction.CancelWbEyedropper
+            41 -> ShortcutAction.CancelCrop
+            42 -> ShortcutAction.ExitBulkSelection
+            43 -> ShortcutAction.ClearSelection
+            44 -> ShortcutAction.PrevPhoto
+            45 -> ShortcutAction.NextPhoto
+            46 -> ShortcutAction.MoveUp
+            47 -> ShortcutAction.MoveDown
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: ShortcutAction): ULong = when(value) {
+        is ShortcutAction.SetRating -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterInt.allocationSize(value.`rating`)
+            )
+        }
+        is ShortcutAction.SetStatus -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeShortcutStatus.allocationSize(value.`status`)
+            )
+        }
+        is ShortcutAction.FlipCropOrientation -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.ToggleCrop -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.CommitCrop -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.ToggleZoom100 -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.ZoomFit -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.ZoomIn -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.ZoomOut -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.RotateCcw -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.RotateCw -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.ToggleOriginal -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.Undo -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.Redo -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.ResetAllEdits -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.AutoTone -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.CopyEdits -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.PasteEdits -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.SelectAll -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.DeselectAll -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.ToggleBulkSelect -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.OpenPhoto -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.OpenFolder -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.ImportFolder -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.OpenPreferences -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.ToggleFullscreen -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.ViewGrid -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.ViewDetail -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.ToggleLibrarySidebar -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.ToggleHistogram -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.ToggleClippingOverlay -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.ToggleSoftProof -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.ToggleGamutWarning -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.Export -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.ExportPortable -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.Print -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.PrintPdf -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.BlurTextInput -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.CancelSliderScrub -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.CancelWbEyedropper -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.CancelCrop -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.ExitBulkSelection -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.ClearSelection -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.PrevPhoto -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.NextPhoto -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.MoveUp -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ShortcutAction.MoveDown -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: ShortcutAction, buf: ByteBuffer) {
+        when(value) {
+            is ShortcutAction.SetRating -> {
+                buf.putInt(1)
+                FfiConverterInt.write(value.`rating`, buf)
+                Unit
+            }
+            is ShortcutAction.SetStatus -> {
+                buf.putInt(2)
+                FfiConverterTypeShortcutStatus.write(value.`status`, buf)
+                Unit
+            }
+            is ShortcutAction.FlipCropOrientation -> {
+                buf.putInt(3)
+                Unit
+            }
+            is ShortcutAction.ToggleCrop -> {
+                buf.putInt(4)
+                Unit
+            }
+            is ShortcutAction.CommitCrop -> {
+                buf.putInt(5)
+                Unit
+            }
+            is ShortcutAction.ToggleZoom100 -> {
+                buf.putInt(6)
+                Unit
+            }
+            is ShortcutAction.ZoomFit -> {
+                buf.putInt(7)
+                Unit
+            }
+            is ShortcutAction.ZoomIn -> {
+                buf.putInt(8)
+                Unit
+            }
+            is ShortcutAction.ZoomOut -> {
+                buf.putInt(9)
+                Unit
+            }
+            is ShortcutAction.RotateCcw -> {
+                buf.putInt(10)
+                Unit
+            }
+            is ShortcutAction.RotateCw -> {
+                buf.putInt(11)
+                Unit
+            }
+            is ShortcutAction.ToggleOriginal -> {
+                buf.putInt(12)
+                Unit
+            }
+            is ShortcutAction.Undo -> {
+                buf.putInt(13)
+                Unit
+            }
+            is ShortcutAction.Redo -> {
+                buf.putInt(14)
+                Unit
+            }
+            is ShortcutAction.ResetAllEdits -> {
+                buf.putInt(15)
+                Unit
+            }
+            is ShortcutAction.AutoTone -> {
+                buf.putInt(16)
+                Unit
+            }
+            is ShortcutAction.CopyEdits -> {
+                buf.putInt(17)
+                Unit
+            }
+            is ShortcutAction.PasteEdits -> {
+                buf.putInt(18)
+                Unit
+            }
+            is ShortcutAction.SelectAll -> {
+                buf.putInt(19)
+                Unit
+            }
+            is ShortcutAction.DeselectAll -> {
+                buf.putInt(20)
+                Unit
+            }
+            is ShortcutAction.ToggleBulkSelect -> {
+                buf.putInt(21)
+                Unit
+            }
+            is ShortcutAction.OpenPhoto -> {
+                buf.putInt(22)
+                Unit
+            }
+            is ShortcutAction.OpenFolder -> {
+                buf.putInt(23)
+                Unit
+            }
+            is ShortcutAction.ImportFolder -> {
+                buf.putInt(24)
+                Unit
+            }
+            is ShortcutAction.OpenPreferences -> {
+                buf.putInt(25)
+                Unit
+            }
+            is ShortcutAction.ToggleFullscreen -> {
+                buf.putInt(26)
+                Unit
+            }
+            is ShortcutAction.ViewGrid -> {
+                buf.putInt(27)
+                Unit
+            }
+            is ShortcutAction.ViewDetail -> {
+                buf.putInt(28)
+                Unit
+            }
+            is ShortcutAction.ToggleLibrarySidebar -> {
+                buf.putInt(29)
+                Unit
+            }
+            is ShortcutAction.ToggleHistogram -> {
+                buf.putInt(30)
+                Unit
+            }
+            is ShortcutAction.ToggleClippingOverlay -> {
+                buf.putInt(31)
+                Unit
+            }
+            is ShortcutAction.ToggleSoftProof -> {
+                buf.putInt(32)
+                Unit
+            }
+            is ShortcutAction.ToggleGamutWarning -> {
+                buf.putInt(33)
+                Unit
+            }
+            is ShortcutAction.Export -> {
+                buf.putInt(34)
+                Unit
+            }
+            is ShortcutAction.ExportPortable -> {
+                buf.putInt(35)
+                Unit
+            }
+            is ShortcutAction.Print -> {
+                buf.putInt(36)
+                Unit
+            }
+            is ShortcutAction.PrintPdf -> {
+                buf.putInt(37)
+                Unit
+            }
+            is ShortcutAction.BlurTextInput -> {
+                buf.putInt(38)
+                Unit
+            }
+            is ShortcutAction.CancelSliderScrub -> {
+                buf.putInt(39)
+                Unit
+            }
+            is ShortcutAction.CancelWbEyedropper -> {
+                buf.putInt(40)
+                Unit
+            }
+            is ShortcutAction.CancelCrop -> {
+                buf.putInt(41)
+                Unit
+            }
+            is ShortcutAction.ExitBulkSelection -> {
+                buf.putInt(42)
+                Unit
+            }
+            is ShortcutAction.ClearSelection -> {
+                buf.putInt(43)
+                Unit
+            }
+            is ShortcutAction.PrevPhoto -> {
+                buf.putInt(44)
+                Unit
+            }
+            is ShortcutAction.NextPhoto -> {
+                buf.putInt(45)
+                Unit
+            }
+            is ShortcutAction.MoveUp -> {
+                buf.putInt(46)
+                Unit
+            }
+            is ShortcutAction.MoveDown -> {
+                buf.putInt(47)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+
+enum class ShortcutAppMode {
+    
+    GRID,
+    DETAIL;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeShortcutAppMode: FfiConverterRustBuffer<ShortcutAppMode> {
+    override fun read(buf: ByteBuffer) = try {
+        ShortcutAppMode.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ShortcutAppMode) = 4UL
+
+    override fun write(value: ShortcutAppMode, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class ShortcutStatus {
+    
+    PICK,
+    REJECT,
+    NONE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeShortcutStatus: FfiConverterRustBuffer<ShortcutStatus> {
+    override fun read(buf: ByteBuffer) = try {
+        ShortcutStatus.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ShortcutStatus) = 4UL
+
+    override fun write(value: ShortcutStatus, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 
 enum class TargetOs {
     
@@ -3083,6 +3986,41 @@ public object FfiConverterTypeTargetOs: FfiConverterRustBuffer<TargetOs> {
     override fun allocationSize(value: TargetOs) = 4UL
 
     override fun write(value: TargetOs, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class UndoStackTarget {
+    
+    DARKROOM,
+    CATALOG,
+    NONE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeUndoStackTarget: FfiConverterRustBuffer<UndoStackTarget> {
+    override fun read(buf: ByteBuffer) = try {
+        UndoStackTarget.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: UndoStackTarget) = 4UL
+
+    override fun write(value: UndoStackTarget, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
