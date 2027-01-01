@@ -390,13 +390,15 @@ impl GridAndFilmstripWidget {
             let overlay = gtk4::Overlay::new();
             overlay.set_child(Some(&picture));
 
-            let flag_label = gtk4::Label::new(None);
-            flag_label.set_halign(gtk4::Align::Start);
-            flag_label.set_valign(gtk4::Align::Start);
-            flag_label.set_margin_start(4);
-            flag_label.set_margin_top(4);
-            flag_label.set_visible(false);
-            overlay.add_overlay(&flag_label);
+            let flag_badge = gtk4::Image::new();
+            flag_badge.set_pixel_size(if matches!(kind, TileKind::Filmstrip) { 11 } else { 12 });
+            flag_badge.add_css_class("tile-flag-badge");
+            flag_badge.set_halign(gtk4::Align::Start);
+            flag_badge.set_valign(gtk4::Align::Start);
+            flag_badge.set_margin_start(4);
+            flag_badge.set_margin_top(4);
+            flag_badge.set_visible(false);
+            overlay.add_overlay(&flag_badge);
 
             let raw_badge = match kind {
                 TileKind::Grid => {
@@ -424,11 +426,12 @@ impl GridAndFilmstripWidget {
             root.append(&overlay);
 
             let rating_label = gtk4::Label::new(None);
-            rating_label.add_css_class("slider-readout");
-            rating_label.set_xalign(1.0);
+            rating_label.set_visible(false);
 
             let name_label = match kind {
                 TileKind::Grid => {
+                    rating_label.add_css_class("grid-rating-label");
+                    rating_label.set_xalign(1.0);
                     let meta_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
                     let n_lbl = gtk4::Label::new(None);
                     n_lbl.set_xalign(0.0);
@@ -441,8 +444,12 @@ impl GridAndFilmstripWidget {
                     Some(n_lbl)
                 }
                 TileKind::Filmstrip => {
-                    rating_label.set_xalign(0.5);
-                    root.append(&rating_label);
+                    rating_label.add_css_class("filmstrip-rating-badge");
+                    rating_label.set_halign(gtk4::Align::End);
+                    rating_label.set_valign(gtk4::Align::End);
+                    rating_label.set_margin_end(4);
+                    rating_label.set_margin_bottom(4);
+                    overlay.add_overlay(&rating_label);
                     None
                 }
             };
@@ -522,7 +529,7 @@ impl GridAndFilmstripWidget {
                 picture,
                 name_label,
                 rating_label,
-                flag_label,
+                flag_badge,
                 raw_badge,
             };
             bt_setup.borrow_mut().insert(tile_id, tile_refs);

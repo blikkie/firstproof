@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/photo/firstproof/App/icons">
+    <file>scalable/actions/fp-flag-pick-symbolic.svg</file>
+    <file>scalable/actions/fp-flag-reject-symbolic.svg</file>
+    <file>scalable/actions/fp-star-filled-symbolic.svg</file>
+    <file>scalable/actions/fp-star-outline-symbolic.svg</file>
+  </gresource>
+</gresources>

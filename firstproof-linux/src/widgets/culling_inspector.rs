@@ -8,6 +8,7 @@ use firstproof_core::xmp::read_xmp_file;
 use firstproof_engine::{normalize_catalog_status, ImageMetadataRecord};
 use gtk4::prelude::*;
 
+use super::culling_controls::{CullingActionCallbacks, CullingControlsWidget};
 use super::photo_header_card::{PhotoHeaderCard, PhotoHeaderData};
 use crate::io::has_adjacent_xmp_sidecar;
 use crate::state::DarkroomAppState;
@@ -192,49 +193,15 @@ impl CullingInspectorPanel {
     }
 
     fn append_culling_controls(&self, current_rating: Option<i32>, current_status: Option<&str>) {
-        let hdr = gtk4::Label::new(Some("CULL & RATING"));
-        hdr.set_xalign(0.0);
-        hdr.add_css_class("inspector-section-title");
-        self.container.append(&hdr);
-
-        let stars_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
-        stars_row.add_css_class("linked");
-        for star in 0..=5 {
-            let label = if star == 0 {
-                "0".to_string()
-            } else {
-                format!("{star}★")
-            };
-            let btn = gtk4::Button::with_label(&label);
-            btn.set_hexpand(true);
-            if current_rating == Some(star) && star > 0 {
-                btn.add_css_class("cull-btn-active");
-            }
-            let cb = Rc::clone(&self.callbacks.on_set_rating);
-            btn.connect_clicked(move |_| cb(star));
-            stars_row.append(&btn);
-        }
-        self.container.append(&stars_row);
-
-        let flags_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
-        flags_row.add_css_class("linked");
-        for (label, status_val, active_cls) in [
-            ("Pick (P)", "Pick", Some("cull-pick-active")),
-            ("Reject (X)", "Reject", Some("cull-reject-active")),
-            ("Clear (U)", "None", None),
-        ] {
-            let btn = gtk4::Button::with_label(label);
-            btn.set_hexpand(true);
-            if let Some(cls) = active_cls {
-                if current_status == Some(&status_val.to_ascii_lowercase()) {
-                    btn.add_css_class(cls);
-                }
-            }
-            let cb = Rc::clone(&self.callbacks.on_set_status);
-            btn.connect_clicked(move |_| cb(status_val));
-            flags_row.append(&btn);
-        }
-        self.container.append(&flags_row);
+        let widget = CullingControlsWidget::build(
+            &self.container,
+            true,
+            &CullingActionCallbacks {
+                on_set_rating: Rc::clone(&self.callbacks.on_set_rating),
+                on_set_status: Rc::clone(&self.callbacks.on_set_status),
+            },
+        );
+        widget.sync(current_rating, current_status, true);
     }
 
     fn append_develop_button(&self) {

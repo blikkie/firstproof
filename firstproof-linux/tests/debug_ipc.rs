@@ -64,6 +64,7 @@ fn make_synthetic_photo(path: PathBuf) -> LoadedPhoto {
         lens_coefficients: None,
         histogram_f16: (w, h, hist_f16),
         xmp_byte_size: Some(128),
+        file_size: 0,
     }
 }
 

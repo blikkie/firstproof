@@ -34,6 +34,7 @@ use workspace_actions::{
 use crate::devices::watch_removable_devices;
 use crate::state::{DarkroomAppState, ViewMode};
 use crate::widgets::crop_hud::{CropHudCallbacks, CropHudWidget};
+use crate::widgets::culling_controls::CullingActionCallbacks;
 use crate::widgets::culling_inspector::{CullingInspectorCallbacks, CullingInspectorPanel};
 use crate::widgets::grid::GridAndFilmstripWidget;
 use crate::widgets::inspector::{InspectorCallbacks, InspectorPanel};
@@ -44,6 +45,8 @@ use crate::widgets::viewport::ViewportWidget;
 const APP_ID: &str = "photo.firstproof.App";
 const WINDOW_UI: &str = include_str!(concat!(env!("OUT_DIR"), "/window.ui"));
 const APP_CSS: &str = include_str!("../../ui/style.css");
+pub(crate) const APP_ICONS_GRESOURCE: &[u8] =
+    include_bytes!(concat!(env!("OUT_DIR"), "/icons.gresource"));
 
 /// Launches the single-instance GTK 4 / libadwaita native Linux darkroom application.
 pub fn run() -> glib::ExitCode {
@@ -57,9 +60,13 @@ pub fn run() -> glib::ExitCode {
     app.connect_startup(|_| {
         gtk4::Window::set_default_icon_name(APP_ID);
         adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
+        let res = gio::Resource::from_data(&glib::Bytes::from_static(APP_ICONS_GRESOURCE))
+            .expect("embedded icons.gresource must be valid");
+        gio::resources_register(&res);
         let provider = gtk4::CssProvider::new();
         provider.load_from_string(APP_CSS);
         if let Some(display) = gdk::Display::default() {
+            gtk4::IconTheme::for_display(&display).add_resource_path("/photo/firstproof/App/icons");
             gtk4::style_context_add_provider_for_display(
                 &display,
                 &provider,
@@ -261,55 +268,39 @@ fn ensure_window(
             on_chrome_refresh: Rc::clone(&on_status_refresh),
         },
     );
-    let inspector = InspectorPanel::build(
-        &inspector_box,
-        Rc::clone(state),
-        InspectorCallbacks {
-            on_redraw: Rc::clone(&on_redraw),
-            on_effects: Rc::clone(&on_effects),
-            on_history_ui: Rc::clone(&on_status_refresh),
-        },
-    );
-
     let weak_slot_cr = Rc::downgrade(slot);
     let st_cr = Rc::clone(state);
     let weak_slot_cs = Rc::downgrade(slot);
     let st_cs = Rc::clone(state);
+    let culling_actions = CullingActionCallbacks {
+        on_set_rating: Rc::new(move |r| {
+            if let Some(cell) = weak_slot_cr.upgrade() { if let Some(h) = cell.borrow().as_ref() { apply_batch_rating(r, h, &st_cr); } }
+        }),
+        on_set_status: Rc::new(move |s| {
+            if let Some(cell) = weak_slot_cs.upgrade() { if let Some(h) = cell.borrow().as_ref() { apply_batch_status(s, h, &st_cs); } }
+        }),
+    };
+    let inspector = InspectorPanel::build(
+        &inspector_box,
+        Rc::clone(state),
+        InspectorCallbacks { on_redraw: Rc::clone(&on_redraw), on_effects: Rc::clone(&on_effects), on_history_ui: Rc::clone(&on_status_refresh) },
+    );
     let weak_slot_cl = Rc::downgrade(slot);
     let st_cl = Rc::clone(state);
     let weak_slot_cm = Rc::downgrade(slot);
     let st_cm = Rc::clone(state);
+    let sidebar_culling_actions = culling_actions.clone();
     let culling_inspector = CullingInspectorPanel::build(
         culling_inspector_box,
         Rc::clone(state),
         CullingInspectorCallbacks {
-            on_set_rating: Rc::new(move |r| {
-                if let Some(cell) = weak_slot_cr.upgrade() {
-                    if let Some(h) = cell.borrow().as_ref() {
-                        apply_batch_rating(r, h, &st_cr);
-                    }
-                }
-            }),
-            on_set_status: Rc::new(move |s| {
-                if let Some(cell) = weak_slot_cs.upgrade() {
-                    if let Some(h) = cell.borrow().as_ref() {
-                        apply_batch_status(s, h, &st_cs);
-                    }
-                }
-            }),
+            on_set_rating: culling_actions.on_set_rating,
+            on_set_status: culling_actions.on_set_status,
             on_open_detail: Rc::new(move || {
-                if let Some(cell) = weak_slot_cl.upgrade() {
-                    if let Some(h) = cell.borrow().as_ref() {
-                        switch_view_mode(ViewMode::Detail, h, &st_cl);
-                    }
-                }
+                if let Some(cell) = weak_slot_cl.upgrade() { if let Some(h) = cell.borrow().as_ref() { switch_view_mode(ViewMode::Detail, h, &st_cl); } }
             }),
             on_save_metadata: Rc::new(move |path, payload| {
-                if let Some(cell) = weak_slot_cm.upgrade() {
-                    if let Some(h) = cell.borrow().as_ref() {
-                        save_iptc_metadata(path, payload, h, &st_cm);
-                    }
-                }
+                if let Some(cell) = weak_slot_cm.upgrade() { if let Some(h) = cell.borrow().as_ref() { save_iptc_metadata(path, payload, h, &st_cm); } }
             }),
         },
     );
@@ -424,6 +415,7 @@ fn ensure_window(
     let (st_ms, ws_ms, st_gs, ws_gs) = (Rc::clone(state), Rc::downgrade(slot), Rc::clone(state), Rc::downgrade(slot));
     let metadata_sidebar = MetadataSidebarPanel::build(
         &metadata_sidebar_box, Rc::clone(state),
+        sidebar_culling_actions,
         Rc::new(move |p, pl| { if let Some(c) = ws_ms.upgrade() { if let Some(h) = c.borrow().as_ref() { save_iptc_metadata(p, pl, h, &st_ms); } } }),
         Rc::new(move |p, gps| { if let Some(c) = ws_gs.upgrade() { if let Some(h) = c.borrow().as_ref() { save_gps_metadata(p, gps, h, &st_gs); } } }),
     );

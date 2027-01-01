@@ -39,6 +39,8 @@ pub struct LoadedPhoto {
     pub histogram_f16: (u32, u32, Vec<u8>),
     /// Adjacent XMP sidecar byte size read off-thread to avoid main-thread `stat()`.
     pub xmp_byte_size: Option<u64>,
+    /// Source file byte size read off-thread via `fs::metadata` (zero main-thread I/O).
+    pub file_size: u64,
 }
 
 fn lensfun_database() -> &'static LensfunDatabase {
@@ -247,6 +249,7 @@ pub fn decode_photo_from_path(path: &Path) -> Result<LoadedPhoto, String> {
     let lens_coefficients = resolve_lens_coefficients(&exif);
     let histogram_f16 = build_histogram_f16_proxy(width, height, &pixels);
     let xmp_byte_size = read_xmp_byte_size(path);
+    let file_size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
     Ok(LoadedPhoto {
         path: path.to_path_buf(),
         file_name,
@@ -263,5 +266,6 @@ pub fn decode_photo_from_path(path: &Path) -> Result<LoadedPhoto, String> {
         lens_coefficients,
         histogram_f16,
         xmp_byte_size,
+        file_size,
     })
 }

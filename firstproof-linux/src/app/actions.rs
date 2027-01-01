@@ -206,9 +206,7 @@ pub(crate) fn apply_batch_rating(
         }
     }
     spawn_batch_rating_xmp_writes(paths.clone(), rating);
-    for p in &paths {
-        handles.grid.refresh_tile_for_path(p);
-    }
+    for p in &paths { handles.grid.refresh_tile_for_path(p); }
     handles.sidebar.refresh();
     refresh_chrome(handles, state);
 }
@@ -237,9 +235,7 @@ pub(crate) fn apply_batch_status(
         }
     }
     spawn_batch_status_xmp_writes(paths.clone(), status.to_string());
-    for p in &paths {
-        handles.grid.refresh_tile_for_path(p);
-    }
+    for p in &paths { handles.grid.refresh_tile_for_path(p); }
     handles.sidebar.refresh();
     refresh_chrome(handles, state);
 }
@@ -659,12 +655,8 @@ pub(crate) fn refresh_chrome(handles: &Rc<UiHandles>, state: &Rc<RefCell<Darkroo
     handles.stage_stack.set_visible_child_name(stage_name);
 
     let inspector_page = if is_detail { "develop" } else { "culling" };
-    handles
-        .inspector_stack
-        .set_visible_child_name(inspector_page);
-    handles
-        .left_sidebar_stack
-        .set_visible_child_name(if is_detail { "metadata" } else { "library" });
+    handles.inspector_stack.set_visible_child_name(inspector_page);
+    handles.left_sidebar_stack.set_visible_child_name(if is_detail { "metadata" } else { "library" });
     if is_detail {
         handles.metadata_sidebar.refresh();
     } else {

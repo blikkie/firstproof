@@ -327,6 +327,7 @@ mod tests {
             lens_coefficients: None,
             histogram_f16,
             xmp_byte_size: None,
+            file_size: 0,
         }
     }
 

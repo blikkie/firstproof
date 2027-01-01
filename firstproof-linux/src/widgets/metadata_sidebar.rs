@@ -1,19 +1,24 @@
 use std::cell::{Cell, RefCell};
+use std::path::Path;
 use std::rc::Rc;
 
 use firstproof_app_core::{format_gps_coordinates, parse_gps_coordinates};
 use gtk4::glib;
 use gtk4::prelude::*;
 
+use super::culling_controls::{CullingActionCallbacks, CullingControlsWidget};
 use super::culling_inspector::MetadataEditPayload;
-use super::photo_header_card::{PhotoHeaderCard, PhotoHeaderData};
 use crate::state::DarkroomAppState;
 
-/// Detail-mode left sidebar mirroring macOS `MetadataSidebarView`: read-only EXIF/capture
-/// card, editable/removable GPS coordinates with map launch, XMP sidecar size, and editable
-/// IPTC metadata with 400ms debounced auto-save and flush on photo switch / view change.
+/// Detail-mode left sidebar mirroring macOS `MetadataSidebarView`: compact photo summary
+/// (filename, format badge, file size), triage/rating controls, read-only capture/file specs,
+/// editable/removable GPS coordinates with map launch, XMP sidecar size, and editable IPTC
+/// metadata with 400ms debounced auto-save and flush on photo switch / view change.
 pub struct MetadataSidebarPanel {
-    header_card: Rc<PhotoHeaderCard>,
+    filename_label: gtk4::Label,
+    format_badge: gtk4::Label,
+    file_size_label: gtk4::Label,
+    culling_controls: Rc<CullingControlsWidget>,
     capture_box: gtk4::Box,
     gps_entry: gtk4::Entry,
     gps_clear_btn: gtk4::Button,
@@ -40,11 +45,32 @@ impl MetadataSidebarPanel {
     pub fn build(
         container: &gtk4::Box,
         state: Rc<RefCell<DarkroomAppState>>,
+        culling_callbacks: CullingActionCallbacks,
         on_save_metadata: Rc<dyn Fn(String, MetadataEditPayload)>,
         on_save_gps: Rc<dyn Fn(String, Option<(f64, f64)>)>,
     ) -> Rc<Self> {
-        let header_card = PhotoHeaderCard::build(container);
-        header_card.update(None);
+        let summary_box = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+        let title_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+        let filename_label = gtk4::Label::new(None);
+        filename_label.set_xalign(0.0);
+        filename_label.set_hexpand(true);
+        filename_label.set_ellipsize(gtk4::pango::EllipsizeMode::Middle);
+        filename_label.add_css_class("photo-header-filename");
+        let format_badge = gtk4::Label::new(None);
+        format_badge.add_css_class("badge-raw");
+        format_badge.set_visible(false);
+        title_row.append(&filename_label);
+        title_row.append(&format_badge);
+        let file_size_label = gtk4::Label::new(None);
+        file_size_label.set_xalign(0.0);
+        file_size_label.add_css_class("slider-readout");
+        file_size_label.set_visible(false);
+        summary_box.append(&title_row);
+        summary_box.append(&file_size_label);
+        container.append(&summary_box);
+
+        let culling_controls = CullingControlsWidget::build(container, false, &culling_callbacks);
+        culling_controls.sync(None, None, false);
 
         let capture_box = build_collapsible_section(container, "CAPTURE & FILE");
         let gps_box = build_collapsible_section(container, "LOCATION & GPS");
@@ -113,7 +139,10 @@ impl MetadataSidebarPanel {
         });
 
         let panel = Rc::new(Self {
-            header_card,
+            filename_label,
+            format_badge,
+            file_size_label,
+            culling_controls,
             capture_box,
             gps_entry: gps_entry.clone(),
             gps_clear_btn: gps_clear_btn.clone(),
@@ -185,7 +214,19 @@ impl MetadataSidebarPanel {
         panel
     }
 
+    fn sync_culling_controls(&self) {
+        let (has_photo, rating, status) = {
+            let st = self.state.borrow();
+            st.active_photo.as_ref().map_or((false, None, None), |p| {
+                (true, Some(p.rating), Some(p.status.clone()))
+            })
+        };
+        self.culling_controls
+            .sync(rating, status.as_deref(), has_photo);
+    }
+
     pub fn refresh(&self) {
+        self.sync_culling_controls();
         if self.is_flushing.get() {
             return;
         }
@@ -196,11 +237,12 @@ impl MetadataSidebarPanel {
             };
             let path = photo.path.to_string_lossy().to_string();
             let item = st.library.get_item(&path);
-            let header = PhotoHeaderData::resolve(&path, item, None, Some(&photo.exif));
+            let file_name = photo.file_name.clone();
+            let badge = resolve_format_badge(&path, photo.is_linear_raw);
             let exif = photo.exif.clone();
             let dims = (photo.width, photo.height);
             let xmp_bytes = photo.xmp_byte_size;
-            let (iptc, gps) = if let Some(rec) = st
+            let (iptc, gps, file_size) = if let Some(rec) = st
                 .db
                 .as_ref()
                 .and_then(|db| db.get_photo(&path).ok().flatten())
@@ -217,7 +259,12 @@ impl MetadataSidebarPanel {
                     }
                 };
                 let coords = rec.latitude.zip(rec.longitude);
-                (payload, coords)
+                let size = if photo.file_size > 0 {
+                    photo.file_size
+                } else {
+                    rec.file_size.max(0) as u64
+                };
+                (payload, coords, size)
             } else {
                 let payload = if let Some(ov) = st.iptc_overrides.get(&path) {
                     ov.clone()
@@ -230,19 +277,32 @@ impl MetadataSidebarPanel {
                         copyright: photo.exif.copyright.clone(),
                     }
                 };
-                (payload, photo.exif.latitude.zip(photo.exif.longitude))
+                (
+                    payload,
+                    photo.exif.latitude.zip(photo.exif.longitude),
+                    photo.file_size,
+                )
             };
-            (path, header, exif, dims, xmp_bytes, iptc, gps)
+            (path, file_name, badge, file_size, exif, dims, xmp_bytes, iptc, gps)
         };
 
-        let (path, header, exif, (w, h), xmp_bytes, iptc, gps) = data;
+        let (path, file_name, badge, file_size, exif, (w, h), xmp_bytes, iptc, gps) = data;
         let same_photo = self.active_path.borrow().as_deref() == Some(path.as_str());
         if same_photo {
             return;
         }
         self.flush_pending_save();
+        self.filename_label.set_text(&file_name);
+        self.filename_label.set_tooltip_text(Some(&path));
+        self.format_badge.set_text(&badge);
+        self.format_badge.set_visible(!badge.is_empty());
+        if file_size > 0 {
+            self.file_size_label.set_text(&format_byte_size(file_size));
+            self.file_size_label.set_visible(true);
+        } else {
+            self.file_size_label.set_visible(false);
+        }
         *self.active_path.borrow_mut() = Some(path);
-        self.header_card.update(Some(&header));
 
         while let Some(c) = self.capture_box.first_child() {
             self.capture_box.remove(&c);
@@ -445,11 +505,30 @@ fn add_kv_row(parent: &gtk4::Box, key: &str, val: &str) {
     parent.append(&row);
 }
 
+fn resolve_format_badge(path: &str, is_linear_raw: bool) -> String {
+    if is_linear_raw {
+        "RAW".to_string()
+    } else {
+        Path::new(path)
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_ascii_uppercase()
+    }
+}
+
 fn format_byte_size(bytes: u64) -> String {
+    const KB: f64 = 1024.0;
+    const MB: f64 = 1024.0 * 1024.0;
+    const GB: f64 = 1024.0 * 1024.0 * 1024.0;
     if bytes < 1024 {
         format!("{bytes} B")
+    } else if bytes < 1024 * 1024 {
+        format!("{:.1} KB", bytes as f64 / KB)
+    } else if bytes < 1024 * 1024 * 1024 {
+        format!("{:.1} MB", bytes as f64 / MB)
     } else {
-        format!("{:.1} KB", bytes as f64 / 1024.0)
+        format!("{:.2} GB", bytes as f64 / GB)
     }
 }
 
@@ -465,4 +544,24 @@ fn format_unix_date(ts: i64) -> String {
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y_final = y + i64::from(m <= 2);
     format!("{y_final:04}-{m:02}-{d:02}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{format_byte_size, resolve_format_badge};
+
+    #[test]
+    fn format_byte_size_covers_all_units() {
+        assert_eq!(format_byte_size(512), "512 B");
+        assert_eq!(format_byte_size(2048), "2.0 KB");
+        assert_eq!(format_byte_size(14_680_064), "14.0 MB");
+        assert_eq!(format_byte_size(1_610_612_736), "1.50 GB");
+    }
+
+    #[test]
+    fn resolve_format_badge_matches_macos_sidebar_rules() {
+        assert_eq!(resolve_format_badge("/photos/P100.RW2", true), "RAW");
+        assert_eq!(resolve_format_badge("/photos/shot.jpg", false), "JPG");
+        assert_eq!(resolve_format_badge("/photos/no_ext", false), "");
+    }
 }

@@ -25,8 +25,17 @@ pub(super) struct TileRefs {
     pub(super) picture: gtk4::Picture,
     pub(super) name_label: Option<gtk4::Label>,
     pub(super) rating_label: gtk4::Label,
-    pub(super) flag_label: gtk4::Label,
+    pub(super) flag_badge: gtk4::Image,
     pub(super) raw_badge: Option<gtk4::Label>,
+}
+
+/// Maps normalized catalog status strings to `(icon_name, css_class)` for tile flag overlays.
+pub(super) fn tile_flag_badge(status: &str) -> Option<(&'static str, &'static str)> {
+    match normalize_catalog_status(status) {
+        "pick" => Some(("fp-flag-pick-symbolic", "badge-pick")),
+        "reject" => Some(("fp-flag-reject-symbolic", "badge-reject")),
+        _ => None,
+    }
 }
 
 pub(super) fn apply_tile_state(tile: &TileRefs, st: &DarkroomAppState) {
@@ -70,25 +79,19 @@ pub(super) fn apply_tile_state(tile: &TileRefs, st: &DarkroomAppState) {
         }
         if item.rating > 0 {
             tile.rating_label.set_text(&format!("{}★", item.rating));
+            tile.rating_label.set_visible(true);
         } else {
             tile.rating_label.set_text("");
+            tile.rating_label.set_visible(false);
         }
-        tile.flag_label.remove_css_class("badge-pick");
-        tile.flag_label.remove_css_class("badge-reject");
-        match normalize_catalog_status(&item.status) {
-            "pick" => {
-                tile.flag_label.set_text("P");
-                tile.flag_label.add_css_class("badge-pick");
-                tile.flag_label.set_visible(true);
-            }
-            "reject" => {
-                tile.flag_label.set_text("X");
-                tile.flag_label.add_css_class("badge-reject");
-                tile.flag_label.set_visible(true);
-            }
-            _ => {
-                tile.flag_label.set_visible(false);
-            }
+        tile.flag_badge.remove_css_class("badge-pick");
+        tile.flag_badge.remove_css_class("badge-reject");
+        if let Some((icon_name, css_class)) = tile_flag_badge(&item.status) {
+            tile.flag_badge.set_icon_name(Some(icon_name));
+            tile.flag_badge.add_css_class(css_class);
+            tile.flag_badge.set_visible(true);
+        } else {
+            tile.flag_badge.set_visible(false);
         }
     }
 }
@@ -616,5 +619,40 @@ mod tests {
         th.record_scroll(300);
         assert!(th.can_reconcile(310, true));
         assert!(!th.is_actively_scrolling(315));
+    }
+
+    #[test]
+    fn tile_flag_badge_maps_normalized_pick_and_reject_statuses() {
+        assert_eq!(tile_flag_badge("Pick"), Some(("fp-flag-pick-symbolic", "badge-pick")));
+        assert_eq!(tile_flag_badge("pick"), Some(("fp-flag-pick-symbolic", "badge-pick")));
+        assert_eq!(tile_flag_badge("Reject"), Some(("fp-flag-reject-symbolic", "badge-reject")));
+        assert_eq!(tile_flag_badge("reject"), Some(("fp-flag-reject-symbolic", "badge-reject")));
+        assert_eq!(tile_flag_badge("None"), None);
+        assert_eq!(tile_flag_badge(""), None);
+    }
+
+    #[test]
+    fn embedded_icons_gresource_contains_all_symbolic_svgs() {
+        let res = gtk4::gio::Resource::from_data(&gtk4::glib::Bytes::from_static(
+            crate::app::APP_ICONS_GRESOURCE,
+        ))
+        .expect("icons.gresource must parse");
+        let children = res
+            .enumerate_children(
+                "/photo/firstproof/App/icons/scalable/actions",
+                gtk4::gio::ResourceLookupFlags::NONE,
+            )
+            .expect("actions icon directory must exist");
+        for svg in [
+            "fp-flag-pick-symbolic.svg",
+            "fp-flag-reject-symbolic.svg",
+            "fp-star-filled-symbolic.svg",
+            "fp-star-outline-symbolic.svg",
+        ] {
+            assert!(
+                children.iter().any(|c| c.as_str() == svg),
+                "missing bundled icon {svg} in {children:?}"
+            );
+        }
     }
 }

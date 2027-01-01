@@ -453,6 +453,7 @@ mod tests {
             lens_coefficients: None,
             histogram_f16,
             xmp_byte_size: None,
+            file_size: 0,
         };
 
         let thumb = render_thumbnail_from_loaded_photo(&photo, &photo.edits, 64);

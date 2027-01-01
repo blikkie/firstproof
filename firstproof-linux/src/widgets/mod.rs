@@ -1,5 +1,6 @@
 pub mod color_wheels;
 pub mod crop_hud;
+pub mod culling_controls;
 pub mod culling_inspector;
 pub mod emulsion_panel;
 pub mod grid;
@@ -24,6 +25,7 @@ pub mod workflow_dialogs;
 
 pub use color_wheels::SplitToningWidget;
 pub use crop_hud::{CropHudCallbacks, CropHudWidget};
+pub use culling_controls::{culling_button_states, CullingActionCallbacks, CullingControlsWidget};
 pub use culling_inspector::{CullingInspectorCallbacks, CullingInspectorPanel, MetadataEditPayload};
 pub use emulsion_panel::EmulsionPanel;
 pub use grid::GridAndFilmstripWidget;
